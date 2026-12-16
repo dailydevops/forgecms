@@ -1,0 +1,85 @@
+# Path rules for the area labels. Used by .github/workflows/label.yml.
+# Labels are only added, never removed (sync-labels is off).
+
+area:abstractions:
+  - changed-files:
+      - any-glob-to-any-file: 'src/NetEvolve.ForgeCMS.Abstractions/**'
+
+# A change to the contracts package is reviewed by the repository owner.
+area:contracts:
+  - changed-files:
+      - any-glob-to-any-file: 'src/NetEvolve.ForgeCMS.Abstractions/**'
+
+area:core:
+  - changed-files:
+      - any-glob-to-any-file: 'src/NetEvolve.ForgeCMS/**'
+
+area:flatfile:
+  - changed-files:
+      - any-glob-to-any-file: 'src/NetEvolve.ForgeCMS.FlatFile/**'
+
+area:theme:
+  - changed-files:
+      - any-glob-to-any-file: 'src/NetEvolve.ForgeCMS.Theme.*/**'
+
+area:admin:
+  - changed-files:
+      - any-glob-to-any-file: 'src/NetEvolve.ForgeCMS.Admin/**'
+
+area:plugins:
+  - changed-files:
+      - any-glob-to-any-file: 'src/NetEvolve.ForgeCMS.Plugins.*/**'
+
+area:postgresql:
+  - changed-files:
+      - any-glob-to-any-file: 'src/NetEvolve.ForgeCMS.PostgreSql/**'
+
+area:assets:
+  - changed-files:
+      - any-glob-to-any-file: 'src/NetEvolve.ForgeCMS.Assets.*/**'
+
+area:translation:
+  - changed-files:
+      - any-glob-to-any-file: 'src/NetEvolve.ForgeCMS.Translation.*/**'
+
+area:import:
+  - changed-files:
+      - any-glob-to-any-file: 'src/NetEvolve.ForgeCMS.Import.*/**'
+
+area:templates:
+  - changed-files:
+      - any-glob-to-any-file: 'src/NetEvolve.ForgeCMS.Templates/**'
+
+area:sample:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'samples/**'
+          - 'aspire/**'
+
+area:tests:
+  - changed-files:
+      - any-glob-to-any-file: 'tests/**'
+
+area:performance:
+  - changed-files:
+      - any-glob-to-any-file: 'benchmarks/**'
+
+area:docs:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/*.md'
+          - 'docs/**'
+
+area:build:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '.github/**'
+          - '.config/**'
+          - '.mutato/**'
+          - '*.props'
+          - '*.slnx'
+          - 'global.json'
+          - 'nuget.config'
+          - 'GitVersion.yml'
+          - 'renovate.json'
+          - '.editorconfig'

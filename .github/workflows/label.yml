@@ -1,0 +1,121 @@
+name: Label
+
+# Labels new issues and pull requests. Labels are only added, never removed.
+#
+# pull_request_target is used so that pull requests from forks can be labeled.
+# This workflow never checks out or runs code from the pull request; it only
+# reads metadata through the API. Keep it that way.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: label-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  pull-request:
+    name: Label pull request
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      # area:* from changed paths, added on every update of the pull request.
+      - name: Area labels from changed paths
+        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          sync-labels: false
+
+      # area:* and type:* from linked issues, then type:* from the title.
+      - name: Labels from linked issues and title
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+
+            const current = new Set(
+              (await github.paginate(github.rest.issues.listLabelsOnIssue, {
+                owner, repo, issue_number: pr.number,
+              })).map(l => l.name));
+            const add = new Set();
+            const hasType = () => [...current, ...add].some(n => n.startsWith('type:'));
+
+            // Linked issues: "Closes #12", "Fixes #12", "Resolves #12".
+            const linked = new Set();
+            const pattern = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/gi;
+            for (const match of (pr.body ?? '').matchAll(pattern)) {
+              linked.add(Number(match[1]));
+            }
+            for (const number of [...linked].slice(0, 10)) {
+              let issue;
+              try {
+                issue = (await github.rest.issues.get({ owner, repo, issue_number: number })).data;
+              } catch {
+                continue;
+              }
+              if (issue.pull_request) continue;
+              for (const label of issue.labels.map(l => typeof l === 'string' ? l : l.name)) {
+                if (label.startsWith('area:')) add.add(label);
+                if (label.startsWith('type:') && !hasType()) add.add(label);
+              }
+            }
+
+            // Conventional Commit prefix of the title.
+            const types = {
+              feat: 'type:feature',
+              fix: 'type:bug',
+              refactor: 'type:techdebt',
+              perf: 'type:techdebt',
+              build: 'type:chore',
+              chore: 'type:chore',
+              ci: 'type:chore',
+              docs: 'type:chore',
+              revert: 'type:chore',
+              style: 'type:chore',
+              test: 'type:chore',
+            };
+            const prefix = /^(\w+)(?:\([^)]*\))?!?:/.exec(pr.title ?? '');
+            if (!hasType() && prefix && types[prefix[1].toLowerCase()]) {
+              add.add(types[prefix[1].toLowerCase()]);
+            }
+
+            const labels = [...add].filter(n => !current.has(n));
+            if (labels.length > 0) {
+              await github.rest.issues.addLabels({ owner, repo, issue_number: pr.number, labels });
+            }
+            core.info(`added: ${labels.join(', ') || 'nothing'}`);
+
+  issue:
+    name: Label issue
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Default state label
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const issue = context.payload.issue;
+            const current = (await github.paginate(github.rest.issues.listLabelsOnIssue, {
+              owner, repo, issue_number: issue.number,
+            })).map(l => l.name);
+            if (current.some(n => n.startsWith('state:'))) {
+              core.info('state label present, nothing to do');
+              return;
+            }
+            await github.rest.issues.addLabels({
+              owner, repo, issue_number: issue.number, labels: ['state:investigate'],
+            });
