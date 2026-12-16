@@ -1,0 +1,24 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NetEvolve.ForgeCMS.Abstractions/NetEvolve.ForgeCMS.Abstractions.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS/NetEvolve.ForgeCMS.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.FlatFile/NetEvolve.ForgeCMS.FlatFile.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Theme.Default/NetEvolve.ForgeCMS.Theme.Default.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Admin/NetEvolve.ForgeCMS.Admin.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/ForgeCMS.Sample/ForgeCMS.Sample.csproj" />
+  </Folder>
+  <Folder Name="/aspire/">
+    <Project Path="aspire/ForgeCMS.AppHost/ForgeCMS.AppHost.csproj" />
+    <Project Path="aspire/ForgeCMS.ServiceDefaults/ForgeCMS.ServiceDefaults.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NetEvolve.ForgeCMS.Tests.Unit/NetEvolve.ForgeCMS.Tests.Unit.csproj" />
+    <Project Path="tests/NetEvolve.ForgeCMS.Tests.Integration/NetEvolve.ForgeCMS.Tests.Integration.csproj" />
+    <Project Path="tests/NetEvolve.ForgeCMS.Tests.Contracts/NetEvolve.ForgeCMS.Tests.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/NetEvolve.ForgeCMS.Benchmarks/NetEvolve.ForgeCMS.Benchmarks.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Abstractions\NetEvolve.ForgeCMS.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS\NetEvolve.ForgeCMS.csproj" />
+  </ItemGroup>
+</Project>
