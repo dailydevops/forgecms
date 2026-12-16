@@ -1,0 +1,99 @@
+namespace NetEvolve.ForgeCMS.Tests.Unit.Abstractions.Templates;
+
+using Microsoft.AspNetCore.Components;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
+
+public class ModelRecordTests
+{
+    private static readonly Uri Url = new("https://example.test/a", UriKind.Absolute);
+    private static readonly DateTimeOffset Date = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+    private static readonly RenderFragment Fragment = _ => { };
+
+    [Test]
+    public async Task FooterModel_KeepsSiteTitle() =>
+        await Assert.That(new FooterModel("Site").SiteTitle).IsEqualTo("Site");
+
+    [Test]
+    public async Task NavigationItem_KeepsValues()
+    {
+        var item = new NavigationItem("Home", Url);
+
+        _ = await Assert.That(item.Title).IsEqualTo("Home");
+        _ = await Assert.That(item.Url).IsEqualTo(Url);
+    }
+
+    [Test]
+    public async Task NavigationItem_UsesValueEquality() =>
+        await Assert.That(new NavigationItem("Home", Url)).IsEqualTo(new NavigationItem("Home", Url));
+
+    [Test]
+    public async Task NavigationModel_KeepsItems()
+    {
+        var items = new[] { new NavigationItem("Home", Url) };
+
+        _ = await Assert.That(new NavigationModel(items).Items).IsEquivalentTo(items);
+    }
+
+    [Test]
+    public async Task NotFoundModel_KeepsRequestedPath() =>
+        await Assert.That(new NotFoundModel("/missing").RequestedPath).IsEqualTo("/missing");
+
+    [Test]
+    public async Task NoteModel_KeepsValues()
+    {
+        var model = new NoteModel("warning", Fragment);
+
+        _ = await Assert.That(model.Kind).IsEqualTo("warning");
+        _ = await Assert.That(model.Content).IsEqualTo(Fragment);
+    }
+
+    [Test]
+    public async Task PageModel_KeepsValues()
+    {
+        var model = new PageModel("Title", Fragment);
+
+        _ = await Assert.That(model.Title).IsEqualTo("Title");
+        _ = await Assert.That(model.Content).IsEqualTo(Fragment);
+    }
+
+    [Test]
+    public async Task PostCardModel_KeepsValues()
+    {
+        var model = new PostCardModel(Url, "Title", Date, "Summary");
+
+        _ = await Assert.That(model.Url).IsEqualTo(Url);
+        _ = await Assert.That(model.Title).IsEqualTo("Title");
+        _ = await Assert.That(model.Date).IsEqualTo(Date);
+        _ = await Assert.That(model.Summary).IsEqualTo("Summary");
+    }
+
+    [Test]
+    public async Task PostListModel_KeepsValues()
+    {
+        var posts = new[] { new PostCardModel(Url, "Title", Date, "Summary") };
+        var model = new PostListModel("List", posts, 2, 5);
+
+        _ = await Assert.That(model.Title).IsEqualTo("List");
+        _ = await Assert.That(model.Posts).IsEquivalentTo(posts);
+        _ = await Assert.That(model.Page).IsEqualTo(2);
+        _ = await Assert.That(model.PageCount).IsEqualTo(5);
+    }
+
+    [Test]
+    public async Task PostModel_KeepsValues()
+    {
+        var model = new PostModel("Title", Date, Fragment);
+
+        _ = await Assert.That(model.Title).IsEqualTo("Title");
+        _ = await Assert.That(model.Date).IsEqualTo(Date);
+        _ = await Assert.That(model.Content).IsEqualTo(Fragment);
+    }
+
+    [Test]
+    public async Task ThemeToggleModel_KeepsColorModes() =>
+        await Assert.That(new ThemeToggleModel(ColorModes.Both).SupportedColorModes).IsEqualTo(ColorModes.Both);
+
+    [Test]
+    public async Task Models_AreForgeModels() =>
+        await Assert.That(new FooterModel("Site")).IsAssignableTo<ForgeModel>();
+}
