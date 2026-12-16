@@ -8,6 +8,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Templates;
 
@@ -34,10 +35,10 @@ public class TemplateSlotEngineTests
             .Use<ThemeToggle, H>()
             .Use<NoteDirective, I>();
 
-    private static ServiceProvider Provider(Action<IServiceCollection> configure)
+    private static ServiceProvider Provider(Action<IForgeCmsBuilder> configure)
     {
-        var services = new ServiceCollection().AddLogging().AddForgeCms();
-        configure(services);
+        var services = new ServiceCollection().AddLogging();
+        configure(services.AddForgeCms());
         return services.BuildServiceProvider();
     }
 
@@ -57,9 +58,10 @@ public class TemplateSlotEngineTests
     public async Task Render_ReplacedSlot_RendersReplacement()
     {
         using var provider = Provider(s =>
-            s.Configure<ForgeTemplateOptions>(o => o.Registrations.Add(RegisterAllSlots))
-                .ReplaceTemplate<PostCard, ReplacementCard>()
-        );
+        {
+            _ = s.Services.Configure<ForgeTemplateOptions>(o => o.Registrations.Add(RegisterAllSlots));
+            _ = s.ReplaceTemplate<PostCard, ReplacementCard>();
+        });
 
         _ = await Assert.That(await RenderAsync(provider, typeof(PostCard))).IsEqualTo("replaced:Synthetic title");
     }
@@ -68,7 +70,7 @@ public class TemplateSlotEngineTests
     public async Task Render_UnreplacedSlot_RendersRegisteredComponent()
     {
         using var provider = Provider(s =>
-            s.Configure<ForgeTemplateOptions>(o => o.Registrations.Add(RegisterAllSlots))
+            s.Services.Configure<ForgeTemplateOptions>(o => o.Registrations.Add(RegisterAllSlots))
         );
 
         _ = await Assert.That(await RenderAsync(provider, typeof(PostCard))).IsEqualTo("default:Synthetic title");
@@ -78,7 +80,7 @@ public class TemplateSlotEngineTests
     public async Task Render_SlotWithoutComponent_Throws()
     {
         using var provider = Provider(s =>
-            s.Configure<ForgeTemplateOptions>(o => o.Registrations.Add(RegisterAllSlots))
+            s.Services.Configure<ForgeTemplateOptions>(o => o.Registrations.Add(RegisterAllSlots))
         );
 
         _ = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
@@ -106,7 +108,7 @@ public class TemplateSlotEngineTests
     public async Task Validation_AllSlotsRegistered_Passes()
     {
         using var provider = Provider(s =>
-            s.Configure<ForgeTemplateOptions>(o => o.Registrations.Add(RegisterAllSlots))
+            s.Services.Configure<ForgeTemplateOptions>(o => o.Registrations.Add(RegisterAllSlots))
         );
 
         _ = await Assert.That(provider.GetRequiredService<IOptions<ForgeTemplateOptions>>().Value).IsNotNull();
@@ -137,7 +139,7 @@ public class TemplateSlotEngineTests
     [Test]
     public async Task ReplaceTemplate_NullServices_Throws() =>
         await Assert
-            .That(() => ForgeTemplateServiceCollectionExtensions.ReplaceTemplate<PostCard, ReplacementCard>(null!))
+            .That(() => ForgeTemplateBuilderExtensions.ReplaceTemplate<PostCard, ReplacementCard>(null!))
             .Throws<ArgumentNullException>();
 
     private static string[] Compile(string code)
@@ -147,6 +149,7 @@ public class TemplateSlotEngineTests
             .Select(p => MetadataReference.CreateFromFile(p));
         var source = $$"""
             using Microsoft.Extensions.DependencyInjection;
+            using NetEvolve.ForgeCMS.Abstractions.Hosting;
             using NetEvolve.ForgeCMS.Abstractions.Templates;
             using NetEvolve.ForgeCMS.Templates;
             {{code}}
@@ -166,7 +169,7 @@ public class TemplateSlotEngineTests
         var errors = Compile(
             """
             public sealed class MyCard : PostCard;
-            public static class P { public static IServiceCollection Run(IServiceCollection s) => s.ReplaceTemplate<PostCard, MyCard>(); }
+            public static class P { public static IForgeCmsBuilder Run(IForgeCmsBuilder s) => s.ReplaceTemplate<PostCard, MyCard>(); }
             """
         );
 
@@ -179,7 +182,7 @@ public class TemplateSlotEngineTests
         var errors = Compile(
             """
             public sealed class MyList : PostList;
-            public static class P { public static IServiceCollection Run(IServiceCollection s) => s.ReplaceTemplate<PostCard, MyList>(); }
+            public static class P { public static IForgeCmsBuilder Run(IForgeCmsBuilder s) => s.ReplaceTemplate<PostCard, MyList>(); }
             """
         );
 
