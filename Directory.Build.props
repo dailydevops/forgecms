@@ -13,6 +13,10 @@
     <Verify_SponsorshipExemption>OpenSource</Verify_SponsorshipExemption>
     <Verify_SponsorshipExemptionUntil>2027-12</Verify_SponsorshipExemptionUntil>
   </PropertyGroup>
+  <PropertyGroup Label="Readme packing">
+    <!-- Remove once every packable project has its own README.md. Without it, non-default configurations (mutato-Debug) fail with NU5039. -->
+    <DisableReadme>true</DisableReadme>
+  </PropertyGroup>
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <!-- GitVersion follows the project target framework; the former net10.0 workaround is no longer needed. -->
