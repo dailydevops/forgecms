@@ -91,19 +91,19 @@ public class ContentContractsTests
     [Test]
     public async Task ContentQuery_Defaults()
     {
-        var query = new ContentQuery("posts");
+        var query = new ContentQuery("posts", 25);
         _ = await Assert.That(query.Collection).IsEqualTo("posts");
         _ = await Assert.That(query.IncludeDrafts).IsFalse();
         _ = await Assert.That(query.Page).IsEqualTo(1);
-        _ = await Assert.That(query.PageSize).IsGreaterThan(0);
+        _ = await Assert.That(query.PageSize).IsEqualTo(25);
         _ = await Assert.That(query.Sort).IsEqualTo(new ContentSort(ContentSortField.Order, SortDirection.Ascending));
     }
 
     [Test]
     public async Task ContentQuery_InvalidPaging_Throws()
     {
-        _ = await Assert.That(() => new ContentQuery("posts", Page: 0)).Throws<ArgumentOutOfRangeException>();
-        _ = await Assert.That(() => new ContentQuery("posts", PageSize: 0)).Throws<ArgumentOutOfRangeException>();
+        _ = await Assert.That(() => new ContentQuery("posts", 10, Page: 0)).Throws<ArgumentOutOfRangeException>();
+        _ = await Assert.That(() => new ContentQuery("posts", 0)).Throws<ArgumentOutOfRangeException>();
     }
 
     [Test]

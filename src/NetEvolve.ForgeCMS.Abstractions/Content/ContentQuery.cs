@@ -3,22 +3,19 @@ namespace NetEvolve.ForgeCMS.Abstractions.Content;
 /// <summary>Query for <see cref="IContentStore.QueryAsync"/>.</summary>
 public sealed record ContentQuery
 {
-    /// <summary>Default page size.</summary>
-    public const int DefaultPageSize = 20;
-
     /// <summary>Initializes a new instance of the <see cref="ContentQuery"/> class.</summary>
     /// <param name="Collection">The collection to query.</param>
+    /// <param name="PageSize">The page size; required, greater than 0.</param>
     /// <param name="IncludeDrafts">Whether drafts are included.</param>
     /// <param name="Sort">The sort order; defaults to <c>Order</c> ascending.</param>
-    /// <param name="Page">The 1-based page number.</param>
-    /// <param name="PageSize">The page size; greater than 0.</param>
+    /// <param name="Page">The 1-based page number; defaults to 1.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="Page"/> or <paramref name="PageSize"/> is less than 1.</exception>
     public ContentQuery(
         string Collection,
+        int PageSize,
         bool IncludeDrafts = false,
         ContentSort? Sort = null,
-        int Page = 1,
-        int PageSize = DefaultPageSize
+        int Page = 1
     )
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(Page, 1);
