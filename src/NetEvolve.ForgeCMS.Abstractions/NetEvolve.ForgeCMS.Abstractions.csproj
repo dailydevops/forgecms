@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="NetEvolve.Ids" />
+    <PackageReference Include="NetEvolve.Pulse" />
+  </ItemGroup>
+</Project>
