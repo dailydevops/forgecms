@@ -187,6 +187,33 @@ public partial class ThemeBehaviorTests
     }
 
     [Test]
+    public async Task SiteLayout_Preview_RendersStaticNoticeFirstInBody()
+    {
+        var model = ThemeRender.Layout() with { IsPreview = true };
+
+        var html = await ThemeRender.SlotAsync(typeof(SiteLayout), model);
+
+        var body = html[(html.IndexOf("<body", StringComparison.Ordinal))..];
+        _ = await Assert
+            .That(body)
+            .Contains(
+                "<div class=\"forge-preview-notice\" role=\"status\">Preview – this content is not published</div>"
+            )
+            .And.DoesNotContain("style=");
+        _ = await Assert
+            .That(body.IndexOf("forge-preview-notice", StringComparison.Ordinal))
+            .IsLessThan(body.IndexOf("forge-skip-link", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task SiteLayout_NoPreview_RendersNoNotice()
+    {
+        var html = await ThemeRender.SlotAsync(typeof(SiteLayout), ThemeRender.Layout());
+
+        _ = await Assert.That(html).DoesNotContain("forge-preview-notice").And.DoesNotContain("role=\"status\"");
+    }
+
+    [Test]
     public async Task Theme_RegistersEverySlotAndBothModes()
     {
         var services = new ServiceCollection();

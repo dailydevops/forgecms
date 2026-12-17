@@ -16,6 +16,10 @@
     }
 </head>
 <body class="forge-body">
+    @if (Model.IsPreview)
+    {
+        <div class="forge-preview-notice" role="status">Preview – this content is not published</div>
+    }
     <a class="forge-skip-link" href="#main">Skip to content</a>
     <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />
     <div class="forge-columns">
