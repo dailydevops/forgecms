@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@Model.PageTitle - @Model.SiteTitle</title>
+    <title>@(string.IsNullOrWhiteSpace(Model.PageTitle) ? Model.SiteTitle : $"{Model.PageTitle} – {Model.SiteTitle}")</title>
     <link rel="stylesheet" href="@(DefaultTheme.Assets)/theme.css">
     @if (Fixed is null)
     {
