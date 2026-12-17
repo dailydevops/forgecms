@@ -7,6 +7,8 @@
 @inject ISiteConfigurationProvider Site
 @inject NavigationManager Nav
 @inject IStringLocalizer<ContentResources> L
+@inject IServiceProvider Services
+@inject IStringLocalizer<DiagnosticsResources> DL
 
 <PageTitle>@L["PageTitle", _definition is null || _notFound ? L[_definition is null ? "CollectionNotFound" : "ItemNotFound"] : L[IsNew ? "NewTitle" : "EditTitle", _definition.Name]]</PageTitle>
 <NavigationLock OnBeforeInternalNavigation="OnLocationChanging" />
@@ -20,6 +22,10 @@ else
     @if (_conflict)
     {
         <ConflictDialog AllowOverwrite="_conflictAllowsOverwrite" OnReload="ReloadAsync" OnOverwrite="OverwriteAsync" />
+    }
+    @if (_warnings is not null)
+    {
+        <DraftWarningDialog Entries="_warnings" OnBack="BackFromWarnings" OnConfirm="ConfirmWarningsAsync" />
     }
     @if (_pendingUrl is not null)
     {
@@ -46,6 +52,25 @@ else
     @if (_status is not null)
     {
         <p role="status">@L[_status]</p>
+    }
+    @if (_draftCheck is null)
+    {
+        <p role="status">@DL["DraftNotChecked"]</p>
+    }
+    @if (_checkFailed || _blocked is not null)
+    {
+        <div @ref="_problems" tabindex="-1" role="alert">
+            @if (_checkFailed)
+            {
+                <p>@DL["DraftCheckFailed"]</p>
+            }
+            else
+            {
+                <h2>@DL["DraftBlockedTitle"]</h2>
+                <p>@DL["DraftBlockedText"]</p>
+                <DraftCheckEntries Entries="_blocked!" />
+            }
+        </div>
     }
     <p id="required-note">@L["RequiredNote"]</p>
     <form @onsubmit="SaveAsync" novalidate>
@@ -134,6 +159,13 @@ else
     private ElementReference _delete;
     private CancellationTokenSource? _previewCts;
     private string? _loadedKey;
+    private IContentDraftCheck? _draftCheck;
+    private IReadOnlyList<ContentDiagnosticEntry>? _warnings;
+    private IReadOnlyList<ContentDiagnosticEntry>? _blocked;
+    private bool _checkFailed;
+    private (ContentPath, string, string?)? _passed;
+    private (ContentPath, string, string?)? _warnKey;
+    private ElementReference _problems;
 
     /// <summary>Gets or sets the collection name from the route.</summary>
     [Parameter] public string Collection { get; set; } = string.Empty;
@@ -159,9 +191,11 @@ else
 
     private (string, string, DateTime?, bool, string, string) Current => (_title, _slug, _date, _draft, _permalink, _body);
 
-    private bool AnyDialog => _conflict || _confirmDelete || _pendingUrl is not null;
+    private bool AnyDialog => _conflict || _confirmDelete || _warnings is not null || _pendingUrl is not null;
 
     private bool IsDirty => Current != _snapshot;
+
+    protected override void OnInitialized() => _draftCheck = (IContentDraftCheck?)Services.GetService(typeof(IContentDraftCheck));
 
     protected override async Task OnParametersSetAsync()
     {
@@ -173,7 +207,9 @@ else
 
         _loadedKey = key;
         _error = _errorField = _status = _pendingUrl = null;
-        _conflict = _confirmDelete = _notFound = false;
+        _conflict = _confirmDelete = _notFound = _checkFailed = false;
+        _warnings = _blocked = null;
+        _passed = _warnKey = null;
         _loaded = null;
         _definition = Site.Current.Collections.FirstOrDefault(c => string.Equals(c.Name, Collection, StringComparison.Ordinal));
         if (_definition is null)
@@ -291,9 +327,18 @@ else
 
     private static DateTime TruncateToMinute(DateTime value) => new(value.Ticks - (value.Ticks % TimeSpan.TicksPerMinute), DateTimeKind.Utc);
 
+    // Save order: title check, slug and path checks, draft check (errors block, warnings ask), then the store write with its version check.
     private async Task SaveAsync()
     {
+        _passed = null;
+        await SaveCoreAsync();
+    }
+
+    private async Task SaveCoreAsync()
+    {
         _error = _errorField = _status = null;
+        _checkFailed = false;
+        _blocked = null;
         if (string.IsNullOrWhiteSpace(_title))
         {
             Fail("TitleRequired", "title");
@@ -342,6 +387,11 @@ else
             return;
         }
 
+        if (!await PassesDraftCheckAsync(path))
+        {
+            return;
+        }
+
         var saved = await Mediator.SendAsync<SaveContent, ContentItem>(new SaveContent(Build(null, path), null), default);
         _snapshot = Current;
         Nav.NavigateTo(EditUrl(saved.Path));
@@ -349,11 +399,79 @@ else
 
     private async Task UpdateAsync(ContentVersion? expected)
     {
+        if (!await PassesDraftCheckAsync(_loaded!.Path))
+        {
+            return;
+        }
+
         var item = Build(_loaded, _loaded!.Path) with { Version = expected };
         _loaded = await Mediator.SendAsync<SaveContent, ContentItem>(new SaveContent(item, expected), default);
         _snapshot = Current;
         CloseConflict();
         _status = "Saved";
+    }
+
+    // The check input is exactly what is written: the path, the body and the permalink as Build stores it. A confirmation or an earlier pass only counts for the same input.
+    private async Task<bool> PassesDraftCheckAsync(ContentPath path)
+    {
+        if (_draftCheck is null)
+        {
+            return true;
+        }
+
+        var permalink = string.IsNullOrWhiteSpace(_permalink) ? null : _permalink.Trim();
+        var key = (path, _body, permalink);
+        if (_passed == key)
+        {
+            return true;
+        }
+
+        _passed = null;
+        IReadOnlyList<ContentDiagnosticEntry> entries;
+        try
+        {
+            entries = await _draftCheck.CheckAsync(path, _body, permalink, default);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _checkFailed = true;
+            _focus = () => _problems;
+            return false;
+        }
+
+        if (entries.Count == 0)
+        {
+            _passed = key;
+            return true;
+        }
+
+        if (entries.Any(e => e.Severity == ContentDiagnosticSeverity.Error))
+        {
+            _blocked = entries;
+            _focus = () => _problems;
+        }
+        else
+        {
+            _warnings = entries;
+            _warnKey = key;
+        }
+
+        return false;
+    }
+
+    private void BackFromWarnings()
+    {
+        _warnings = null;
+        _warnKey = null;
+        _focus = () => _save;
+    }
+
+    private async Task ConfirmWarningsAsync()
+    {
+        _passed = _warnKey;
+        _warnings = null;
+        _warnKey = null;
+        await SaveCoreAsync();
     }
 
     private string EditUrl(ContentPath path) =>

@@ -23,4 +23,15 @@
   <data name="Previous" xml:space="preserve"><value>Previous</value></data>
   <data name="Next" xml:space="preserve"><value>Next</value></data>
   <data name="PageOf" xml:space="preserve"><value>Page {0} of {1}</value></data>
+  <data name="SeverityError" xml:space="preserve"><value>Error</value></data>
+  <data name="DraftEntryCount" xml:space="preserve"><value>{0} findings</value></data>
+  <data name="DraftEntriesShown" xml:space="preserve"><value>Showing the first {0} of {1} findings.</value></data>
+  <data name="DraftBlockedTitle" xml:space="preserve"><value>Not saved: fix these problems first</value></data>
+  <data name="DraftBlockedText" xml:space="preserve"><value>Nothing was saved. Your input is still in the form.</value></data>
+  <data name="DraftWarningTitle" xml:space="preserve"><value>Save with warnings?</value></data>
+  <data name="DraftWarningText" xml:space="preserve"><value>The check found problems. You can save anyway or go back to the form.</value></data>
+  <data name="DraftSaveAnyway" xml:space="preserve"><value>Save anyway</value></data>
+  <data name="DraftBack" xml:space="preserve"><value>Back</value></data>
+  <data name="DraftCheckFailed" xml:space="preserve"><value>The check could not be completed. Nothing was saved and your input is kept. Try saving again.</value></data>
+  <data name="DraftNotChecked" xml:space="preserve"><value>Links and the permalink are not checked in this installation.</value></data>
 </root>

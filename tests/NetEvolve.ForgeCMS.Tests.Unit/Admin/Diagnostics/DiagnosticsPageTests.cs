@@ -273,4 +273,16 @@ public class DiagnosticsPageTests
         _ = await Assert.That(cut.Find("a").GetAttribute("href")).IsEqualTo("http://localhost/diagnostics");
         _ = await Assert.That(cut.Find("a").TextContent).IsEqualTo("Diagnostics");
     }
+
+    [Test]
+    public async Task Render_ErrorSeverity_IsShownAsText()
+    {
+        using var host = Host([
+            new ContentDiagnosticEntry(ContentDiagnosticSeverity.Error, "Code", "blog/a.md", null, null, "Synthetic"),
+        ]);
+
+        var cut = host.Context.Render<DiagnosticsPage>();
+
+        _ = await Assert.That(cut.Find("tbody td").TextContent).IsEqualTo("Error");
+    }
 }
