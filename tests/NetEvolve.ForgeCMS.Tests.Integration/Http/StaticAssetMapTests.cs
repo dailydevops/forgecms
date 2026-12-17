@@ -27,7 +27,7 @@ public class StaticAssetMapTests
     public async Task Collection_MapsLabelToTheFingerprintedRoute(string hashed, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        await using var host = await HttpHost.StartAsync(a => MapAsset(a, hashed), ct);
+        await using var host = await HttpHost.StartAsync(a => MapAsset(a, hashed), cancellationToken: ct);
 
         var assets = host.Services.GetRequiredService<ResourceAssetCollection>();
 
@@ -72,7 +72,7 @@ public class StaticAssetMapTests
                         }
                     );
             },
-            ct
+            cancellationToken: ct
         );
 
         var assets = host.Services.GetRequiredService<ResourceAssetCollection>();

@@ -28,19 +28,25 @@ internal sealed class HttpHost : IAsyncDisposable
 
     internal IServiceProvider Services => _app.Services;
 
+    /// <summary>Creates a client that does not buffer: use it for streams.</summary>
+    internal HttpClient CreateClient() => _app.GetTestServer().CreateClient();
+
     internal static async Task<HttpHost> StartAsync(
         Action<WebApplication>? endpoints = null,
+        string environment = "Production",
+        IReadOnlyList<SeedPage>? extraPages = null,
+        Action<IServiceCollection>? services = null,
         CancellationToken cancellationToken = default
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var parts = new RoutingHostParts(StandardSite.Collections(), StandardSite.Pages());
+        var parts = new RoutingHostParts(StandardSite.Collections(), [.. StandardSite.Pages(), .. extraPages ?? []]);
         foreach (var item in parts.Items)
         {
             _ = await parts.Store.SaveAsync(item, null, cancellationToken);
         }
 
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
         _ = builder.WebHost.UseTestServer();
         _ = builder.Logging.ClearProviders();
         _ = builder
@@ -50,6 +56,7 @@ internal sealed class HttpHost : IAsyncDisposable
             .AddSingleton<ISiteConfigurationProvider>(parts.Configuration)
             .AddSingleton(parts.Counter);
         _ = builder.Services.AddForgeCms().AddForgeCmsTheme<TestTheme>();
+        services?.Invoke(builder.Services);
 
         var app = builder.Build();
         // Test-only: a request header decides whether the caller counts as signed in.

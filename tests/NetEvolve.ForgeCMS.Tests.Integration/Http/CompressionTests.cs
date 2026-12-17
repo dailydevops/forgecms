@@ -144,7 +144,7 @@ public class CompressionTests
     public async Task DynamicHostAndAdminEndpoints_AreNeverCompressed(string path, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        await using var host = await HttpHost.StartAsync(MapStandIns, ct);
+        await using var host = await HttpHost.StartAsync(MapStandIns, cancellationToken: ct);
 
         var response = await host.GetAsync(path, cancellationToken: ct);
 
@@ -157,7 +157,7 @@ public class CompressionTests
     public async Task StaticAssetEndpoint_Compressible_IsCompressed(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        await using var host = await HttpHost.StartAsync(MapStandIns, ct);
+        await using var host = await HttpHost.StartAsync(MapStandIns, cancellationToken: ct);
 
         var response = await host.GetAsync("/assets/site.css", cancellationToken: ct);
 
@@ -169,7 +169,7 @@ public class CompressionTests
     public async Task StaticAssetEndpoint_Image_IsNotCompressed(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        await using var host = await HttpHost.StartAsync(MapStandIns, ct);
+        await using var host = await HttpHost.StartAsync(MapStandIns, cancellationToken: ct);
 
         var response = await host.GetAsync("/assets/site.png", cancellationToken: ct);
 
@@ -180,7 +180,7 @@ public class CompressionTests
     public async Task Response_WithSetCookie_IsNotCompressed(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        await using var host = await HttpHost.StartAsync(MapStandIns, ct);
+        await using var host = await HttpHost.StartAsync(MapStandIns, cancellationToken: ct);
 
         var response = await host.GetAsync("/cookie", cancellationToken: ct);
 
