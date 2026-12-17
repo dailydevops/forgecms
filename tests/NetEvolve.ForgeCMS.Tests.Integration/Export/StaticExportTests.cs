@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Export;
 
 using System.Text;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
@@ -20,6 +21,45 @@ public class StaticExportTests
                 .Order(StringComparer.Ordinal)
                 .Select(f => $"=== {f}\n{File.ReadAllText(Path.Combine(root, f), Encoding.UTF8)}")
         );
+
+    private const string ReloadTag = "/_forgecms/reload.js";
+
+    [Test]
+    public async Task Export_InDevelopmentWithHotReload_WritesNoReloadScript(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, environment: "Development");
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Failed).IsEmpty();
+        _ = await Assert.That(result.Exported).IsNotEmpty();
+        _ = await Assert.That(Tree(host.Output)).DoesNotContain(ReloadTag);
+    }
+
+    [Test]
+    public async Task Export_WhileTheSiteServes_KeepsServedPagesAndCacheUnaffected(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await ExportHost.StartStandardAsync(
+            cancellationToken: ct,
+            environment: "Development",
+            serve: true
+        );
+        using var client = host.App.GetTestServer().CreateClient();
+
+        // Prime the page cache with the served (tagged) page, export, then serve again from the cache.
+        var before = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
+        var result = await host.ExportAsync(cancellationToken: ct);
+        var after = await client.GetStringAsync(new Uri("/about", UriKind.Relative), ct);
+        var cached = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
+
+        _ = await Assert.That(result.Failed).IsEmpty();
+        _ = await Assert.That(Tree(host.Output)).DoesNotContain(ReloadTag);
+        _ = await Assert.That(before).Contains(ReloadTag);
+        _ = await Assert.That(after).Contains(ReloadTag);
+        _ = await Assert.That(cached).IsEqualTo(before);
+    }
 
     [Test]
     public async Task Export_FixtureSite_MatchesTheSnapshot(CancellationToken ct)

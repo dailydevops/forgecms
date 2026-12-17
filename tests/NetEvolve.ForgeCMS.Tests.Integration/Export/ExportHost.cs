@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Export;
 
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -8,6 +9,7 @@ using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
@@ -38,6 +40,8 @@ internal sealed class ExportHost : IAsyncDisposable
         IReadOnlyList<SeedPage> pages,
         IReadOnlyDictionary<string, string?>? configuration = null,
         Action<IServiceCollection, RoutingHostParts>? configureServices = null,
+        string? environment = null,
+        bool serve = false,
         CancellationToken cancellationToken = default
     )
     {
@@ -48,7 +52,12 @@ internal sealed class ExportHost : IAsyncDisposable
             _ = await parts.Store.SaveAsync(item, null, cancellationToken);
         }
 
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
+        if (serve)
+        {
+            _ = builder.WebHost.UseTestServer();
+        }
+
         _ = builder.Logging.ClearProviders();
         _ = builder.Logging.AddProvider(parts.Logs).SetMinimumLevel(LogLevel.Trace);
         if (configuration is not null)
@@ -67,7 +76,14 @@ internal sealed class ExportHost : IAsyncDisposable
 
         var work = Path.Combine(Path.GetTempPath(), "forgecms-export-" + Guid.NewGuid().ToString("N"));
         _ = Directory.CreateDirectory(work);
-        return new ExportHost(builder.Build(), parts, work);
+        var app = builder.Build();
+        if (serve)
+        {
+            _ = app.MapForgeCms();
+            await app.StartAsync(cancellationToken);
+        }
+
+        return new ExportHost(app, parts, work);
     }
 
     internal static Task<ExportHost> StartStandardAsync(
@@ -75,6 +91,8 @@ internal sealed class ExportHost : IAsyncDisposable
         IReadOnlyList<SeedPage>? pages = null,
         IReadOnlyDictionary<string, string?>? configuration = null,
         Action<IServiceCollection, RoutingHostParts>? configureServices = null,
+        string? environment = null,
+        bool serve = false,
         CancellationToken cancellationToken = default
     ) =>
         StartAsync(
@@ -82,6 +100,8 @@ internal sealed class ExportHost : IAsyncDisposable
             pages ?? StandardSite.Pages(),
             configuration,
             configureServices,
+            environment,
+            serve,
             cancellationToken
         );
 
