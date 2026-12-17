@@ -8,7 +8,7 @@ ForgeCMS is a file-based, Markdown-first content management system for ASP.NET C
 
 - **Content and assets**: `IContentStore`, `IAssetStore`, `ContentItem`, `ContentPath`, `AssetPath`, with typed exceptions for conflicts and missing items.
 - **Configuration**: `SiteConfiguration`, `CollectionDefinition`, `ISiteConfigurationProvider`.
-- **Routing**: `IContentRouteIndex`, the resolutions of an address (page, overview, page-local file, redirect, not found).
+- **Routing**: `IContentRouteIndex` (including `GetListedItemsAsync`, which an implementation must provide for the publicly listed items of an overview page), the resolutions of an address (page, overview, page-local file, redirect, not found).
 - **Templates**: the slots (`SiteLayout`, `PageLayout`, `PostLayout`, `PostList`, `PostCard`, `Navigation`, `Header`, `Sidebar`, `Footer`, `NotFound`, `ThemeToggle`, `NoteDirective`), their models, `ForgeTemplate<TModel>`, `ForgeDirective<TModel>` and `IForgeTheme`.
 - **Diagnostics**: `IContentDiagnostics`, `IContentDraftCheck` and the fixed diagnostic codes.
 - **Preview**: `IPreviewAuthorizer`, which decides who may see drafts.
