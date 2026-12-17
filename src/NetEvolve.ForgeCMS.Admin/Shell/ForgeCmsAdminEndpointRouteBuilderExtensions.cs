@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Admin.Authorization;
 
@@ -41,6 +42,14 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
         // Reading Value runs the validators: no policy means no mapping.
         var policy = app.Services.GetRequiredService<IOptions<ForgeCmsAdminOptions>>().Value.Policy!;
 
+        // MapStaticAssets throws without a manifest; its documented default location is
+        // {ApplicationName}.staticwebassets.endpoints.json in AppContext.BaseDirectory. Passing that exact path keeps check and mapping in step.
+        var manifestPath = Path.Combine(
+            AppContext.BaseDirectory,
+            app.Environment.ApplicationName + ".staticwebassets.endpoints.json"
+        );
+        var hasManifest = File.Exists(manifestPath);
+
         _ = app.Map(path, branch =>
         {
             _ = branch.UseRouting();
@@ -49,6 +58,12 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
             _ = branch.UseAntiforgery();
             _ = branch.UseEndpoints(endpoints =>
             {
+                if (hasManifest)
+                {
+                    // Public on purpose: the shell needs _framework/blazor.web.js before any sign-in.
+                    _ = endpoints.MapStaticAssets(manifestPath);
+                }
+
                 _ = endpoints
                     .MapRazorComponents<AdminApp>()
                     .AddInteractiveServerRenderMode()
