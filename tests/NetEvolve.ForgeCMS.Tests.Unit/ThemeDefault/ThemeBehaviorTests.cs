@@ -39,9 +39,13 @@ public class ThemeBehaviorTests
     }
 
     [Test]
-    public async Task ThemeScript_UpdatesPressedStateOnLoadAndClick()
+    public async Task ThemeScript_UpdatesPressedStateOnLoadAndClick(CancellationToken cancellationToken)
     {
-        var script = await File.ReadAllTextAsync(Path.Combine(ThemeRender.ProjectDirectory, "wwwroot", "theme.js"));
+        cancellationToken.ThrowIfCancellationRequested();
+        var script = await File.ReadAllTextAsync(
+            Path.Combine(ThemeRender.ProjectDirectory, "wwwroot", "theme.js"),
+            cancellationToken
+        );
 
         _ = await Assert.That(script).Contains("function sync(").And.Contains("\"aria-pressed\"");
         // sync runs once on load and once after each click.
