@@ -80,4 +80,26 @@ public class StaticAssetMapTests
         _ = await Assert.That(assets["variant"]).IsEqualTo("variant");
         _ = await Assert.That(assets["empty"]).IsEqualTo("empty");
     }
+
+    [Test]
+    public async Task Host_WithTheSameAssetMappedTwice_StillRendersPages(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        const string hashed = "_content/Synthetic.Theme/theme.aaaa1111.css";
+        // The test host has no static asset manifest: the double mapping of MapStaticAssets and MapForgeCmsAdmin is built with real descriptors.
+        await using var host = await HttpHost.StartAsync(
+            a =>
+            {
+                MapAsset(a, hashed);
+                MapAsset(a, hashed);
+            },
+            cancellationToken: ct
+        );
+
+        var assets = host.Services.GetRequiredService<ResourceAssetCollection>();
+        var page = await host.GetAsync("/", cancellationToken: ct);
+
+        _ = await Assert.That(assets[Key]).IsEqualTo(hashed);
+        _ = await Assert.That(page.Status).IsEqualTo(200);
+    }
 }
