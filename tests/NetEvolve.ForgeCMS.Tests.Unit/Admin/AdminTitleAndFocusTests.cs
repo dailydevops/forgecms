@@ -122,4 +122,39 @@ public class AdminTitleAndFocusTests
         _ = await Assert.That(head.Markup).Contains("<title>Page not found - ForgeCMS Admin</title>");
         _ = await Assert.That(cut.Find("h1").GetAttribute("tabindex")).IsEqualTo("-1");
     }
+
+    private static IRenderedComponent<IComponent> RenderState(ContentTestHost host, string state) =>
+        state switch
+        {
+            "dashboard" => host.Context.Render<AdminHome>(),
+            "overview" => host.Context.Render<ContentOverviewPage>(),
+            "list" => host.Context.Render<ContentListPage>(p => p.Add(c => c.Collection, "blog")),
+            "list-unknown" => host.Context.Render<ContentListPage>(p => p.Add(c => c.Collection, "nope")),
+            "new" => host.Context.Render<ContentEditPage>(p => p.Add(c => c.Collection, "blog")),
+            "edit" => host.Context.Render<ContentEditPage>(p =>
+                p.Add(c => c.Collection, "blog").Add(c => c.Path, "blog/a.md")
+            ),
+            "edit-unknown-collection" => host.Context.Render<ContentEditPage>(p => p.Add(c => c.Collection, "nope")),
+            _ => host.Context.Render<ContentEditPage>(p =>
+                p.Add(c => c.Collection, "blog").Add(c => c.Path, "blog/missing.md")
+            ),
+        };
+
+    [Test]
+    [Arguments("dashboard")]
+    [Arguments("overview")]
+    [Arguments("list")]
+    [Arguments("list-unknown")]
+    [Arguments("new")]
+    [Arguments("edit")]
+    [Arguments("edit-unknown-collection")]
+    [Arguments("edit-unknown-item")]
+    public async Task EveryPageState_HasExactlyOneFocusableH1(string state)
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("a", "Alpha");
+        var headings = RenderState(host, state).FindAll("h1");
+        _ = await Assert.That(headings.Count).IsEqualTo(1);
+        _ = await Assert.That(headings[0].GetAttribute("tabindex")).IsEqualTo("-1");
+    }
 }
