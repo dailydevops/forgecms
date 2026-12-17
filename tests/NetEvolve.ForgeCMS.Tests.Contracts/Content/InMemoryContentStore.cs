@@ -4,7 +4,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>
 /// Thread-safe in-memory <see cref="IContentStore"/> for tests. Versions are random GUID tokens.
-/// Query ties and missing sort values are ordered last, then by path (ordinal), so results are deterministic.
+/// Sorting follows the <see cref="IContentStore"/> contract rules (ties by path, missing values last, case-insensitive titles).
 /// </summary>
 public sealed class InMemoryContentStore : IContentStore
 {
@@ -49,6 +49,11 @@ public sealed class InMemoryContentStore : IContentStore
         ct.ThrowIfCancellationRequested();
 
         ArgumentNullException.ThrowIfNull(item);
+
+        if (item.Version != expectedVersion)
+        {
+            throw new ArgumentException("item.Version must equal expectedVersion.", nameof(item));
+        }
 
         lock (_gate)
         {
@@ -108,8 +113,8 @@ public sealed class InMemoryContentStore : IContentStore
             (ContentSortField.Order, true) => withValue.OrderByDescending(i => i.Order),
             (ContentSortField.Date, false) => withValue.OrderBy(i => i.Date),
             (ContentSortField.Date, true) => withValue.OrderByDescending(i => i.Date),
-            (_, false) => withValue.OrderBy(i => i.Title, StringComparer.Ordinal),
-            (_, true) => withValue.OrderByDescending(i => i.Title, StringComparer.Ordinal),
+            (_, false) => withValue.OrderBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
+            (_, true) => withValue.OrderByDescending(i => i.Title, StringComparer.OrdinalIgnoreCase),
         };
 
         return ordered.ThenBy(i => i.Path.Value, StringComparer.Ordinal).Concat(withoutValue);
