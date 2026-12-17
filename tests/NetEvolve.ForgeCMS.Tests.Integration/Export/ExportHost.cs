@@ -9,8 +9,10 @@ using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
+using NetEvolve.ForgeCMS.Tests.Contracts.Storage;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
 using NetEvolve.ForgeCMS.Theming;
@@ -70,6 +72,7 @@ internal sealed class ExportHost : IAsyncDisposable
             .AddSingleton<IAssetStore>(new InMemoryAssetStore())
             .AddSingleton<IContentRouteIndex>(parts.Index)
             .AddSingleton<ISiteConfigurationProvider>(parts.Configuration)
+            .AddSingleton<IProtectedDirectoryProvider>(new InMemoryProtectedDirectoryProvider())
             .AddSingleton(parts.Counter);
         _ = builder.Services.AddForgeCms().AddForgeCmsTheme<TestTheme>();
         configureServices?.Invoke(builder.Services, parts);

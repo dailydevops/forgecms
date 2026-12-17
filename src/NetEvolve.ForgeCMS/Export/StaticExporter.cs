@@ -1,11 +1,13 @@
 namespace NetEvolve.ForgeCMS.Export;
 
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Routing;
 
@@ -18,6 +20,7 @@ internal sealed partial class StaticExporter(
     ReservedPathPolicy reserved,
     IConfiguration hostConfiguration,
     IHostEnvironment environment,
+    IServiceProvider services,
     ILogger<StaticExporter> logger
 )
 {
@@ -60,7 +63,7 @@ internal sealed partial class StaticExporter(
                 AppContext.BaseDirectory,
                 environment.ContentRootPath,
                 Path.GetFullPath(contentRoot, environment.ContentRootPath),
-            }
+            }.Concat(AnnouncedDirectories())
         )
         {
             var other = OutputPaths.RealPath(guarded);
@@ -78,6 +81,15 @@ internal sealed partial class StaticExporter(
             throw new ArgumentException("The output directory must not be a symbolic link.", nameof(outputDirectory));
         }
 
+        // Top level only (cheap): a directory that directly holds a site configuration is a content root.
+        if (File.Exists(Path.Combine(real, "forgecms.yaml")))
+        {
+            throw new ArgumentException(
+                "The output directory must not contain a forgecms.yaml; it looks like a content root.",
+                nameof(outputDirectory)
+            );
+        }
+
         if (Directory.Exists(full))
         {
             if (!overwrite && Directory.EnumerateFileSystemEntries(full).Any())
@@ -93,6 +105,72 @@ internal sealed partial class StaticExporter(
         }
 
         return full;
+    }
+
+    /// <summary>
+    /// The union of the directories the stores announce. Fails closed: no provider, a provider that throws, or an
+    /// entry that is null, empty or not absolute refuses the export. Messages never contain a path.
+    /// </summary>
+    private List<string> AnnouncedDirectories()
+    {
+        var result = new List<string>();
+        IProtectedDirectoryProvider[] providers;
+        try
+        {
+            providers = [.. services.GetServices<IProtectedDirectoryProvider>()];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new InvalidOperationException(
+                $"The export is refused: a protected directory provider could not be created ({LogText.Clean(ex.GetType().Name)}).",
+                ex
+            );
+        }
+
+        if (providers.Length == 0)
+        {
+            throw new InvalidOperationException(
+                $"The export is refused: no protected directory provider is registered. Register an IProtectedDirectoryProvider (a store registers one; a store without protected directories returns none)."
+            );
+        }
+
+        foreach (var provider in providers)
+        {
+            var name = LogText.Clean(provider.GetType().Name);
+            IReadOnlyCollection<string>? directories;
+            try
+            {
+                directories = provider.GetProtectedDirectories();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                throw new InvalidOperationException(
+                    $"The export is refused: protected directory provider '{name}' failed ({LogText.Clean(ex.GetType().Name)}).",
+                    ex
+                );
+            }
+
+            if (directories is null)
+            {
+                throw new InvalidOperationException(
+                    $"The export is refused: protected directory provider '{name}' returned no collection."
+                );
+            }
+
+            foreach (var directory in directories)
+            {
+                if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathRooted(directory))
+                {
+                    throw new InvalidOperationException(
+                        $"The export is refused: protected directory provider '{name}' returned an empty or relative directory."
+                    );
+                }
+
+                result.Add(directory);
+            }
+        }
+
+        return result;
     }
 
     private async Task ExportItemsAsync(CollectionDefinition collection, CancellationToken ct)
