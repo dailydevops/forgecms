@@ -1,0 +1,20 @@
+@using Microsoft.AspNetCore.Components.Forms
+@inherits LayoutComponentBase
+@inject IStringLocalizer<AdminResources> L
+@inject NavigationManager Nav
+
+<header>
+    <nav aria-label="@L["NavMain"]">
+        <a href="@Nav.BaseUri">@L["NavDashboard"]</a>
+    </nav>
+    <AuthorizeView>
+        <Authorized>
+            <span>@L["SignedInAs", context.User.Identity?.Name ?? string.Empty]</span>
+            <form method="post" action="@($"{Nav.BaseUri}sign-out")">
+                <AntiforgeryToken />
+                <button type="submit">@L["SignOut"]</button>
+            </form>
+        </Authorized>
+    </AuthorizeView>
+</header>
+<main>@Body</main>

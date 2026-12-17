@@ -1,0 +1,12 @@
+<Router AppAssembly="typeof(AdminApp).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" DefaultLayout="typeof(AdminLayout)" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(AdminLayout)"><p>@L["NotFound"]</p></LayoutView>
+    </NotFound>
+</Router>
+
+@code {
+    [Inject] private IStringLocalizer<AdminResources> L { get; set; } = default!;
+}
