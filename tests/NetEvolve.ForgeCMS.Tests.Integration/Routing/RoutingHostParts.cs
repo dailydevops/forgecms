@@ -75,6 +75,12 @@ internal sealed class RoutingHostParts
                 System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(page.Path))[..16]
             ).ToString(),
         };
+        if (page.Date is { } date)
+        {
+            // The index sorts the overview by the date of the item, as the store does.
+            meta["date"] = date.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         foreach (var (key, value) in page.FrontMatter ?? new Dictionary<string, object?>())
         {
             meta[key] = value;

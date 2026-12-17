@@ -99,25 +99,28 @@ internal sealed partial class PageModelBuilder(
         var route = target.Route;
         var collection = site.Collections.FirstOrDefault(c => c.Name == route.Collection);
         var pageSize = collection?.PageSize ?? CollectionDefinition.DefaultPageSize;
-        var result = await store
-            .QueryAsync(
-                new ContentQuery(route.Collection, pageSize, false, collection?.Sort, target.Page, route.Folder),
-                ct
-            )
+
+        // The index owns the visibility rules: it names the publicly listed items of this page and how many there are
+        // over all pages, so hidden items count for neither the page size nor the page count.
+        var listed = await index
+            .GetListedItemsAsync(route.Collection, route.Folder, collection?.Sort, target.Page, pageSize, ct)
             .ConfigureAwait(false);
-        var pageCount = Math.Max(1, (int)Math.Ceiling(result.TotalCount / (double)pageSize));
+        var pageCount = Math.Max(1, (int)Math.Ceiling(listed.TotalCount / (double)pageSize));
         if (target.Page > pageCount)
         {
             throw new ContentNotFoundException("The page is beyond the last page.");
         }
 
-        var cards = new List<PostCardModel>(result.Items.Count);
-        foreach (var item in result.Items)
+        var cards = new List<PostCardModel>(listed.Paths.Count);
+        foreach (var path in listed.Paths)
         {
-            var address = await index.GetAddressAsync(item.Path, ct).ConfigureAwait(false);
-            if (address is null || address.IsDraft)
+            // An item removed or hidden since the index answered (the watcher has not caught up yet) is skipped; the
+            // total stays as the index gave it, so such a page can be short until the next rebuild.
+            var item = await store.GetAsync(path, ct).ConfigureAwait(false);
+            var address = item is null ? null : await index.GetAddressAsync(path, ct).ConfigureAwait(false);
+            if (item is null || address is null || address.IsDraft)
             {
-                LogUnlinked(logger, LogText.Clean(item.Path.Value));
+                LogUnlinked(logger, LogText.Clean(path.Value));
                 continue;
             }
 
@@ -273,7 +276,7 @@ internal sealed partial class PageModelBuilder(
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "'{Path}' has no public address and is left out of the overview."
+        Message = "'{Path}' is no longer available or has no public address and is left out of the overview."
     )]
     private static partial void LogUnlinked(ILogger logger, string path);
 }
