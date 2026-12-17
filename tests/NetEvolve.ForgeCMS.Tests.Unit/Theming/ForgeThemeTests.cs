@@ -83,4 +83,24 @@ public class ForgeThemeTests
         await Assert
             .That(() => ForgeThemeBuilderExtensions.AddForgeCmsTheme<TestTheme>(null!))
             .Throws<ArgumentNullException>();
+
+    [Test]
+    public async Task Options_NoTheme_ReturnsNoColorModesAndNoAssetPath()
+    {
+        var options = new ForgeThemeOptions();
+
+        _ = await Assert.That(options.SupportedColorModes).IsEqualTo(ColorModes.None);
+        _ = await Assert.That(options.AssetBasePath).IsNull();
+    }
+
+    [Test]
+    public async Task Options_TwoThemes_ReturnsNoColorModesAndNoAssetPath()
+    {
+        var options = new ForgeThemeOptions();
+        options.Themes.Add(new TestTheme());
+        options.Themes.Add(new OtherTheme());
+
+        _ = await Assert.That(options.SupportedColorModes).IsEqualTo(ColorModes.None);
+        _ = await Assert.That(options.AssetBasePath).IsNull();
+    }
 }
