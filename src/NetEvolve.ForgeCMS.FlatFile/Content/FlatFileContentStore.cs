@@ -209,7 +209,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         _gate.Wait();
         try
         {
-            var next = ContentIndex.Build(_guard, _configuration.Current, _parallelism);
+            var next = ContentIndex.Build(_guard, _configuration.Current, _parallelism, _index);
             _index = next;
             foreach (var d in next.Diagnostics)
             {
