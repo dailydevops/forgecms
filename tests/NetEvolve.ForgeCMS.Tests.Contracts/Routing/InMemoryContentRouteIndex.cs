@@ -173,6 +173,45 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     }
 
     /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<UnmovedFile>> GetProspectiveUnmovedFilesAsync(
+        ContentPath path,
+        string? permalink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var unmoved = new List<UnmovedFile>();
+        var collection = _collections.FirstOrDefault(c =>
+            path.Value.StartsWith(c.Folder + "/", StringComparison.Ordinal)
+        );
+        if (
+            collection is not null
+            && DerivedRoute(collection, path.Value[(collection.Folder.Length + 1)..]) is { } derived
+            && permalink is not null
+            && IsValidPermalink(permalink)
+            && Normalize(permalink) is var moved
+            && moved != derived
+            && !IsTaken(path, derived)
+            && !IsTaken(path, moved)
+            && Name(path.Value) == "index.md"
+            && _assetNames.TryGetValue(Dir(path.Value), out var names)
+        )
+        {
+            var prefix = moved == "/" ? string.Empty : moved;
+            unmoved.AddRange(
+                names
+                    .Order(StringComparer.Ordinal)
+                    .Take(256)
+                    .Where(name => !IsValidPermalink(prefix + "/" + name))
+                    .Select(name => new UnmovedFile(name, "its moved address is not a valid address"))
+            );
+        }
+
+        return ValueTask.FromResult<IReadOnlyList<UnmovedFile>>(unmoved);
+    }
+
+    /// <inheritdoc/>
     public ValueTask<string?> GetProspectiveAddressAsync(ContentPath path, string? permalink, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -375,7 +414,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     // One trailing slash means the same as none; the root stays.
     private static string Normalize(string s) => s.Length > 1 && s[^1] == '/' ? s[..^1] : s;
 
-    private static readonly string[] Reserved = ["media", "_framework", "_content", "_blazor"];
+    private static readonly string[] Reserved = ["media", "_framework", "_content", "_blazor", "_forgecms"];
 
     // One leading slash, then non-empty segments without backslash, '?' or '#'.
     [GeneratedRegex(@"^(/[^/\\?#]+)+$")]

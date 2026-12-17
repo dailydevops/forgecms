@@ -62,4 +62,14 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
         ct.ThrowIfCancellationRequested();
         return inner.GetProspectiveCollisionsAsync(path, permalink, ct);
     }
+
+    public ValueTask<IReadOnlyList<UnmovedFile>> GetProspectiveUnmovedFilesAsync(
+        ContentPath path,
+        string? permalink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        return inner.GetProspectiveUnmovedFilesAsync(path, permalink, ct);
+    }
 }

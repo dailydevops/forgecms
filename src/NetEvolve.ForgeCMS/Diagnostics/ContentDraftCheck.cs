@@ -84,6 +84,24 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
                 );
             }
 
+            // A file that cannot follow the permalink is served nowhere after saving; saving is still possible, so it
+            // is a warning. The file name is untrusted: Clean limits control characters, markup and length.
+            foreach (var file in await index.GetProspectiveUnmovedFilesAsync(path, usable, ct).ConfigureAwait(false))
+            {
+                entries.Add(
+                    Clean(
+                        new(
+                            ContentDiagnosticSeverity.Warning,
+                            ContentDiagnosticCodes.AssetNotMoved,
+                            path.Value,
+                            null,
+                            null,
+                            $"The page-local file '{file.FileName}' does not follow the permalink '{usable}' and would not be served: {file.Reason}."
+                        )
+                    )
+                );
+            }
+
             var resolver = new LinkResolver(
                 index,
                 services.GetService<IAssetStore>(),
