@@ -65,6 +65,7 @@ public partial class ThemeContrastTests
         ("--forge-tok-number", "--forge-code-bg", 4.5),
         ("--forge-tok-title", "--forge-code-bg", 4.5),
         ("--forge-note-fg", "--forge-note-bg", 4.5),
+        ("--forge-preview-fg", "--forge-preview-bg", 4.5),
         ("--forge-control-border", "--forge-bg", 3.0),
         ("--forge-control-border", "--forge-surface", 3.0),
         ("--forge-focus", "--forge-bg", 3.0),
