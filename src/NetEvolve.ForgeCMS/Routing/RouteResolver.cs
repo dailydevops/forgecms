@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Assets;
+using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Rendering;
 
 /// <summary>
@@ -34,18 +35,30 @@ internal sealed partial class RouteResolver(
         {
             PageRoute { IsDraft: false } page => new Serve(new ContentTarget(page, address == "/")),
             SectionOverviewRoute overview => Overview(overview, address, query),
+            PageRoute { IsDraft: true } page => new Draft(
+                new Serve(new ContentTarget(page, address == "/") { IsPreview = true })
+            ),
             PageAssetRoute { IsDraft: false } file when !trailing => new ServeAsset(file.Path),
+            PageAssetRoute { IsDraft: true } file when !trailing => new Draft(new ServeAsset(file.Path)),
             RouteRedirect { IsDraft: false } redirect => Redirect(redirect, address, query),
+            RouteRedirect { IsDraft: true } redirect => Hidden(Redirect(redirect, address, query)),
             RouteNotFound => await PagedAsync(address, query, ct).ConfigureAwait(false),
             // Drafts and drafted files look like unknown addresses.
             _ => Missing.Instance,
         };
 
         // A redirect already names the final address; a served page at a trailing-slash address moves to the plain one.
-        return trailing && decision is Serve
-            ? new Moved(AddressEncoder.Path(address) + AddressEncoder.Query(query))
-            : decision;
+        var moved = trailing ? new Moved(AddressEncoder.Path(address) + AddressEncoder.Query(query)) : null;
+        return decision switch
+        {
+            Serve when moved is not null => moved,
+            Draft { Inner: Serve } when moved is not null => new Draft(moved),
+            _ => decision,
+        };
     }
+
+    // A draft only reveals itself to a permitted request; a rejected redirect stays plainly not found.
+    private static RouteDecision Hidden(RouteDecision decision) => decision is Missing ? decision : new Draft(decision);
 
     private RouteDecision Overview(SectionOverviewRoute overview, string address, IQueryCollection query)
     {
