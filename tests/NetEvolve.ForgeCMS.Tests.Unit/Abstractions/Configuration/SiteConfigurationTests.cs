@@ -1,0 +1,93 @@
+namespace NetEvolve.ForgeCMS.Tests.Unit.Abstractions.Configuration;
+
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+
+public class SiteConfigurationTests
+{
+    private static CollectionDefinition Collection(string name = "posts", string pattern = "/posts/{slug}") =>
+        new(name, "content/posts", new UrlPattern(pattern), null, "PageLayout");
+
+    [Test]
+    [Arguments("", "f", "PageLayout")]
+    [Arguments(" ", "f", "PageLayout")]
+    [Arguments("n", "/f", "PageLayout")]
+    [Arguments("n", "f\\g", "PageLayout")]
+    [Arguments("n", "", "PageLayout")]
+    [Arguments("n", "f", "")]
+    public async Task Collection_InvalidArguments_Throws(string name, string folder, string slot) =>
+        _ = await Assert
+            .That(() => new CollectionDefinition(name, folder, new UrlPattern("/{path}"), null, slot))
+            .Throws<ArgumentException>();
+
+    [Test]
+    [Arguments(0)]
+    [Arguments(-1)]
+    public async Task Collection_PageSizeNotPositive_Throws(int pageSize) =>
+        _ = await Assert
+            .That(() => new CollectionDefinition("n", "f", new UrlPattern("/{path}"), null, "s", pageSize: pageSize))
+            .Throws<ArgumentException>();
+
+    [Test]
+    public async Task Collection_Defaults()
+    {
+        var c = new CollectionDefinition("posts", "content/posts", new UrlPattern("/posts/{slug}"), null, "PageLayout");
+        _ = await Assert.That(c.Name).IsEqualTo("posts");
+        _ = await Assert.That(c.UrlPattern.Value).IsEqualTo("/posts/{slug}");
+        _ = await Assert.That(c.Folder).IsEqualTo("content/posts");
+        _ = await Assert.That(c.Sort).IsNull();
+        _ = await Assert.That(c.DefaultSlot).IsEqualTo("PageLayout");
+        _ = await Assert.That(c.Listed).IsFalse();
+        _ = await Assert.That(c.PageSize).IsNull();
+    }
+
+    [Test]
+    public async Task Collection_AllValues()
+    {
+        var sort = new ContentSort(ContentSortField.Date, SortDirection.Descending);
+        var c = new CollectionDefinition("posts", "p", new UrlPattern("/{path}"), sort, "s", true, 10);
+        _ = await Assert.That(c.Sort).IsEqualTo(sort);
+        _ = await Assert.That(c.Listed).IsTrue();
+        _ = await Assert.That(c.PageSize).IsEqualTo(10);
+    }
+
+    [Test]
+    public async Task Site_DuplicateNames_Throws() =>
+        _ = await Assert
+            .That(() => new SiteConfiguration("T", new Uri("https://example.org"), [Collection(), Collection()]))
+            .Throws<ArgumentException>();
+
+    [Test]
+    public async Task Site_NamesDifferingInCase_AreDistinct()
+    {
+        var site = new SiteConfiguration("T", new Uri("https://example.org"), [Collection("a"), Collection("A")]);
+        _ = await Assert.That(site.Collections.Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Site_NullArguments_Throw()
+    {
+        var u = new Uri("https://example.org");
+        _ = await Assert.That(() => new SiteConfiguration(null!, u, [])).Throws<ArgumentException>();
+        _ = await Assert.That(() => new SiteConfiguration("T", null!, [])).Throws<ArgumentNullException>();
+        _ = await Assert.That(() => new SiteConfiguration("T", u, null!)).Throws<ArgumentNullException>();
+    }
+
+    [Test]
+    public async Task Site_KeepsValuesAndUnknownSections()
+    {
+        var u = new Uri("https://example.org");
+        var sections = new Dictionary<string, object?> { ["custom"] = 42 };
+        var site = new SiteConfiguration("T", u, [Collection()], sections);
+        _ = await Assert.That(site.Title).IsEqualTo("T");
+        _ = await Assert.That(site.BaseUrl).IsEqualTo(u);
+        _ = await Assert.That(site.Collections.Count).IsEqualTo(1);
+        _ = await Assert.That(site.Sections["custom"]).IsEqualTo(42);
+    }
+
+    [Test]
+    public async Task Site_SectionsDefaultEmpty() =>
+        _ = await Assert
+            .That(new SiteConfiguration("T", new Uri("https://example.org"), []).Sections.Count)
+            .IsEqualTo(0);
+}
