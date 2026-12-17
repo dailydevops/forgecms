@@ -23,6 +23,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private readonly List<(string Owner, string Address)> _movedFiles = [];
     private readonly Dictionary<string, List<string>> _assetNames = new(StringComparer.Ordinal);
     private readonly List<RouteSeedSource> _collections;
+    private readonly List<ContentItem> _listed = [];
     private readonly ReservedPrefixSet _reserved;
 
     /// <summary>Initializes a new instance of the <see cref="InMemoryContentRouteIndex"/> class.</summary>
@@ -62,7 +63,145 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
 
         ApplyPermalinks(claims);
         MakeFoldersEndWithASlash();
+
+        // The publicly listed items: pages with a public address that are not drafts. Sort fields come from the
+        // page's own front matter, as the store reads them.
+        var seeds = all.ToDictionary(f => f.Path, StringComparer.Ordinal);
+        foreach (var claim in claims)
+        {
+            if (
+                claim.Result is PageRoute page
+                && _addresses.TryGetValue(claim.File, out var address)
+                && !address.IsDraft
+            )
+            {
+                var front = seeds[claim.File].FrontMatter;
+                _listed.Add(
+                    new ContentItem
+                    {
+                        Id = page.Id,
+                        Collection = page.Collection,
+                        Path = page.Path,
+                        Title =
+                            front.TryGetValue("title", out var title) && title is string text
+                                ? text
+                                : System.IO.Path.GetFileNameWithoutExtension(claim.File),
+                        Date = front.TryGetValue("date", out var date) ? ToDate(date) : null,
+                        Order = front.TryGetValue("order", out var order) ? ToOrder(order) : null,
+                    }
+                );
+            }
+        }
     }
+
+    private static DateTimeOffset? ToDate(object? value) =>
+        value switch
+        {
+            DateTimeOffset d => d,
+            string s
+                when DateTimeOffset.TryParse(
+                    s,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal,
+                    out var parsed
+                ) => parsed,
+            _ => null,
+        };
+
+    private static int? ToOrder(object? value) =>
+        value switch
+        {
+            int n => n,
+            string s when int.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out var n) => n,
+            _ => null,
+        };
+
+    /// <inheritdoc/>
+    public ValueTask<ListedItems> GetListedItemsAsync(
+        string collection,
+        ContentPath? folder,
+        ContentSort? sort,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(collection);
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, 100);
+
+        var source = _collections.FirstOrDefault(c => c.Name == collection);
+        var matches = _listed
+            .Where(i => i.Collection == collection && (folder is not { } f || InFolder(i, f.Value, source!)))
+            .ToList();
+        var skip = (long)(page - 1) * pageSize;
+        var paths =
+            skip >= matches.Count
+                ? []
+                : Sort(matches, sort ?? new ContentSort(ContentSortField.Order, SortDirection.Ascending))
+                    .Skip((int)skip)
+                    .Take(pageSize)
+                    .Select(i => i.Path)
+                    .ToList();
+        return ValueTask.FromResult(new ListedItems(paths, matches.Count));
+    }
+
+    // Folder rule of the content store query: direct pages and the index.md of the folders one level below; a
+    // {slug} collection lists every page at any depth for its collection folder only.
+    private static bool InFolder(ContentItem item, string folder, RouteSeedSource collection)
+    {
+        var path = item.Path.Value;
+        var slash = path.LastIndexOf('/', StringComparison.Ordinal);
+        var name = path[(slash + 1)..];
+        if (name.StartsWith('_', StringComparison.Ordinal) || !name.EndsWith(".md", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (collection.Pattern.Contains("{slug}", StringComparison.Ordinal))
+        {
+            return folder == collection.Folder;
+        }
+
+        var directory = path[..slash];
+        if (directory == folder)
+        {
+            return true;
+        }
+
+        var parent = directory.LastIndexOf('/', StringComparison.Ordinal);
+        return name == "index.md" && parent >= 0 && directory[..parent] == folder;
+    }
+
+    private static IEnumerable<ContentItem> Sort(List<ContentItem> items, ContentSort sort)
+    {
+        var descending = sort.Direction == SortDirection.Descending;
+        var withValue = items.Where(i => HasValue(i, sort.Field));
+        var withoutValue = items
+            .Where(i => !HasValue(i, sort.Field))
+            .OrderBy(i => i.Path.Value, StringComparer.Ordinal);
+        var ordered = (sort.Field, descending) switch
+        {
+            (ContentSortField.Order, false) => withValue.OrderBy(i => i.Order),
+            (ContentSortField.Order, true) => withValue.OrderByDescending(i => i.Order),
+            (ContentSortField.Date, false) => withValue.OrderBy(i => i.Date),
+            (ContentSortField.Date, true) => withValue.OrderByDescending(i => i.Date),
+            (_, false) => withValue.OrderBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
+            (_, true) => withValue.OrderByDescending(i => i.Title, StringComparer.OrdinalIgnoreCase),
+        };
+
+        return ordered.ThenBy(i => i.Path.Value, StringComparer.Ordinal).Concat(withoutValue);
+    }
+
+    private static bool HasValue(ContentItem item, ContentSortField field) =>
+        field switch
+        {
+            ContentSortField.Order => item.Order is not null,
+            ContentSortField.Date => item.Date is not null,
+            _ => true,
+        };
 
     private sealed record Claim(string Route, RouteResolution Result, string File, string? Permalink = null);
 

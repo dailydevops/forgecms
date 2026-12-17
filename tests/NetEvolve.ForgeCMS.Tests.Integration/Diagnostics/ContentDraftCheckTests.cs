@@ -434,6 +434,15 @@ public class ContentDraftCheckTests
         public ValueTask<string?> GetOverviewAddressAsync(string collection, CancellationToken ct) =>
             ValueTask.FromResult<string?>(null);
 
+        public ValueTask<ListedItems> GetListedItemsAsync(
+            string collection,
+            ContentPath? folder,
+            ContentSort? sort,
+            int page,
+            int pageSize,
+            CancellationToken ct
+        ) => ValueTask.FromResult(new ListedItems([], 0));
+
         public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
             ContentPath path,
             string permalink,

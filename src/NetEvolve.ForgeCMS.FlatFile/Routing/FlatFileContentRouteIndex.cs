@@ -32,7 +32,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly ReservedPrefixSet? _reserved;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
         new Dictionary<string, (FrontMatterDocument, string)>();
-    private volatile RouteTable _table = new([], [], [], [], []);
+    private volatile RouteTable _table = new([], [], [], [], [], []);
 
     /// <summary>Initializes a new instance of the <see cref="FlatFileContentRouteIndex"/> class and builds the route table.</summary>
     /// <param name="guard">The path guard of the content root.</param>
@@ -97,6 +97,54 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ArgumentNullException.ThrowIfNull(collection);
 
         return ValueTask.FromResult(_table.Overviews.GetValueOrDefault(collection));
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Cost: the listed items of every collection are kept from the build, so a call reads no file. It filters the
+    /// items of the collection by folder and sorts them with the sort of the store: O(n) for the filter and O(n log n)
+    /// for the sort over the listed items of one collection, the same work as <c>QueryAsync</c> of the flat-file store.
+    /// </remarks>
+    public ValueTask<ListedItems> GetListedItemsAsync(
+        string collection,
+        ContentPath? folder,
+        ContentSort? sort,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(collection);
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, CollectionDefinition.MaxPageSize);
+
+        if (!_table.Listed.TryGetValue(collection, out var items))
+        {
+            return ValueTask.FromResult(new ListedItems([], 0));
+        }
+
+        var definition = folder is null
+            ? null
+            : _configuration.Current.Collections.FirstOrDefault(c => c.Name == collection);
+        var matches = items
+            .Where(i =>
+                folder is not { } f
+                || (definition is not null && FlatFileContentStore.InFolder(i.Path.Value, f.Value, definition))
+            )
+            .ToList();
+        var skip = (long)(page - 1) * pageSize;
+        var paths =
+            skip >= matches.Count
+                ? []
+                : FlatFileContentStore
+                    .Sort(matches, sort ?? new ContentSort(ContentSortField.Order, SortDirection.Ascending))
+                    .Skip((int)skip)
+                    .Take(pageSize)
+                    .Select(i => i.Path)
+                    .ToList();
+        return ValueTask.FromResult(new ListedItems(paths, matches.Count));
     }
 
     /// <inheritdoc/>
@@ -394,6 +442,24 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             files.Add(page.File);
         }
 
+        // The publicly listed items per collection, with the fields the sort needs: what GetListedItemsAsync pages over.
+        var listed = new Dictionary<string, List<ContentItem>>(StringComparer.Ordinal);
+        foreach (var claim in claims)
+        {
+            if (claim.Result is PageRoute page && addresses.TryGetValue(claim.File, out var a) && !a.IsDraft)
+            {
+                var (document, version) = kept[claim.File];
+                if (!listed.TryGetValue(page.Collection, out var items))
+                {
+                    listed[page.Collection] = items = [];
+                }
+
+                items.Add(
+                    ContentIndex.ToItem(claim.File, page.Collection, document, version, false, claim.Entry.Title)
+                );
+            }
+        }
+
         return new(
             CanonicalForms.Routes(routes),
             addresses.ToDictionary(
@@ -411,7 +477,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 g => g.Key,
                 g => g.Select(c => c.Entry.Title).Order(StringComparer.Ordinal).ToArray(),
                 StringComparer.Ordinal
-            )
+            ),
+            listed
         );
     }
 
@@ -542,7 +609,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         Dictionary<string, ContentAddress> Addresses,
         Dictionary<string, string> Overviews,
         Dictionary<string, List<string>> Claimed,
-        Dictionary<string, string[]> Files
+        Dictionary<string, string[]> Files,
+        Dictionary<string, List<ContentItem>> Listed
     );
 
     private List<Claim> Claims(

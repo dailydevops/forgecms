@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS.Tests.Contracts.Routing;
 
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using TUnit.Assertions.Enums;
 
 /// <summary>
 /// Contract every <see cref="IContentRouteIndex"/> implementation must pass. It covers the lookup table of the
@@ -2652,6 +2653,287 @@ public abstract class RouteIndexContractTests
         _ = await Assert.That(await index.ResolveAsync("/files/private", default)).IsEqualTo(RouteNotFound.Instance);
         _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/files")).IsEquivalentTo(["private"]);
     }
+
+    // Publicly listed items of an overview page (GetListedItemsAsync).
+
+    private static readonly ContentSort OrderAsc = new(ContentSortField.Order, SortDirection.Ascending);
+
+    [Test]
+    public async Task Listed_ReturnsThePathsOfThePageInOrderAndTheTotal()
+    {
+        var index = await Make(
+            [Posts],
+            [F("posts/c.md", ("order", 3)), F("posts/a.md", ("order", 1)), F("posts/b.md", ("order", 2))]
+        );
+
+        var first = await index.GetListedItemsAsync("posts", null, null, 1, 2, default);
+        var second = await index.GetListedItemsAsync("posts", null, null, 2, 2, default);
+
+        _ = await Assert.That(Paths(first)).IsEquivalentTo(["posts/a.md", "posts/b.md"]);
+        _ = await Assert.That(first.TotalCount).IsEqualTo(3);
+        _ = await Assert.That(Paths(second)).IsEquivalentTo(["posts/c.md"]);
+        _ = await Assert.That(second.TotalCount).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task Listed_DraftByOwnFlagAndByCascade_AreNotListed()
+    {
+        var index = await Make(
+            [Posts],
+            [
+                F("posts/a.md"),
+                F("posts/own.md", ("draft", true)),
+                new RouteSeedFile("posts/wip/_index.md", Fm(("cascade", Fm(("draft", true))))),
+                F("posts/wip/b.md"),
+            ]
+        );
+
+        var result = await index.GetListedItemsAsync("posts", null, null, 1, 10, default);
+
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["posts/a.md"]);
+        _ = await Assert.That(result.TotalCount).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Listed_CascadeDraftOverriddenByTheItemItself_IsListed()
+    {
+        var index = await Make(
+            [Posts],
+            [
+                new RouteSeedFile("posts/wip/_index.md", Fm(("cascade", Fm(("draft", true))))),
+                F("posts/wip/b.md", ("draft", false)),
+                F("posts/wip/c.md"),
+            ]
+        );
+
+        var result = await index.GetListedItemsAsync("posts", null, null, 1, 10, default);
+
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["posts/wip/b.md"]);
+        _ = await Assert.That(result.TotalCount).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Listed_DuplicateRoute_NeitherFileIsListed()
+    {
+        var index = await Make([Posts], [F("posts/a/x.md"), F("posts/b/x.md"), F("posts/other.md")]);
+
+        var result = await index.GetListedItemsAsync("posts", null, null, 1, 10, default);
+
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["posts/other.md"]);
+        _ = await Assert.That(result.TotalCount).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Listed_PermalinkTakingTheAddressOfAnotherPage_HidesThatPageNotTheMovedOne()
+    {
+        var index = await Make([Posts], [F("posts/a.md", ("permalink", "/posts/b")), F("posts/b.md"), F("posts/c.md")]);
+
+        var result = await index.GetListedItemsAsync("posts", null, null, 1, 10, default);
+
+        // /posts/b is contested and served by nobody; the moved page stays at its derived address.
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["posts/a.md", "posts/c.md"]);
+        _ = await Assert.That(result.TotalCount).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Listed_ItemWithAPermalink_IsListedByItsFilePath()
+    {
+        var index = await Make([Posts], [F("posts/a.md", ("permalink", "/moved")), F("posts/b.md")]);
+
+        var result = await index.GetListedItemsAsync("posts", null, null, 1, 10, default);
+
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["posts/a.md", "posts/b.md"]);
+    }
+
+    [Test]
+    public async Task Listed_SectionFileAndPageLocalFiles_AreNeverItems()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/docs/_index.md", ("title", "Docs")), F("pages/docs/a/index.md"), F("pages/docs/a/pic.png")]
+        );
+
+        var result = await index.GetListedItemsAsync("pages", null, null, 1, 10, default);
+
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["pages/docs/a/index.md"]);
+    }
+
+    [Test]
+    public async Task Listed_OtherCollectionsAndUnknownCollection()
+    {
+        var index = await Make([Pages, Posts], [F("pages/a.md"), F("posts/p.md")]);
+
+        var posts = await index.GetListedItemsAsync("posts", null, null, 1, 10, default);
+        var none = await index.GetListedItemsAsync("nope", null, null, 1, 10, default);
+
+        _ = await Assert.That(Paths(posts)).IsEquivalentTo(["posts/p.md"]);
+        _ = await Assert.That(Paths(none)).IsEmpty();
+        _ = await Assert.That(none.TotalCount).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Listed_FolderOfAPathCollection_ListsDirectPagesAndSubfolderIndexPages()
+    {
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/docs/a.md", ("order", 1)),
+                F("pages/docs/b/index.md", ("order", 2)),
+                F("pages/docs/b/deep.md", ("order", 3)),
+                F("pages/docs/c/d/index.md", ("order", 4)),
+                F("pages/docs/_index.md"),
+                F("pages/other.md", ("order", 5)),
+            ]
+        );
+
+        var folder = await index.GetListedItemsAsync("pages", new ContentPath("pages/docs"), null, 1, 10, default);
+        var outside = await index.GetListedItemsAsync("pages", new ContentPath("elsewhere"), null, 1, 10, default);
+
+        _ = await Assert.That(Paths(folder)).IsEquivalentTo(["pages/docs/a.md", "pages/docs/b/index.md"]);
+        _ = await Assert.That(folder.TotalCount).IsEqualTo(2);
+        _ = await Assert.That(outside.TotalCount).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Listed_FolderOfASlugCollection_IsOnlyTheCollectionFolderAndListsEveryDepth()
+    {
+        var index = await Make([Posts], [F("posts/a.md"), F("posts/2026/b.md")]);
+
+        var root = await index.GetListedItemsAsync("posts", new ContentPath("posts"), null, 1, 10, default);
+        var sub = await index.GetListedItemsAsync("posts", new ContentPath("posts/2026"), null, 1, 10, default);
+
+        _ = await Assert.That(Paths(root)).IsEquivalentTo(["posts/2026/b.md", "posts/a.md"]);
+        _ = await Assert.That(sub.TotalCount).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Listed_Sort_TiesByPathAndMissingValuesLastInBothDirections()
+    {
+        var index = await Make(
+            [Posts],
+            [
+                F("posts/d.md", ("order", 2)),
+                F("posts/b.md", ("order", 2)),
+                F("posts/a.md", ("order", 1)),
+                F("posts/z.md"),
+                F("posts/y.md"),
+            ]
+        );
+
+        var asc = await index.GetListedItemsAsync("posts", null, OrderAsc, 1, 10, default);
+        var desc = await index.GetListedItemsAsync(
+            "posts",
+            null,
+            new ContentSort(ContentSortField.Order, SortDirection.Descending),
+            1,
+            10,
+            default
+        );
+
+        _ = await Assert
+            .That(Paths(asc))
+            .IsEquivalentTo(
+                ["posts/a.md", "posts/b.md", "posts/d.md", "posts/y.md", "posts/z.md"],
+                CollectionOrdering.Matching
+            );
+        _ = await Assert
+            .That(Paths(desc))
+            .IsEquivalentTo(
+                ["posts/b.md", "posts/d.md", "posts/a.md", "posts/y.md", "posts/z.md"],
+                CollectionOrdering.Matching
+            );
+    }
+
+    [Test]
+    public async Task Listed_SortByDate_Descending_TiesByPath()
+    {
+        var index = await Make(
+            [Posts],
+            [
+                F("posts/b.md", ("date", "2026-01-02")),
+                F("posts/a.md", ("date", "2026-01-02")),
+                F("posts/c.md", ("date", "2026-03-01")),
+                F("posts/old.md", ("date", "2025-01-01")),
+            ]
+        );
+
+        var result = await index.GetListedItemsAsync(
+            "posts",
+            null,
+            new ContentSort(ContentSortField.Date, SortDirection.Descending),
+            1,
+            10,
+            default
+        );
+
+        _ = await Assert
+            .That(Paths(result))
+            .IsEquivalentTo(["posts/c.md", "posts/a.md", "posts/b.md", "posts/old.md"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Listed_SortByTitle_IgnoresCase()
+    {
+        var index = await Make(
+            [Posts],
+            [
+                F("posts/1.md", ("title", "banana")),
+                F("posts/2.md", ("title", "Apple")),
+                F("posts/3.md", ("title", "cherry")),
+            ]
+        );
+
+        var result = await index.GetListedItemsAsync(
+            "posts",
+            null,
+            new ContentSort(ContentSortField.Title, SortDirection.Ascending),
+            1,
+            10,
+            default
+        );
+
+        _ = await Assert
+            .That(Paths(result))
+            .IsEquivalentTo(["posts/2.md", "posts/1.md", "posts/3.md"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Listed_PageBeyondTheLast_IsEmptyWithTheRealTotal()
+    {
+        var index = await Make([Posts], [F("posts/a.md"), F("posts/b.md"), F("posts/c.md")]);
+
+        var result = await index.GetListedItemsAsync("posts", null, null, 3, 2, default);
+        var huge = await index.GetListedItemsAsync("posts", null, null, int.MaxValue, 100, default);
+
+        _ = await Assert.That(Paths(result)).IsEmpty();
+        _ = await Assert.That(result.TotalCount).IsEqualTo(3);
+        _ = await Assert.That(Paths(huge)).IsEmpty();
+        _ = await Assert.That(huge.TotalCount).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task Listed_InvalidArguments_Throw()
+    {
+        var index = await Make([Posts], [F("posts/a.md")]);
+
+        _ = await Assert
+            .That(async () => await index.GetListedItemsAsync("posts", null, null, 0, 10, default))
+            .Throws<ArgumentOutOfRangeException>();
+        _ = await Assert
+            .That(async () => await index.GetListedItemsAsync("posts", null, null, 1, 0, default))
+            .Throws<ArgumentOutOfRangeException>();
+        _ = await Assert
+            .That(async () => await index.GetListedItemsAsync("posts", null, null, 1, 101, default))
+            .Throws<ArgumentOutOfRangeException>();
+        _ = await Assert
+            .That(async () => await index.GetListedItemsAsync(null!, null, null, 1, 10, default))
+            .Throws<ArgumentNullException>();
+        _ = await Assert
+            .That((await index.GetListedItemsAsync("posts", null, null, 1, 100, default)).TotalCount)
+            .IsEqualTo(1);
+    }
+
+    private static string[] Paths(ListedItems result) => [.. result.Paths.Select(p => p.Value)];
 
     private ValueTask<IContentRouteIndex> Make(
         IReadOnlyList<RouteSeedSource> collections,
