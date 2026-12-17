@@ -21,8 +21,11 @@ internal static class PageCacheKeys
 
     internal static string Section(string contentPath) => $"forge:section:{Uri.EscapeDataString(contentPath)}";
 
-    /// <summary>Gets the key of a target, or <see langword="null"/> when the target is never cached.</summary>
-    internal static string? KeyOf(RenderTarget target)
+    /// <summary>
+    /// Gets the key of a target, or <see langword="null"/> when the target is never cached. The environment name is part of
+    /// the key, so HTML rendered in one environment (for example <c>Development</c>) is never served in another.
+    /// </summary>
+    internal static string? KeyOf(RenderTarget target, string? environment = null)
     {
         var identity = target switch
         {
@@ -32,7 +35,12 @@ internal static class PageCacheKeys
         };
         return identity is null
             ? null
-            : "forge:page:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+            : "forge:page:"
+                + Convert.ToHexString(
+                    SHA256.HashData(
+                        Encoding.UTF8.GetBytes(environment is null ? identity : $"{environment}\0{identity}")
+                    )
+                );
     }
 
     /// <summary>

@@ -32,4 +32,11 @@ public sealed class ForgeCmsOptions
     /// case-insensitively. The admin area needs no entry.
     /// </summary>
     public IList<string> ReservedPrefixes { get; } = [];
+
+    /// <summary>
+    /// Gets or sets whether the browser reloads a page when content changes. <see langword="null"/> (the default) means
+    /// on in <c>Development</c>. Outside <c>Development</c> the feature does not exist: the value is ignored (forced off,
+    /// with a warning when it is <see langword="true"/>), neither the endpoint nor the script is available.
+    /// </summary>
+    public bool? EnableHotReload { get; set; }
 }

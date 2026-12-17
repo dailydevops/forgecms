@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.Routing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.HotReload;
 
 /// <summary>Maps the public ForgeCMS request path.</summary>
 public static class ForgeCmsEndpointRouteBuilderExtensions
@@ -17,6 +18,7 @@ public static class ForgeCmsEndpointRouteBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
 
+        HotReloadEndpoints.Map(app);
         return app.MapFallback("{*path}", static context =>
                 context
                     .RequestServices.GetRequiredService<ForgeCmsEndpoint>()
