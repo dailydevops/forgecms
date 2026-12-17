@@ -89,6 +89,13 @@ internal static class PermalinkRules
     internal static string Normalize(string permalink) =>
         permalink.Length > 1 && permalink[^1] == '/' ? permalink[..^1] : permalink;
 
+    /// <summary>The address a page-local file gets when its page has the given permalink: <c>&lt;permalink&gt;/&lt;file&gt;</c>.</summary>
+    /// <param name="permalink">The normalized valid permalink of the page.</param>
+    /// <param name="fileName">The file name.</param>
+    /// <returns>The address; it is not necessarily valid, check it with <see cref="Check"/>.</returns>
+    internal static string MovedAddress(string permalink, string fileName) =>
+        (permalink == "/" ? string.Empty : permalink) + "/" + fileName;
+
     /// <summary>Formats a value for a log message: control characters are escaped, long values are cut.</summary>
     /// <param name="value">The front matter value.</param>
     /// <returns>A single-line, quoted representation.</returns>
