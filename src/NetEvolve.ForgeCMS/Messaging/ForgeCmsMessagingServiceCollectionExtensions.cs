@@ -1,9 +1,10 @@
 namespace NetEvolve.ForgeCMS.Messaging;
 
 using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.Pulse;
 
 internal static class ForgeCmsMessagingServiceCollectionExtensions
 {
-    // Stub, filled by the issue that owns this feature folder.
-    internal static IServiceCollection AddForgeMessaging(this IServiceCollection services) => services;
+    internal static IServiceCollection AddForgeMessaging(this IServiceCollection services) =>
+        services.AddPulse().AddNetEvolveForgeCMSPulseHandlers();
 }
