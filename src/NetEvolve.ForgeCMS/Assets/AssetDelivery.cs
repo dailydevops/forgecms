@@ -20,7 +20,12 @@ internal sealed partial class AssetDelivery(
 )
 {
     /// <summary>Delivers the asset; returns <see langword="false"/> (nothing written) when there is none to deliver.</summary>
-    internal async Task<bool> DeliverAsync(HttpContext context, AssetPath path, CancellationToken ct)
+    internal async Task<bool> DeliverAsync(
+        HttpContext context,
+        AssetPath path,
+        CancellationToken ct,
+        bool preview = false
+    )
     {
         ct.ThrowIfCancellationRequested();
         AssetHandle? handle;
@@ -47,11 +52,14 @@ internal sealed partial class AssetDelivery(
 
         var response = context.Response;
         var maxAge = (long)Math.Max(0, options.Value.AssetCacheMaxAge.TotalSeconds);
-        response.Headers.CacheControl = $"public, max-age={maxAge}, must-revalidate";
+        response.Headers.CacheControl = preview ? "no-store, private" : $"public, max-age={maxAge}, must-revalidate";
         response.Headers.XContentTypeOptions = "nosniff";
-        var etag = new EntityTagHeaderValue(
-            $"\"{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(handle.Info.Version.Value)).AsSpan(0, 16))}\""
-        );
+        // A preview carries no validators: no ETag, no Last-Modified, so no conditional answer.
+        var etag = preview
+            ? null
+            : new EntityTagHeaderValue(
+                $"\"{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(handle.Info.Version.Value)).AsSpan(0, 16))}\""
+            );
         // Only the unit "bytes" is defined; the framework would apply a range of any other unit to the bytes.
         if (
             context.Request.Headers.Range.Count > 0
@@ -67,7 +75,7 @@ internal sealed partial class AssetDelivery(
                 stream,
                 mediaType,
                 inline ? null : FileName(path),
-                handle.Info.LastModified,
+                preview ? null : handle.Info.LastModified,
                 etag,
                 enableRangeProcessing: true
             )

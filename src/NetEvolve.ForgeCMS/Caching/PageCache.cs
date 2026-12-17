@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Caching;
 
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
@@ -10,7 +11,12 @@ using NetEvolve.ForgeCMS.Rendering;
 /// The page cache on <see cref="HybridCache"/>. A cache failure renders without the cache and logs; an exception of the
 /// render itself is not a cache failure and is passed on, so it is never cached.
 /// </summary>
-internal sealed partial class PageCache(HybridCache cache, IOptions<ForgeCmsOptions> options, ILogger<PageCache> logger)
+internal sealed partial class PageCache(
+    HybridCache cache,
+    IOptions<ForgeCmsOptions> options,
+    IHostEnvironment environment,
+    ILogger<PageCache> logger
+)
 {
     // "Until invalidated": HybridCache has no unlimited expiration, so entries get a very long one.
     private static readonly TimeSpan UntilInvalidated = TimeSpan.FromDays(365);
@@ -29,7 +35,7 @@ internal sealed partial class PageCache(HybridCache cache, IOptions<ForgeCmsOpti
     {
         ct.ThrowIfCancellationRequested();
         var duration = options.Value.PageCacheDuration ?? UntilInvalidated;
-        var key = PageCacheKeys.KeyOf(target);
+        var key = PageCacheKeys.KeyOf(target, environment.EnvironmentName);
         if (key is null || duration <= TimeSpan.Zero)
         {
             return await render(ct).ConfigureAwait(false);

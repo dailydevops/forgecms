@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.Rendering;
 using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
@@ -29,14 +30,13 @@ internal sealed partial class PageRenderer(
             }
         );
 
+        var root = services.GetService<IRootComponentProvider>()?.Root ?? typeof(ForgeTemplate);
         var renderer = new HtmlRenderer(services, loggers);
         await using (renderer.ConfigureAwait(false))
         {
             var html = await renderer
                 .Dispatcher.InvokeAsync(async () =>
-                    (
-                        await renderer.RenderComponentAsync<ForgeTemplate>(parameters).ConfigureAwait(false)
-                    ).ToHtmlString()
+                    (await renderer.RenderComponentAsync(root, parameters).ConfigureAwait(false)).ToHtmlString()
                 )
                 .ConfigureAwait(false);
             Report(warnings);

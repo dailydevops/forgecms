@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 /// <summary>The request path prefixes that ForgeCMS never renders: the fixed list plus the host's own.</summary>
 internal sealed partial class ReservedPathPolicy
 {
-    private static readonly string[] Fixed = ["/media", "/_framework", "/_content", "/_blazor"];
+    private static readonly string[] Fixed = ["/media", "/_framework", "/_content", "/_blazor", "/_forgecms"];
 
     private readonly string[] _prefixes;
 
