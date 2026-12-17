@@ -17,22 +17,22 @@ public class ForgeCmsOptionsDefaultsTests
     }
 
     [Test]
-    public async Task Title_Format_IsPageTitleEnDashSiteTitle(CancellationToken ct)
+    public async Task Title_IsThePlainPageTitle(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
-        _ = await Assert.That(PageTitles.Compose(" About ", "Site", false)).IsEqualTo("About \u2013 Site");
-        _ = await Assert.That(PageTitles.Compose("About", "Site", true)).IsEqualTo("Site");
+        _ = await Assert.That(PageTitles.Plain(" About ", false)).IsEqualTo("About");
+        _ = await Assert.That(PageTitles.Plain("About", true)).IsEmpty();
     }
 
     [Test]
     [Arguments(null)]
     [Arguments("")]
     [Arguments("   ")]
-    public async Task Title_WithoutPageTitle_IsTheSiteTitle(string? page, CancellationToken ct)
+    public async Task Title_WithoutPageTitle_IsEmpty(string? page, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
-        _ = await Assert.That(PageTitles.Compose(page, "Site", false)).IsEqualTo("Site");
+        _ = await Assert.That(PageTitles.Plain(page, false)).IsEmpty();
     }
 }

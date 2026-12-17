@@ -1,11 +1,9 @@
 namespace NetEvolve.ForgeCMS.Rendering;
 
-/// <summary>Composes the document title.</summary>
+/// <summary>Chooses the page title handed to the theme; the theme composes the document title.</summary>
 internal static class PageTitles
 {
-    /// <summary>
-    /// Returns <c>page title – site title</c>, or the site title alone on the start page and for a page without a title.
-    /// </summary>
-    internal static string Compose(string? pageTitle, string siteTitle, bool isStart) =>
-        isStart || string.IsNullOrWhiteSpace(pageTitle) ? siteTitle : $"{pageTitle.Trim()} \u2013 {siteTitle}";
+    /// <summary>Returns the trimmed page title, or an empty string on the start page and for a page without a title.</summary>
+    internal static string Plain(string? pageTitle, bool isStart) =>
+        isStart || string.IsNullOrWhiteSpace(pageTitle) ? string.Empty : pageTitle.Trim();
 }

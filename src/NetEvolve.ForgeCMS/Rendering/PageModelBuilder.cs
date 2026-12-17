@@ -39,13 +39,13 @@ internal sealed partial class PageModelBuilder(
         {
             ContentTarget c => await ContentAsync(c, site, expander, ct).ConfigureAwait(false),
             OverviewTarget o => await OverviewAsync(o, site, expander, ct).ConfigureAwait(false),
-            NotFoundTarget n => ("Not found", false, Slot(typeof(NotFound), new NotFoundModel(n.RequestedPath))),
+            NotFoundTarget n => (null, false, Slot(typeof(NotFound), new NotFoundModel(n.RequestedPath))),
             _ => throw new ArgumentException("Unknown render target.", nameof(target)),
         };
 
         var (header, footer, sidebar) = await MenusAsync(site, ct).ConfigureAwait(false);
         return new SiteLayoutModel(
-            PageTitles.Compose(title, site.Title, isStart),
+            PageTitles.Plain(title, isStart),
             site.Title,
             site.Language,
             content,

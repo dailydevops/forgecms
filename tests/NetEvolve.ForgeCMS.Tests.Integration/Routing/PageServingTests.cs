@@ -27,7 +27,7 @@ public class PageServingTests
         _ = await Assert.That(response.Status).IsEqualTo(200);
         _ = await Assert.That(response.Header("Content-Type")).IsEqualTo("text/html; charset=utf-8");
         _ = await Assert.That(response.Body).StartsWith("<!DOCTYPE html><html lang=\"en-US\">");
-        _ = await Assert.That(response.Body).Contains("<title>About us &#x2013; Synthetic Site</title>");
+        _ = await Assert.That(response.Body).Contains("<title>About us</title>");
         _ = await Assert.That(response.Body).Contains("<h1>About us</h1>");
         _ = await Assert.That(response.Body).Contains("<strong>world</strong>");
     }
@@ -70,7 +70,7 @@ public class PageServingTests
     }
 
     [Test]
-    public async Task Page_StartPage_UsesTheSiteTitleAlone(CancellationToken ct)
+    public async Task Page_StartPage_HasAnEmptyPageTitle(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(ct: ct);
@@ -78,19 +78,19 @@ public class PageServingTests
         var response = await host.GetAsync("/", cancellationToken: ct);
 
         _ = await Assert.That(response.Status).IsEqualTo(200);
-        _ = await Assert.That(response.Body).Contains("<title>Synthetic Site</title>");
+        _ = await Assert.That(response.Body).Contains("<title></title>").And.Contains("<h1>Synthetic Site</h1>");
         _ = await Assert.That(response.Body).Contains("Start page body");
     }
 
     [Test]
-    public async Task Page_WithoutTitle_UsesTheSiteTitleAlone(CancellationToken ct)
+    public async Task Page_WithoutTitle_HasAnEmptyPageTitle(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync([new SeedPage("pages/blank.md", " ", "x")], ct: ct);
 
         var response = await host.GetAsync("/blank", cancellationToken: ct);
 
-        _ = await Assert.That(response.Body).Contains("<title>Synthetic Site</title>");
+        _ = await Assert.That(response.Body).Contains("<title></title>").And.Contains("<h1>Synthetic Site</h1>");
     }
 
     [Test]
@@ -102,6 +102,7 @@ public class PageServingTests
         var response = await host.GetAsync("/nothing/here", cancellationToken: ct);
 
         _ = await Assert.That(response.Status).IsEqualTo(404);
+        _ = await Assert.That(response.Body).Contains("<title></title>");
         _ = await Assert.That(response.Body).Contains("<h1>Not found</h1>");
         _ = await Assert.That(response.Body).Contains("<p class=\"path\">/nothing/here</p>");
         _ = await Assert.That(response.Header("Cache-Control")).IsEqualTo("no-store");
@@ -201,7 +202,7 @@ public class PageServingTests
         var response = await host.GetAsync("/posts", cancellationToken: ct);
 
         _ = await Assert.That(response.Status).IsEqualTo(200);
-        _ = await Assert.That(response.Body).Contains("<title>All posts &#x2013; Synthetic Site</title>");
+        _ = await Assert.That(response.Body).Contains("<title>All posts</title>");
         _ = await Assert.That(response.Body).Contains("<div class=\"intro\"><p>Intro <strong>text</strong></p>");
         _ = await Assert.That(response.Body).Contains("<a href=\"/posts/post-5\">Post 5</a>");
         _ = await Assert.That(response.Body).Contains("<p>Summary 5</p>");
