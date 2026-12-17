@@ -48,6 +48,12 @@ internal sealed class WatcherHarness : IAsyncDisposable
 
     public FlatFileFixture Fixture { get; }
 
+    /// <summary>Sets a hook that runs on every file watch the watcher opens, with the number of the call (it may throw).</summary>
+    public Action<int> OnWatch
+    {
+        set => _changes.OnWatch = value;
+    }
+
     /// <summary>The services; built when first used, so files written before are part of the stores' first index.</summary>
     public ServiceProvider Services => _services ??= Build();
 

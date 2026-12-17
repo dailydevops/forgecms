@@ -187,4 +187,92 @@ public class ContentRootWatcherResilienceTests
 
         _ = await Assert.That(events[0].Path.Value).IsEqualTo("docs/p.md");
     }
+
+    [Test]
+    public async Task UnreadableFolder_IsWarnedAbout_AndTheWatcherRecoversWhenItIsReadable(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var h = new WatcherHarness();
+        h.Write("docs/locked/x.md", Doc);
+        _ = await h.StartAsync(ct);
+
+        var locked = Path.Combine(h.Fixture.Root, "docs/locked");
+        using (Permissions.Deny(locked))
+        {
+            h.Trigger();
+            await h.WaitForLogAsync(LogLevel.Warning, "failed. Keeping the last state and trying again");
+        }
+
+        h.Write("docs/b.md", Doc);
+        var events = await h.Content.WaitAsync(e => e.Any(x => x.Path.Value == "docs/b.md"), WatcherHarness.Timeout);
+
+        _ = await Assert.That(events.Any(e => e.Path.Value == "docs/b.md")).IsTrue();
+    }
+
+    [Test]
+    public async Task UnreadableFile_FailsTheRebuild_IsWarnedAbout_AndIsReportedWhenReadable(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var h = new WatcherHarness();
+        _ = await h.StartAsync(ct);
+
+        h.Fixture.Write("docs/secret.md", Doc);
+        using (Permissions.Deny(Path.Combine(h.Fixture.Root, "docs/secret.md")))
+        {
+            h.Trigger();
+            await h.WaitForLogAsync(LogLevel.Warning, "'docs/secret.md' is unreadable or still being written");
+        }
+
+        h.Trigger();
+        var events = await h.Content.WaitAsync(
+            e => e.Any(x => x.Path.Value == "docs/secret.md"),
+            WatcherHarness.Timeout
+        );
+
+        _ = await Assert.That(events.Any(e => e.Path.Value == "docs/secret.md")).IsTrue();
+    }
+
+    [Test]
+    public async Task UnreadableConfigurationFile_IsWarnedAbout_AndContentStillFlows(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var h = await new WatcherHarness().StartAsync(ct);
+
+        using (Permissions.Deny(Path.Combine(h.Fixture.Root, "forgecms.yaml")))
+        {
+            h.Write("docs/a.md", Doc);
+            await h.WaitForLogAsync(LogLevel.Warning, "'forgecms.yaml' is unreadable or still being written");
+        }
+
+        _ = await h.Content.WaitAsync(e => e.Any(x => x.Path.Value == "docs/a.md"), WatcherHarness.Timeout);
+    }
+
+    [Test]
+    public async Task FailingFileWatch_IsRetried_AndAContentRootLostInBetweenIsCaughtUp(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var h = new WatcherHarness();
+        h.Write("docs/a.md", Doc);
+        h.OnWatch = call =>
+        {
+            switch (call)
+            {
+                case 1:
+                    throw new IOException("watch failed");
+                case 2:
+                    Directory.Delete(h.Fixture.Root, recursive: true); // lost right after the watch was opened
+                    break;
+                default:
+                    break;
+            }
+        };
+
+        _ = await h.StartAsync(ct);
+        await h.WaitForLogAsync(LogLevel.Warning, "failed. Keeping the last state and trying again");
+        await h.WaitForLogAsync(LogLevel.Warning, "is missing or cannot be read");
+        Restore(h, "docs/a.md", "docs/b.md");
+        var events = await h.Content.WaitAsync(e => e.Count == 1, WatcherHarness.Timeout);
+
+        _ = await Assert.That(events[0].Path.Value).IsEqualTo("docs/b.md");
+    }
 }

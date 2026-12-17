@@ -116,4 +116,68 @@ public class AssetSnapshotTests
         _ = await Assert.That(changes.Single().Kind).IsEqualTo(ChangeKind.Deleted);
         _ = await Assert.That(changes.Single().Path).IsEqualTo("docs/g/pic.png");
     }
+
+    [Test]
+    public async Task FilesInSubfolders_AreWatched(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        var snapshot = new AssetSnapshot(new PathGuard(fixture.Root));
+        snapshot.Baseline([]);
+
+        fixture.Write("media/sub/deep/a.png", "x");
+        var changes = snapshot.Scan([], []);
+
+        _ = await Assert.That(changes.Single().Path).IsEqualTo("media/sub/deep/a.png");
+        _ = await Assert.That(changes.Single().Kind).IsEqualTo(ChangeKind.Created);
+    }
+
+    [Test]
+    public async Task DeletedCompanion_IsAnUpdateOfTheAsset(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("media/a.png", "x");
+        fixture.Write("media/a.png.meta.json", "{}");
+        var snapshot = new AssetSnapshot(new PathGuard(fixture.Root));
+        snapshot.Baseline([]);
+
+        File.Delete(Full(fixture, "media/a.png.meta.json"));
+        var changes = snapshot.Scan([], []);
+
+        _ = await Assert.That(changes.Single().Path).IsEqualTo("media/a.png");
+        _ = await Assert.That(changes.Single().Kind).IsEqualTo(ChangeKind.Updated);
+    }
+
+    [Test]
+    public async Task PageAssetOutsideTheContentRoot_IsIgnored(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        var snapshot = new AssetSnapshot(new PathGuard(fixture.Root));
+        var unreadable = new List<string>();
+
+        var changes = snapshot.Scan(["../outside.png"], unreadable);
+
+        _ = await Assert.That(changes.Count).IsEqualTo(0);
+        _ = await Assert.That(unreadable.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task MediaFolderThatCannotBeListed_DoesNotThrow_AndIsWatchedAgainWhenItCan(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("media/a.png", "x");
+        var snapshot = new AssetSnapshot(new PathGuard(fixture.Root));
+        snapshot.Baseline([]);
+        var media = Full(fixture, "media");
+
+        using (Permissions.Deny(media))
+        {
+            _ = await Assert.That(snapshot.Scan([], [])).IsNotNull();
+        }
+
+        _ = await Assert.That(snapshot.Scan([], []).Single().Kind).IsEqualTo(ChangeKind.Created);
+    }
 }
