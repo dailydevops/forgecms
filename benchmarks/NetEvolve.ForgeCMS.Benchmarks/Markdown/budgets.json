@@ -1,0 +1,4 @@
+{
+  "ParseAndRender": { "maxAllocatedBytes": 450000, "maxMeanNanoseconds": 4000000 },
+  "CachedRender": { "maxAllocatedBytes": 1200, "maxMeanNanoseconds": 15000 }
+}
