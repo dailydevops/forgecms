@@ -10,6 +10,7 @@ using NetEvolve.ForgeCMS.HotReload;
 using NetEvolve.ForgeCMS.Http;
 using NetEvolve.ForgeCMS.Markdown;
 using NetEvolve.ForgeCMS.Messaging;
+using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.SecurityHeaders;
 using NetEvolve.ForgeCMS.Templates;
@@ -42,6 +43,7 @@ public static class ForgeCmsServiceCollectionExtensions
             .AddForgeRouting()
             .AddForgeAssets()
             .AddForgeHttp()
+            .AddForgePreview()
             .AddForgeMessaging()
             .AddForgeHotReload()
             .AddForgeExport()
