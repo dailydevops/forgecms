@@ -336,7 +336,7 @@ public class FlatFileDiagnosticsTests
     {
         ct.ThrowIfCancellationRequested();
         using var fixture = new FlatFileFixture(OneCollection);
-        fixture.Write("docs/guide/index.md", "---\ntitle: G\n---\n![pic](guide/pic.png) ![nope](guide/nope.png)\n");
+        fixture.Write("docs/guide/index.md", "---\ntitle: G\n---\n![pic](pic.png) ![nope](nope.png)\n");
         fixture.Write("docs/guide/pic.png", "x");
         var diagnostics = Diagnostics(fixture);
 

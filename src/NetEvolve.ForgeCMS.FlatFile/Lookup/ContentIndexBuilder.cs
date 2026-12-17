@@ -124,7 +124,7 @@ public static partial class ContentIndexBuilder
                 }
                 else
                 {
-                    permalink = (string)rawPermalink!;
+                    permalink = PermalinkRules.Normalize((string)rawPermalink!);
                 }
             }
 

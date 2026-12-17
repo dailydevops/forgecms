@@ -28,9 +28,18 @@ internal sealed partial class RouteResolver(
             return Rejected.Instance;
         }
 
-        var trailing = path.Length > 1 && path[^1] == '/';
-        var address = trailing ? path.TrimEnd('/') : path;
+        // The index owns the canonical form and answers the other form with a redirect. Only when it knows the path
+        // not at all, slashes at the end are cut (several slashes, a paging address) and the rest is looked up once.
+        var address = path;
         var resolution = await index.ResolveAsync(address, ct).ConfigureAwait(false);
+        var trailing = false;
+        if (resolution is RouteNotFound && path.Length > 1 && path[^1] == '/')
+        {
+            trailing = true;
+            address = path.TrimEnd('/');
+            resolution = await index.ResolveAsync(address, ct).ConfigureAwait(false);
+        }
+
         var decision = resolution switch
         {
             PageRoute { IsDraft: false } page => new Serve(new ContentTarget(page, address == "/")),
@@ -47,7 +56,7 @@ internal sealed partial class RouteResolver(
             _ => Missing.Instance,
         };
 
-        // A redirect already names the final address; a served page at a trailing-slash address moves to the plain one.
+        // A redirect already names the final address; a served page found only after cutting slashes moves to that address.
         var moved = trailing ? new Moved(AddressEncoder.Path(address) + AddressEncoder.Query(query)) : null;
         return decision switch
         {
@@ -89,12 +98,14 @@ internal sealed partial class RouteResolver(
         return new Serve(new OverviewTarget(overview, address, page, address == "/"));
     }
 
+    // The target is checked again: a path on this site with at most one trailing slash that is no reserved path and
+    // not the address itself. That the target is final (no second redirect) is guaranteed by the index.
     private RouteDecision Redirect(RouteRedirect redirect, string address, IQueryCollection query)
     {
         var target = redirect.Target;
         if (
             !RequestPaths.IsAcceptable(target)
-            || (target.Length > 1 && target[^1] == '/')
+            || target.EndsWith("//", StringComparison.Ordinal)
             || reserved.IsReserved(target)
             || target == address
         )
@@ -119,7 +130,8 @@ internal sealed partial class RouteResolver(
         }
 
         var segment = address[(segmentAt + 1)..numberAt];
-        var baseAddress = segmentAt == 0 ? "/" : address[..segmentAt];
+        // An overview is a folder: its address ends with a slash.
+        var baseAddress = segmentAt == 0 ? "/" : address[..segmentAt] + "/";
         if (
             await index.ResolveAsync(baseAddress, ct).ConfigureAwait(false) is not SectionOverviewRoute overview
             || Find(overview.Collection) is not { PagingStyle: PagingStyle.Path } collection

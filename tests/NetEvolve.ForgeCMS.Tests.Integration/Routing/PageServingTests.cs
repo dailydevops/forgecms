@@ -147,8 +147,8 @@ public class PageServingTests
         var header = Between(response.Body, "<header>", "</header>");
         var sidebar = Between(response.Body, "<aside>", "</aside>");
         var footer = Between(response.Body, "<footer>", "</footer>");
-        _ = await Assert.That(header).Contains("<a href=\"/posts\">All posts</a>");
-        _ = await Assert.That(sidebar).Contains("<a href=\"/posts\">All posts</a>");
+        _ = await Assert.That(header).Contains("<a href=\"/posts/\">All posts</a>");
+        _ = await Assert.That(sidebar).Contains("<a href=\"/posts/\">All posts</a>");
         _ = await Assert.That(footer).DoesNotContain("/posts");
         _ = await Assert.That(footer).Contains("<a href=\"/\">Welcome</a>");
         _ = await Assert.That(header).DoesNotContain("href=\"/\"");
@@ -199,7 +199,7 @@ public class PageServingTests
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(ct: ct);
 
-        var response = await host.GetAsync("/posts", cancellationToken: ct);
+        var response = await host.GetAsync("/posts/", cancellationToken: ct);
 
         _ = await Assert.That(response.Status).IsEqualTo(200);
         _ = await Assert.That(response.Body).Contains("<title>All posts</title>");
@@ -217,7 +217,7 @@ public class PageServingTests
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync([new SeedPage("posts/a.md", "A", "x", null, StandardSite.Day)], ct: ct);
 
-        var response = await host.GetAsync("/posts", cancellationToken: ct);
+        var response = await host.GetAsync("/posts/", cancellationToken: ct);
 
         _ = await Assert.That(response.Body).Contains("<a href=\"/posts/a\">A</a><time>2026-03-01</time><p></p>");
     }
@@ -240,7 +240,7 @@ public class PageServingTests
             ct: ct
         );
 
-        var response = await host.GetAsync("/posts", cancellationToken: ct);
+        var response = await host.GetAsync("/posts/", cancellationToken: ct);
 
         _ = await Assert.That(response.Body).Contains("Live");
         _ = await Assert.That(response.Body).DoesNotContain("Work in progress");
@@ -263,7 +263,7 @@ public class PageServingTests
             ct: ct
         );
 
-        var overview = await host.GetAsync("/posts", cancellationToken: ct);
+        var overview = await host.GetAsync("/posts/", cancellationToken: ct);
         var page = await host.GetAsync("/posts/x", cancellationToken: ct);
 
         _ = await Assert.That(overview.Body).DoesNotContain("<script>").And.DoesNotContain("<img src=x");
