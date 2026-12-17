@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>
@@ -114,6 +115,56 @@ public interface IContentRouteIndex
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="collection"/> is <see langword="null"/>.</exception>
     ValueTask<string?> GetOverviewAddressAsync(string collection, CancellationToken ct);
+
+    /// <summary>
+    /// Gets one page of the publicly listed items of an overview: the paths of the items in the requested order and
+    /// the number of listed items over all pages. The index owns the visibility rules, so a caller that pages through
+    /// this result never counts an item that a visitor cannot reach.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Publicly listed: the item is a page with a public address (<see cref="GetAddressAsync"/> does not return
+    /// <see langword="null"/>; a route claimed by more than one file is not served and does not count), it is not a
+    /// draft (its own <c>draft</c> flag or the <c>cascade</c> of a section above, exactly as <see cref="ContentAddress.IsDraft"/>
+    /// tells: a page that sets <c>draft: false</c> itself is listed although a cascade says otherwise) and it belongs to
+    /// <paramref name="collection"/>. A section file (<c>_index.md</c>) is never an item. An item with a permalink is
+    /// listed; the path returned is that of its file, not its address.
+    /// </para>
+    /// <para>
+    /// Folder: the same rule as <see cref="ContentQuery.Folder"/> of <see cref="IContentStore.QueryAsync"/>.
+    /// <see langword="null"/> lists the whole collection (every depth); otherwise the items of the section overview of
+    /// that folder (see <see cref="ContentQuery"/> for <c>{path}</c> and <c>{slug}</c> collections). A folder outside the
+    /// collection lists nothing.
+    /// </para>
+    /// <para>
+    /// Order: the sort rules of <see cref="IContentStore"/>, so that an overview without hidden items is ordered as
+    /// the store orders it: ties by path (ordinal, ascending in both directions), items without a value for
+    /// <c>Order</c> or <c>Date</c> last (ordered by path), titles compared ignoring case.
+    /// </para>
+    /// <para>
+    /// A page beyond the last one has no paths but the real <see cref="ListedItems.TotalCount"/>; an unknown collection
+    /// has no paths and a total of 0. The answer is relative to the index as it is now.
+    /// </para>
+    /// </remarks>
+    /// <param name="collection">The name of the collection, compared ordinally and case-sensitively.</param>
+    /// <param name="folder">The folder whose overview is listed, or <see langword="null"/> for the whole collection.</param>
+    /// <param name="sort">The sort order, or <see langword="null"/> for <c>Order</c> ascending as in <see cref="ContentQuery"/>.</param>
+    /// <param name="page">The 1-based page number.</param>
+    /// <param name="pageSize">The page size, from 1 to 100 (<see cref="CollectionDefinition.MaxPageSize"/>).</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The paths of the requested page and the total number of listed items.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="collection"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="page"/> is less than 1, or <paramref name="pageSize"/> is outside 1 to 100.
+    /// </exception>
+    ValueTask<ListedItems> GetListedItemsAsync(
+        string collection,
+        ContentPath? folder,
+        ContentSort? sort,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    );
 
     /// <summary>
     /// Checks a permalink for a content item before it is saved, with the rules indexing applies: the form rules (see

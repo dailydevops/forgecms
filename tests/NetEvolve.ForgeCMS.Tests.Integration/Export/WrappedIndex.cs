@@ -34,6 +34,19 @@ internal sealed class WrappedIndex(IContentRouteIndex inner) : IContentRouteInde
         return inner.GetOverviewAddressAsync(collection, ct);
     }
 
+    public ValueTask<ListedItems> GetListedItemsAsync(
+        string collection,
+        ContentPath? folder,
+        ContentSort? sort,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        return inner.GetListedItemsAsync(collection, folder, sort, page, pageSize, ct);
+    }
+
     public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
         ContentPath path,
         string permalink,
