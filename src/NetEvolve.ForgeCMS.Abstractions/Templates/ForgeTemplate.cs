@@ -1,11 +1,10 @@
-namespace NetEvolve.ForgeCMS.Templates;
+namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
-using NetEvolve.ForgeCMS.Abstractions.Templates;
 
-/// <summary>Renders the component registered for a slot: <c>&lt;ForgeTemplate Slot="typeof(PostCard)" Model="..." /&gt;</c>.</summary>
+/// <summary>Renders the component registered for a slot, also from inside a theme component to render nested slots: <c>&lt;ForgeTemplate Slot="typeof(PostCard)" Model="..." /&gt;</c>.</summary>
 public sealed class ForgeTemplate : ComponentBase
 {
     /// <summary>Gets or sets the slot type to render.</summary>
@@ -17,14 +16,14 @@ public sealed class ForgeTemplate : ComponentBase
     public required ForgeModel Model { get; set; }
 
     [Inject]
-    private ForgeTemplateRegistry Registry { get; set; } = default!;
+    private IForgeTemplateResolver Resolver { get; set; } = default!;
 
     /// <inheritdoc />
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        var component = Registry.Resolve(Slot)
+        var component = Resolver.Resolve(Slot)
             ?? throw new InvalidOperationException($"No component is registered for slot '{Slot.Name}'.");
 
         builder.OpenComponent<DynamicComponent>(0);

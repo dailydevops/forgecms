@@ -18,6 +18,7 @@ internal static class ForgeCmsTemplatesServiceCollectionExtensions
             return registry;
         });
         services.TryAddSingleton<IForgeTemplateRegistry>(sp => sp.GetRequiredService<ForgeTemplateRegistry>());
+        services.TryAddSingleton<IForgeTemplateResolver>(sp => sp.GetRequiredService<ForgeTemplateRegistry>());
         return services;
     }
 
