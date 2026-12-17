@@ -44,4 +44,40 @@ public class StaticAssetMapTests
 
         _ = await Assert.That(assets[Key]).IsEqualTo(Key);
     }
+
+    [Test]
+    public async Task Collection_IgnoresVariantsWithSelectorsAndEmptyRoutes(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await HttpHost.StartAsync(
+            app =>
+            {
+                _ = app.MapGet("/variant", () => Results.Ok())
+                    .WithMetadata(
+                        new StaticAssetDescriptor
+                        {
+                            Route = "variant.gz",
+                            AssetPath = "variant",
+                            Selectors = [new StaticAssetSelector("Content-Encoding", "gzip", "1.0")],
+                            Properties = [new StaticAssetProperty("label", "variant")],
+                        }
+                    );
+                _ = app.MapGet("/empty", () => Results.Ok())
+                    .WithMetadata(
+                        new StaticAssetDescriptor
+                        {
+                            Route = "",
+                            AssetPath = "empty",
+                            Properties = [new StaticAssetProperty("label", "empty")],
+                        }
+                    );
+            },
+            ct
+        );
+
+        var assets = host.Services.GetRequiredService<ResourceAssetCollection>();
+
+        _ = await Assert.That(assets["variant"]).IsEqualTo("variant");
+        _ = await Assert.That(assets["empty"]).IsEqualTo("empty");
+    }
 }
