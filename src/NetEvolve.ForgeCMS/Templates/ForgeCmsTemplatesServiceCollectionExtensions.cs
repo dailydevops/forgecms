@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Markdown.Directives;
 
 internal static class ForgeCmsTemplatesServiceCollectionExtensions
 {
@@ -33,16 +34,36 @@ internal static class ForgeCmsTemplatesServiceCollectionExtensions
         return registry;
     }
 
-    private sealed class MissingSlotsValidator : IValidateOptions<ForgeTemplateOptions>
+    private sealed class MissingSlotsValidator(IOptions<DirectiveOptions> directives)
+        : IValidateOptions<ForgeTemplateOptions>
     {
         public ValidateOptionsResult Validate(string? name, ForgeTemplateOptions options)
         {
-            var missing = Build(options).MissingSlots();
-            return missing.Count == 0
-                ? ValidateOptionsResult.Success
-                : ValidateOptionsResult.Fail(
+            var registry = Build(options);
+            var failures = new List<string>();
+            var missing = registry.MissingSlots();
+            if (missing.Count > 0)
+            {
+                failures.Add(
                     $"No component is registered for the slots: {string.Join(", ", missing.Select(s => s.Name))}."
                 );
+            }
+
+            var unresolved = directives
+                .Value.Registrations.Values.Where(d => registry.Resolve(d.Slot) is null)
+                .OrderBy(d => d.Name, StringComparer.Ordinal)
+                .Select(d => $"'{d.Name}' (slot {d.Slot.Name})")
+                .ToList();
+            if (unresolved.Count > 0)
+            {
+                failures.Add(
+                    $"No component is registered for the slot of the directives: {string.Join(", ", unresolved)}. "
+                        + "A directive type passed to AddDirective must be a slot class deriving from ForgeDirective<TModel>, "
+                        + "and a component inheriting it must be registered with ReplaceTemplate<TSlot, TComponent>()."
+                );
+            }
+
+            return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
         }
     }
 }
