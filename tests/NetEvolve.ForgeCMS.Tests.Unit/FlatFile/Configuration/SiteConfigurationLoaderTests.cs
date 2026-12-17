@@ -147,6 +147,33 @@ public class SiteConfigurationLoaderTests
     }
 
     [Test]
+    [Arguments("", 20)]
+    [Arguments("pageSize: 1", 1)]
+    [Arguments("pageSize: 100", 100)]
+    public async Task Load_PageSize_IsParsedOrDefaulted(string yaml, int expected)
+    {
+        ArgumentNullException.ThrowIfNull(yaml);
+        var loader = Loader(Collection(yaml));
+        loader.Load();
+
+        _ = await Assert.That(loader.Current.Collections[0].PageSize).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments("0")]
+    [Arguments("101")]
+    [Arguments("-1")]
+    [Arguments("many")]
+    public async Task Load_PageSizeInvalid_ErrorNamesRange(string value)
+    {
+        var loader = Loader(Collection("pageSize: " + value));
+
+        var ex = await Assert.That(loader.Load).Throws<SiteConfigurationException>();
+
+        _ = await Assert.That(ex!.Message).Contains("1 to 100");
+    }
+
+    [Test]
     public async Task Load_Language_IsRead()
     {
         var loader = Loader(Site + "  language: de-AT\n");
@@ -263,7 +290,10 @@ public class SiteConfigurationLoaderTests
         yield return () => (Collection("pagingSegment: [a]"), 9);
         yield return () => (Collection("paging: query\npagingSegment: seite"), 10); // no effect
         yield return () => (Collection("pageSize: many"), 9);
-        yield return () => (Collection("pageSize: 0"), 5);
+        yield return () => (Collection("pageSize: 0"), 9);
+        yield return () => (Collection("pageSize: 101"), 9);
+        yield return () => (Collection("pageSize: -1"), 9);
+        yield return () => (Collection("pageSize: 1.5"), 9);
         yield return () => (Site + "collections:\n  - name: c\n    folder: f\n    defaultSlot: S\n", 5); // pattern missing
         yield return () =>
             (Site + "collections:\n  - name: c\n    folder: f\n    urlPattern: /a\n    defaultSlot: S\n", 7);

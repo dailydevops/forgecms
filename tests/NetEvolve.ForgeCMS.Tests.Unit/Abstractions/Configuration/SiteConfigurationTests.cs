@@ -23,10 +23,20 @@ public class SiteConfigurationTests
     [Test]
     [Arguments(0)]
     [Arguments(-1)]
-    public async Task Collection_PageSizeNotPositive_Throws(int pageSize) =>
+    [Arguments(101)]
+    public async Task Collection_PageSizeOutOfRange_Throws(int pageSize) =>
         _ = await Assert
             .That(() => new CollectionDefinition("n", "f", new UrlPattern("/{path}"), null, "s", pageSize: pageSize))
-            .Throws<ArgumentException>();
+            .Throws<ArgumentOutOfRangeException>();
+
+    [Test]
+    [Arguments(1)]
+    [Arguments(100)]
+    public async Task Collection_PageSizeBounds_AreValid(int pageSize)
+    {
+        var c = new CollectionDefinition("n", "f", new UrlPattern("/{path}"), null, "s", pageSize: pageSize);
+        _ = await Assert.That(c.PageSize).IsEqualTo(pageSize);
+    }
 
     [Test]
     public async Task Collection_Defaults()
@@ -38,7 +48,7 @@ public class SiteConfigurationTests
         _ = await Assert.That(c.Sort).IsNull();
         _ = await Assert.That(c.DefaultSlot).IsEqualTo("PageLayout");
         _ = await Assert.That(c.Listed).IsEqualTo(ListingPlaces.None);
-        _ = await Assert.That(c.PageSize).IsNull();
+        _ = await Assert.That(c.PageSize).IsEqualTo(CollectionDefinition.DefaultPageSize);
         _ = await Assert.That(c.PagingStyle).IsEqualTo(PagingStyle.Path);
         _ = await Assert.That(c.PagingSegment).IsEqualTo("page");
     }

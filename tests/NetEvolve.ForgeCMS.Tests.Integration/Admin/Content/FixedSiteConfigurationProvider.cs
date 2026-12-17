@@ -17,8 +17,7 @@ public sealed class FixedSiteConfigurationProvider : ISiteConfigurationProvider
                     new UrlPattern("/blog/{slug}"),
                     null,
                     "PageLayout",
-                    ListingPlaces.Header,
-                    null
+                    ListingPlaces.Header
                 ),
             ]
         );
