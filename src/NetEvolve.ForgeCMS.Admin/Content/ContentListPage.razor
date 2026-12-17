@@ -5,6 +5,7 @@
 @inject NavigationManager Nav
 @inject IStringLocalizer<ContentResources> L
 
+<PageTitle>@L["PageTitle", _definition?.Name ?? L["CollectionNotFound"]]</PageTitle>
 @if (_definition is null)
 {
     <p role="alert">@L["CollectionNotFound"]</p>

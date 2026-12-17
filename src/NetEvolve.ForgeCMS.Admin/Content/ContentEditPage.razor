@@ -8,6 +8,7 @@
 @inject NavigationManager Nav
 @inject IStringLocalizer<ContentResources> L
 
+<PageTitle>@L["PageTitle", _definition is null || _notFound ? L[_definition is null ? "CollectionNotFound" : "ItemNotFound"] : L[IsNew ? "NewTitle" : "EditTitle", _definition.Name]]</PageTitle>
 <NavigationLock OnBeforeInternalNavigation="OnLocationChanging" />
 @if (_definition is null || _notFound)
 {

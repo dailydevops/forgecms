@@ -3,6 +3,7 @@
 @inject NavigationManager Nav
 @inject IStringLocalizer<ContentResources> L
 
+<PageTitle>@L["PageTitle", L["ContentTitle"]]</PageTitle>
 <h1>@L["ContentTitle"]</h1>
 <ul>
     @foreach (var collection in Site.Current.Collections)

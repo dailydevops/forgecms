@@ -53,4 +53,5 @@
   <data name="ConflictOverwriteConfirm" xml:space="preserve"><value>Overwrite the stored version with your changes? This cannot be undone.</value></data>
   <data name="ConflictOverwriteNow" xml:space="preserve"><value>Yes, overwrite</value></data>
   <data name="Back" xml:space="preserve"><value>Back</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
 </root>
