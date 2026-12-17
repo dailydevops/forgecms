@@ -1,0 +1,12 @@
+﻿[
+  {
+    Code: IgnoredPage,
+    Message: 'about.md' is ignored: 'about/index.md' serves '/about'.,
+    Path: about.md
+  },
+  {
+    Code: IgnoredOverview,
+    Message: 'docs/_index.md' is ignored: page 'docs.md' serves '/docs'.,
+    Path: docs/_index.md
+  }
+]

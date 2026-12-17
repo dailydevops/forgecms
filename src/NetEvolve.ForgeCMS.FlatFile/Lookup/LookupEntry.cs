@@ -1,0 +1,23 @@
+namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
+
+using NetEvolve.ForgeCMS.Abstractions.Content;
+
+/// <summary>One row of the route table.</summary>
+/// <param name="Route">The canonical route (URL path) without trailing slash (the root is <c>/</c>).</param>
+/// <param name="Kind">The kind of entry.</param>
+/// <param name="Path">
+/// The source path relative to the content root. For an automatic overview without <c>_index.md</c> it is the folder.
+/// </param>
+/// <param name="Title">The title from front matter, or a default title.</param>
+/// <param name="IsDraft">Whether the page is a draft.</param>
+/// <param name="Metadata">The front matter with the cascade of all <c>_index.md</c> above applied.</param>
+/// <param name="Section">The nearest <c>_index.md</c>, or <see langword="null"/>.</param>
+public sealed record LookupEntry(
+    string Route,
+    LookupEntryKind Kind,
+    ContentPath Path,
+    string Title,
+    bool IsDraft,
+    IReadOnlyDictionary<string, object?> Metadata,
+    LookupSection? Section
+);

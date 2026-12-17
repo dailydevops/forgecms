@@ -1,0 +1,275 @@
+namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
+
+using System.Collections;
+using System.Text.RegularExpressions;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+
+/// <summary>
+/// Maps the files of one collection folder to URLs (page lookup, FR-17). Pure function: no file access.
+/// Precedence per URL: rank 1 <c>a/b/index.md</c>, rank 2 <c>a/b.md</c>, rank 3 section overview.
+/// </summary>
+public static partial class ContentIndexBuilder
+{
+    private const string IndexFile = "index.md";
+    private const string SectionFile = "_index.md";
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}-")]
+    private static partial Regex DatePrefix();
+
+    /// <summary>Builds the route table of a collection.</summary>
+    /// <param name="collection">The collection definition.</param>
+    /// <param name="files">The files below the collection folder, with already parsed front matter.</param>
+    /// <returns>The route table and the warnings for ignored files.</returns>
+    /// <exception cref="ContentIndexException">
+    /// Two pages of a <c>{slug}</c> collection resolve to the same URL; the exception names both files.
+    /// </exception>
+    public static ContentIndexResult Build(CollectionDefinition collection, IEnumerable<LookupFile> files)
+    {
+        ArgumentNullException.ThrowIfNull(collection);
+        ArgumentNullException.ThrowIfNull(files);
+
+        var pattern = collection.UrlPattern.Value;
+        var isSlug = pattern.Contains("{slug}", StringComparison.Ordinal);
+        var kept = files.Where(f => !IsIgnored(f.RelativePath)).ToList();
+        var sections = kept.Where(f => NameOf(f.RelativePath) == SectionFile)
+            .ToDictionary(f => DirOf(f.RelativePath), StringComparer.Ordinal);
+        var warnings = new List<LookupWarning>();
+        var entries = new List<LookupEntry>();
+
+        string Fill(string value) =>
+            pattern
+                .Replace("{path}", value, StringComparison.Ordinal)
+                .Replace("{slug}", value, StringComparison.Ordinal)
+                is { Length: > 1 } url
+                ? url.TrimEnd('/') is { Length: > 0 } trimmed
+                    ? trimmed
+                    : "/"
+                : "/";
+
+        string UrlOf(string path)
+        {
+            var dir = DirOf(path);
+            var name = NameOf(path)[..^3];
+            if (name == "index")
+            {
+                return Fill(isSlug ? LastSegment(dir) : dir);
+            }
+
+            if (isSlug)
+            {
+                return Fill(DatePrefix().Replace(name, string.Empty));
+            }
+
+            return Fill(dir.Length == 0 ? name : dir + "/" + name);
+        }
+
+        ContentPath Full(string relative) =>
+            new(relative.Length == 0 ? collection.Folder : collection.Folder + "/" + relative);
+
+        LookupSection? SectionFor(string dir) =>
+            Ancestors(dir)
+                .Reverse()
+                .Where(sections.ContainsKey)
+                .Select(d => sections[d])
+                .Select(Section)
+                .FirstOrDefault();
+
+        LookupSection Section(LookupFile f) => new(Full(f.RelativePath), f.FrontMatter, f.Body);
+
+        var pages = kept.Where(f =>
+                f.RelativePath.EndsWith(".md", StringComparison.Ordinal) && NameOf(f.RelativePath) != SectionFile
+            )
+            .GroupBy(f => UrlOf(f.RelativePath), StringComparer.Ordinal)
+            .ToList();
+
+        var served = new Dictionary<string, LookupFile>(StringComparer.Ordinal);
+        foreach (var group in pages)
+        {
+            var ordered = group
+                .OrderBy(f => NameOf(f.RelativePath) == IndexFile ? 0 : 1)
+                .ThenBy(f => f.RelativePath, StringComparer.Ordinal)
+                .ToList();
+            if (isSlug && ordered.Count > 1)
+            {
+                throw new ContentIndexException(
+                    group.Key,
+                    [.. ordered.Select(f => f.RelativePath).Order(StringComparer.Ordinal)]
+                );
+            }
+
+            var winner = ordered[0];
+            served[group.Key] = winner;
+            warnings.AddRange(
+                ordered
+                    .Skip(1)
+                    .Select(f => new LookupWarning(
+                        LookupWarning.IgnoredPage,
+                        $"'{f.RelativePath}' is ignored: '{winner.RelativePath}' serves '{group.Key}'.",
+                        f.RelativePath
+                    ))
+            );
+
+            var meta = Cascade(winner, sections);
+            var name = NameOf(winner.RelativePath)[..^3];
+            var dir = DirOf(winner.RelativePath);
+            var isRoot = name == "index" && dir.Length == 0;
+            var fallback =
+                isRoot ? collection.Name
+                : name == "index" ? LastSegment(dir)
+                : isSlug ? DatePrefix().Replace(name, string.Empty)
+                : name;
+            entries.Add(
+                new(
+                    group.Key,
+                    LookupEntryKind.Page,
+                    Full(winner.RelativePath),
+                    TitleOf(meta, fallback, isRoot),
+                    IsDraft(meta),
+                    meta,
+                    SectionFor(dir)
+                )
+            );
+
+            if (name == "index")
+            {
+                var pageUrl = group.Key == "/" ? string.Empty : group.Key;
+                entries.AddRange(
+                    kept.Where(f =>
+                            !f.RelativePath.EndsWith(".md", StringComparison.Ordinal) && DirOf(f.RelativePath) == dir
+                        )
+                        .Select(f => new LookupEntry(
+                            pageUrl + "/" + NameOf(f.RelativePath),
+                            LookupEntryKind.PageAsset,
+                            Full(f.RelativePath),
+                            NameOf(f.RelativePath),
+                            false,
+                            f.FrontMatter,
+                            null
+                        ))
+                );
+            }
+        }
+
+        var overviewDirs = served
+            .Values.Where(f => !IsDraft(Cascade(f, sections)))
+            .SelectMany(f => isSlug ? [string.Empty] : Ancestors(DirOf(f.RelativePath)))
+            .Distinct(StringComparer.Ordinal);
+        foreach (var dir in overviewDirs)
+        {
+            var url = Fill(dir);
+            _ = sections.TryGetValue(dir, out var section);
+            if (served.TryGetValue(url, out var page))
+            {
+                if (section is not null && NameOf(page.RelativePath) != IndexFile)
+                {
+                    warnings.Add(
+                        new(
+                            LookupWarning.IgnoredOverview,
+                            $"'{section.RelativePath}' is ignored: page '{page.RelativePath}' serves '{url}'.",
+                            section.RelativePath
+                        )
+                    );
+                }
+
+                continue;
+            }
+
+            var fallback = dir.Length == 0 ? collection.Name : LastSegment(dir);
+            var meta = section?.FrontMatter ?? new Dictionary<string, object?>();
+            entries.Add(
+                new(
+                    url,
+                    LookupEntryKind.SectionOverview,
+                    Full(section?.RelativePath ?? dir),
+                    meta.TryGetValue("title", out var t) && t is string title
+                        ? title
+                        : DefaultTitle(fallback, dir.Length == 0),
+                    false,
+                    meta,
+                    section is null ? null : Section(section)
+                )
+            );
+        }
+
+        return new(
+            [.. entries.OrderBy(e => e.Route, StringComparer.Ordinal)],
+            [.. warnings.OrderBy(w => w.Path, StringComparer.Ordinal)]
+        );
+
+        static string TitleOf(Dictionary<string, object?> meta, string fallback, bool isRoot) =>
+            meta.TryGetValue("title", out var t) && t is string s ? s : DefaultTitle(fallback, isRoot);
+    }
+
+    private static string DefaultTitle(string name, bool isRoot)
+    {
+        if (isRoot)
+        {
+            return name;
+        }
+
+        var text = name.Replace('-', ' ').Replace('_', ' ');
+        return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+    }
+
+    private static bool IsDraft(Dictionary<string, object?> meta) =>
+        meta.TryGetValue("draft", out var d)
+        && d switch
+        {
+            bool b => b,
+            string s => bool.TryParse(s, out var parsed) && parsed,
+            _ => false,
+        };
+
+    private static Dictionary<string, object?> Cascade(LookupFile page, Dictionary<string, LookupFile> sections)
+    {
+        var meta = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var dir in Ancestors(DirOf(page.RelativePath)))
+        {
+            if (
+                sections.TryGetValue(dir, out var section)
+                && section.FrontMatter.TryGetValue("cascade", out var cascade)
+                && cascade is IDictionary map
+            )
+            {
+                foreach (DictionaryEntry entry in map)
+                {
+                    meta[entry.Key.ToString()!] = entry.Value;
+                }
+            }
+        }
+
+        foreach (var (key, value) in page.FrontMatter)
+        {
+            meta[key] = value;
+        }
+
+        return meta;
+    }
+
+    /// <summary>The folder itself and all parents, from the root (empty string) down.</summary>
+    private static IEnumerable<string> Ancestors(string dir)
+    {
+        yield return string.Empty;
+        var current = string.Empty;
+        foreach (var segment in dir.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = current.Length == 0 ? segment : current + "/" + segment;
+            yield return current;
+        }
+    }
+
+    private static bool IsIgnored(string path)
+    {
+        var name = NameOf(path);
+        return path.Split('/').Any(s => s.StartsWith('.', StringComparison.Ordinal))
+            || (name.StartsWith('_', StringComparison.Ordinal) && name != SectionFile);
+    }
+
+    private static string DirOf(string path) =>
+        path.LastIndexOf('/', StringComparison.Ordinal) is var i and >= 0 ? path[..i] : string.Empty;
+
+    private static string NameOf(string path) => path[(path.LastIndexOf('/', StringComparison.Ordinal) + 1)..];
+
+    private static string LastSegment(string dir) => NameOf(dir);
+}
