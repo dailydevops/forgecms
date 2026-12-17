@@ -23,6 +23,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly ISiteConfigurationProvider _configuration;
     private readonly int _parallelism;
     private readonly ILogger<FlatFileContentRouteIndex> _logger;
+    private readonly FlatFileContentStore? _store;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
         new Dictionary<string, (FrontMatterDocument, string)>();
     private volatile RouteTable _table = new([], [], []);
@@ -38,6 +39,16 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         IOptions<FlatFileOptions> options,
         ILogger<FlatFileContentRouteIndex> logger
     )
+        : this(guard, configuration, options, logger, null) { }
+
+    // The store is the one source of truth for the parsed files, so an item saved through it keeps its route while its file is unreadable.
+    internal FlatFileContentRouteIndex(
+        PathGuard guard,
+        ISiteConfigurationProvider configuration,
+        IOptions<FlatFileOptions> options,
+        ILogger<FlatFileContentRouteIndex> logger,
+        FlatFileContentStore? store
+    )
     {
         ArgumentNullException.ThrowIfNull(guard);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -48,6 +59,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         _configuration = configuration;
         _parallelism = options.Value.MaxDegreeOfParallelism;
         _logger = logger;
+        _store = store;
         _ = Rebuild();
     }
 
@@ -249,7 +261,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             StringComparer.Ordinal
         );
         _ = Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = _parallelism }, path =>
-            ContentIndex.Read(_guard, path, parsed, ignored, _parsed)
+            ContentIndex.Read(_guard, path, parsed, ignored, _store?.Index.Parsed ?? _parsed)
         );
 
         foreach (var (path, (document, version)) in parsed)

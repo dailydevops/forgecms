@@ -139,6 +139,32 @@ public class UnreadableContentFileTests
     }
 
     [Test]
+    public async Task SavedItem_MadeUnreadableBeforeRouteIndexRebuild_KeepsItsRoute(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        var item = new ContentItem
+        {
+            Id = ContentId.New(),
+            Collection = "docs",
+            Path = new ContentPath("docs/a.md"),
+            Title = "Saved",
+        };
+        _ = await fixture.Store.SaveAsync(item, null, ct);
+        var routes = fixture.Services.GetRequiredService<FlatFileContentRouteIndex>();
+
+        using (Permissions.Deny(Path.Combine(fixture.Root, "docs/a.md")))
+        {
+            _ = routes.Rebuild();
+
+            var route = await routes.ResolveAsync("/docs/a", ct);
+            _ = await Assert.That(route).IsTypeOf<PageRoute>();
+            _ = await Assert.That(((PageRoute)route).Path).IsEqualTo(item.Path);
+            _ = await Assert.That((await routes.GetAddressAsync(item.Path, ct))?.Address).IsEqualTo("/docs/a");
+        }
+    }
+
+    [Test]
     public async Task Build_WithoutPrevious_SkipsUnreadableFile_AndKeepsSectionBodyOnly(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
