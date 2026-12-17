@@ -164,16 +164,9 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             }
 
             // A page whose permalink or derived address is contested moves nothing, so its files claim nothing new.
-            if (
-                page.Permalink is { } moved
-                && moved != page.Route
-                && !derivedTaken
-                && !IsTaken(path, moved)
-                && _table.Files.TryGetValue(DirOf(path.Value), out var names)
-                && path.Value.EndsWith("/index.md", StringComparison.Ordinal)
-            )
+            if (MovedFileNames(path, page) is var (moved, names))
             {
-                foreach (var name in names.Take(MaxProspectiveFiles))
+                foreach (var name in names)
                 {
                     var address = PermalinkRules.MovedAddress(moved, name);
                     if (PermalinkRules.Check(address) is null && IsTaken(path, address))
@@ -192,6 +185,44 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
 
         return ValueTask.FromResult<IReadOnlyList<AddressCollision>>(collisions);
     }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<UnmovedFile>> GetProspectiveUnmovedFilesAsync(
+        ContentPath path,
+        string? permalink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var unmoved = new List<UnmovedFile>();
+        if (Prospect(path, permalink) is { } page && MovedFileNames(path, page) is var (moved, names))
+        {
+            // The same rule as indexing: a moved address that fails the permalink check is not moved.
+            foreach (var name in names)
+            {
+                if (PermalinkRules.Check(PermalinkRules.MovedAddress(moved, name)) is { } reason)
+                {
+                    unmoved.Add(new(name, reason));
+                }
+            }
+        }
+
+        return ValueTask.FromResult<IReadOnlyList<UnmovedFile>>(unmoved);
+    }
+
+    // The page-local files that follow the permalink of an index.md page, with the permalink they follow: only when the
+    // permalink is valid, moves the page and neither it nor the derived address is contested (a page that is not moved
+    // moves nothing). At most MaxProspectiveFiles names are returned.
+    private (string Permalink, IEnumerable<string> Names)? MovedFileNames(ContentPath path, LookupEntry page) =>
+        page.Permalink is { } moved
+        && moved != page.Route
+        && !IsTaken(path, page.Route)
+        && !IsTaken(path, moved)
+        && _table.Files.TryGetValue(DirOf(path.Value), out var names)
+        && path.Value.EndsWith("/index.md", StringComparison.Ordinal)
+            ? (moved, names.Take(MaxProspectiveFiles))
+            : null;
 
     // Whether an item other than the given one claims the address (before or through a permalink), served or not.
     private bool IsTaken(ContentPath path, string address) =>
