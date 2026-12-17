@@ -295,7 +295,7 @@ internal sealed partial class StaticExporter(
 
             for (var page = 2; page <= pageCount; page++)
             {
-                var pageAddress = $"{(address == "/" ? string.Empty : address)}/{collection.PagingSegment}/{page}";
+                var pageAddress = $"{address.TrimEnd('/')}/{collection.PagingSegment}/{page}";
                 if (await index.ResolveAsync(pageAddress, ct).ConfigureAwait(false) is not RouteNotFound)
                 {
                     // A real content item at that address wins; the page of the overview is not reachable.
@@ -319,7 +319,9 @@ internal sealed partial class StaticExporter(
         var name = LogText.Clean(address);
         try
         {
-            if (reserved.IsReserved(address) || OutputPaths.FilePath(_root, address) is not { } file)
+            // A folder address ends with one slash; the file is the same as without it (docs/guide/index.html).
+            var folder = address.Length > 1 && address[^1] == '/' ? address[..^1] : address;
+            if (reserved.IsReserved(address) || OutputPaths.FilePath(_root, folder) is not { } file)
             {
                 Skip(name, "it is not a valid output address");
                 return;
@@ -338,7 +340,7 @@ internal sealed partial class StaticExporter(
             }
 
             using var content = new MemoryStream(bytes, false);
-            await WriteFileAsync(file, OutputPaths.Segments(address)!, content, ct).ConfigureAwait(false);
+            await WriteFileAsync(file, OutputPaths.Segments(folder)!, content, ct).ConfigureAwait(false);
             _exported.Add(name);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -482,7 +484,8 @@ internal sealed partial class StaticExporter(
                         continue;
                     }
 
-                    var address = (pageAddress == "/" ? string.Empty : pageAddress) + "/" + rest;
+                    // The address of a page from an index.md ends with a slash, so the file is named relative to it.
+                    var address = pageAddress + rest;
                     var name = LogText.Clean(info.Path.Value);
                     if (
                         reserved.IsReserved(address)

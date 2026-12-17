@@ -41,6 +41,12 @@ public class LinkTargetsTests
     [Arguments("./pic.png", "/posts/hello", "/posts/pic.png")]
     [Arguments("pic.png", "/", "/pic.png")]
     [Arguments("/caf%C3%A9", "/x", "/café")]
+    [Arguments("pic.png", "/docs/guide/", "/docs/guide/pic.png")]
+    [Arguments("./pic.png", "/docs/guide/", "/docs/guide/pic.png")]
+    [Arguments("../other", "/docs/guide/", "/docs/other")]
+    [Arguments("sub/", "/docs/guide/", "/docs/guide/sub")]
+    [Arguments("pic.png", "/docs/note", "/docs/pic.png")]
+    [Arguments("../pic.png", "/docs/note", "/pic.png")]
     public async Task InternalTargets_AreNormalized(string link, string page, string expected)
     {
         var target = LinkTargets.Classify(link, page);

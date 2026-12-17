@@ -62,8 +62,8 @@ public class PageCacheTests
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(ct: ct);
 
-        _ = await host.GetAsync("/posts", cancellationToken: ct);
-        _ = await host.GetAsync("/posts", cancellationToken: ct);
+        _ = await host.GetAsync("/posts/", cancellationToken: ct);
+        _ = await host.GetAsync("/posts/", cancellationToken: ct);
         var second = await host.GetAsync("/posts/page/2", cancellationToken: ct);
         _ = await host.GetAsync("/posts/page/2", cancellationToken: ct);
 
@@ -147,14 +147,14 @@ public class PageCacheTests
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(collections: Unlisted(), ct: ct);
         _ = await host.GetAsync("/about", cancellationToken: ct);
-        _ = await host.GetAsync("/posts", cancellationToken: ct);
+        _ = await host.GetAsync("/posts/", cancellationToken: ct);
         _ = await host.GetAsync("/posts/post-1", cancellationToken: ct);
         var updated = await host.UpdateBodyAsync("posts/post-1.md", "changed", ct);
 
         await host.PublishAsync(Changed(updated), ct);
         _ = await host.GetAsync("/about", cancellationToken: ct);
         var afterAbout = host.Parts.Counter.Renders;
-        _ = await host.GetAsync("/posts", cancellationToken: ct);
+        _ = await host.GetAsync("/posts/", cancellationToken: ct);
         var afterOverview = host.Parts.Counter.Renders;
         _ = await host.GetAsync("/posts/post-1", cancellationToken: ct);
 
@@ -240,11 +240,11 @@ public class PageCacheTests
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(collections: Unlisted(), ct: ct);
         _ = await host.GetAsync("/about", cancellationToken: ct);
-        _ = await host.GetAsync("/posts", cancellationToken: ct);
+        _ = await host.GetAsync("/posts/", cancellationToken: ct);
 
         await host.PublishAsync(new SiteConfigurationChanged { Kind = ChangeKind.Updated }, ct);
         _ = await host.GetAsync("/about", cancellationToken: ct);
-        _ = await host.GetAsync("/posts", cancellationToken: ct);
+        _ = await host.GetAsync("/posts/", cancellationToken: ct);
 
         _ = await Assert.That(host.Parts.Counter.Renders).IsEqualTo(4);
     }
@@ -255,7 +255,7 @@ public class PageCacheTests
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(collections: Unlisted(), ct: ct);
         _ = await host.GetAsync("/about", cancellationToken: ct);
-        _ = await host.GetAsync("/posts", cancellationToken: ct);
+        _ = await host.GetAsync("/posts/", cancellationToken: ct);
 
         await host.PublishAsync(
             new AssetChanged
@@ -267,7 +267,7 @@ public class PageCacheTests
             ct
         );
         _ = await host.GetAsync("/about", cancellationToken: ct);
-        _ = await host.GetAsync("/posts", cancellationToken: ct);
+        _ = await host.GetAsync("/posts/", cancellationToken: ct);
 
         _ = await Assert.That(host.Parts.Counter.Renders).IsEqualTo(4);
     }

@@ -16,7 +16,7 @@ internal static class PagingAddresses
 
         return style == PagingStyle.Query
             ? $"{address}?{QueryParameter}={page}"
-            : $"{(address == "/" ? string.Empty : address)}/{Uri.EscapeDataString(segment)}/{page}";
+            : $"{address.TrimEnd('/')}/{Uri.EscapeDataString(segment)}/{page}";
     }
 
     /// <summary>The name of the paging parameter of <see cref="PagingStyle.Query"/>.</summary>

@@ -367,7 +367,7 @@ public class StaticExportTests
         _ = await Assert.That(result.Exported).DoesNotContain("/posts/post-1");
         _ = await Assert.That(Directory.Exists(Path.Combine(host.Output, "posts", "post-1"))).IsFalse();
         // The overview of the failed collection is still attempted.
-        _ = await Assert.That(result.Exported).Contains("/posts");
+        _ = await Assert.That(result.Exported).Contains("/posts/");
         _ = await Assert
             .That(host.Warnings.Any(w => w.Contains("Export of 'posts' failed", StringComparison.Ordinal)))
             .IsTrue();

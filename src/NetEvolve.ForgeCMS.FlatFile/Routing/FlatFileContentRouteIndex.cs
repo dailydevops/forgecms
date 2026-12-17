@@ -196,9 +196,17 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ApplyPermalinks(claims, routes, addresses, found);
 
         return new(
-            routes,
-            addresses,
-            configuration.Collections.ToDictionary(c => c.Name, ContentIndexBuilder.RootRoute, StringComparer.Ordinal)
+            CanonicalForms.Routes(routes),
+            addresses.ToDictionary(
+                a => a.Key,
+                a => new ContentAddress(CanonicalForms.OfPage(a.Key, a.Value.Address), a.Value.IsDraft),
+                StringComparer.Ordinal
+            ),
+            configuration.Collections.ToDictionary(
+                c => c.Name,
+                c => CanonicalForms.Slash(ContentIndexBuilder.RootRoute(c)),
+                StringComparer.Ordinal
+            )
         );
     }
 

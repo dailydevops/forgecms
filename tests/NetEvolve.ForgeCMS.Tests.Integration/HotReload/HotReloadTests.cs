@@ -282,7 +282,7 @@ public class HotReloadTests
 
     [Test]
     [Arguments("/about")]
-    [Arguments("/posts")]
+    [Arguments("/posts/")]
     [Arguments("/missing-page")]
     public async Task Development_Pages_EndWithTheScriptTagOnce(string path, CancellationToken ct)
     {

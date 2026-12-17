@@ -85,7 +85,7 @@ public class DraftPreviewTests
         await using var scope = host;
 
         _ = await host.GetAsync("/about", headers: PreviewHost.Editor, cancellationToken: ct);
-        _ = await host.GetAsync("/posts", headers: PreviewHost.Editor, cancellationToken: ct);
+        _ = await host.GetAsync("/posts/", headers: PreviewHost.Editor, cancellationToken: ct);
         _ = await host.GetAsync(Unknown, headers: PreviewHost.Editor, cancellationToken: ct);
         _ = await host.GetAsync("/media/none.png", headers: PreviewHost.Editor, cancellationToken: ct);
 
@@ -225,7 +225,7 @@ public class DraftPreviewTests
         var (host, _, _) = await PreviewHost.StartAsync(ct);
         await using var scope = host;
 
-        var overview = await host.GetAsync("/posts", headers: PreviewHost.Editor, cancellationToken: ct);
+        var overview = await host.GetAsync("/posts/", headers: PreviewHost.Editor, cancellationToken: ct);
         var draft = await host.GetAsync("/draft", headers: PreviewHost.Editor, cancellationToken: ct);
 
         _ = await Assert.That(overview.Body).DoesNotContain("Draft post");
