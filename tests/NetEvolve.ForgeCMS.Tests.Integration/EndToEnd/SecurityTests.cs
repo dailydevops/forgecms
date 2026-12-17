@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
 using System.Net;
 
 /// <summary>Admin authorization, draft preview, traversal, security headers and compression through the AppHost.</summary>
+[NotInParallel("EndToEnd")] // one site start at a time: each start builds the sample and a 2-core runner is easily starved
 public class SecurityTests
 {
     private const string Canary = "CANARY-OUTSIDE-THE-CONTENT-ROOT";

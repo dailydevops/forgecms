@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
 using System.Net;
 
 /// <summary>Anonymous visitors (environment <c>Production</c>) against the sample started through the AppHost.</summary>
+[NotInParallel("EndToEnd")] // one site start at a time: each start builds the sample and a 2-core runner is easily starved
 public class PublicContentTests
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(20);

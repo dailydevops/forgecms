@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
 using System.Net;
 
 /// <summary>Files change while the sample runs; the next request must show the new state. These tests write only into their own temporary root.</summary>
+[NotInParallel("EndToEnd")] // one site start at a time: each start builds the sample and a 2-core runner is easily starved
 public class ChangeTests
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
