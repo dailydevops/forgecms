@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
-using NetEvolve.ForgeCMS.Themes;
+using NetEvolve.ForgeCMS.Theme.Standard;
 using NetEvolve.ForgeCMS.Theming;
 
 internal static class ThemeRender

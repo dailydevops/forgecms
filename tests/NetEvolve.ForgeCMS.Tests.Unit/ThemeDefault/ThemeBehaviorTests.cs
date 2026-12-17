@@ -3,7 +3,7 @@ namespace NetEvolve.ForgeCMS.Tests.Unit.ThemeDefault;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
-using NetEvolve.ForgeCMS.Themes;
+using NetEvolve.ForgeCMS.Theme.Standard;
 using NetEvolve.ForgeCMS.Theming;
 
 public class ThemeBehaviorTests

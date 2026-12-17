@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Themes;
+namespace NetEvolve.ForgeCMS.Theme.Standard;
 
 /// <summary>Turns untrusted addresses into values that are safe for an <c>href</c> attribute.</summary>
 internal static class ThemeAddress

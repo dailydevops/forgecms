@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
   <PropertyGroup>
-    <!-- "Default" is a reserved language keyword in namespaces (CA1716). -->
-    <RootNamespace>NetEvolve.ForgeCMS.Themes</RootNamespace>
+    <!-- "Default" is a reserved language keyword in namespaces (CA1716), so the namespace uses "Standard". -->
+    <RootNamespace>NetEvolve.ForgeCMS.Theme.Standard</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
