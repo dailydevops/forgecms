@@ -29,9 +29,8 @@ builder.AddServiceDefaults();
 if (export is not null)
 {
     // Framework information lines (such as the physical paths of static files) do not belong in the export summary.
-    builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
+    _ = builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
 }
-
 
 // The content root comes from ForgeCms:ContentRoot (environment variable ForgeCms__ContentRoot) and defaults to ./content.
 builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>();
