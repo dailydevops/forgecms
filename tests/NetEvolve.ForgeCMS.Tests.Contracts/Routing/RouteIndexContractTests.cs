@@ -13,6 +13,7 @@ public abstract class RouteIndexContractTests
 {
     private static readonly RouteSeedSource Pages = new("pages", "pages", "/{path}");
     private static readonly RouteSeedSource Posts = new("posts", "posts", "/posts/{slug}");
+    private static readonly RouteSeedSource Flat = new("flat", "flat", "/{slug}");
 
     /// <summary>Creates an index over the given collections and files.</summary>
     /// <param name="collections">The collections, in configuration order.</param>
@@ -683,13 +684,309 @@ public abstract class RouteIndexContractTests
         await ExpectAddress(index, "posts/hello.md", "/", false);
     }
 
+    // Page-local files follow the permalink of their page.
+
     [Test]
-    public async Task Permalink_PageLocalAssets_KeepTheirDerivedAddresses()
+    public async Task PermalinkFiles_MoveWithThePage_AndDerivedAddressRedirects()
     {
-        var index = await Make([Pages], [F("pages/team/index.md", ("permalink", "/crew")), F("pages/team/photo.png")]);
+        var index = await Make(
+            [Pages],
+            [F("pages/team/index.md", ("permalink", "/crew")), F("pages/team/photo.png"), F("pages/team/b.pdf")]
+        );
+
+        var moved = await Expect<PageAssetRoute>(index, "/crew/photo.png");
+        var redirect = await Expect<RouteRedirect>(index, "/team/photo.png");
+
+        _ = await Assert.That(moved.Path.Value).IsEqualTo("pages/team/photo.png");
+        _ = await Assert.That(moved.IsDraft).IsFalse();
+        _ = await Assert.That(redirect.Target).IsEqualTo("/crew/photo.png");
+        _ = await Assert.That(redirect.IsDraft).IsFalse();
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/team/b.pdf")).Target).IsEqualTo("/crew/b.pdf");
+        _ = await Expect<PageAssetRoute>(index, "/crew/b.pdf");
+    }
+
+    [Test]
+    public async Task PermalinkFiles_OfADraft_CarryTheDraftFlag()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/team/index.md", ("permalink", "/crew"), ("draft", true)), F("pages/team/photo.png")]
+        );
+
+        _ = await Assert.That((await Expect<PageAssetRoute>(index, "/crew/photo.png")).IsDraft).IsTrue();
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/team/photo.png")).IsDraft).IsTrue();
+    }
+
+    [Test]
+    public async Task PermalinkFiles_RootPermalink_PlacesFilesAtTheRoot()
+    {
+        var index = await Make([Posts], [F("posts/hello/index.md", ("permalink", "/")), F("posts/hello/photo.png")]);
+
+        _ = await Expect<PageAssetRoute>(index, "/photo.png");
+        _ = await Assert
+            .That((await Expect<RouteRedirect>(index, "/posts/hello/photo.png")).Target)
+            .IsEqualTo("/photo.png");
+    }
+
+    [Test]
+    public async Task PermalinkFiles_RootIndexAndSlugCollection_Follow()
+    {
+        var index = await Make(
+            [Pages, Posts],
+            [
+                F("pages/index.md", ("permalink", "/home")),
+                F("pages/logo.png"),
+                F("posts/a/index.md", ("permalink", "/a")),
+                F("posts/a/pic.png"),
+            ]
+        );
+
+        _ = await Expect<PageAssetRoute>(index, "/home/logo.png");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/logo.png")).Target).IsEqualTo("/home/logo.png");
+        _ = await Expect<PageAssetRoute>(index, "/a/pic.png");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/posts/a/pic.png")).Target).IsEqualTo("/a/pic.png");
+    }
+
+    [Test]
+    public async Task PermalinkFiles_PageWithoutPermalink_OrOwnAddress_StaysUnchanged()
+    {
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/team/index.md"),
+                F("pages/team/photo.png"),
+                F("pages/own/index.md", ("permalink", "/own")),
+                F("pages/own/pic.png"),
+            ]
+        );
 
         _ = await Expect<PageAssetRoute>(index, "/team/photo.png");
+        _ = await Expect<PageAssetRoute>(index, "/own/pic.png");
+    }
+
+    [Test]
+    public async Task PermalinkFiles_FilesBesideAPlainPage_AreStillNotServed()
+    {
+        var index = await Make([Pages], [F("pages/note.md", ("permalink", "/n")), F("pages/pic.png")]);
+
+        _ = await Assert.That(await index.ResolveAsync("/n/pic.png", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.ResolveAsync("/pic.png", default)).IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    [Arguments("/bad//path")]
+    [Arguments("/bad/")]
+    [Arguments("//evil.example/x")]
+    [Arguments("/a/../b")]
+    [Arguments("/media/x")]
+    [Arguments("/a%41")]
+    public async Task PermalinkFiles_InvalidPermalink_MovesNothing(string permalink)
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/team/index.md", ("permalink", permalink)), F("pages/team/photo.png")]
+        );
+
+        _ = await Expect<PageRoute>(index, "/team");
+        _ = await Expect<PageAssetRoute>(index, "/team/photo.png");
+        await ExpectNoRedirectAnywhere(index);
+    }
+
+    [Test]
+    public async Task PermalinkFiles_CollidedPermalink_MovesNothing()
+    {
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/team/index.md", ("permalink", "/same")),
+                F("pages/team/photo.png"),
+                F("pages/other.md", ("permalink", "/same")),
+            ]
+        );
+
+        _ = await Expect<PageAssetRoute>(index, "/team/photo.png");
+        _ = await Assert.That(await index.ResolveAsync("/same/photo.png", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.ResolveAsync("/same", default)).IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    [Arguments("caf\u00e9.png")]
+    [Arguments("a%b.png")]
+    [Arguments("100%.png")]
+    [Arguments("v1.2.tar.gz")]
+    [Arguments("-x")]
+    [Arguments("noextension")]
+    public async Task PermalinkFiles_AcceptedFileNames_Move(string name)
+    {
+        var index = await Make([Pages], [F("pages/team/index.md", ("permalink", "/crew")), F("pages/team/" + name)]);
+
+        _ = await Expect<PageAssetRoute>(index, "/crew/" + name);
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/team/" + name)).Target).IsEqualTo("/crew/" + name);
+    }
+
+    [Test]
+    [Arguments("my photo.png")]
+    [Arguments("a%41.png")]
+    [Arguments("a%2fb.png")]
+    [Arguments("what?.png")]
+    [Arguments("tag#1.png")]
+    [Arguments("tab\t.png")]
+    [Arguments("nbsp\u00a0x.png")]
+    public async Task PermalinkFiles_FileNameThatCannotBeAValidAddress_IsNotMovedAndNotFoundAnywhere(string name)
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/team/index.md", ("permalink", "/crew")), F("pages/team/" + name), F("pages/team/ok.png")]
+        );
+
+        _ = await Assert.That(await index.ResolveAsync("/crew/" + name, default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.ResolveAsync("/team/" + name, default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/crew");
+        _ = await Expect<PageAssetRoute>(index, "/crew/ok.png");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/team/ok.png")).Target).IsEqualTo("/crew/ok.png");
+    }
+
+    [Test]
+    public async Task PermalinkFiles_FileNameUnderReservedPrefixAtRoot_IsNotMoved()
+    {
+        var index = await Make([Posts], [F("posts/hello/index.md", ("permalink", "/")), F("posts/hello/media")]);
+
+        _ = await Assert.That(await index.ResolveAsync("/media", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert
+            .That(await index.ResolveAsync("/posts/hello/media", default))
+            .IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/");
+    }
+
+    [Test]
+    public async Task PermalinkFiles_MovedAddressOverMaximumLength_IsNotMoved()
+    {
+        var permalink = "/" + new string('a', 2040);
+        var index = await Make(
+            [Pages],
+            [F("pages/team/index.md", ("permalink", permalink)), F("pages/team/short"), F("pages/team/longer-name.png")]
+        );
+
+        _ = await Expect<PageAssetRoute>(index, permalink + "/short");
+        _ = await Assert
+            .That(await index.ResolveAsync(permalink + "/longer-name.png", default))
+            .IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert
+            .That(await index.ResolveAsync("/team/longer-name.png", default))
+            .IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    public async Task PermalinkFiles_RedirectTargets_AreAlwaysValidSiteRelativeAddresses()
+    {
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/a/index.md", ("permalink", "/deep")),
+                F("pages/a/x.png"),
+                F("pages/b/index.md", ("permalink", "/deep/er")),
+                F("pages/b/y y.png"),
+                F("pages/b/z.png"),
+            ]
+        );
+
+        foreach (var path in new[] { "/a/x.png", "/b/y y.png", "/b/z.png", "/a", "/b" })
+        {
+            if (await index.ResolveAsync(path, default) is RouteRedirect redirect)
+            {
+                var t = redirect.Target;
+                _ = await Assert.That(t[0] == '/').IsTrue();
+                _ = await Assert.That(t.StartsWith("//", StringComparison.Ordinal)).IsFalse();
+                _ = await Assert.That(t.IndexOfAny(['\\', '?', '#', '%', ' '])).IsEqualTo(-1);
+                _ = await Assert.That(t.Any(char.IsControl)).IsFalse();
+                _ = await Assert.That(t.Split('/').Any(seg => seg is "." or "..")).IsFalse();
+            }
+        }
+
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/a/x.png")).Target).IsEqualTo("/deep/x.png");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/b/z.png")).Target).IsEqualTo("/deep/er/z.png");
+    }
+
+    [Test]
+    public async Task PermalinkFilesCollision_WithAPage_IsNotFoundForBoth_FileIsNotMovedAndNotFoundAtOldAddress()
+    {
+        var index = await Make(
+            [Posts, Flat],
+            [
+                F("posts/hello/index.md", ("permalink", "/")),
+                F("posts/hello/photo.png"),
+                F("posts/hello/ok.png"),
+                F("flat/photo.png/index.md", ("draft", true)),
+            ]
+        );
+
+        _ = await Assert.That(await index.ResolveAsync("/photo.png", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert
+            .That(await index.ResolveAsync("/posts/hello/photo.png", default))
+            .IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert
+            .That(await index.GetAddressAsync(new ContentPath("flat/photo.png/index.md"), default))
+            .IsNull();
+        _ = await Expect<PageRoute>(index, "/");
+        _ = await Expect<PageAssetRoute>(index, "/ok.png");
+        _ = await Expect<RouteRedirect>(index, "/posts/hello/ok.png");
+    }
+
+    [Test]
+    public async Task PermalinkFilesCollision_WithAnOverview_IsNotFound()
+    {
+        var index = await Make(
+            [Posts],
+            [F("posts/hello/index.md", ("permalink", "/")), F("posts/hello/posts"), F("posts/hello/ok.png")]
+        );
+
+        _ = await Assert.That(await index.ResolveAsync("/posts", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert
+            .That(await index.ResolveAsync("/posts/hello/posts", default))
+            .IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/");
+        _ = await Expect<PageAssetRoute>(index, "/ok.png");
+    }
+
+    [Test]
+    public async Task PermalinkFilesCollision_WithAPermalink_VoidsThatPermalinkAndThePageStays()
+    {
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/team/index.md", ("permalink", "/crew")),
+                F("pages/team/photo.png"),
+                F("pages/note.md", ("permalink", "/crew/photo.png")),
+            ]
+        );
+
         _ = await Assert.That(await index.ResolveAsync("/crew/photo.png", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.ResolveAsync("/team/photo.png", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/note");
+        await ExpectAddress(index, "pages/note.md", "/note", false);
+        _ = await Expect<PageRoute>(index, "/crew");
+    }
+
+    [Test]
+    public async Task PermalinkFilesCollision_DoesNotDependOnOrder()
+    {
+        RouteSeedFile[] files =
+        [
+            F("pages/team/index.md", ("permalink", "/crew")),
+            F("pages/team/photo.png"),
+            F("pages/note.md", ("permalink", "/crew/photo.png")),
+        ];
+        var forward = await Make([Pages], files);
+        var backward = await Make([Pages], [.. files.Reverse()]);
+
+        foreach (var index in new[] { forward, backward })
+        {
+            _ = await Assert
+                .That(await index.ResolveAsync("/crew/photo.png", default))
+                .IsEqualTo(RouteNotFound.Instance);
+            _ = await Expect<PageRoute>(index, "/note");
+            _ = await Expect<PageRoute>(index, "/crew");
+        }
     }
 
     [Test]

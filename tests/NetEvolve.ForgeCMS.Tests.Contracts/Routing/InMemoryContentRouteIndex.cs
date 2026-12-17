@@ -77,29 +77,48 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             : "/";
 
     // A permalink is decided against the table before any permalink moved a page; a contested address is not found.
+    // The files of a moved page claim <permalink>/<file> like the permalink itself claims its address.
     private void ApplyPermalinks(List<Claim> claims)
     {
-        var movable = claims.Where(c =>
-            c.Permalink is not null && c.Permalink != c.Route && _routes.GetValueOrDefault(c.Route) == c.Result
-        );
-        var moves = new List<Claim>();
-        foreach (var group in movable.GroupBy(c => c.Permalink!, StringComparer.Ordinal))
+        bool Served(Claim c) => _routes.GetValueOrDefault(c.Route) == c.Result;
+
+        var pages = claims.Where(c => c.Permalink is not null && c.Permalink != c.Route && Served(c)).ToList();
+        var wanted = new List<(Claim Page, Claim File, string Target)>();
+        foreach (var page in pages.Where(p => p.File.EndsWith("/index.md", StringComparison.Ordinal)))
         {
-            var others = claims.Where(c => c.Route == group.Key).ToList();
-            if (group.Count() == 1 && others.Count == 0)
+            var prefix = page.Permalink == "/" ? string.Empty : page.Permalink;
+            wanted.AddRange(
+                claims
+                    .Where(c => c.Result is PageAssetRoute && Served(c) && Dir(c.File) == Dir(page.File))
+                    .Select(c => (page, c, prefix + "/" + Name(c.File)))
+            );
+        }
+
+        // A file name that cannot be part of a valid address is not moved.
+        var fits = wanted.Where(w => IsValidPermalink(w.Target)).ToList();
+        var claimants = pages
+            .Select(p => (Address: p.Permalink!, p.File, IsFile: false))
+            .Concat(fits.Select(w => (Address: w.Target, w.File.File, IsFile: true)))
+            .ToList();
+        var lost = new HashSet<string>();
+        foreach (var address in claimants.Select(c => c.Address).Distinct())
+        {
+            var derived = claims.Where(c => c.Route == address).ToList();
+            var here = claimants.Where(c => c.Address == address).ToList();
+            if (here.Count == 1 && derived.Count == 0)
             {
-                moves.Add(group.Single());
                 continue;
             }
 
-            _ = _routes.Remove(group.Key);
-            foreach (var other in others)
+            _ = _routes.Remove(address);
+            lost.UnionWith(here.Select(c => c.File));
+            foreach (var d in derived)
             {
-                _ = _addresses.Remove(other.File);
+                _ = _addresses.Remove(d.File);
             }
         }
 
-        foreach (var claim in moves)
+        foreach (var claim in pages.Where(p => !lost.Contains(p.File)))
         {
             var page = (PageRoute)claim.Result;
             _routes[claim.Permalink!] = page;
@@ -107,6 +126,24 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             if (_routes.ContainsKey(claim.Route))
             {
                 _routes[claim.Route] = new RouteRedirect(claim.Permalink!, page.IsDraft);
+            }
+        }
+
+        foreach (var (page, file, target) in wanted.Where(w => !lost.Contains(w.Page.File)))
+        {
+            var asset = (PageAssetRoute)file.Result;
+            if (fits.Contains((page, file, target)) && !lost.Contains(file.File))
+            {
+                _routes[target] = asset;
+                if (_routes.ContainsKey(file.Route))
+                {
+                    _routes[file.Route] = new RouteRedirect(target, asset.IsDraft);
+                }
+            }
+            else
+            {
+                // The page has moved: the file is not served at its old address either.
+                _ = _routes.Remove(file.Route);
             }
         }
     }

@@ -123,6 +123,18 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     )]
     private static partial void LogPermalinkCollision(ILogger logger, string route, string files);
 
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Address '{Route}' of a moved page-local file is claimed by several files or equals another address and is not served: {Files}."
+    )]
+    private static partial void LogAddressCollision(ILogger logger, string route, string files);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "File '{File}' does not follow the permalink '{Permalink}' of its page and is not served: {Reason}."
+    )]
+    private static partial void LogAssetNotMoved(ILogger logger, string file, string permalink, string reason);
+
     [LoggerMessage(Level = LogLevel.Error, Message = "Rebuilding the route index failed, keeping the old index.")]
     private static partial void LogRebuildFailed(ILogger logger, Exception exception);
 
@@ -170,40 +182,73 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     }
 
     // Collisions are decided on the table before any permalink is applied, so the outcome does not depend on order.
+    // The page-local files of a moved page claim <permalink>/<file>; they take part like the permalink itself.
     private void ApplyPermalinks(
         List<Claim> claims,
         Dictionary<string, RouteResolution> routes,
         Dictionary<string, ContentAddress> addresses
     )
     {
-        var movable = claims
-            .Where(c =>
-                c.Entry.Permalink is { } p
-                && p != c.Route
-                && routes.TryGetValue(c.Route, out var served)
-                && ReferenceEquals(served, c.Result)
-            )
-            .ToList();
-        var moves = new List<Claim>();
-        foreach (var group in movable.GroupBy(c => c.Entry.Permalink!, StringComparer.Ordinal))
+        bool Served(Claim c) => routes.TryGetValue(c.Route, out var served) && ReferenceEquals(served, c.Result);
+
+        var movable = claims.Where(c => c.Entry.Permalink is { } p && p != c.Route && Served(c)).ToList();
+        var filesByFolder = claims
+            .Where(c => c.Entry.Kind == LookupEntryKind.PageAsset && Served(c))
+            .ToLookup(c => DirOf(c.File), StringComparer.Ordinal);
+        var fileMoves = new List<(Claim Page, Claim File, string Target)>();
+        var unmovable = new List<(Claim Page, Claim File, string Reason)>();
+        foreach (var page in movable.Where(c => c.File.EndsWith("/index.md", StringComparison.Ordinal)))
+        {
+            var permalink = page.Entry.Permalink!;
+            foreach (var file in filesByFolder[DirOf(page.File)])
+            {
+                var target = (permalink == "/" ? string.Empty : permalink) + "/" + file.Entry.Title;
+                if (PermalinkRules.Check(target) is { } reason)
+                {
+                    unmovable.Add((page, file, reason));
+                }
+                else
+                {
+                    fileMoves.Add((page, file, target));
+                }
+            }
+        }
+
+        var voided = new HashSet<string>(StringComparer.Ordinal);
+        var targets = movable
+            .Select(c => (Target: c.Entry.Permalink!, Claim: c, IsFile: false))
+            .Concat(fileMoves.Select(m => (m.Target, Claim: m.File, IsFile: true)));
+        foreach (var group in targets.GroupBy(t => t.Target, StringComparer.Ordinal))
         {
             var others = claims.Where(c => string.Equals(c.Route, group.Key, StringComparison.Ordinal)).ToList();
             if (group.Count() == 1 && others.Count == 0)
             {
-                moves.Add(group.First());
                 continue;
             }
 
-            var files = group.Concat(others).Select(c => c.File).Distinct(StringComparer.Ordinal).ToList();
-            LogPermalinkCollision(_logger, group.Key, string.Join(", ", files.Order(StringComparer.Ordinal)));
+            var files = group
+                .Select(t => t.Claim.File)
+                .Concat(others.Select(c => c.File))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal);
+            if (group.Any(t => t.IsFile))
+            {
+                LogAddressCollision(_logger, group.Key, string.Join(", ", files));
+            }
+            else
+            {
+                LogPermalinkCollision(_logger, group.Key, string.Join(", ", files));
+            }
+
             _ = routes.Remove(group.Key);
+            voided.UnionWith(group.Select(t => t.Claim.File));
             foreach (var other in others)
             {
                 _ = addresses.Remove(other.File);
             }
         }
 
-        foreach (var claim in moves)
+        foreach (var claim in movable.Where(c => !voided.Contains(c.File)))
         {
             var permalink = claim.Entry.Permalink!;
             var page = (PageRoute)claim.Result;
@@ -212,6 +257,29 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             if (routes.ContainsKey(claim.Route))
             {
                 routes[claim.Route] = new RouteRedirect(permalink, page.IsDraft);
+            }
+        }
+
+        // A file that cannot follow its moved page is not served at its old address either.
+        foreach (var (page, file, reason) in unmovable.Where(m => !voided.Contains(m.Page.File)))
+        {
+            LogAssetNotMoved(_logger, file.File, page.Entry.Permalink!, reason);
+            _ = routes.Remove(file.Route);
+        }
+
+        foreach (var (_, file, target) in fileMoves.Where(m => !voided.Contains(m.Page.File)))
+        {
+            if (voided.Contains(file.File))
+            {
+                _ = routes.Remove(file.Route);
+                continue;
+            }
+
+            var asset = (PageAssetRoute)file.Result;
+            routes[target] = asset;
+            if (routes.ContainsKey(file.Route))
+            {
+                routes[file.Route] = new RouteRedirect(target, asset.IsDraft);
             }
         }
     }
