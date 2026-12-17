@@ -1,6 +1,8 @@
 namespace NetEvolve.ForgeCMS.Admin.Shell;
 
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -21,8 +23,10 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
     /// The call order does not matter: the branch discards an endpoint that the host's routing matched before it (for example the
     /// <c>MapForgeCms()</c> fallback) and matches again. <c>MapForgeCmsAdmin</c> and <c>MapForgeCms()</c> may be called in either order,
     /// with or without an explicit <c>UseRouting()</c>. The prefix is matched per path segment and case-insensitively:
-    /// <c>/Admin/x</c> belongs to the admin, <c>/administration</c> does not. An address below the prefix that no admin route matches
-    /// answers a plain 404 from the admin branch, never a ForgeCMS page; everything outside the prefix stays with the host.
+    /// <c>/Admin/x</c> belongs to the admin, <c>/administration</c> does not. Every address below the prefix needs the policy first,
+    /// including one that no admin route matches (or matches only for another HTTP method): anonymous callers get 401 and callers without permission 403, so
+    /// missing and existing admin addresses look the same to them. Only a permitted caller sees the admin's plain 404, never a ForgeCMS page. The files
+    /// listed in the static asset manifest are the only exception and stay public; everything outside the prefix stays with the host.
     /// The host's own middleware that runs before this call (including a host <c>UseAuthorization()</c>) sees the request first and is
     /// not replaced by the branch.
     /// </remarks>
@@ -74,13 +78,18 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
             _ = branch.UseRouting();
             _ = branch.UseAuthentication();
             _ = branch.UseAuthorization();
+            // Endpoints with the policy were handled above. Everything else (no match, a 405 endpoint) has to pass the same policy
+            // before the outcome of route matching shows; only the manifest's static assets are public.
+            _ = branch.Use((HttpContext context, RequestDelegate next) => EnforcePolicyAsync(context, next, policy));
             _ = branch.UseAntiforgery();
             _ = branch.UseEndpoints(endpoints =>
             {
                 if (hasManifest)
                 {
                     // Public on purpose: the shell needs _framework/blazor.web.js before any sign-in.
-                    _ = endpoints.MapStaticAssets(manifestPath);
+                    endpoints
+                        .MapStaticAssets(manifestPath)
+                        .Add(static b => b.Metadata.Add(PublicAssetMarker.Instance));
                 }
 
                 _ = endpoints
@@ -91,6 +100,34 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
             });
         });
         return app;
+    }
+
+    /// <summary>Marks the endpoints of the static asset manifest as public.</summary>
+    private sealed class PublicAssetMarker
+    {
+        internal static readonly PublicAssetMarker Instance = new();
+    }
+
+    private static async Task EnforcePolicyAsync(HttpContext context, RequestDelegate next, AuthorizationPolicy policy)
+    {
+        var endpoint = context.GetEndpoint();
+        if (
+            endpoint?.Metadata.GetMetadata<IAuthorizeData>() is not null
+            || endpoint?.Metadata.GetMetadata<PublicAssetMarker>() is not null
+        )
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
+        var services = context.RequestServices;
+        var evaluator = services.GetRequiredService<IPolicyEvaluator>();
+        var authentication = await evaluator.AuthenticateAsync(policy, context).ConfigureAwait(false);
+        var authorization = await evaluator.AuthorizeAsync(policy, authentication, context, null).ConfigureAwait(false);
+        await services
+            .GetRequiredService<IAuthorizationMiddlewareResultHandler>()
+            .HandleAsync(next, context, policy, authorization)
+            .ConfigureAwait(false);
     }
 
     private static async Task<IResult> SignOutAsync(HttpContext context)

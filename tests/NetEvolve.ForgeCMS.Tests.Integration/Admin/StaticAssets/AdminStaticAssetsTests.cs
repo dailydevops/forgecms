@@ -104,4 +104,38 @@ public class AdminStaticAssetsTests
             cleanup();
         }
     }
+
+    [Test]
+    [Arguments("GET", "/cms/_framework/missing.js", null, HttpStatusCode.Unauthorized)]
+    [Arguments("GET", "/cms/_framework/missing.js", "other-role", HttpStatusCode.Forbidden)]
+    [Arguments("GET", "/cms/_framework/missing.js", "cms-admin", HttpStatusCode.NotFound)]
+    [Arguments("POST", "/cms/_framework/test.js", null, HttpStatusCode.Unauthorized)]
+    [Arguments("GET", "/cms/sign-out", null, HttpStatusCode.Unauthorized)]
+    [Arguments("GET", "/cms/_blazor", null, HttpStatusCode.Unauthorized)]
+    public async Task Request_WithManifest_OnlyListedAssetsArePublic(
+        string method,
+        string path,
+        string? role,
+        HttpStatusCode expected,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        cancellationToken.ThrowIfCancellationRequested();
+        var (app, cleanup) = await StartWithManifestAsync("/cms", cancellationToken);
+        try
+        {
+            using var client = AdminHost.ClientFor(app, role);
+            using var request = new HttpRequestMessage(new HttpMethod(method), Rel(path));
+
+            using var response = await client.SendAsync(request, cancellationToken);
+
+            _ = await Assert.That(response.StatusCode).IsEqualTo(expected);
+        }
+        finally
+        {
+            await app.DisposeAsync();
+            cleanup();
+        }
+    }
 }
