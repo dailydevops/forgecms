@@ -334,6 +334,58 @@ public class ContentIndexBuilderTests
     }
 
     [Test]
+    public async Task Permalink_Valid_IsExposedOnTheEntryFromTheOwnFrontMatter()
+    {
+        var r = Build(
+            Pages(),
+            F("a.md", ("permalink", "/x/y")),
+            F("docs/_index.md", ("cascade", new Dictionary<object, object> { ["permalink"] = "/z" })),
+            F("docs/b.md")
+        );
+
+        _ = await Assert.That(r.Entries.Single(e => e.Route == "/a").Permalink).IsEqualTo("/x/y");
+        _ = await Assert.That(r.Entries.Single(e => e.Route == "/docs/b").Permalink).IsNull();
+        _ = await Assert.That(r.Warnings).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("/a\0b", "'/a\\u0000b'")]
+    [Arguments("/a\r\nSet-Cookie: x", "'/a\\u000d\\u000aSet-Cookie: x'")]
+    [Arguments("/\u202e", "'/\\u202e'")]
+    [Arguments("//evil.example", "'//evil.example'")]
+    [Arguments("/\ud800", "'/\ud800'")]
+    public async Task Permalink_Invalid_WarnsWithFileAndSanitizedValue(string value, string shown)
+    {
+        var r = Build(Pages(), F("a.md", ("permalink", value)));
+
+        var warning = await Assert.That(r.Warnings).HasSingleItem();
+        _ = await Assert.That(warning!.Code).IsEqualTo(LookupWarning.InvalidPermalink);
+        _ = await Assert.That(warning.Path).IsEqualTo("a.md");
+        _ = await Assert.That(warning.Message).Contains("a.md").And.Contains(shown);
+        _ = await Assert.That(r.Entries.Single(e => e.Route == "/a").Permalink).IsNull();
+    }
+
+    [Test]
+    public async Task Permalink_NonStringAndTooLongValues_WarnWithoutDumpingTheValue()
+    {
+        var r = Build(
+            Pages(),
+            F("a.md", ("permalink", 42)),
+            F("b.md", ("permalink", null)),
+            F("c.md", ("permalink", "/" + new string('x', 5000)))
+        );
+
+        _ = await Assert
+            .That(r.Warnings.Select(w => w.Code).Distinct())
+            .IsEquivalentTo([LookupWarning.InvalidPermalink]);
+        _ = await Assert.That(r.Warnings.Count).IsEqualTo(3);
+        _ = await Assert.That(r.Warnings.All(w => w.Message.Length < 400)).IsTrue();
+        _ = await Assert.That(r.Warnings[0].Message).Contains("Int32");
+        _ = await Assert.That(r.Warnings[1].Message).Contains("null");
+        _ = await Assert.That(r.Entries.All(e => e.Permalink is null)).IsTrue();
+    }
+
+    [Test]
     public async Task ConceptExample_ProducesExactlyTheListedUrls()
     {
         var pages = Build(

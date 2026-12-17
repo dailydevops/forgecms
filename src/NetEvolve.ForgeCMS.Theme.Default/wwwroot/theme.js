@@ -22,19 +22,28 @@
     if (button === null) {
       return;
     }
-    button.hidden = false;
-    button.addEventListener("click", function () {
+    function active() {
       var current = root.getAttribute("data-theme");
       if (current !== "light" && current !== "dark") {
         current = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       }
-      var next = current === "dark" ? "light" : "dark";
+      return current;
+    }
+    // The button is pressed while dark mode is active (also when it comes from prefers-color-scheme).
+    function sync() {
+      button.setAttribute("aria-pressed", active() === "dark" ? "true" : "false");
+    }
+    button.hidden = false;
+    sync();
+    button.addEventListener("click", function () {
+      var next = active() === "dark" ? "light" : "dark";
       root.setAttribute("data-theme", next);
       try {
         window.localStorage.setItem(key, next);
       } catch (e) {
         // Storage is unavailable; the choice applies to this page view only.
       }
+      sync();
     });
   });
 })();

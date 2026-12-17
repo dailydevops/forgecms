@@ -12,6 +12,10 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// <param name="IsDraft">Whether the page is a draft.</param>
 /// <param name="Metadata">The front matter with the cascade of all <c>_index.md</c> above applied.</param>
 /// <param name="Section">The nearest <c>_index.md</c>, or <see langword="null"/>.</param>
+/// <param name="Permalink">
+/// The valid <c>permalink</c> of a page from its own front matter, or <see langword="null"/>. Whether the page is
+/// moved depends on collisions, which only the route index can see.
+/// </param>
 public sealed record LookupEntry(
     string Route,
     LookupEntryKind Kind,
@@ -19,5 +23,6 @@ public sealed record LookupEntry(
     string Title,
     bool IsDraft,
     IReadOnlyDictionary<string, object?> Metadata,
-    LookupSection? Section
+    LookupSection? Section,
+    string? Permalink = null
 );

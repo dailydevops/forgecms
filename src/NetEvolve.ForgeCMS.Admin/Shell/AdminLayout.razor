@@ -1,9 +1,11 @@
 @using Microsoft.AspNetCore.Components.Forms
 @inherits LayoutComponentBase
 @inject IStringLocalizer<AdminResources> L
+@implements IDisposable
 @inject NavigationManager Nav
 
-<header>
+<CascadingValue Value="_modal" IsFixed="true">
+<header inert="@_modal.IsOpen">
     <nav aria-label="@L["NavMain"]">
         <a href="@Nav.BaseUri">@L["NavDashboard"]</a>
         <NetEvolve.ForgeCMS.Admin.Content.ContentNav />
@@ -19,3 +21,15 @@
     </AuthorizeView>
 </header>
 <main>@Body</main>
+</CascadingValue>
+
+@code {
+    private readonly NetEvolve.ForgeCMS.Admin.Content.ModalState _modal = new();
+
+    protected override void OnInitialized() => _modal.Changed += Refresh;
+
+    private void Refresh(object? sender, EventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    /// <inheritdoc/>
+    public void Dispose() => _modal.Changed -= Refresh;
+}
