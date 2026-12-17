@@ -15,13 +15,24 @@ internal sealed class ContentIndex
 {
     private static readonly Guid IdNamespace = new("5b0d3c1a-8f4e-4d6b-9a52-7e1c0f3b2d44");
 
-    private ContentIndex(IReadOnlyDictionary<string, ContentItem> items, IReadOnlyList<ContentDiagnostic> diagnostics)
+    private ContentIndex(
+        IReadOnlyDictionary<string, ContentItem> items,
+        IReadOnlyList<ContentDiagnostic> diagnostics,
+        IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)>? parsed = null
+    )
     {
         Items = items;
         Diagnostics = diagnostics;
+        Parsed = parsed ?? new Dictionary<string, (FrontMatterDocument, string)>();
     }
 
     public static ContentIndex Empty { get; } = new(new Dictionary<string, ContentItem>(), []);
+
+    /// <summary>
+    /// The parsed files of the last scan (the body only of section files), kept so that a file that cannot be read
+    /// later keeps its entry.
+    /// </summary>
+    public IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> Parsed { get; }
 
     public IReadOnlyDictionary<string, ContentItem> Items { get; }
 
@@ -60,22 +71,38 @@ internal sealed class ContentIndex
             fallbackTitle
         );
 
-    public ContentIndex With(ContentItem item) =>
+    /// <summary>Adds or replaces an item; <paramref name="document"/> is what a later scan keeps if the file becomes unreadable.</summary>
+    public ContentIndex With(ContentItem item, FrontMatterDocument document) =>
         new(
             new Dictionary<string, ContentItem>(Items, StringComparer.Ordinal) { [item.Path.Value] = item },
-            Diagnostics
+            Diagnostics,
+            new Dictionary<string, (FrontMatterDocument, string)>(Parsed, StringComparer.Ordinal)
+            {
+                [item.Path.Value] = (Retain(item.Path.Value, document), item.Version!.Value.Value),
+            }
         );
 
     public ContentIndex Without(string path)
     {
         var items = new Dictionary<string, ContentItem>(Items, StringComparer.Ordinal);
         _ = items.Remove(path);
-        return new(items, Diagnostics);
+        var parsed = new Dictionary<string, (FrontMatterDocument, string)>(Parsed, StringComparer.Ordinal);
+        _ = parsed.Remove(path);
+        return new(items, Diagnostics, parsed);
     }
 
-    /// <summary>Scans every collection folder. Files are read in parallel; broken files become diagnostics.</summary>
-    public static ContentIndex Build(PathGuard guard, SiteConfiguration configuration, int maxDegreeOfParallelism)
+    /// <summary>
+    /// Scans every collection folder. Files are read in parallel; broken files become diagnostics. A file that exists
+    /// but cannot be read keeps the entry it has in <paramref name="previous"/>.
+    /// </summary>
+    public static ContentIndex Build(
+        PathGuard guard,
+        SiteConfiguration configuration,
+        int maxDegreeOfParallelism,
+        ContentIndex? previous = null
+    )
     {
+        var kept = new Dictionary<string, (FrontMatterDocument Document, string Version)>(StringComparer.Ordinal);
         var diagnostics = new ConcurrentBag<ContentDiagnostic>();
         var items = new Dictionary<string, ContentItem>(StringComparer.Ordinal);
         var options = new ParallelOptions { MaxDegreeOfParallelism = maxDegreeOfParallelism };
@@ -110,11 +137,12 @@ internal sealed class ContentIndex
             var parsed = new ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)>(
                 StringComparer.Ordinal
             );
-            _ = Parallel.ForEach(files, options, path => Read(guard, path, parsed, diagnostics));
+            _ = Parallel.ForEach(files, options, path => Read(guard, path, parsed, diagnostics, previous?.Parsed));
 
             var titles = DefaultTitles(collection, parsed, diagnostics);
             foreach (var (path, (document, version)) in parsed)
             {
+                kept[path] = (Retain(path, document), version);
                 items[path] = ToItem(
                     path,
                     collection.Name,
@@ -128,7 +156,8 @@ internal sealed class ContentIndex
 
         return new(
             items,
-            [.. diagnostics.OrderBy(d => d.Path, StringComparer.Ordinal).ThenBy(d => d.Code, StringComparer.Ordinal)]
+            [.. diagnostics.OrderBy(d => d.Path, StringComparer.Ordinal).ThenBy(d => d.Code, StringComparer.Ordinal)],
+            kept
         );
     }
 
@@ -208,11 +237,20 @@ internal sealed class ContentIndex
         }
     }
 
+    /// <summary>Drops the body of a parsed file unless it is a section file, whose body the route index needs.</summary>
+    internal static FrontMatterDocument Retain(string path, FrontMatterDocument document) =>
+        path.EndsWith("/_index.md", StringComparison.Ordinal) ? document : document with { Body = string.Empty };
+
+    /// <summary>
+    /// Reads and parses one file. A file that is gone is skipped silently (the scan lists it as deleted); a file that
+    /// exists but cannot be read is reported and, when <paramref name="previous"/> knows it, keeps that entry.
+    /// </summary>
     internal static void Read(
         PathGuard guard,
         string path,
         ConcurrentDictionary<string, (FrontMatterDocument, string)> parsed,
-        ConcurrentBag<ContentDiagnostic> diagnostics
+        ConcurrentBag<ContentDiagnostic> diagnostics,
+        IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)>? previous = null
     )
     {
         byte[] bytes;
@@ -220,9 +258,18 @@ internal sealed class ContentIndex
         {
             bytes = File.ReadAllBytes(guard.Resolve(path));
         }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             diagnostics.Add(new(ContentDiagnostic.Unreadable, $"'{path}' cannot be read: {ex.Message}", path));
+            if (previous is not null && previous.TryGetValue(path, out var old))
+            {
+                parsed[path] = old;
+            }
+
             return;
         }
 
