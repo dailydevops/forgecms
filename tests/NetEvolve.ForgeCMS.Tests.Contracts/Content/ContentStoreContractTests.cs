@@ -14,6 +14,27 @@ public abstract class ContentStoreContractTests
     private const string Blog = "blog";
     private static readonly DateTimeOffset Day = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
+    /// <summary>
+    /// Gets a value indicating whether the store under test enforces the relation between path and collection
+    /// (<see langword="true"/>: it throws <see cref="ArgumentException"/> on a mismatch) or accepts any
+    /// <see cref="ContentItem.Collection"/> value unchanged (<see langword="false"/>, the default).
+    /// </summary>
+    protected virtual bool EnforcesCollectionOfPath => false;
+
+    /// <summary>
+    /// Runs before each test and before <see cref="CreateStore"/>. A store configured from <c>forgecms.yaml</c>
+    /// overrides it to set up the collections the suite uses: <c>docs</c> and <c>blog</c> (the suite also queries
+    /// the unknown collection <c>nothing</c>, which must not exist).
+    /// </summary>
+    /// <param name="collections">The collection names to prepare.</param>
+    /// <returns>A task that completes when the collections are ready.</returns>
+    protected virtual ValueTask PrepareCollectionsAsync(IReadOnlyList<string> collections) => ValueTask.CompletedTask;
+
+    /// <summary>Calls <see cref="PrepareCollectionsAsync"/> before each test.</summary>
+    /// <returns>A task that completes when the collections are ready.</returns>
+    [Before(HookType.Test)]
+    public async Task PrepareAsync() => await PrepareCollectionsAsync([Docs, Blog]);
+
     /// <summary>Creates a fresh, empty store for one test.</summary>
     /// <returns>The store under test.</returns>
     protected abstract IContentStore CreateStore();
@@ -325,16 +346,38 @@ public abstract class ContentStoreContractTests
     }
 
     [Test]
-    public async Task Save_CollectionDiffersFromFirstPathSegment_IsAccepted()
+    public async Task Save_CollectionDiffersFromPath_AcceptingStore_ReturnsValueUnchanged()
     {
+        if (EnforcesCollectionOfPath)
+        {
+            Skip.Test("The store derives the collection from the path.");
+        }
+
         var store = CreateStore();
         var item = Item(Docs, "a.md", "A", order: 1) with { Path = new ContentPath("blog/a.md") };
 
         var saved = await store.SaveAsync(item, null, default);
 
+        _ = await Assert.That(saved.Collection).IsEqualTo(Docs);
         _ = await Assert.That((await store.GetAsync(new ContentPath("blog/a.md"), default))!.Id).IsEqualTo(saved.Id);
         _ = await Assert.That((await store.QueryAsync(new ContentQuery(Docs, 10), default)).TotalCount).IsEqualTo(1);
         _ = await Assert.That((await store.QueryAsync(new ContentQuery(Blog, 10), default)).TotalCount).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Save_CollectionDiffersFromPath_EnforcingStore_ThrowsArgumentException()
+    {
+        if (!EnforcesCollectionOfPath)
+        {
+            Skip.Test("The store accepts any collection value.");
+        }
+
+        var store = CreateStore();
+        var item = Item(Docs, "a.md", "A", order: 1) with { Path = new ContentPath("blog/a.md") };
+
+        _ = await Assert.That(async () => await store.SaveAsync(item, null, default)).Throws<ArgumentException>();
+
+        _ = await Assert.That(await store.GetAsync(new ContentPath("blog/a.md"), default)).IsNull();
     }
 
     [Test]
