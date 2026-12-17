@@ -30,7 +30,7 @@ jobs:
       - name: Run benchmarks
         run: >
           dotnet run -c Release --project benchmarks/NetEvolve.ForgeCMS.Benchmarks --
-          --filter '*MarkdownRendererBenchmarks*' --job default --inprocess --exporters json
+          --filter '*MarkdownRendererBenchmarks*' '*FrontMatterReaderBenchmarks*' --job default --inprocess --exporters json
           --artifacts "$RUNNER_TEMP/bdn"
 
       - name: Check budgets
@@ -38,3 +38,9 @@ jobs:
           benchmarks/NetEvolve.ForgeCMS.Benchmarks/Markdown/check-budgets.sh
           benchmarks/NetEvolve.ForgeCMS.Benchmarks/Markdown/budgets.json
           "$RUNNER_TEMP"/bdn/results/*MarkdownRendererBenchmarks-report-full*.json
+
+      - name: Check front matter budgets
+        run: >
+          benchmarks/NetEvolve.ForgeCMS.Benchmarks/Markdown/check-budgets.sh
+          benchmarks/NetEvolve.ForgeCMS.Benchmarks/FlatFile/budgets.json
+          "$RUNNER_TEMP"/bdn/results/*FrontMatterReaderBenchmarks-report-full*.json

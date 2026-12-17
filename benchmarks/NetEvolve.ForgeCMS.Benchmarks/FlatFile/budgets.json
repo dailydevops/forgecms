@@ -1,0 +1,3 @@
+{
+  "Read": { "maxAllocatedBytes": 50000, "maxMeanNanoseconds": 100000 }
+}
