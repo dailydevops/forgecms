@@ -55,7 +55,7 @@ public class DraftPreviewEdgeTests
         var context = new DefaultHttpContext { RequestServices = services };
         var gate = new PreviewGate(Microsoft.Extensions.Logging.Abstractions.NullLogger<PreviewGate>.Instance);
 
-        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+        _ = await Assert.ThrowsAsync<OperationCanceledException>(async () =>
             _ = await gate.MayPreviewAsync(context, cts.Token)
         );
     }
@@ -118,6 +118,7 @@ public class DraftPreviewEdgeTests
     {
         public async ValueTask<bool> MayPreviewAsync(HttpContext context, CancellationToken ct)
         {
+            ct.ThrowIfCancellationRequested();
             await source.CancelAsync();
             ct.ThrowIfCancellationRequested();
             return true;

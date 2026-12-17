@@ -11,6 +11,11 @@ public static class ForgeCmsEndpointRouteBuilderExtensions
     /// Maps the ForgeCMS page endpoint as the fallback route: it only matches when no other endpoint does. It answers
     /// <c>GET</c> and <c>HEAD</c>; every other method gets 405 with <c>Allow: GET, HEAD</c> and is never rendered.
     /// </summary>
+    /// <remarks>
+    /// A draft is shown only when the registered <c>IPreviewAuthorizer</c> permits the request. The host must call
+    /// <c>UseAuthentication()</c> before the request reaches this endpoint; the core never authenticates, challenges or writes cookies.
+    /// Without an authorizer every draft stays not found.
+    /// </remarks>
     /// <param name="app">The application.</param>
     /// <returns>The endpoint convention builder of the fallback route.</returns>
     public static IEndpointConventionBuilder MapForgeCms(this WebApplication app)
