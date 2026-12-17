@@ -1,0 +1,22 @@
+# ForgeCMS documentation
+
+Documentation for Milestone 1. The quick start is in the [repository README](../README.md).
+
+| Document | Contents |
+| --- | --- |
+| [Site configuration](site-configuration.md) | Every key of `forgecms.yaml`: type, default and validation error |
+| [Content](content.md) | Page lookup rules, front matter fields, permalinks, overviews and paging, drafts, assets, broken files |
+| [Directives](directives.md) | Directive syntax, the `note` directive, your own directive |
+| [Templates](templates.md) | Slots, replacing a template, themes, the default theme |
+| [Host API and options](host-api.md) | Registration, request pipeline, every option, draft preview, hot reload |
+| [Admin](admin.md) | What the admin does, authentication and policy |
+| [Diagnostics](diagnostics.md) | Diagnostic codes, where to read them, the draft check |
+| [Static export](static-export.md) | Writing the published site as static files |
+| [Data flow](data-flow.md) | What is stored, what is sent, cookies and browser storage |
+| [Security](security.md) | Guidance for operators |
+
+## How the examples were checked
+
+- Every C# and Razor example that is not a one-line fragment was compiled against the current projects (`src/`) in a scratch project outside the repository, with warnings treated as errors. The one-line fragments are the `ForgeTemplate` line in [Templates](templates.md) and the `using`/registration lines in the README of the default theme. The custom directive, the replacement template and the export call were also run in a host.
+- Every `forgecms.yaml` and front matter example was read by the real `SiteConfigurationLoader` or `FrontMatterReader`. Error messages quoted here were produced by these classes.
+- The behavior described for addresses, redirects, drafts, compression and headers was observed on the running sample (Development and without Development) with `curl`.

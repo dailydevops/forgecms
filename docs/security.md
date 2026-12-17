@@ -1,0 +1,75 @@
+# Security guidance for operators
+
+This page states what ForgeCMS does for you and what you must do. Read it before you put a host on a network that other people can reach.
+
+## The sample's development sign-in
+
+> [!WARNING]
+> The sample's development sign-in is **not for production**. In `Development` the sample registers `DevelopmentAuthHandler`, which signs **every** request in as the user `dev-user` with the admin role, without any credentials. Anyone who can reach the port can use the admin and see every draft.
+
+The sample refuses to run it elsewhere: the handler is registered only when the environment is `Development`, and the configuration key `Sample:DevelopmentAuth:Enabled` makes the start fail in any other environment. Outside `Development` the sample uses a placeholder cookie scheme that nobody can sign in to, so protected requests answer `401` or `403`. Do not copy the handler into your host. Do not start a server with `ASPNETCORE_ENVIRONMENT=Development` or `--environment Development` that is reachable by others.
+
+## The admin needs a real authentication scheme and a policy
+
+- Register a real authentication scheme (for example OpenID Connect with your identity provider) and a policy that names who may edit, see [Admin](admin.md#authentication-and-policy). There is no default policy and the admin does not start without one.
+- Make the policy specific (a role or a claim that only your editors have). A policy that only requires an authenticated user is rejected by the admin.
+- Every address below the admin prefix needs the policy, including addresses that do not exist; anonymous callers get `401`, others `403`.
+- Use HTTPS. The admin and the sign-in carry credentials and the antiforgery token.
+- Keep the data protection key ring of the host persistent and protected, as for any ASP.NET Core application that uses antiforgery or cookies.
+
+## The auth cookie must cover the whole site
+
+Draft preview happens on the public addresses of the site, not below the admin prefix. A signed-in editor sees a draft only if the browser sends the sign-in cookie to that address and the admin policy accepts the user. Keep the cookie path at `/` (the default of ASP.NET Core cookie authentication) and do not scope the cookie to the admin prefix. A draft preview is sent with `Cache-Control: no-store, private`, no `ETag`, and is never compressed; keep shared caches in front of the site from storing it.
+
+Anyone who the preview authorizer permits can read unpublished content. If you register your own `IPreviewAuthorizer`, answer `true` only when you positively established the permission, see [Host API](host-api.md#draft-preview-ipreviewauthorizer).
+
+## Content Security Policy
+
+`UseForgeCmsSecurityHeaders()` sends these headers on every response of the host:
+
+| Header | Value |
+| --- | --- |
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains`, only on HTTPS requests and only outside `Development` |
+
+- The policy has no nonce and no `'unsafe-inline'`. The default theme needs neither: its stylesheet and scripts are files of the site.
+- A host can only **add** sources through `SecurityHeaderOptions`; it cannot replace the policy. `DefaultSources`, `ScriptSources`, `StyleSources`, `ImageSources` and `FormActionSources` extend the directives of the same name. `FontSources`, `ConnectSources`, `MediaSources` and `FrameSources` create their directive (`'self'` plus your sources) only when you add an entry.
+- A source that is empty or contains white space, a control character, `;` or `,` is ignored with a warning, so a value never adds a directive. A source such as `'unsafe-inline'` is a legal source and is accepted: that is your decision.
+- A header that is already on the response is kept and a warning is logged. The admin pages of Blazor already carry `Content-Security-Policy: frame-ancestors 'self'`, so the admin pages are served with that value and not with the policy above.
+
+## Raw HTML in Markdown
+
+Markdown may contain HTML, and by default ForgeCMS renders it as written: `<script>`, event handler attributes (`onclick`), inline `style` attributes, and links with any scheme in raw `<a href>` tags all end up in the page. ForgeCMS does not sanitize them.
+
+What the default policy tells the browser to block: inline scripts and event handler attributes (`script-src 'self'`), inline styles and `style` attributes (`style-src 'self'`), scripts, styles and images from other origins, plugins (`object-src 'none'`), a `<base>` that points to another origin, forms that post to other origins, and framing of your pages. It does not cover markup that needs none of that: forms that post to your own origin, links to other sites, a `<meta http-equiv="refresh">`, or content that looks like something it is not.
+
+So:
+
+- Only people you trust may write or edit Markdown, and only they may be in the admin policy.
+- Do not add `'unsafe-inline'` to the script or style sources unless you accept the consequences.
+- Set `ForgeCmsOptions.DisableHtml = true` when the authors of your content should not be able to publish markup. Raw HTML is then shown as text.
+- Links and images in Markdown syntax with a scheme other than `http`, `https` or `mailto` are neutralized to `#`; this does not apply to raw HTML.
+
+## Uploads and content files are untrusted
+
+Everything below the content root is data an editor or an upload can control, so the stores treat it that way:
+
+- **Paths.** Content and asset paths are validated: no absolute path, no `..`, no backslash, no symbolic link below the root. Request paths never reach the file system directly; they are only looked up in what was indexed.
+- **Assets.** Markdown, YAML, companion and dot files are never served, so your sources and `forgecms.yaml` stay private. Only types on the allow-list are served inline; everything else, including SVG, is delivered as a download with `X-Content-Type-Options: nosniff`. There is no content sniffing: a file named `x.png` is served as `image/png` whatever its bytes are. The upload size limit is `FlatFileOptions.MaxAssetBytes`.
+- **The content root is the trust boundary.** Whoever can write files there controls the site. Do not make the content root writable for people you do not trust, and do not place secrets in it. A symbolic link inside the content root is ignored; the root itself may be a link.
+- **Static export.** The output directory must not be, contain or lie inside the content root, the application directory or the host's content root path. Nothing is ever deleted. See [Static export](static-export.md).
+
+## Compression and caching
+
+- Responses are compressed (Brotli or gzip) only for the page endpoint and for static asset endpoints. Admin pages and every other dynamic response are never compressed, to avoid BREACH-style attacks on pages that carry tokens.
+- Also never compressed: responses with `Set-Cookie`, with an existing `Content-Encoding`, with `no-store`, with a status other than 200, requests with an `Authorization` header, and requests of authenticated users (the draft preview included).
+- Compressed responses carry `Vary: Accept-Encoding` and a weak `ETag`.
+- Pages and assets are revalidated on every request by default (`max-age=0, must-revalidate`). Raise `ClientCacheMaxAge` and `AssetCacheMaxAge` only when stale pages for that long are acceptable.
+
+## Reverse proxies and hosting
+
+- Terminate HTTPS in front of or in the host and send HSTS only where you intend to; ForgeCMS sends it on HTTPS requests outside `Development`.
+- `/_forgecms/*` is reserved. In `Development` the hot reload stream and script live there; elsewhere those addresses answer `404`.
+- Reserve your own prefixes (for example `/api`) in `ForgeCmsOptions.ReservedPrefixes` so the page endpoint never renders them. A health endpoint such as the sample's `/health` is mapped in `Development` only; decide on health endpoints in production yourself.

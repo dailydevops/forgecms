@@ -1,0 +1,177 @@
+# Host API and options
+
+A host is an ASP.NET Core web application (`WebApplication`) that registers ForgeCMS and maps its endpoint. Everything on this page was read from the current code; the C# examples were compiled against it.
+
+## Registration
+
+| Call | Package | Purpose |
+| --- | --- | --- |
+| `services.AddForgeCms(Action<ForgeCmsOptions>? configure = null)` | `NetEvolve.ForgeCMS` | Registers the core: Markdown, templates, routing, caching, assets, compression, preview, messaging, hot reload (Development only), export, security headers and diagnostics. Returns an `IForgeCmsBuilder`. |
+| `.AddFlatFileStore(Action<FlatFileOptions>? configure = null)` | `NetEvolve.ForgeCMS.FlatFile` | The file-based content and asset store, the `forgecms.yaml` loader and the file watcher. |
+| `.AddForgeCmsTheme<TTheme>()` | `NetEvolve.ForgeCMS` | Registers the one theme. `TTheme` needs a parameterless constructor. |
+| `.ReplaceTemplate<TSlot, TComponent>()` | `NetEvolve.ForgeCMS` | Replaces the component of a slot, see [Templates](templates.md). |
+| `.AddDirective<TDirective>(name)` | `NetEvolve.ForgeCMS` | Registers a Markdown directive, see [Directives](directives.md). |
+| `services.AddForgeCmsAdmin(configure)` | `NetEvolve.ForgeCMS.Admin` | Registers the admin. The delegate must call `RequirePolicy`, see [Admin](admin.md). |
+| `services.Configure<SecurityHeaderOptions>(...)` | `NetEvolve.ForgeCMS` | Adds sources to the Content Security Policy, see [Security](security.md#content-security-policy). |
+
+The builder methods return the same `IForgeCmsBuilder`, so they chain. A host needs the core, a store and exactly one theme; the start fails when the theme is missing or when more than one is registered.
+
+## Request pipeline
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>();
+
+// Your own authentication scheme goes here; the cookie scheme below only shows where it is registered.
+builder.Services.AddAuthentication("Cookies").AddCookie();
+builder.Services.AddAuthorization();
+builder.Services.AddForgeCmsAdmin(o =>
+    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin"))
+);
+
+var app = builder.Build();
+
+app.UseForgeCmsSecurityHeaders();
+app.MapForgeCmsAdmin("/cms");
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseForgeCmsCompression();
+app.MapStaticAssets();
+app.MapForgeCms();
+app.Run();
+```
+
+The order matters in these places:
+
+- `UseForgeCmsSecurityHeaders()` first, so every response carries the headers.
+- `UseAuthentication()` before `MapForgeCms()`: the core never authenticates, challenges or writes cookies, and the draft preview reads the signed-in user from `HttpContext.User`.
+- `UseForgeCmsCompression()` after authentication and before `MapForgeCms()`.
+- `MapStaticAssets()` serves the fingerprinted files of the theme. Without it the pages still render, with plain (unfingerprinted) asset addresses.
+- `MapForgeCms()` maps the page endpoint as a **fallback** route: it matches only when no other endpoint does. It answers `GET` and `HEAD`; every other method gets `405` with `Allow: GET, HEAD`.
+- `MapForgeCmsAdmin("/cms")` mounts the admin as its own pipeline branch below the prefix. The call may come before or after `MapForgeCms()` and with or without `UseRouting()`; an address below the prefix is answered by the admin and never by the page endpoint. The prefix starts with `/`, is not `/`, does not end with `/` and has no white space (default `/admin`). It is matched per segment and ignoring case: `/Admin/x` belongs to the admin, `/administration` does not.
+
+### Page endpoint responses
+
+| Situation | Response |
+| --- | --- |
+| Published page or overview | `200`, `text/html; charset=utf-8`, `Cache-Control: public, max-age=<ClientCacheMaxAge>, must-revalidate`, a strong `ETag`; a matching `If-None-Match` gives `304` |
+| Other form of an address, derived address of a moved page, page 1 of an overview | `301` with `Location` |
+| Unknown, reserved, draft (not permitted), broken address | `404` with the rendered not-found page, `Cache-Control: no-store` |
+| Draft, permitted request | `200` with `Cache-Control: no-store, private`, no `ETag`, no page cache |
+| Method other than `GET` and `HEAD` | `405`, `Allow: GET, HEAD`, `no-store` |
+| An exception while rendering | `500` without body, `no-store`; logged at error level |
+
+Rendered pages are kept in an in-memory page cache and invalidated by change events of the content, asset and configuration; see `PageCacheDuration` below.
+
+## `ForgeCmsOptions`
+
+Passed to `AddForgeCms(o => ...)`. These options are **not** bound from configuration files or environment variables; set them in code.
+
+| Property | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `DisableHtml` | `bool` | `false` | Show raw HTML in Markdown as text instead of rendering it. |
+| `PageCacheDuration` | `TimeSpan?` | `null` | How long a rendered page stays in the in-memory page cache. `null`: until a change invalidates it. A value that is not positive switches the page cache off. |
+| `ClientCacheMaxAge` | `TimeSpan` | `0` | `max-age` of rendered pages. At zero the header is `public, max-age=0, must-revalidate` and clients revalidate with the `ETag`. A negative value counts as zero. |
+| `AssetCacheMaxAge` | `TimeSpan` | `0` | `max-age` of delivered assets (`/media` and page-local files). Same default and rule. |
+| `ReservedPrefixes` | `IList<string>` | empty | Request path prefixes of your host (for example `/api`) that ForgeCMS never renders, in addition to the fixed ones. An entry starts with `/`, is not `/` and has no trailing slash; an invalid entry is ignored with a warning. Compared per segment, ignoring case. The admin prefix needs no entry. |
+| `EnableHotReload` | `bool?` | `null` | `null`: on in `Development`. `false`: off. Outside `Development` the feature does not exist; a value of `true` is ignored with a warning. |
+
+## `FlatFileOptions`
+
+Passed to `AddFlatFileStore(o => ...)` and also bound from the configuration section `ForgeCms` (for example the environment variable `ForgeCms__ContentRoot`). The delegate runs after the binding, so it overrides configuration. The options are validated at start.
+
+| Property | Type | Default | Meaning and validation |
+| --- | --- | --- | --- |
+| `ContentRoot` | `string` | `content` | The content root. A relative path starts at the application content root (`IHostEnvironment.ContentRootPath`); an absolute path may lie anywhere. Must not be empty, must exist and be readable. |
+| `WatchForChanges` | `bool` | `true` | Watch the content root and apply changes while the application runs. Read when the services are registered. With `false`, changes are picked up on the next start. |
+| `WatchDebounce` | `TimeSpan` | 200 ms | Bursts of file events are collapsed into one change. Must not be negative. |
+| `MaxDegreeOfParallelism` | `int` | processor count | Files read in parallel while the index is built. At least 1. |
+| `MaxAssetBytes` | `long` | 10 MB | Largest asset written through the asset store. At least 1. |
+
+```csharp
+builder
+    .Services.AddForgeCms(o =>
+    {
+        o.DisableHtml = true;
+        o.PageCacheDuration = TimeSpan.FromMinutes(10);
+        o.ClientCacheMaxAge = TimeSpan.FromMinutes(5);
+        o.AssetCacheMaxAge = TimeSpan.FromHours(1);
+        o.ReservedPrefixes.Add("/api");
+        o.EnableHotReload = false;
+    })
+    .AddFlatFileStore(o =>
+    {
+        o.ContentRoot = "/srv/forgecms/content";
+        o.WatchForChanges = true;
+        o.WatchDebounce = TimeSpan.FromMilliseconds(500);
+        o.MaxAssetBytes = 5 * 1024 * 1024;
+    })
+    .AddForgeCmsTheme<DefaultTheme>();
+```
+
+## `SecurityHeaderOptions`
+
+Lists of extra sources for the Content Security Policy; see [Security](security.md#content-security-policy).
+
+```csharp
+builder.Services.Configure<SecurityHeaderOptions>(o =>
+{
+    o.ImageSources.Add("https://images.example.com");
+    o.FontSources.Add("https://fonts.example.com");
+});
+```
+
+## `ForgeCmsAdminOptions`
+
+`RequirePolicy(Action<AuthorizationPolicyBuilder>)` sets the one policy that guards the admin. See [Admin](admin.md).
+
+## Draft preview: `IPreviewAuthorizer`
+
+The core asks `IPreviewAuthorizer.MayPreviewAsync(HttpContext, CancellationToken)` only when a request hits a draft. It fails closed: no registered authorizer, an answer of `false` and every exception all mean "not found". The answer is never cached.
+
+`AddForgeCmsAdmin` registers an authorizer that allows exactly the requests that satisfy the admin policy. A host without the admin, or with its own rule, registers its own:
+
+```csharp
+public sealed class EditorsMayPreview : IPreviewAuthorizer
+{
+    public ValueTask<bool> MayPreviewAsync(HttpContext context, CancellationToken ct) =>
+        ValueTask.FromResult(context.User.Identity?.IsAuthenticated == true && context.User.IsInRole("editor"));
+}
+```
+
+```csharp
+builder.Services.AddSingleton<IPreviewAuthorizer, EditorsMayPreview>();
+```
+
+The sign-in cookie of the host must be sent to the public addresses of the site, not only to the admin prefix: the cookie must cover the whole site (`Path=/`, which is the default of ASP.NET Core cookie authentication). Otherwise an editor who is signed in to the admin still sees the drafts as "not found".
+
+## Hot reload
+
+In `Development` (and unless `EnableHotReload` is `false`) the page endpoint appends a small same-origin script, `/_forgecms/reload.js`, to every page. It opens an event stream at `/_forgecms/reload` and reloads the page when content, assets or the configuration change. Outside `Development` neither the script nor the stream exists; both addresses are reserved and answer `404`.
+
+## Static export
+
+`WebApplication.ExportForgeCmsAsync(...)`, see [Static export](static-export.md).
+
+## Services you can use
+
+These contracts are in `NetEvolve.ForgeCMS.Abstractions` and are documented with XML comments:
+
+| Contract | Use |
+| --- | --- |
+| `IContentStore` | Read, query, save and delete content items. |
+| `IAssetStore` | Read, list, save and delete assets. |
+| `IContentRouteIndex` | Resolve an address to content and back. |
+| `ISiteConfigurationProvider` | The current `SiteConfiguration`. |
+| `IMarkdownRenderer` | Render Markdown to HTML. |
+| `IMarkdownPipelineConfigurator` | Extend the one Markdig pipeline. |
+| `IContentDiagnostics` | Read the current diagnostics, see [Diagnostics](diagnostics.md). |
+| `IContentDraftCheck` | Check a draft before it is saved. |
+| `IPreviewAuthorizer` | Decide who may see drafts. |
+| `IProtectedDirectoryProvider` | Announce directories that exports must never write to. |
+
+## The sample's services
+
+The sample host also calls `AddServiceDefaults()` and `MapDefaultEndpoints()` from `aspire/ForgeCMS.ServiceDefaults`. They are not part of ForgeCMS. They add OpenTelemetry (exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set), a liveness check, service discovery and a resilient `HttpClient` default; the health endpoints `/health` and `/alive` exist only in `Development`.
