@@ -1,0 +1,22 @@
+@inherits Navigation
+@if (Model.Items.Count > 0)
+{
+    <nav class="forge-nav" aria-label="Navigation">
+        <ul>
+            @foreach (var item in Model.Items)
+            {
+                var href = ThemeAddress.Href(item.Url);
+                <li>
+                    @if (href is not null)
+                    {
+                        <a href="@href">@item.Title</a>
+                    }
+                    else
+                    {
+                        <span>@item.Title</span>
+                    }
+                </li>
+            }
+        </ul>
+    </nav>
+}

@@ -10,5 +10,6 @@
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Tests.Contracts\NetEvolve.ForgeCMS.Tests.Contracts.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Admin\NetEvolve.ForgeCMS.Admin.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.FlatFile\NetEvolve.ForgeCMS.FlatFile.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Theme.Default\NetEvolve.ForgeCMS.Theme.Default.csproj" />
   </ItemGroup>
 </Project>

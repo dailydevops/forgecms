@@ -1,0 +1,14 @@
+@inherits Header
+<header class="forge-header">
+    <a class="forge-site-title" href="/">@Model.SiteTitle</a>
+    <ForgeTemplate Slot="typeof(Navigation)" Model="Model.Navigation" />
+    @if (Modes == ColorModes.Both)
+    {
+        <ForgeTemplate Slot="typeof(ThemeToggle)" Model="new ThemeToggleModel(Modes)" />
+    }
+</header>
+
+@code {
+    /// <summary>Gets or sets the color modes the header offers a toggle for; defaults to the theme's modes.</summary>
+    [Parameter] public ColorModes Modes { get; set; } = DefaultTheme.Modes;
+}

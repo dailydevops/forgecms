@@ -1,0 +1,7 @@
+@inherits Sidebar
+@if (Model.Navigation.Items.Count > 0)
+{
+    <aside class="forge-sidebar" aria-label="Sidebar">
+        <ForgeTemplate Slot="typeof(Navigation)" Model="Model.Navigation" />
+    </aside>
+}

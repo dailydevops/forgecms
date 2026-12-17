@@ -1,0 +1,9 @@
+@inherits PostLayout
+<article class="forge-article">
+    <h1>@Model.Title</h1>
+    @if (Model.Date is { } date)
+    {
+        <p class="forge-meta"><time datetime="@ThemeAddress.Day(date)">@ThemeAddress.Day(date)</time></p>
+    }
+    <div class="forge-content">@Model.Content</div>
+</article>

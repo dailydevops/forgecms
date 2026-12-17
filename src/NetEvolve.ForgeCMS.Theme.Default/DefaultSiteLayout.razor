@@ -1,0 +1,36 @@
+@inherits SiteLayout
+<!DOCTYPE html>
+<html lang="@Model.Language" data-theme="@Fixed">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@Model.PageTitle - @Model.SiteTitle</title>
+    <link rel="stylesheet" href="@(DefaultTheme.Assets)/theme.css">
+    @if (Fixed is null)
+    {
+        <script src="@(DefaultTheme.Assets)/theme.js"></script>
+    }
+</head>
+<body class="forge-body">
+    <a class="forge-skip-link" href="#main">Skip to content</a>
+    <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />
+    <div class="forge-columns">
+        <main id="main" class="forge-main">@Model.Content</main>
+        <ForgeTemplate Slot="typeof(Sidebar)" Model="Model.Sidebar" />
+    </div>
+    <ForgeTemplate Slot="typeof(Footer)" Model="Model.Footer" />
+    <script src="@(DefaultTheme.Assets)/code.js"></script>
+</body>
+</html>
+
+@code {
+    /// <summary>Gets or sets the color modes the layout supports; defaults to the theme's modes.</summary>
+    [Parameter] public ColorModes Modes { get; set; } = DefaultTheme.Modes;
+
+    private string? Fixed => Modes switch
+    {
+        ColorModes.Light => "light",
+        ColorModes.Dark => "dark",
+        _ => null,
+    };
+}
