@@ -26,6 +26,7 @@ internal static class PageCacheKeys
     {
         var identity = target switch
         {
+            ContentTarget { IsPreview: true } => null,
             ContentTarget c => $"content\0{c.Route.Path.Value}",
             OverviewTarget o => $"overview\0{o.Route.Collection}\0{o.Route.Folder.Value}\0{o.Page}",
             _ => null,
