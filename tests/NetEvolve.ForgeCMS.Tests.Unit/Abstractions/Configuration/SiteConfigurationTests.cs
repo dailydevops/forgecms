@@ -39,7 +39,66 @@ public class SiteConfigurationTests
         _ = await Assert.That(c.DefaultSlot).IsEqualTo("PageLayout");
         _ = await Assert.That(c.Listed).IsFalse();
         _ = await Assert.That(c.PageSize).IsNull();
+        _ = await Assert.That(c.PagingStyle).IsEqualTo(PagingStyle.Path);
+        _ = await Assert.That(c.PagingSegment).IsEqualTo("page");
     }
+
+    [Test]
+    public async Task Collection_QueryStyleAndCustomSegment_AreKept()
+    {
+        var query = new CollectionDefinition(
+            "n",
+            "f",
+            new UrlPattern("/{path}"),
+            null,
+            "s",
+            pagingStyle: PagingStyle.Query
+        );
+        var path = new CollectionDefinition("n", "f", new UrlPattern("/{path}"), null, "s", pagingSegment: "seite");
+        _ = await Assert.That(query.PagingStyle).IsEqualTo(PagingStyle.Query);
+        _ = await Assert.That(path.PagingSegment).IsEqualTo("seite");
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments(" ")]
+    [Arguments("a b")]
+    [Arguments("a\tb")]
+    [Arguments("a/b")]
+    [Arguments("/")]
+    [Arguments("a\\b")]
+    [Arguments(".")]
+    [Arguments("..")]
+    [Arguments("a?b")]
+    [Arguments("a#b")]
+    [Arguments("a%b")]
+    [Arguments("a<b")]
+    [Arguments("a>b")]
+    [Arguments("a\"b")]
+    [Arguments("a'b")]
+    [Arguments("a&b")]
+    [Arguments("a\u0001b")]
+    [Arguments("a\u007Fb")]
+    public async Task Collection_InvalidPagingSegment_Throws(string segment) =>
+        _ = await Assert
+            .That(() =>
+                new CollectionDefinition("n", "f", new UrlPattern("/{path}"), null, "s", pagingSegment: segment)
+            )
+            .Throws<ArgumentException>();
+
+    [Test]
+    public async Task Collection_NullPagingSegment_Throws() =>
+        _ = await Assert
+            .That(() => new CollectionDefinition("n", "f", new UrlPattern("/{path}"), null, "s", pagingSegment: null!))
+            .Throws<ArgumentException>();
+
+    [Test]
+    public async Task Collection_UndefinedPagingStyle_Throws() =>
+        _ = await Assert
+            .That(() =>
+                new CollectionDefinition("n", "f", new UrlPattern("/{path}"), null, "s", pagingStyle: (PagingStyle)99)
+            )
+            .Throws<ArgumentException>();
 
     [Test]
     public async Task Collection_AllValues()
