@@ -36,6 +36,7 @@ internal sealed partial class ContentLinkChecker(
         .Build();
 
     private readonly CancellationTokenSource _stop = new();
+    private volatile bool _stopped;
     private int _dirty;
     private int _running;
 
@@ -51,6 +52,7 @@ internal sealed partial class ContentLinkChecker(
 
     public void Dispose()
     {
+        _stopped = true;
         _stop.Cancel();
         _stop.Dispose();
     }
@@ -96,7 +98,7 @@ internal sealed partial class ContentLinkChecker(
 
     private void Start()
     {
-        if (_stop.IsCancellationRequested || Interlocked.CompareExchange(ref _running, 1, 0) != 0)
+        if (_stopped || Interlocked.CompareExchange(ref _running, 1, 0) != 0)
         {
             return;
         }
@@ -108,7 +110,7 @@ internal sealed partial class ContentLinkChecker(
     {
         try
         {
-            while (Volatile.Read(ref _dirty) == 1)
+            while (Volatile.Read(ref _dirty) == 1 && !_stopped)
             {
                 try
                 {
@@ -116,7 +118,8 @@ internal sealed partial class ContentLinkChecker(
                     _ = Interlocked.Exchange(ref _dirty, 0);
                     await RunAsync(_stop.Token).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException) when (_stop.IsCancellationRequested)
+                // After Dispose the token source is gone: asking it for the token throws, which also ends the pass.
+                catch (Exception) when (_stopped)
                 {
                     return;
                 }
