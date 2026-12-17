@@ -154,7 +154,13 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
                 Collection = collection.Name,
                 Version = new ContentVersion(ContentIndex.VersionOf(bytes)),
             };
-            _index = _index.With(saved with { Body = string.Empty });
+            _index = _index.With(
+                saved with
+                {
+                    Body = string.Empty,
+                },
+                FrontMatterReader.Read(Encoding.UTF8.GetString(bytes))
+            );
             return saved;
         }
         finally

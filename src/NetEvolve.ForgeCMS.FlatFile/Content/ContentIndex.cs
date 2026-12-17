@@ -71,18 +71,24 @@ internal sealed class ContentIndex
             fallbackTitle
         );
 
-    public ContentIndex With(ContentItem item) =>
+    /// <summary>Adds or replaces an item; <paramref name="document"/> is what a later scan keeps if the file becomes unreadable.</summary>
+    public ContentIndex With(ContentItem item, FrontMatterDocument document) =>
         new(
             new Dictionary<string, ContentItem>(Items, StringComparer.Ordinal) { [item.Path.Value] = item },
             Diagnostics,
-            Parsed
+            new Dictionary<string, (FrontMatterDocument, string)>(Parsed, StringComparer.Ordinal)
+            {
+                [item.Path.Value] = (Retain(item.Path.Value, document), item.Version!.Value.Value),
+            }
         );
 
     public ContentIndex Without(string path)
     {
         var items = new Dictionary<string, ContentItem>(Items, StringComparer.Ordinal);
         _ = items.Remove(path);
-        return new(items, Diagnostics, Parsed);
+        var parsed = new Dictionary<string, (FrontMatterDocument, string)>(Parsed, StringComparer.Ordinal);
+        _ = parsed.Remove(path);
+        return new(items, Diagnostics, parsed);
     }
 
     /// <summary>

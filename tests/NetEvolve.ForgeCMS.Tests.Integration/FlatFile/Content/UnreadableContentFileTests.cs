@@ -1,8 +1,11 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Content;
 
+using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.FlatFile.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Watching;
 
@@ -104,5 +107,126 @@ public class UnreadableContentFileTests
         _ = await Assert
             .That(fixture.Warnings.Any(w => w.Contains("InvalidFrontMatter", StringComparison.Ordinal)))
             .IsTrue();
+    }
+
+    private static (PathGuard Guard, SiteConfiguration Configuration) Setup(FlatFileFixture fixture) =>
+        (new PathGuard(fixture.Root), fixture.Services.GetRequiredService<ISiteConfigurationProvider>().Current);
+
+    [Test]
+    public async Task SavedItem_MadeUnreadableBeforeAnyRescan_KeepsItsEntry(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        var item = new ContentItem
+        {
+            Id = ContentId.New(),
+            Collection = "docs",
+            Path = new ContentPath("docs/a.md"),
+            Title = "Saved",
+        };
+        var saved = await fixture.Store.SaveAsync(item, null, ct);
+        _ = fixture.Services.GetRequiredService<FlatFileContentRouteIndex>().Rebuild();
+
+        using (Permissions.Deny(Path.Combine(fixture.Root, "docs/a.md")))
+        {
+            _ = fixture.Store.Rebuild();
+
+            var during = (await ItemsAsync(fixture, ct)).Single();
+            _ = await Assert.That(during.Title).IsEqualTo("Saved");
+            _ = await Assert.That(during.Version).IsEqualTo(saved.Version);
+            _ = await Assert.That(await ResolveAsync(fixture, ct)).IsTypeOf<PageRoute>();
+        }
+    }
+
+    [Test]
+    public async Task Build_WithoutPrevious_SkipsUnreadableFile_AndKeepsSectionBodyOnly(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/_index.md", "---\ntitle: Section\n---\nintro\n");
+        fixture.Write("docs/b.md", "---\ntitle: B\n---\nbody\n");
+        fixture.Write("docs/a.md", Doc);
+        var (guard, configuration) = Setup(fixture);
+
+        using (Permissions.Deny(Path.Combine(fixture.Root, "docs/a.md")))
+        {
+            var index = ContentIndex.Build(guard, configuration, 1);
+
+            _ = await Assert.That(index.Items.ContainsKey("docs/a.md")).IsFalse();
+            _ = await Assert.That(index.Diagnostics.Any(d => d.Code == ContentDiagnostic.Unreadable)).IsTrue();
+            _ = await Assert.That(index.Parsed["docs/_index.md"].Document.Body).IsEqualTo("intro\n");
+            _ = await Assert.That(index.Parsed["docs/b.md"].Document.Body).IsEmpty();
+        }
+    }
+
+    [Test]
+    public async Task Build_UnreadableSectionFile_KeepsItsBodyFromThePreviousScan(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/_index.md", "---\ntitle: Section\n---\nintro\n");
+        var (guard, configuration) = Setup(fixture);
+        var first = ContentIndex.Build(guard, configuration, 1);
+
+        using (Permissions.Deny(Path.Combine(fixture.Root, "docs/_index.md")))
+        {
+            var second = ContentIndex.Build(guard, configuration, 1, first);
+
+            _ = await Assert.That(second.Parsed["docs/_index.md"].Document.Body).IsEqualTo("intro\n");
+            _ = await Assert
+                .That(second.Items["docs/_index.md"].Version)
+                .IsEqualTo(first.Items["docs/_index.md"].Version);
+        }
+    }
+
+    [Test]
+    public async Task Read_FileThatDisappeared_IsSkippedSilently_WithAndWithoutPrevious(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/a.md", Doc);
+        var (guard, configuration) = Setup(fixture);
+        var known = ContentIndex.Build(guard, configuration, 1).Parsed;
+        File.Delete(Path.Combine(fixture.Root, "docs/a.md"));
+
+        foreach (var previous in new[] { null, known })
+        {
+            var parsed = new ConcurrentDictionary<string, (FrontMatterDocument, string)>();
+            var diagnostics = new ConcurrentBag<ContentDiagnostic>();
+
+            ContentIndex.Read(guard, "docs/a.md", parsed, diagnostics, previous);
+
+            _ = await Assert.That(parsed).IsEmpty();
+            _ = await Assert.That(diagnostics).IsEmpty();
+        }
+    }
+
+    [Test]
+    public async Task Read_UnreadableFile_UnknownToPrevious_IsReportedAndNotKept(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/a.md", Doc);
+        var (guard, _) = Setup(fixture);
+
+        using (Permissions.Deny(Path.Combine(fixture.Root, "docs/a.md")))
+        {
+            foreach (
+                var previous in new IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)>?[]
+                {
+                    null,
+                    new Dictionary<string, (FrontMatterDocument, string)>(),
+                }
+            )
+            {
+                var parsed = new ConcurrentDictionary<string, (FrontMatterDocument, string)>();
+                var diagnostics = new ConcurrentBag<ContentDiagnostic>();
+
+                ContentIndex.Read(guard, "docs/a.md", parsed, diagnostics, previous);
+
+                _ = await Assert.That(parsed).IsEmpty();
+                _ = await Assert.That(diagnostics.Single().Code).IsEqualTo(ContentDiagnostic.Unreadable);
+            }
+        }
     }
 }
