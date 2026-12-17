@@ -15,7 +15,7 @@
 
 Further behavior:
 
-- **Draft check before saving.** On save the admin checks the draft with the rules the site applies to stored content: the permalink (form and collisions with other items, including the page-local files that would move) and the internal links and asset references in the Markdown. An invalid or colliding permalink is an error and blocks saving. Broken links and asset references are warnings; you can save anyway or go back. If the check cannot run, nothing is saved.
+- **Draft check before saving.** On save the admin checks the draft with the rules the site applies to stored content: the permalink (form and collisions with other items, including the page-local files that would move) and the internal links and asset references in the Markdown. An invalid or colliding permalink is an error and blocks saving. Broken links and asset references, and page-local files that could not follow the permalink (`AssetNotMoved`), are warnings; you can save anyway or go back. If the check cannot run, nothing is saved.
 - **Concurrent edits.** Every item has a version. When the file changed since it was opened, a dialog offers to reload or to overwrite.
 - **Keeps what it does not edit.** Front matter keys the form does not show (`order`, `summary`, `slot`, your own keys) are written back unchanged. A new item gets a random `id`, which is written to its front matter.
 - **No upload screen.** The admin edits Markdown content only. Assets are managed outside the admin.

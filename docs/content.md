@@ -168,7 +168,7 @@ A valid permalink:
 - has no empty, `.` or `..` segment;
 - contains no `\`, `?`, `#`, and no control, format or white-space character;
 - contains no percent-encoded sequence (`%` followed by two hex digits; write the character itself);
-- does not start with `/media`, `/_framework`, `/_content` or `/_blazor` (per segment, ignoring case).
+- does not start with `/media`, `/_framework`, `/_content`, `/_blazor` or `/_forgecms` (per segment, ignoring case).
 
 An invalid permalink is ignored with a warning (`InvalidPermalink`); the page stays at its derived address.
 
