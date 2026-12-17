@@ -190,12 +190,10 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
             sort = ParseSort(sortNode);
         }
 
-        var listed = false;
-        if (values.TryGetValue("listed", out var listedNode))
+        var listed = ListingPlaces.None;
+        if (values.TryGetValue("listed", out var listedEntry))
         {
-            listed = bool.TryParse(Scalar(listedNode), out var b)
-                ? b
-                : throw Fail(listedNode.Value, "'listed' must be true or false.");
+            listed = ParseListed(listedEntry.Value);
         }
 
         int? pageSize = null;
@@ -251,6 +249,62 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
         {
             throw Fail(node, ex.Message, ex);
         }
+    }
+
+    private ListingPlaces ParseListed(YamlNode node)
+    {
+        const string Hint = "'listed' must be 'none', 'header', 'footer', 'sidebar' or a list of them.";
+        IEnumerable<YamlNode> entries;
+        switch (node)
+        {
+            case YamlScalarNode:
+                entries = [node];
+                break;
+            case YamlSequenceNode { Children.Count: > 0 } sequence:
+                entries = sequence.Children;
+                break;
+            case YamlSequenceNode:
+                throw Fail(node, "'listed' must not be an empty list. " + Hint);
+            default:
+                throw Fail(node, Hint);
+        }
+
+        var places = ListingPlaces.None;
+        var none = false;
+        foreach (var entry in entries)
+        {
+            if (entry is not YamlScalarNode { Value: { } text })
+            {
+                throw Fail(entry, "Every entry of 'listed' must be a scalar value. " + Hint);
+            }
+
+            switch (text.ToUpperInvariant())
+            {
+                case "NONE":
+                    none = true;
+                    break;
+                case "HEADER":
+                    places |= ListingPlaces.Header;
+                    break;
+                case "FOOTER":
+                    places |= ListingPlaces.Footer;
+                    break;
+                case "SIDEBAR":
+                    places |= ListingPlaces.Sidebar;
+                    break;
+                case "TRUE" or "FALSE":
+                    throw Fail(
+                        entry,
+                        $"'listed: {text}' is no longer supported; use 'none', 'header', 'footer', 'sidebar' or a list of them."
+                    );
+                default:
+                    throw Fail(entry, $"'{text}' is not a valid listing place. " + Hint);
+            }
+        }
+
+        return none && places != ListingPlaces.None
+            ? throw Fail(node, "'none' cannot be combined with other values in 'listed'.")
+            : places;
     }
 
     private ContentSort ParseSort(KeyValuePair<YamlNode, YamlNode> entry)

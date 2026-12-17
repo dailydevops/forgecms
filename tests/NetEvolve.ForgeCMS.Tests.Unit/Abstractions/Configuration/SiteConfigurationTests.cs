@@ -37,7 +37,7 @@ public class SiteConfigurationTests
         _ = await Assert.That(c.Folder).IsEqualTo("content/posts");
         _ = await Assert.That(c.Sort).IsNull();
         _ = await Assert.That(c.DefaultSlot).IsEqualTo("PageLayout");
-        _ = await Assert.That(c.Listed).IsFalse();
+        _ = await Assert.That(c.Listed).IsEqualTo(ListingPlaces.None);
         _ = await Assert.That(c.PageSize).IsNull();
         _ = await Assert.That(c.PagingStyle).IsEqualTo(PagingStyle.Path);
         _ = await Assert.That(c.PagingSegment).IsEqualTo("page");
@@ -93,6 +93,14 @@ public class SiteConfigurationTests
             .Throws<ArgumentException>();
 
     [Test]
+    public async Task Collection_UndefinedListingBits_Throws() =>
+        _ = await Assert
+            .That(() =>
+                new CollectionDefinition("n", "f", new UrlPattern("/{path}"), null, "s", listed: (ListingPlaces)8)
+            )
+            .Throws<ArgumentOutOfRangeException>();
+
+    [Test]
     public async Task Collection_UndefinedPagingStyle_Throws() =>
         _ = await Assert
             .That(() =>
@@ -104,9 +112,17 @@ public class SiteConfigurationTests
     public async Task Collection_AllValues()
     {
         var sort = new ContentSort(ContentSortField.Date, SortDirection.Descending);
-        var c = new CollectionDefinition("posts", "p", new UrlPattern("/{path}"), sort, "s", true, 10);
+        var c = new CollectionDefinition(
+            "posts",
+            "p",
+            new UrlPattern("/{path}"),
+            sort,
+            "s",
+            ListingPlaces.Header | ListingPlaces.Sidebar,
+            10
+        );
         _ = await Assert.That(c.Sort).IsEqualTo(sort);
-        _ = await Assert.That(c.Listed).IsTrue();
+        _ = await Assert.That(c.Listed).IsEqualTo(ListingPlaces.Header | ListingPlaces.Sidebar);
         _ = await Assert.That(c.PageSize).IsEqualTo(10);
     }
 

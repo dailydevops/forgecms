@@ -8,7 +8,7 @@ public class ForgeModelTests
 
     private sealed record Other(int Value);
 
-    private static readonly HeaderModel Header = new("Site");
+    private static readonly HeaderModel Header = new("Site", new NavigationModel([]));
 
     [Test]
     public async Task GetExtension_NotSet_ReturnsNull() => await Assert.That(Header.GetExtension<Marker>()).IsNull();

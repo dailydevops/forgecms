@@ -31,6 +31,7 @@ public class TemplateSlotEngineTests
             .Use<Navigation, D>()
             .Use<Header, E>()
             .Use<Footer, F>()
+            .Use<Sidebar, K>()
             .Use<NotFound, G>()
             .Use<ThemeToggle, H>()
             .Use<NoteDirective, I>()
@@ -102,6 +103,7 @@ public class TemplateSlotEngineTests
             .That(ex.Message)
             .Contains(nameof(SiteLayout))
             .And.Contains(nameof(PageLayout))
+            .And.Contains(nameof(Sidebar))
             .And.Contains(nameof(NoteDirective))
             .And.DoesNotContain(nameof(PostCard) + ",");
     }

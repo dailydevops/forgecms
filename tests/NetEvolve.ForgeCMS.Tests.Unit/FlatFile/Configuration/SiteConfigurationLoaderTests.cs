@@ -23,7 +23,7 @@ public class SiteConfigurationLoaderTests
             urlPattern: /posts/{slug}
             sort: date desc
             defaultSlot: PostLayout
-            listed: true
+            listed: [header, sidebar]
             pageSize: 10
         analytics:
           enabled: true
@@ -109,6 +109,44 @@ public class SiteConfigurationLoaderTests
     }
 
     [Test]
+    [Arguments("listed: none", ListingPlaces.None)]
+    [Arguments("listed: NONE", ListingPlaces.None)]
+    [Arguments("listed: [none]", ListingPlaces.None)]
+    [Arguments("pageSize: 5", ListingPlaces.None)]
+    [Arguments("listed: header", ListingPlaces.Header)]
+    [Arguments("listed: Footer", ListingPlaces.Footer)]
+    [Arguments("listed: SIDEBAR", ListingPlaces.Sidebar)]
+    [Arguments("listed: [header, footer]", ListingPlaces.Header | ListingPlaces.Footer)]
+    [Arguments(
+        "listed: [Sidebar, header, FOOTER]",
+        ListingPlaces.Header | ListingPlaces.Footer | ListingPlaces.Sidebar
+    )]
+    [Arguments("listed: [header, HEADER, header]", ListingPlaces.Header)]
+    [Arguments("listed:\n  - footer\n  - sidebar", ListingPlaces.Footer | ListingPlaces.Sidebar)]
+    public async Task Load_Listed_IsParsed(string yaml, ListingPlaces expected)
+    {
+        ArgumentNullException.ThrowIfNull(yaml);
+        var loader = Loader(Collection(yaml));
+        loader.Load();
+
+        _ = await Assert.That(loader.Current.Collections[0].Listed).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments("true")]
+    [Arguments("false")]
+    [Arguments("yes")]
+    [Arguments("no")]
+    public async Task Load_ListedFormerBoolean_ErrorPointsToNewValues(string value)
+    {
+        var loader = Loader(Collection("listed: " + value));
+
+        var ex = await Assert.That(loader.Load).Throws<SiteConfigurationException>();
+
+        _ = await Assert.That(ex!.Message).Contains("header").And.Contains("sidebar");
+    }
+
+    [Test]
     public async Task Load_Language_IsRead()
     {
         var loader = Loader(Site + "  language: de-AT\n");
@@ -120,7 +158,7 @@ public class SiteConfigurationLoaderTests
     [Test]
     public async Task Load_PagingOmitted_UsesDefaults()
     {
-        var loader = Loader(Collection("listed: true"));
+        var loader = Loader(Collection("listed: header"));
         loader.Load();
 
         _ = await Assert.That(loader.Current.Collections[0].PagingStyle).IsEqualTo(PagingStyle.Path);
@@ -201,6 +239,19 @@ public class SiteConfigurationLoaderTests
         yield return () => (Collection("sort: ''"), 9);
         yield return () => (Collection("sort: 7"), 9);
         yield return () => (Collection("listed: maybe"), 9);
+        yield return () => (Collection("listed: true"), 9);
+        yield return () => (Collection("listed: false"), 9);
+        yield return () => (Collection("listed: yes"), 9);
+        yield return () => (Collection("listed: no"), 9);
+        yield return () => (Collection("listed: [header, true]"), 9);
+        yield return () => (Collection("listed: ''"), 9);
+        yield return () => (Collection("listed: []"), 9);
+        yield return () => (Collection("listed: [none, footer]"), 9);
+        yield return () => (Collection("listed: [header, none]"), 9);
+        yield return () => (Collection("listed: [[header]]"), 9);
+        yield return () => (Collection("listed: [header, {a: b}]"), 9);
+        yield return () => (Collection("listed: {a: b}"), 9);
+        yield return () => (Collection("listed: [~]"), 9);
         yield return () => (Collection("paging: sideways"), 9);
         yield return () => (Collection("paging: '1'"), 9);
         yield return () => (Collection("paging: ''"), 9);
