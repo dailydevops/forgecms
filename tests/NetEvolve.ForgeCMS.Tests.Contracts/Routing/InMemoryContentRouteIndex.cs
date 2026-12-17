@@ -199,7 +199,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private static bool IsValidPermalink(object? value) =>
         value is string s
         && s.Length <= 2048
-        && (s == "/" || PermalinkShape().IsMatch(s))
+        && (s == "/" || PermalinkShape().IsMatch(Normalize(s)))
         && !s.Split('/').Skip(1).Any(seg => seg is "." or "..")
         && !PercentEscape().IsMatch(s)
         && !s.Any(c =>
@@ -208,6 +208,9 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format
         )
         && !Reserved.Contains(s.Split('/')[1], StringComparer.OrdinalIgnoreCase);
+
+    // One trailing slash means the same as none; the root stays.
+    private static string Normalize(string s) => s.Length > 1 && s[^1] == '/' ? s[..^1] : s;
 
     private static readonly string[] Reserved = ["media", "_framework", "_content", "_blazor"];
 
@@ -301,7 +304,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                     ),
                     winner.File.Path,
                     winner.File.FrontMatter.TryGetValue("permalink", out var permalink) && IsValidPermalink(permalink)
-                        ? (string)permalink!
+                        ? Normalize((string)permalink!)
                         : null
                 )
             );

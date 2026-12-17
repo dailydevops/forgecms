@@ -49,8 +49,9 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// <para>
 /// Permalinks: the front matter key <c>permalink</c> of a page (its own value; a value inherited through
 /// <c>cascade</c> does not count) moves the page to that address. A valid permalink is a string of at most 2048
-/// characters that starts with exactly one <c>/</c>, has no trailing slash (except the root; the form of the page
-/// follows from its file, not from the permalink), no empty segment, no
+/// characters that starts with exactly one <c>/</c>, has at most one trailing slash (<c>/start/</c> means the same
+/// as <c>/start</c>; the form of the page follows from its file, not from the permalink; <c>//</c> or
+/// <c>/start//</c> is invalid), no empty segment, no
 /// <c>.</c> or <c>..</c> segment, no <c>?</c>, <c>#</c> or backslash, no control, format or white-space character,
 /// no percent-encoded sequence (<c>%</c> followed by two hex digits, any case; write the character itself) and does
 /// not start with a reserved prefix (<c>/media</c>, <c>/_framework</c>, <c>/_content</c>, <c>/_blazor</c>, compared

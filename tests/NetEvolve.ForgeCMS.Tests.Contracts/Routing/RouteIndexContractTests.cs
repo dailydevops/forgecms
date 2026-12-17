@@ -775,7 +775,7 @@ public abstract class RouteIndexContractTests
 
     [Test]
     [Arguments("/bad//path")]
-    [Arguments("/bad/")]
+    [Arguments("/bad//")]
     [Arguments("//evil.example/x")]
     [Arguments("/a/../b")]
     [Arguments("/media/x")]
@@ -1078,8 +1078,8 @@ public abstract class RouteIndexContractTests
     [Arguments("javascript:alert(1)")]
     [Arguments("/http://evil.example")]
     [Arguments("/a//b")]
-    [Arguments("/a/")]
-    [Arguments("/a/b/")]
+    [Arguments("/a//")]
+    [Arguments("/a/b//")]
     [Arguments("/a/./b")]
     [Arguments("/a/../b")]
     [Arguments("/.")]
@@ -1440,13 +1440,98 @@ public abstract class RouteIndexContractTests
     }
 
     [Test]
-    public async Task FolderAddress_Permalink_WithTrailingSlash_IsStillInvalidAndIgnored()
+    public async Task FolderAddress_Permalink_WithOneTrailingSlash_OnIndexMdPage_MeansTheSameAsWithout()
     {
-        var index = await Make([Pages], [F("pages/g/index.md", ("permalink", "/start/"))]);
+        var index = await Make([Pages], [F("pages/g/index.md", ("permalink", "/start/")), F("pages/g/pic.png")]);
+
+        _ = await Expect<PageRoute>(index, "/start/");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/start")).Target).IsEqualTo("/start/");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/g")).Target).IsEqualTo("/start/");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/g/")).Target).IsEqualTo("/start/");
+        await ExpectAddress(index, "pages/g/index.md", "/start/", false);
+    }
+
+    [Test]
+    public async Task FolderAddress_Permalink_WithOneTrailingSlash_OnSingleFilePage_KeepsPlainForm()
+    {
+        var index = await Make([Pages], [F("pages/about.md", ("permalink", "/start/"))]);
+
+        _ = await Expect<PageRoute>(index, "/start");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/start/")).Target).IsEqualTo("/start");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/about")).Target).IsEqualTo("/start");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/about/")).Target).IsEqualTo("/start");
+        await ExpectAddress(index, "pages/about.md", "/start", false);
+    }
+
+    [Test]
+    public async Task FolderAddress_Permalink_WithTwoTrailingSlashes_IsStillInvalidAndIgnored()
+    {
+        var index = await Make([Pages], [F("pages/g/index.md", ("permalink", "/start//"))]);
 
         _ = await Expect<PageRoute>(index, "/g/");
         await ExpectAddress(index, "pages/g/index.md", "/g/", false);
         _ = await Assert.That(await index.ResolveAsync("/start/", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.ResolveAsync("/start", default)).IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    [Arguments("//")]
+    [Arguments("/a//")]
+    [Arguments("/a//b/")]
+    [Arguments("/a?x/")]
+    [Arguments("/a%41/")]
+    [Arguments("/media/")]
+    [Arguments("/a\\b/")]
+    public async Task FolderAddress_Permalink_WithTrailingSlash_StaysStrictOtherwise(string permalink)
+    {
+        var index = await Make([Pages], [F("pages/g/index.md", ("permalink", permalink))]);
+
+        _ = await Expect<PageRoute>(index, "/g/");
+        await ExpectAddress(index, "pages/g/index.md", "/g/", false);
+    }
+
+    [Test]
+    public async Task FolderAddress_Permalink_SlashAndPlainForm_CollideAsEqualPermalinks()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/a.md", ("permalink", "/start")), F("pages/b.md", ("permalink", "/start/"))]
+        );
+
+        _ = await Assert.That(await index.ResolveAsync("/start", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.ResolveAsync("/start/", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/a");
+        _ = await Expect<PageRoute>(index, "/b");
+        await ExpectAddress(index, "pages/a.md", "/a", false);
+        await ExpectAddress(index, "pages/b.md", "/b", false);
+    }
+
+    [Test]
+    public async Task FolderAddress_Permalink_WithTrailingSlash_PageLocalFilesFollowTheNormalizedPermalink()
+    {
+        var index = await Make([Pages], [F("pages/g/index.md", ("permalink", "/start/")), F("pages/g/pic.png")]);
+
+        _ = await Expect<PageAssetRoute>(index, "/start/pic.png");
+        _ = await Assert.That(await index.ResolveAsync("/start//pic.png", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/g/pic.png")).Target).IsEqualTo("/start/pic.png");
+    }
+
+    [Test]
+    public async Task FolderAddress_Permalink_WithTrailingSlash_NeverChainsRedirects()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/g/index.md", ("permalink", "/start/")), F("pages/about.md", ("permalink", "/solo/"))]
+        );
+
+        foreach (var path in new[] { "/start", "/start/", "/g", "/g/", "/solo", "/solo/", "/about", "/about/" })
+        {
+            var result = await index.ResolveAsync(path, default);
+            if (result is RouteRedirect redirect)
+            {
+                _ = await Assert.That(await index.ResolveAsync(redirect.Target, default)).IsTypeOf<PageRoute>();
+            }
+        }
     }
 
     [Test]

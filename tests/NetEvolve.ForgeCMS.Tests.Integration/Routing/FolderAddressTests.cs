@@ -107,6 +107,46 @@ public partial class FolderAddressTests
     }
 
     [Test]
+    [Arguments("/start", "/start/")]
+    [Arguments("/start/", "")]
+    [Arguments("/team", "/start/")]
+    [Arguments("/team/", "/start/")]
+    [Arguments("/solo/", "/solo")]
+    [Arguments("/solo", "")]
+    [Arguments("/note", "/solo")]
+    [Arguments("/note/", "/solo")]
+    public async Task Permalink_WithOneTrailingSlash_RedirectsOnceToTheConfirmedAddress(
+        string path,
+        string expected,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(expected);
+        await using var host = await StartAsync(
+            [
+                new("pages/team/index.md", "Team", "x", StandardSite.Meta(("permalink", "/start/"))),
+                new("pages/note.md", "Note", "x", StandardSite.Meta(("permalink", "/solo/"))),
+            ],
+            ct: ct
+        );
+
+        var first = await host.GetAsync(path, cancellationToken: ct);
+
+        if (expected.Length == 0)
+        {
+            _ = await Assert.That(first.Status).IsEqualTo(200);
+            return;
+        }
+
+        _ = await Assert.That(first.Status).IsEqualTo(301);
+        _ = await Assert.That(first.Header("Location")).IsEqualTo(expected);
+        var second = await host.GetAsync(expected, cancellationToken: ct);
+        _ = await Assert.That(second.Status).IsEqualTo(200);
+    }
+
+    [Test]
     [Arguments("//evil.example/")]
     [Arguments("//evil.example//")]
     [Arguments("/\\evil.example")]
