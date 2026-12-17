@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Lookup;
 
 /// <summary>
@@ -99,7 +100,8 @@ internal sealed class ContentIndex
         PathGuard guard,
         SiteConfiguration configuration,
         int maxDegreeOfParallelism,
-        ContentIndex? previous = null
+        ContentIndex? previous = null,
+        ReservedPrefixSet? reserved = null
     )
     {
         var kept = new Dictionary<string, (FrontMatterDocument Document, string Version)>(StringComparer.Ordinal);
@@ -139,7 +141,7 @@ internal sealed class ContentIndex
             );
             _ = Parallel.ForEach(files, options, path => Read(guard, path, parsed, diagnostics, previous?.Parsed));
 
-            var titles = DefaultTitles(collection, parsed, diagnostics);
+            var titles = DefaultTitles(collection, parsed, diagnostics, reserved);
             foreach (var (path, (document, version)) in parsed)
             {
                 kept[path] = (Retain(path, document), version);
@@ -295,13 +297,15 @@ internal sealed class ContentIndex
     private static Dictionary<string, string> DefaultTitles(
         CollectionDefinition collection,
         ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)> parsed,
-        ConcurrentBag<ContentDiagnostic> diagnostics
+        ConcurrentBag<ContentDiagnostic> diagnostics,
+        ReservedPrefixSet? reserved
     )
     {
         var prefix = collection.Folder + "/";
         var result = ContentIndexBuilder.Build(
             collection,
-            parsed.Select(p => new LookupFile(p.Key[prefix.Length..], p.Value.Document.Values))
+            parsed.Select(p => new LookupFile(p.Key[prefix.Length..], p.Value.Document.Values)),
+            reserved
         );
         foreach (var warning in result.Warnings)
         {

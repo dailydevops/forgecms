@@ -29,6 +29,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly ILogger<FlatFileContentRouteIndex> _logger;
     private readonly FlatFileContentStore? _store;
     private readonly IContentDiagnosticsSink? _sink;
+    private readonly ReservedPrefixSet? _reserved;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
         new Dictionary<string, (FrontMatterDocument, string)>();
     private volatile RouteTable _table = new([], [], [], [], []);
@@ -53,7 +54,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         IOptions<FlatFileOptions> options,
         ILogger<FlatFileContentRouteIndex> logger,
         FlatFileContentStore? store,
-        IContentDiagnosticsSink? sink = null
+        IContentDiagnosticsSink? sink = null,
+        ReservedPrefixSet? reserved = null
     )
     {
         ArgumentNullException.ThrowIfNull(guard);
@@ -67,6 +69,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         _logger = logger;
         _store = store;
         _sink = sink;
+        _reserved = reserved;
         _ = Rebuild();
     }
 
@@ -106,7 +109,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(permalink);
 
-        if (PermalinkRules.Check(permalink) is { } reason)
+        if (PermalinkRules.Check(permalink, _reserved) is { } reason)
         {
             return ValueTask.FromResult(
                 new PermalinkValidation(
@@ -169,7 +172,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 foreach (var name in names)
                 {
                     var address = PermalinkRules.MovedAddress(moved, name);
-                    if (PermalinkRules.Check(address) is null && IsTaken(path, address))
+                    if (PermalinkRules.Check(address, _reserved) is null && IsTaken(path, address))
                     {
                         collisions.Add(
                             new(
@@ -201,7 +204,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             // The same rule as indexing: a moved address that fails the permalink check is not moved.
             foreach (var name in names)
             {
-                if (PermalinkRules.Check(PermalinkRules.MovedAddress(moved, name)) is { } reason)
+                if (PermalinkRules.Check(PermalinkRules.MovedAddress(moved, name), _reserved) is { } reason)
                 {
                     unmoved.Add(new(name, reason));
                 }
@@ -252,7 +255,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             }
 
             return ContentIndexBuilder
-                .Build(collection, [new LookupFile(path.Value[prefix.Length..], front)])
+                .Build(collection, [new LookupFile(path.Value[prefix.Length..], front)], _reserved)
                 .Entries.FirstOrDefault(e => e.Kind == LookupEntryKind.Page);
         }
 
@@ -434,7 +437,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             foreach (var file in filesByFolder[DirOf(page.File)])
             {
                 var target = PermalinkRules.MovedAddress(permalink, file.Entry.Title);
-                if (PermalinkRules.Check(target) is { } reason)
+                if (PermalinkRules.Check(target, _reserved) is { } reason)
                 {
                     unmovable.Add((page, file, reason));
                 }
@@ -595,7 +598,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 p.Key.EndsWith("/_index.md", StringComparison.Ordinal) ? p.Value.Document.Body : string.Empty
             ))
             .Concat(assets.Select(a => new LookupFile(a[prefix.Length..])));
-        var entries = ContentIndexBuilder.Build(collection, lookup).Entries;
+        var entries = ContentIndexBuilder.Build(collection, lookup, _reserved).Entries;
 
         // An asset is a draft when the index.md page beside it is.
         var draftFolders = entries

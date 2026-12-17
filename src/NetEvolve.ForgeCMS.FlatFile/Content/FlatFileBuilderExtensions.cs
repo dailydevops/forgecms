@@ -72,7 +72,8 @@ public static class FlatFileBuilderExtensions
             sp.GetRequiredService<IOptions<FlatFileOptions>>(),
             sp.GetRequiredService<ILogger<FlatFileContentRouteIndex>>(),
             sp.GetRequiredService<FlatFileContentStore>(),
-            sp.GetService<IContentDiagnosticsSink>()
+            sp.GetService<IContentDiagnosticsSink>(),
+            sp.GetService<ReservedPrefixSet>()
         ));
         services.TryAddSingleton<IContentRouteIndex>(sp => sp.GetRequiredService<FlatFileContentRouteIndex>());
         ContentRootWatcherRegistration.AddContentRootWatcher(services, configure);
