@@ -11,6 +11,7 @@ using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Assets;
 using NetEvolve.ForgeCMS.Caching;
+using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Rendering;
 
 /// <summary>The public request path: resolves, renders through the cache and writes the response.</summary>
@@ -24,6 +25,7 @@ internal sealed partial class ForgeCmsEndpoint(
 )
 {
     private const string NoStore = "no-store";
+    private const string PreviewNoStore = "no-store, private";
 
     internal async Task HandleAsync(HttpContext context, CancellationToken ct)
     {
@@ -74,6 +76,23 @@ internal sealed partial class ForgeCmsEndpoint(
                             .DeliverAsync(context, file.Path, ct)
                             .ConfigureAwait(false)
                     )
+                    {
+                        await NotFoundAsync(response, path, isHead, ct).ConfigureAwait(false);
+                    }
+
+                    break;
+                case Draft draft:
+                    // Asked only now, after the index reported a draft: published and unknown addresses never reach the authorizer.
+                    if (
+                        await context
+                            .RequestServices.GetRequiredService<PreviewGate>()
+                            .MayPreviewAsync(context, ct)
+                            .ConfigureAwait(false)
+                    )
+                    {
+                        await PreviewAsync(context, draft.Inner, path, isHead, ct).ConfigureAwait(false);
+                    }
+                    else
                     {
                         await NotFoundAsync(response, path, isHead, ct).ConfigureAwait(false);
                     }
@@ -137,6 +156,57 @@ internal sealed partial class ForgeCmsEndpoint(
         }
 
         await WriteHtmlAsync(response, StatusCodes.Status200OK, body, isHead, ct).ConfigureAwait(false);
+    }
+
+    // A permitted request sees a draft: never read from or written to the page cache, no validators, no 304.
+    private async Task PreviewAsync(
+        HttpContext context,
+        RouteDecision decision,
+        string path,
+        bool isHead,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var response = context.Response;
+        switch (decision)
+        {
+            case Moved moved:
+                response.StatusCode = StatusCodes.Status301MovedPermanently;
+                response.Headers.Location = moved.Location;
+                response.Headers.CacheControl = PreviewNoStore;
+                break;
+            case Serve { Target: var target }:
+                byte[] body;
+                try
+                {
+                    body = await renderer.RenderAsync(target, ct).ConfigureAwait(false);
+                }
+                catch (ContentNotFoundException)
+                {
+                    await NotFoundAsync(response, path, isHead, ct).ConfigureAwait(false);
+                    return;
+                }
+
+                response.Headers.CacheControl = PreviewNoStore;
+                await WriteHtmlAsync(response, StatusCodes.Status200OK, body, isHead, ct).ConfigureAwait(false);
+                break;
+            case ServeAsset file:
+                if (
+                    !await context
+                        .RequestServices.GetRequiredService<AssetDelivery>()
+                        .DeliverAsync(context, file.Path, ct, preview: true)
+                        .ConfigureAwait(false)
+                )
+                {
+                    await NotFoundAsync(response, path, isHead, ct).ConfigureAwait(false);
+                }
+
+                break;
+            default:
+                await NotFoundAsync(response, path, isHead, ct).ConfigureAwait(false);
+                break;
+        }
     }
 
     private async Task NotFoundAsync(HttpResponse response, string path, bool isHead, CancellationToken ct)

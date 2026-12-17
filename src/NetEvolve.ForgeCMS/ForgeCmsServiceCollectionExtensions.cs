@@ -7,8 +7,10 @@ using NetEvolve.ForgeCMS.Assets;
 using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.Hosting;
 using NetEvolve.ForgeCMS.HotReload;
+using NetEvolve.ForgeCMS.Http;
 using NetEvolve.ForgeCMS.Markdown;
 using NetEvolve.ForgeCMS.Messaging;
+using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.SecurityHeaders;
 using NetEvolve.ForgeCMS.Templates;
@@ -40,6 +42,8 @@ public static class ForgeCmsServiceCollectionExtensions
             .AddForgeTheming()
             .AddForgeRouting()
             .AddForgeAssets()
+            .AddForgeHttp()
+            .AddForgePreview()
             .AddForgeMessaging()
             .AddForgeHotReload()
             .AddForgeExport()

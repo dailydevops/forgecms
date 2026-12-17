@@ -12,10 +12,15 @@ internal static class ThemeRender
 {
     internal static readonly string ProjectDirectory = FindProjectDirectory();
 
-    internal static async Task<string> SlotAsync(Type slot, ForgeModel model)
+    internal static async Task<string> SlotAsync(
+        Type slot,
+        ForgeModel model,
+        Action<IServiceCollection>? configure = null
+    )
     {
         var services = new ServiceCollection().AddLogging();
         _ = services.AddForgeCms().AddForgeCmsTheme<DefaultTheme>();
+        configure?.Invoke(services);
         using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>
