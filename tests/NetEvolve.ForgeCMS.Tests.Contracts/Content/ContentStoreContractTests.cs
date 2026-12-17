@@ -1,0 +1,344 @@
+namespace NetEvolve.ForgeCMS.Tests.Contracts.Content;
+
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using TUnit.Assertions.Enums;
+
+/// <summary>
+/// Contract every <see cref="IContentStore"/> implementation must pass. To run it against an implementation,
+/// derive a concrete test class and override <see cref="CreateStore"/>; TUnit runs the inherited tests.
+/// Each test gets a fresh, empty store.
+/// </summary>
+public abstract class ContentStoreContractTests
+{
+    private const string Docs = "docs";
+    private const string Blog = "blog";
+
+    /// <summary>Creates a fresh, empty store for one test.</summary>
+    /// <returns>The store under test.</returns>
+    protected abstract IContentStore CreateStore();
+
+    [Test]
+    public async Task Get_Missing_ReturnsNull()
+    {
+        var store = CreateStore();
+
+        _ = await Assert.That(await store.GetAsync(new ContentPath("docs/none.md"), default)).IsNull();
+    }
+
+    [Test]
+    public async Task Get_Existing_ReturnsSavedItem()
+    {
+        var store = CreateStore();
+        var saved = await store.SaveAsync(Item(Docs, "a.md", "A", order: 1, body: "text"), null, default);
+
+        var loaded = await store.GetAsync(saved.Path, default);
+
+        _ = await Assert.That(loaded).IsNotNull();
+        _ = await Assert.That(loaded!.Id).IsEqualTo(saved.Id);
+        _ = await Assert.That(loaded.Collection).IsEqualTo(Docs);
+        _ = await Assert.That(loaded.Title).IsEqualTo("A");
+        _ = await Assert.That(loaded.Order).IsEqualTo(1);
+        _ = await Assert.That(loaded.Body).IsEqualTo("text");
+        _ = await Assert.That(loaded.Version).IsEqualTo(saved.Version);
+    }
+
+    [Test]
+    public async Task Query_ReturnsOnlyRequestedCollection()
+    {
+        var store = CreateStore();
+        _ = await store.SaveAsync(Item(Docs, "a.md", "A", order: 1), null, default);
+        _ = await store.SaveAsync(Item(Docs, "b.md", "B", order: 2), null, default);
+        _ = await store.SaveAsync(Item(Blog, "c.md", "C", order: 1), null, default);
+
+        var result = await store.QueryAsync(new ContentQuery(Docs, 10), default);
+
+        _ = await Assert.That(result.TotalCount).IsEqualTo(2);
+        _ = await Assert
+            .That(result.Items.Select(i => i.Path.Value).Order().ToArray())
+            .IsEquivalentTo(["docs/a.md", "docs/b.md"]);
+    }
+
+    [Test]
+    public async Task Query_UnknownCollection_ReturnsEmpty()
+    {
+        var store = CreateStore();
+
+        var result = await store.QueryAsync(new ContentQuery("nothing", 10), default);
+
+        _ = await Assert.That(result.Items).IsEmpty();
+        _ = await Assert.That(result.TotalCount).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Query_ExcludesDraftsByDefault()
+    {
+        var store = CreateStore();
+        await SeedDraftsAsync(store);
+
+        var result = await store.QueryAsync(new ContentQuery(Docs, 10), default);
+
+        _ = await Assert.That(result.Items.Select(i => i.Title).ToArray()).IsEquivalentTo(["Published"]);
+        _ = await Assert.That(result.TotalCount).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Query_IncludeDrafts_ReturnsDrafts()
+    {
+        var store = CreateStore();
+        await SeedDraftsAsync(store);
+
+        var result = await store.QueryAsync(new ContentQuery(Docs, 10, IncludeDrafts: true), default);
+
+        _ = await Assert
+            .That(result.Items.Select(i => i.Title).Order().ToArray())
+            .IsEquivalentTo(["Draft", "Published"]);
+        _ = await Assert.That(result.TotalCount).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Query_DefaultSort_IsOrderAscending()
+    {
+        var store = CreateStore();
+        await SeedSortableAsync(store);
+
+        var result = await store.QueryAsync(new ContentQuery(Docs, 10), default);
+
+        _ = await Assert
+            .That(Titles(result))
+            .IsEquivalentTo(["Charlie", "Alpha", "Bravo"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Query_SortByOrderDescending()
+    {
+        var store = CreateStore();
+        await SeedSortableAsync(store);
+
+        var result = await store.QueryAsync(Sorted(ContentSortField.Order, SortDirection.Descending), default);
+
+        _ = await Assert
+            .That(Titles(result))
+            .IsEquivalentTo(["Bravo", "Alpha", "Charlie"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Query_SortByDateAscending()
+    {
+        var store = CreateStore();
+        await SeedSortableAsync(store);
+
+        var result = await store.QueryAsync(Sorted(ContentSortField.Date, SortDirection.Ascending), default);
+
+        _ = await Assert
+            .That(Titles(result))
+            .IsEquivalentTo(["Bravo", "Charlie", "Alpha"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Query_SortByDateDescending()
+    {
+        var store = CreateStore();
+        await SeedSortableAsync(store);
+
+        var result = await store.QueryAsync(Sorted(ContentSortField.Date, SortDirection.Descending), default);
+
+        _ = await Assert
+            .That(Titles(result))
+            .IsEquivalentTo(["Alpha", "Charlie", "Bravo"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Query_SortByTitleAscending()
+    {
+        var store = CreateStore();
+        await SeedSortableAsync(store);
+
+        var result = await store.QueryAsync(Sorted(ContentSortField.Title, SortDirection.Ascending), default);
+
+        _ = await Assert
+            .That(Titles(result))
+            .IsEquivalentTo(["Alpha", "Bravo", "Charlie"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Query_SortByTitleDescending()
+    {
+        var store = CreateStore();
+        await SeedSortableAsync(store);
+
+        var result = await store.QueryAsync(Sorted(ContentSortField.Title, SortDirection.Descending), default);
+
+        _ = await Assert
+            .That(Titles(result))
+            .IsEquivalentTo(["Charlie", "Bravo", "Alpha"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Query_Paging_SplitsSortedResultIntoPages()
+    {
+        var store = CreateStore();
+        for (var i = 1; i <= 5; i++)
+        {
+            _ = await store.SaveAsync(Item(Docs, $"p{i}.md", $"P{i}", order: i), null, default);
+        }
+
+        var page1 = await store.QueryAsync(new ContentQuery(Docs, 2, Page: 1), default);
+        var page2 = await store.QueryAsync(new ContentQuery(Docs, 2, Page: 2), default);
+        var page3 = await store.QueryAsync(new ContentQuery(Docs, 2, Page: 3), default);
+
+        _ = await Assert.That(Titles(page1)).IsEquivalentTo(["P1", "P2"], CollectionOrdering.Matching);
+        _ = await Assert.That(Titles(page2)).IsEquivalentTo(["P3", "P4"], CollectionOrdering.Matching);
+        _ = await Assert.That(Titles(page3)).IsEquivalentTo(["P5"], CollectionOrdering.Matching);
+        foreach (var (page, number) in new[] { (page1, 1), (page2, 2), (page3, 3) })
+        {
+            _ = await Assert.That(page.TotalCount).IsEqualTo(5);
+            _ = await Assert.That(page.Page).IsEqualTo(number);
+            _ = await Assert.That(page.PageSize).IsEqualTo(2);
+        }
+    }
+
+    [Test]
+    public async Task Save_New_AssignsVersion()
+    {
+        var store = CreateStore();
+
+        var saved = await store.SaveAsync(Item(Docs, "a.md", "A"), null, default);
+
+        _ = await Assert.That(saved.Version).IsNotNull();
+        _ = await Assert.That((await store.GetAsync(saved.Path, default))!.Version).IsEqualTo(saved.Version);
+    }
+
+    [Test]
+    public async Task Save_MatchingVersion_UpdatesAndChangesVersion()
+    {
+        var store = CreateStore();
+        var first = await store.SaveAsync(Item(Docs, "a.md", "A"), null, default);
+
+        var second = await store.SaveAsync(first with { Title = "A2" }, first.Version, default);
+
+        _ = await Assert.That(second.Title).IsEqualTo("A2");
+        _ = await Assert.That(second.Version).IsNotNull();
+        _ = await Assert.That(second.Version).IsNotEqualTo(first.Version);
+        _ = await Assert.That((await store.GetAsync(first.Path, default))!.Title).IsEqualTo("A2");
+    }
+
+    [Test]
+    public async Task Save_StaleVersion_ThrowsConflictAndKeepsStoredItem()
+    {
+        var store = CreateStore();
+        var first = await store.SaveAsync(Item(Docs, "a.md", "A"), null, default);
+        var second = await store.SaveAsync(first with { Title = "A2" }, first.Version, default);
+
+        var ex = await Assert
+            .That(async () => await store.SaveAsync(first with { Title = "A3" }, first.Version, default))
+            .Throws<ContentConflictException>();
+
+        _ = await Assert.That(ex!.Path).IsEqualTo(first.Path);
+        var stored = await store.GetAsync(first.Path, default);
+        _ = await Assert.That(stored!.Title).IsEqualTo("A2");
+        _ = await Assert.That(stored.Version).IsEqualTo(second.Version);
+    }
+
+    [Test]
+    public async Task Save_MissingItemWithExpectedVersion_ThrowsNotFound()
+    {
+        var store = CreateStore();
+
+        var ex = await Assert
+            .That(async () => await store.SaveAsync(Item(Docs, "a.md", "A"), new ContentVersion("v1"), default))
+            .Throws<ContentNotFoundException>();
+
+        _ = await Assert.That(ex!.Path).IsEqualTo(new ContentPath("docs/a.md"));
+        _ = await Assert.That(await store.GetAsync(new ContentPath("docs/a.md"), default)).IsNull();
+    }
+
+    [Test]
+    public async Task Delete_MatchingVersion_RemovesItem()
+    {
+        var store = CreateStore();
+        var saved = await store.SaveAsync(Item(Docs, "a.md", "A"), null, default);
+
+        await store.DeleteAsync(saved.Path, saved.Version!.Value, default);
+
+        _ = await Assert.That(await store.GetAsync(saved.Path, default)).IsNull();
+        _ = await Assert.That((await store.QueryAsync(new ContentQuery(Docs, 10), default)).TotalCount).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Delete_StaleVersion_ThrowsConflictAndKeepsItem()
+    {
+        var store = CreateStore();
+        var first = await store.SaveAsync(Item(Docs, "a.md", "A"), null, default);
+        _ = await store.SaveAsync(first with { Title = "A2" }, first.Version, default);
+
+        _ = await Assert
+            .That(async () => await store.DeleteAsync(first.Path, first.Version!.Value, default))
+            .Throws<ContentConflictException>();
+
+        _ = await Assert.That(await store.GetAsync(first.Path, default)).IsNotNull();
+    }
+
+    [Test]
+    public async Task Delete_Missing_ThrowsNotFound()
+    {
+        var store = CreateStore();
+
+        _ = await Assert
+            .That(async () =>
+                await store.DeleteAsync(new ContentPath("docs/none.md"), new ContentVersion("v1"), default)
+            )
+            .Throws<ContentNotFoundException>();
+    }
+
+    private static ContentItem Item(
+        string collection,
+        string file,
+        string title,
+        int? order = null,
+        DateTimeOffset? date = null,
+        bool draft = false,
+        string body = ""
+    ) =>
+        new()
+        {
+            Id = ContentId.New(),
+            Collection = collection,
+            Path = new ContentPath($"{collection}/{file}"),
+            Title = title,
+            Order = order,
+            Date = date,
+            Draft = draft,
+            Body = body,
+        };
+
+    private static ContentQuery Sorted(ContentSortField field, SortDirection direction) =>
+        new(Docs, 10, Sort: new ContentSort(field, direction));
+
+    private static string[] Titles(PagedResult<ContentItem> result) => [.. result.Items.Select(i => i.Title)];
+
+    // Distinct values for every sort field: Order Charlie < Alpha < Bravo, Date Bravo < Charlie < Alpha, Title Alpha < Bravo < Charlie.
+    private static async Task SeedSortableAsync(IContentStore store)
+    {
+        _ = await store.SaveAsync(
+            Item(Docs, "a.md", "Alpha", 2, new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero)),
+            null,
+            default
+        );
+        _ = await store.SaveAsync(
+            Item(Docs, "b.md", "Bravo", 3, new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)),
+            null,
+            default
+        );
+        _ = await store.SaveAsync(
+            Item(Docs, "c.md", "Charlie", 1, new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero)),
+            null,
+            default
+        );
+    }
+
+    private static async Task SeedDraftsAsync(IContentStore store)
+    {
+        _ = await store.SaveAsync(Item(Docs, "pub.md", "Published", 1), null, default);
+        _ = await store.SaveAsync(Item(Docs, "draft.md", "Draft", 2, draft: true), null, default);
+    }
+}
