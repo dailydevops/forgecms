@@ -54,6 +54,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task Permitted_AnswersYes(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await using var provider = Build(AdminHost.RequireAdminRole);
         _ = await Assert.That(await Ask(provider, Context(provider, AdminHost.RequiredRole), ct)).IsTrue();
     }
@@ -61,6 +62,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task Anonymous_AnswersNo(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await using var provider = Build(AdminHost.RequireAdminRole);
         _ = await Assert.That(await Ask(provider, Context(provider, null), ct)).IsFalse();
     }
@@ -68,6 +70,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task AuthenticatedButNotPermitted_AnswersNo(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await using var provider = Build(AdminHost.RequireAdminRole);
         _ = await Assert.That(await Ask(provider, Context(provider, "reader"), ct)).IsFalse();
     }
@@ -75,6 +78,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task ClaimsWithoutAuthenticationType_AnswersNo(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await using var provider = Build(AdminHost.RequireAdminRole);
         _ = await Assert
             .That(await Ask(provider, Context(provider, AdminHost.RequiredRole, authenticated: false), ct))
@@ -84,6 +88,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task MissingPolicy_AnswersNo(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await using var provider = Build(null);
         _ = await Assert.That(await Ask(provider, Context(provider, AdminHost.RequiredRole), ct)).IsFalse();
     }
@@ -91,6 +96,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task MissingAuthenticationScheme_AnswersNo(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         // No scheme is registered, so nothing ever authenticates the request.
         await using var provider = Build(AdminHost.RequireAdminRole);
         _ = await Assert.That(await Ask(provider, new DefaultHttpContext { RequestServices = provider }, ct)).IsFalse();
@@ -99,6 +105,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task MissingAuthorizationService_AnswersNo(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await using var provider = Build(AdminHost.RequireAdminRole);
         var context = Context(provider, AdminHost.RequiredRole);
         context.RequestServices = new ServiceCollection().BuildServiceProvider();
@@ -108,6 +115,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task NullRequestServices_AnswersNo(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await using var provider = Build(AdminHost.RequireAdminRole);
         var context = Context(provider, AdminHost.RequiredRole);
         context.RequestServices = null!;
@@ -117,6 +125,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task NullContext_AnswersNo(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await using var provider = Build(AdminHost.RequireAdminRole);
         _ = await Assert.That(await Ask(provider, null!, ct)).IsFalse();
     }
@@ -124,6 +133,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task NullUser_AnswersNo(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await using var provider = Build(AdminHost.RequireAdminRole);
         var context = new DefaultHttpContext { RequestServices = provider, User = null! };
         _ = await Assert.That(await Ask(provider, context, ct)).IsFalse();
@@ -132,6 +142,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task ThrowingAuthorizationService_AnswersNoAndLogsOnceWithoutRequestData(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var logs = new ListLoggerProvider();
         await using var provider = Build(
             AdminHost.RequireAdminRole,
@@ -152,6 +163,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task OptionsThatFailValidation_AnswerNo(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         // A policy that does not exist makes the options accessor throw; the answer is still no.
         await using var provider = Build(null, s =>
             _ = s.AddSingleton<Microsoft.Extensions.Options.IOptions<ForgeCmsAdminOptions>>(new ThrowingOptions())
@@ -162,6 +174,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task CancelledByCaller_Propagates(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await using var provider = Build(AdminHost.RequireAdminRole, s =>
             _ = s.AddSingleton<IAuthorizationService>(new ThrowingAuthorizationService())
         );
@@ -183,6 +196,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task OperationCanceledWithoutCallerCancellation_AnswersNo(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await using var provider = Build(AdminHost.RequireAdminRole, s =>
             _ = s.AddSingleton<IAuthorizationService>(new ThrowingAuthorizationService())
         );
@@ -200,6 +214,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task Decision_IsNotCachedBetweenRequests(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await using var provider = Build(AdminHost.RequireAdminRole);
         var yes = Context(provider, AdminHost.RequiredRole);
         var no = Context(provider, "reader");
@@ -211,6 +226,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task Decision_UsesTheAdminPolicyInstance(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var recorder = new RecordingAuthorizationService();
         await using var provider = Build(AdminHost.RequireAdminRole, s =>
             _ = s.AddSingleton<IAuthorizationService>(recorder)
@@ -225,6 +241,7 @@ public class PreviewAuthorizerTests
     [Test]
     public async Task Authorizer_NeverTouchesTheResponse(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await using var provider = Build(AdminHost.RequireAdminRole);
         foreach (var role in new[] { null, "reader", AdminHost.RequiredRole })
         {
