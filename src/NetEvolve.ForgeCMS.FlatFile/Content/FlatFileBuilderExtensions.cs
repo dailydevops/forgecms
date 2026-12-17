@@ -9,6 +9,7 @@ using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.FlatFile.Assets;
 using NetEvolve.ForgeCMS.FlatFile.Configuration;
 using NetEvolve.ForgeCMS.FlatFile.Routing;
@@ -22,7 +23,8 @@ public static class FlatFileBuilderExtensions
     /// <see cref="PathGuard"/> of the content root, <see cref="SiteConfigurationLoader"/> as
     /// <see cref="ISiteConfigurationProvider"/> (loaded when first resolved; an invalid file fails the start) and
     /// <see cref="FlatFileContentStore"/> as <see cref="IContentStore"/> and <see cref="FlatFileContentRouteIndex"/> as
-    /// <see cref="IContentRouteIndex"/>.
+    /// <see cref="IContentRouteIndex"/>. It also registers a <see cref="IProtectedDirectoryProvider"/> that returns the
+    /// resolved content root.
     /// </summary>
     /// <param name="builder">The ForgeCMS builder.</param>
     /// <param name="configure">Optional delegate that configures <see cref="FlatFileOptions"/>.</param>
@@ -47,6 +49,9 @@ public static class FlatFileBuilderExtensions
         services.TryAddSingleton(sp => new PathGuard(
             FlatFileOptionsValidator.ResolveRoot(sp.GetRequiredService<IOptions<FlatFileOptions>>().Value, sp)
         ));
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IProtectedDirectoryProvider, FlatFileProtectedDirectoryProvider>()
+        );
         services.TryAddSingleton(sp =>
         {
             var loader = new SiteConfigurationLoader(
