@@ -3,10 +3,12 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.Export;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 
-/// <summary>Wraps an index; <see cref="BeforeAddress"/> may throw; <see cref="OverrideResolve"/> may replace a resolution.</summary>
+/// <summary>Wraps an index; <see cref="BeforeAddress"/> and <see cref="BeforeListed"/> may throw; <see cref="OverrideResolve"/> may replace a resolution.</summary>
 internal sealed class WrappedIndex(IContentRouteIndex inner) : IContentRouteIndex
 {
     internal Action<ContentPath>? BeforeAddress { get; set; }
+
+    internal Action<ContentPath?>? BeforeListed { get; set; }
 
     internal Func<string, RouteResolution?>? OverrideResolve { get; set; }
 
@@ -32,6 +34,20 @@ internal sealed class WrappedIndex(IContentRouteIndex inner) : IContentRouteInde
     {
         ct.ThrowIfCancellationRequested();
         return inner.GetOverviewAddressAsync(collection, ct);
+    }
+
+    public ValueTask<ListedItems> GetListedItemsAsync(
+        string collection,
+        ContentPath? folder,
+        ContentSort? sort,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        BeforeListed?.Invoke(folder);
+        return inner.GetListedItemsAsync(collection, folder, sort, page, pageSize, ct);
     }
 
     public ValueTask<PermalinkValidation> ValidatePermalinkAsync(

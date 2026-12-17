@@ -348,7 +348,8 @@ internal sealed partial class StaticExporter(
         }
     }
 
-    // One query for the count, then one resolve and one render per page; the same for the root and every section.
+    // One index call for the count of publicly listed items (hidden items count for nothing, as in the routing), then
+    // one resolve and one render per page; the same for the root and every section.
     private async Task ExportOverviewPagesAsync(
         CollectionDefinition collection,
         string address,
@@ -358,11 +359,8 @@ internal sealed partial class StaticExporter(
     )
     {
         ct.ThrowIfCancellationRequested();
-        var first = await store
-            .QueryAsync(
-                new ContentQuery(collection.Name, collection.PageSize, false, collection.Sort, 1, route.Folder),
-                ct
-            )
+        var first = await index
+            .GetListedItemsAsync(collection.Name, route.Folder, collection.Sort, 1, collection.PageSize, ct)
             .ConfigureAwait(false);
         var pageCount = Math.Max(1, (int)Math.Ceiling(first.TotalCount / (double)collection.PageSize));
         await WriteAsync(address, new OverviewTarget(route, address, 1, address == "/"), ct).ConfigureAwait(false);

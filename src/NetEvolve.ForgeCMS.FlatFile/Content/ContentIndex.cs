@@ -163,7 +163,7 @@ internal sealed class ContentIndex
         );
     }
 
-    private static ContentItem ToItem(
+    internal static ContentItem ToItem(
         string path,
         string collection,
         FrontMatterDocument document,

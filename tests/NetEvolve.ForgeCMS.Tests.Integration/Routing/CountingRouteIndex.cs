@@ -11,6 +11,9 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
 
     internal int Calls => Volatile.Read(ref _calls);
 
+    /// <summary>Gets or sets a function that changes what <see cref="GetListedItemsAsync"/> answers, for races the in-memory index never produces.</summary>
+    internal Func<ListedItems, ListedItems>? ChangeListed { get; set; }
+
     /// <summary>Makes the index answer a path with a fixed result, for results the in-memory index never produces.</summary>
     internal void Override(string path, RouteResolution resolution) => _overrides[path] = resolution;
 
@@ -35,6 +38,20 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
         ct.ThrowIfCancellationRequested();
         _ = Interlocked.Increment(ref _calls);
         return inner.GetOverviewAddressAsync(collection, ct);
+    }
+
+    public async ValueTask<ListedItems> GetListedItemsAsync(
+        string collection,
+        ContentPath? folder,
+        ContentSort? sort,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var listed = await inner.GetListedItemsAsync(collection, folder, sort, page, pageSize, ct);
+        return ChangeListed?.Invoke(listed) ?? listed;
     }
 
     public ValueTask<PermalinkValidation> ValidatePermalinkAsync(

@@ -323,7 +323,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
     }
 
     // The overview rules of the page lookup: see ContentQuery. Section files (names starting with '_') never count.
-    private static bool InFolder(string path, string folder, CollectionDefinition collection)
+    internal static bool InFolder(string path, string folder, CollectionDefinition collection)
     {
         var slash = path.LastIndexOf('/', StringComparison.Ordinal);
         var name = path[(slash + 1)..];
@@ -397,7 +397,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         );
     }
 
-    private static IEnumerable<ContentItem> Sort(List<ContentItem> items, ContentSort sort)
+    internal static IEnumerable<ContentItem> Sort(List<ContentItem> items, ContentSort sort)
     {
         var descending = sort.Direction == SortDirection.Descending;
 
