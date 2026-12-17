@@ -2307,6 +2307,218 @@ public abstract class RouteIndexContractTests
         _ = await Assert.That(await Collisions(index, "pages/n.md", null)).IsEmpty();
     }
 
+    // The page-local files that would not follow the permalink (GetProspectiveUnmovedFilesAsync): the files for which
+    // indexing reports AssetNotMoved.
+
+    private static async Task<IReadOnlyList<string>> Unmoved(
+        IContentRouteIndex index,
+        string path,
+        string? permalink = null
+    ) =>
+        [
+            .. (await index.GetProspectiveUnmovedFilesAsync(new ContentPath(path), permalink, default)).Select(f =>
+                f.FileName
+            ),
+        ];
+
+    [Test]
+    [Arguments("my pic.png")]
+    [Arguments("a?b.png")]
+    [Arguments("a#b.png")]
+    [Arguments("a%41b.png")]
+    [Arguments("a\u0007b.png")]
+    public async Task Unmoved_FileNameThatBreaksTheAddressRules_IsReported(string name)
+    {
+        var index = await Make([Pages], [F("pages/a/index.md"), F("pages/a/" + name), F("pages/a/pic.png")]);
+
+        var found = await index.GetProspectiveUnmovedFilesAsync(new ContentPath("pages/a/index.md"), "/moved", default);
+
+        _ = await Assert.That(found.Select(f => f.FileName)).IsEquivalentTo([name]);
+        _ = await Assert.That(string.IsNullOrWhiteSpace(found[0].Reason)).IsFalse();
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/moved/")).IsEquivalentTo([name]);
+    }
+
+    [Test]
+    public async Task Unmoved_ValidFileNames_AreNotReported()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/a/index.md"), F("pages/a/pic.png"), F("pages/a/Doc-1_x.v2.pdf"), F("pages/a/ünï.png")]
+        );
+
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/moved")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Unmoved_ReportsInOrdinalOrder()
+    {
+        var index = await Make([Pages], [F("pages/a/index.md"), F("pages/a/z z.png"), F("pages/a/b b.png")]);
+
+        _ = await Assert
+            .That(string.Join('|', await Unmoved(index, "pages/a/index.md", "/moved")))
+            .IsEqualTo("b b.png|z z.png");
+    }
+
+    [Test]
+    public async Task Unmoved_RootPermalink_PutsTheFileAtTheRoot()
+    {
+        // A draft does not claim the overview of "/", so the root permalink is not contested.
+        var index = await Make(
+            [Pages],
+            [F("pages/a/index.md", ("draft", true)), F("pages/a/my pic.png"), F("pages/a/pic.png")]
+        );
+
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/")).IsEquivalentTo(["my pic.png"]);
+    }
+
+    [Test]
+    public async Task Unmoved_PermalinkThatMakesTheMovedAddressTooLong_IsReported()
+    {
+        var index = await Make([Pages], [F("pages/a/index.md"), F("pages/a/pic.png")]);
+        var permalink = "/" + new string('a', 2040);
+
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", permalink)).IsEquivalentTo(["pic.png"]);
+    }
+
+    [Test]
+    public async Task Unmoved_NoEntryWithoutAValidUsablePermalink()
+    {
+        var index = await Make([Pages], [F("pages/a/index.md"), F("pages/a/my pic.png")]);
+
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", null)).IsEmpty();
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/bad path")).IsEmpty();
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/media/x")).IsEmpty();
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/a")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Unmoved_PermalinkEqualToTheDerivedAddress_MovesNothing()
+    {
+        var index = await Make([Pages], [F("pages/a/index.md"), F("pages/a/my pic.png")]);
+
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/a/")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Unmoved_ContestedPermalink_MovesNothing()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/a/index.md"), F("pages/a/my pic.png"), F("pages/b.md", ("permalink", "/moved"))]
+        );
+
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/moved")).IsEmpty();
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/free")).IsEquivalentTo(["my pic.png"]);
+    }
+
+    [Test]
+    public async Task Unmoved_ContestedDerivedAddress_MovesNothing()
+    {
+        // The page of a name that is no valid permalink form contests the derived address of another collection.
+        var index = await Make(
+            [Pages, Flat],
+            [F("pages/a/index.md"), F("pages/a/my pic.png"), F("flat/a.md", ("draft", true))]
+        );
+
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/moved")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Unmoved_SingleFilePageAndPageWithoutFiles_HaveNoEntry()
+    {
+        var index = await Make([Pages], [F("pages/b.md"), F("pages/b/my pic.png"), F("pages/c/index.md")]);
+
+        _ = await Assert.That(await Unmoved(index, "pages/b.md", "/moved")).IsEmpty();
+        _ = await Assert.That(await Unmoved(index, "pages/c/index.md", "/moved")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Unmoved_KeepingTheStoredPermalink_GivesTheAnswerOfIndexingForTheStoredState()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/a/index.md", ("permalink", "/moved")), F("pages/a/my pic.png"), F("pages/a/pic.png")]
+        );
+
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/moved")).IsEquivalentTo(["my pic.png"]);
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/other")).IsEquivalentTo(["my pic.png"]);
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", null)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Unmoved_NewItemAndUnknownPaths_AreHandled()
+    {
+        var index = await Make([Pages], [F("pages/a/index.md"), F("pages/a/my pic.png")]);
+
+        _ = await Assert.That(await Unmoved(index, "pages/new/index.md", "/moved")).IsEmpty();
+        foreach (var path in new[] { "elsewhere/x.md", "x.md", "pages", "pages/pic.png", "pages/_x.md", "pages/.x.md" })
+        {
+            _ = await Assert.That(await Unmoved(index, path, "/moved")).IsEmpty();
+        }
+    }
+
+    [Test]
+    public async Task Unmoved_FilesBeyondTheCap_AreNotLookedAt()
+    {
+        var files = new List<RouteSeedFile> { F("pages/a/index.md") };
+        files.AddRange(Enumerable.Range(0, 300).Select(i => F($"pages/a/f{i:000}.png")));
+        // Ordinal order: ' ' sorts before '.', so "f255 x.png" is the 256th name and "f256 x.png" is beyond the cap.
+        files.Add(F("pages/a/f255 x.png"));
+        files.Add(F("pages/a/f256 x.png"));
+        var index = await Make([Pages], files);
+
+        var found = await Unmoved(index, "pages/a/index.md", "/moved");
+
+        _ = await Assert.That(found).Contains("f255 x.png");
+        _ = await Assert.That(found).DoesNotContain("f256 x.png");
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Hostile))]
+    public async Task Unmoved_HostilePermalink_NeverThrows_AndIsIgnored(string value)
+    {
+        var index = await Make([Pages], [F("pages/a/index.md"), F("pages/a/my pic.png")]);
+
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", value)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Unmoved_VeryLongOrMalformedInput_IsBounded_AndNeverThrows()
+    {
+        var index = await Make([Pages], [F("pages/a/index.md"), F("pages/a/my pic.png")]);
+
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/" + new string('a', 100_000))).IsEmpty();
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", string.Empty)).IsEmpty();
+        _ = await Assert.That(await Unmoved(index, "pages/" + new string('b', 5000) + ".md", "/moved")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Unmoved_StoresNothing()
+    {
+        var index = await Make([Pages], [F("pages/a/index.md"), F("pages/a/my pic.png"), F("pages/a/pic.png")]);
+
+        _ = await Unmoved(index, "pages/a/index.md", "/moved");
+
+        _ = await Assert.That(await index.ResolveAsync("/moved/pic.png", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.ResolveAsync("/a/pic.png", default)).IsTypeOf<PageAssetRoute>();
+        _ = await Assert.That(await index.ResolveAsync("/a/my pic.png", default)).IsTypeOf<PageAssetRoute>();
+        _ = await Assert.That((await Unmoved(index, "pages/a/index.md", "/moved")).Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Unmoved_Cancelled_Throws()
+    {
+        var index = await Make([Pages], [F("pages/other.md")]);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        _ = await Assert
+            .That(async () =>
+                await index.GetProspectiveUnmovedFilesAsync(new ContentPath("pages/n.md"), null, cts.Token)
+            )
+            .Throws<OperationCanceledException>();
+    }
+
     private ValueTask<IContentRouteIndex> Make(
         IReadOnlyList<RouteSeedSource> collections,
         IReadOnlyList<RouteSeedFile> files

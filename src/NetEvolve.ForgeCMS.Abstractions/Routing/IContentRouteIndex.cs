@@ -198,4 +198,33 @@ public interface IContentRouteIndex
         string? permalink,
         CancellationToken ct
     );
+
+    /// <summary>
+    /// Finds the page-local files of an item that would not follow its permalink after it is saved, with the rules and
+    /// the code path of indexing: the files for which indexing reports <c>AssetNotMoved</c> (a moved address that
+    /// would violate the permalink rules, see the remarks of <see cref="IContentRouteIndex"/>). Such a file is not
+    /// served at all. A pure computation: nothing is stored or indexed and the file system is not read. Path and
+    /// permalink come from an editor form and are untrusted.
+    /// </summary>
+    /// <remarks>
+    /// The item must be a page from an <c>index.md</c> with page-local files, the draft permalink must be valid and
+    /// differ from the derived address, and neither may be contested by another item (otherwise the page moves nothing
+    /// and nothing is reported), exactly the conditions under which
+    /// <see cref="GetProspectiveCollisionsAsync"/> compares moved files. The answer does not depend on the stored
+    /// permalink of the item: a draft that keeps it gets the same answer as indexing gives for the stored state. At
+    /// most the first 256 page-local files in ordinal order of their names are looked at; the rest are not. The
+    /// answer is relative to the index as it is now.
+    /// </remarks>
+    /// <param name="path">The content path of the item, existing or new.</param>
+    /// <param name="permalink">
+    /// The permalink as it would be written in the front matter, or <see langword="null"/> for none. An invalid value
+    /// is ignored as in indexing. No exception is thrown for a malformed value.
+    /// </param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The files that would not move, in ordinal order of their names; empty when there are none.</returns>
+    ValueTask<IReadOnlyList<UnmovedFile>> GetProspectiveUnmovedFilesAsync(
+        ContentPath path,
+        string? permalink,
+        CancellationToken ct
+    );
 }
