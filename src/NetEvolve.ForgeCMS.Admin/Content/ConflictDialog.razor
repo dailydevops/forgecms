@@ -1,0 +1,55 @@
+@inject IStringLocalizer<ContentResources> L
+
+<div role="alertdialog" aria-modal="true" aria-labelledby="conflict-title" aria-describedby="conflict-text">
+    <h2 id="conflict-title">@L["ConflictTitle"]</h2>
+    <p id="conflict-text">@L[_confirming ? "ConflictOverwriteConfirm" : "ConflictText"]</p>
+    @if (_confirming)
+    {
+        <button type="button" @ref="_first" @onclick="OnOverwrite">@L["ConflictOverwriteNow"]</button>
+        <button type="button" @onclick="Back">@L["Back"]</button>
+    }
+    else
+    {
+        <button type="button" @ref="_first" @onclick="OnReload">@L["ConflictReload"]</button>
+        @if (AllowOverwrite)
+        {
+            <button type="button" @onclick="Confirm">@L["ConflictOverwrite"]</button>
+        }
+    }
+</div>
+
+@code {
+    private ElementReference _first;
+    private bool _confirming;
+    private bool _focus = true;
+
+    /// <summary>Gets or sets a value indicating whether overwriting is offered.</summary>
+    [Parameter] public bool AllowOverwrite { get; set; } = true;
+
+    /// <summary>Gets or sets the callback for "reload".</summary>
+    [Parameter] public EventCallback OnReload { get; set; }
+
+    /// <summary>Gets or sets the callback for the confirmed overwrite.</summary>
+    [Parameter] public EventCallback OnOverwrite { get; set; }
+
+    private void Confirm()
+    {
+        _confirming = true;
+        _focus = true;
+    }
+
+    private void Back()
+    {
+        _confirming = false;
+        _focus = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus)
+        {
+            _focus = false;
+            await _first.FocusAsync();
+        }
+    }
+}

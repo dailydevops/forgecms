@@ -1,0 +1,440 @@
+@page "/content/{Collection}/new"
+@page "/content/{Collection}/edit/{*Path}"
+@implements IDisposable
+@inject IContentStore Store
+@inject IMediator Mediator
+@inject IMarkdownRenderer Renderer
+@inject ISiteConfigurationProvider Site
+@inject NavigationManager Nav
+@inject IStringLocalizer<ContentResources> L
+
+<NavigationLock OnBeforeInternalNavigation="OnLocationChanging" />
+@if (_definition is null || _notFound)
+{
+    <p role="alert">@L[_definition is null ? "CollectionNotFound" : "ItemNotFound"]</p>
+}
+else
+{
+    <h1>@L[IsNew ? "NewTitle" : "EditTitle", _definition.Name]</h1>
+    @if (_error is not null)
+    {
+        <p role="alert">@L[_error]</p>
+    }
+    @if (_status is not null)
+    {
+        <p role="status">@L[_status]</p>
+    }
+    @if (_conflict)
+    {
+        <ConflictDialog AllowOverwrite="_conflictAllowsOverwrite" OnReload="ReloadAsync" OnOverwrite="OverwriteAsync" />
+    }
+    @if (_pendingUrl is not null)
+    {
+        <div role="alertdialog" aria-modal="true" aria-labelledby="discard-text">
+            <p id="discard-text">@L["DiscardText"]</p>
+            <button type="button" @ref="_stay" @onclick="Stay">@L["Stay"]</button>
+            <button type="button" @onclick="Discard">@L["Discard"]</button>
+        </div>
+    }
+    <form @onsubmit="SaveAsync">
+        <div>
+            <label for="title">@L["FieldTitle"]</label>
+            <input id="title" type="text" value="@_title" @oninput="OnTitle" />
+        </div>
+        @if (IsNew)
+        {
+            <div>
+                <label for="slug">@L["Slug"]</label>
+                <input id="slug" type="text" value="@_slug" @oninput="OnSlug" />
+            </div>
+        }
+        else
+        {
+            <p>@L["Path"]: @Path</p>
+        }
+        <div>
+            <label for="date">@L["DateUtc"]</label>
+            <input id="date" type="datetime-local" value="@_date?.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture)" @onchange="OnDate" />
+        </div>
+        <div>
+            <label for="draft">@L["Draft"]</label>
+            <input id="draft" type="checkbox" checked="@_draft" @onchange="OnDraft" />
+        </div>
+        <div>
+            <label for="permalink">@L["Permalink"]</label>
+            <input id="permalink" type="text" value="@_permalink" @oninput="OnPermalink" />
+        </div>
+        <div>
+            <label for="body">@L["Body"]</label>
+            <textarea id="body" rows="20" @oninput="OnBody">@_body</textarea>
+        </div>
+        <button type="submit">@L["Save"]</button>
+        @if (!IsNew)
+        {
+            <button type="button" @onclick="AskDelete">@L["Delete"]</button>
+        }
+    </form>
+    @if (_confirmDelete)
+    {
+        <div role="alertdialog" aria-modal="true" aria-labelledby="delete-text">
+            <p id="delete-text">@L["DeleteText"]</p>
+            <button type="button" @ref="_cancelDelete" @onclick="CancelDelete">@L["Cancel"]</button>
+            <button type="button" @onclick="DeleteAsync">@L["DeleteNow"]</button>
+        </div>
+    }
+    <h2 id="preview-title">@L["Preview"]</h2>
+    <iframe sandbox title="@L["Preview"]" aria-labelledby="preview-title" srcdoc="@_previewHtml"></iframe>
+}
+
+@code {
+    private CollectionDefinition? _definition;
+    private ContentItem? _loaded;
+    private bool _notFound;
+    private string _title = string.Empty;
+    private string _slug = string.Empty;
+    private string _permalink = string.Empty;
+    private string _body = string.Empty;
+    private DateTime? _date;
+    private bool _draft;
+    private bool _slugTouched;
+    private string _previewHtml = string.Empty;
+    private (string, string, DateTime?, bool, string, string) _snapshot;
+    private string? _error;
+    private string? _status;
+    private bool _conflict;
+    private bool _conflictAllowsOverwrite = true;
+    private bool _confirmDelete;
+    private string? _pendingUrl;
+    private bool _focusStay;
+    private bool _focusCancel;
+    private ElementReference _stay;
+    private ElementReference _cancelDelete;
+    private CancellationTokenSource? _previewCts;
+    private string? _loadedKey;
+
+    /// <summary>Gets or sets the collection name from the route.</summary>
+    [Parameter] public string Collection { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the content path from the route; <see langword="null"/> creates a new item.</summary>
+    [Parameter] public string? Path { get; set; }
+
+    /// <summary>Gets or sets the delay before the preview re-renders.</summary>
+    [Parameter] public TimeSpan PreviewDebounce { get; set; } = TimeSpan.FromMilliseconds(300);
+
+    private bool IsNew => Path is null;
+
+    private (string, string, DateTime?, bool, string, string) Current => (_title, _slug, _date, _draft, _permalink, _body);
+
+    private bool IsDirty => Current != _snapshot;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = Collection + "|" + Path;
+        if (_loadedKey == key)
+        {
+            return;
+        }
+
+        _loadedKey = key;
+        _error = _status = _pendingUrl = null;
+        _conflict = _confirmDelete = _notFound = false;
+        _loaded = null;
+        _definition = Site.Current.Collections.FirstOrDefault(c => string.Equals(c.Name, Collection, StringComparison.Ordinal));
+        if (_definition is null)
+        {
+            return;
+        }
+
+        if (IsNew)
+        {
+            Populate(null);
+            return;
+        }
+
+        var item = ContentPath.TryCreate(Path, out var path) ? await Store.GetAsync(path, default) : null;
+        if (item is null)
+        {
+            _notFound = true;
+            return;
+        }
+
+        Populate(item);
+        _previewHtml = await Renderer.RenderAsync(_body, default);
+    }
+
+    private void Populate(ContentItem? item)
+    {
+        _loaded = item;
+        _title = item?.Title ?? string.Empty;
+        _slug = string.Empty;
+        _slugTouched = false;
+        _date = item?.Date?.UtcDateTime;
+        _draft = item?.Draft ?? false;
+        _permalink = item is not null && item.Metadata.TryGetValue("permalink", out var p) ? p?.ToString() ?? string.Empty : string.Empty;
+        _body = item?.Body ?? string.Empty;
+        _snapshot = Current;
+    }
+
+    private void OnTitle(ChangeEventArgs e)
+    {
+        _title = e.Value?.ToString() ?? string.Empty;
+        if (IsNew && !_slugTouched)
+        {
+            _slug = ContentSlug.From(_title);
+        }
+    }
+
+    private void OnSlug(ChangeEventArgs e)
+    {
+        _slug = e.Value?.ToString() ?? string.Empty;
+        _slugTouched = true;
+    }
+
+    private void OnDate(ChangeEventArgs e) =>
+        _date = DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : null;
+
+    private void OnDraft(ChangeEventArgs e) => _draft = e.Value is true;
+
+    private void OnPermalink(ChangeEventArgs e) => _permalink = e.Value?.ToString() ?? string.Empty;
+
+    private void OnBody(ChangeEventArgs e)
+    {
+        _body = e.Value?.ToString() ?? string.Empty;
+        _previewCts?.Cancel();
+        _previewCts?.Dispose();
+        var cts = _previewCts = new CancellationTokenSource();
+        _ = RefreshPreviewAsync(cts.Token);
+    }
+
+    private async Task RefreshPreviewAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(PreviewDebounce, ct);
+            _previewHtml = await Renderer.RenderAsync(_body, ct);
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer keystroke superseded this render.
+        }
+    }
+
+    private ContentItem Build(ContentItem? source, ContentPath path)
+    {
+        var metadata = new Dictionary<string, object?>(source?.Metadata ?? new Dictionary<string, object?>());
+        if (string.IsNullOrWhiteSpace(_permalink))
+        {
+            _ = metadata.Remove("permalink");
+        }
+        else
+        {
+            metadata["permalink"] = _permalink.Trim();
+        }
+
+        var original = source?.Date;
+        var date = _date is null
+            ? null
+            : original is { } o && _date == TruncateToMinute(o.UtcDateTime)
+                ? original
+                : new DateTimeOffset(DateTime.SpecifyKind(_date.Value, DateTimeKind.Utc));
+        return new ContentItem
+        {
+            Id = source?.Id ?? ContentId.New(),
+            Collection = _definition!.Name,
+            Path = path,
+            Title = _title.Trim(),
+            Date = date,
+            Draft = _draft,
+            Order = source?.Order,
+            Metadata = metadata,
+            Body = _body,
+            Version = source?.Version,
+        };
+    }
+
+    private static DateTime TruncateToMinute(DateTime value) => new(value.Ticks - (value.Ticks % TimeSpan.TicksPerMinute), DateTimeKind.Utc);
+
+    private async Task SaveAsync()
+    {
+        _error = _status = null;
+        if (string.IsNullOrWhiteSpace(_title))
+        {
+            _error = "TitleRequired";
+            return;
+        }
+
+        try
+        {
+            if (IsNew)
+            {
+                await CreateAsync();
+            }
+            else
+            {
+                await UpdateAsync(_loaded!.Version);
+            }
+        }
+        catch (ContentConflictException) when (IsNew)
+        {
+            _error = "PathExists";
+        }
+        catch (ContentConflictException)
+        {
+            _conflictAllowsOverwrite = true;
+            _conflict = true;
+        }
+        catch (ContentNotFoundException)
+        {
+            Gone();
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        if (!ContentSlug.IsValid(_slug))
+        {
+            _error = "SlugInvalid";
+            return;
+        }
+
+        var path = new ContentPath($"{_definition!.Folder}/{_slug}.md");
+        if (await Store.GetAsync(path, default) is not null)
+        {
+            _error = "PathExists";
+            return;
+        }
+
+        var saved = await Mediator.SendAsync<SaveContent, ContentItem>(new SaveContent(Build(null, path), null), default);
+        _snapshot = Current;
+        Nav.NavigateTo(EditUrl(saved.Path));
+    }
+
+    private async Task UpdateAsync(ContentVersion? expected)
+    {
+        var item = Build(_loaded, _loaded!.Path) with { Version = expected };
+        _loaded = await Mediator.SendAsync<SaveContent, ContentItem>(new SaveContent(item, expected), default);
+        _snapshot = Current;
+        _conflict = false;
+        _status = "Saved";
+    }
+
+    private string EditUrl(ContentPath path) =>
+        $"{Nav.BaseUri}content/{Uri.EscapeDataString(_definition!.Name)}/edit/{string.Join('/', path.Value.Split('/').Select(Uri.EscapeDataString))}";
+
+    private void Gone()
+    {
+        _snapshot = Current;
+        Nav.NavigateTo($"{Nav.BaseUri}content/{Uri.EscapeDataString(_definition!.Name)}?status=gone");
+    }
+
+    private async Task ReloadAsync()
+    {
+        var stored = await Store.GetAsync(_loaded!.Path, default);
+        if (stored is null)
+        {
+            Gone();
+            return;
+        }
+
+        Populate(stored);
+        _previewHtml = await Renderer.RenderAsync(_body, default);
+        _conflict = false;
+    }
+
+    private async Task OverwriteAsync()
+    {
+        var stored = await Store.GetAsync(_loaded!.Path, default);
+        if (stored is null)
+        {
+            Gone();
+            return;
+        }
+
+        _loaded = _loaded with { Version = stored.Version };
+        try
+        {
+            await UpdateAsync(stored.Version);
+        }
+        catch (ContentConflictException)
+        {
+            // Changed again while the dialog was open: stay in the dialog.
+        }
+        catch (ContentNotFoundException)
+        {
+            Gone();
+        }
+    }
+
+    private void AskDelete()
+    {
+        _confirmDelete = true;
+        _focusCancel = true;
+    }
+
+    private void CancelDelete() => _confirmDelete = false;
+
+    private async Task DeleteAsync()
+    {
+        _confirmDelete = false;
+        try
+        {
+            await Mediator.SendAsync(new DeleteContent(_loaded!.Path, _loaded.Version!.Value), default);
+            _snapshot = Current;
+            Nav.NavigateTo($"{Nav.BaseUri}content/{Uri.EscapeDataString(_definition!.Name)}?status=deleted");
+        }
+        catch (ContentConflictException)
+        {
+            _conflictAllowsOverwrite = false;
+            _conflict = true;
+        }
+        catch (ContentNotFoundException)
+        {
+            Gone();
+        }
+    }
+
+    private Task OnLocationChanging(LocationChangingContext context)
+    {
+        if (IsDirty)
+        {
+            context.PreventNavigation();
+            _pendingUrl = context.TargetLocation;
+            _focusStay = true;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void Stay() => _pendingUrl = null;
+
+    private void Discard()
+    {
+        var url = _pendingUrl!;
+        _pendingUrl = null;
+        _snapshot = Current;
+        Nav.NavigateTo(url);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusStay)
+        {
+            _focusStay = false;
+            await _stay.FocusAsync();
+        }
+
+        if (_focusCancel)
+        {
+            _focusCancel = false;
+            await _cancelDelete.FocusAsync();
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _previewCts?.Cancel();
+        _previewCts?.Dispose();
+    }
+}

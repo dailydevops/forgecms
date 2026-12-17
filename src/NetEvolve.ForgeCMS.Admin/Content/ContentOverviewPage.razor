@@ -1,0 +1,12 @@
+@page "/content"
+@inject ISiteConfigurationProvider Site
+@inject NavigationManager Nav
+@inject IStringLocalizer<ContentResources> L
+
+<h1>@L["ContentTitle"]</h1>
+<ul>
+    @foreach (var collection in Site.Current.Collections)
+    {
+        <li><a href="@($"{Nav.BaseUri}content/{Uri.EscapeDataString(collection.Name)}")">@collection.Name</a></li>
+    }
+</ul>

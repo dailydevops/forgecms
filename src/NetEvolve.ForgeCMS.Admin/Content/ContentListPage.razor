@@ -1,0 +1,171 @@
+@page "/content/{Collection}"
+@inject IContentStore Store
+@inject IMediator Mediator
+@inject ISiteConfigurationProvider Site
+@inject NavigationManager Nav
+@inject IStringLocalizer<ContentResources> L
+
+@if (_definition is null)
+{
+    <p role="alert">@L["CollectionNotFound"]</p>
+}
+else
+{
+    <h1>@_definition.Name</h1>
+    @if (_status is not null)
+    {
+        <p role="status">@L[_status]</p>
+    }
+    <p><a href="@($"{Nav.BaseUri}content/{Uri.EscapeDataString(_definition.Name)}/new")">@L["New"]</a></p>
+    <div role="search">
+        <label for="filter">@L["Filter"]</label>
+        <input id="filter" type="search" value="@_filter" @oninput="OnFilter" />
+        <label for="drafts-only">@L["DraftsOnly"]</label>
+        <input id="drafts-only" type="checkbox" checked="@_draftsOnly" @onchange="OnDraftsOnly" />
+    </div>
+    @if (_visible.Count == 0)
+    {
+        <p>@L["Empty"]</p>
+    }
+    else
+    {
+        <table>
+            <caption>@_definition.Name</caption>
+            <thead>
+                <tr>
+                    <th scope="col">@L["FieldTitle"]</th>
+                    <th scope="col">@L["Path"]</th>
+                    <th scope="col">@L["Status"]</th>
+                    <th scope="col">@L["Actions"]</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in _pageItems)
+                {
+                    <tr>
+                        <td><a href="@EditUrl(item)">@item.Title</a></td>
+                        <td>@item.Path</td>
+                        <td>@(item.Draft ? L["Draft"] : L["Published"])</td>
+                        <td>
+                            <button type="button" @onclick="() => ToggleDraftAsync(item)">@(item.Draft ? L["Publish"] : L["Unpublish"])</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <nav aria-label="@L["Pages"]">
+            <button type="button" disabled="@(_page <= 1)" @onclick="Previous">@L["Previous"]</button>
+            <span>@L["PageOf", _page, _pageCount]</span>
+            <button type="button" disabled="@(_page >= _pageCount)" @onclick="Next">@L["Next"]</button>
+        </nav>
+    }
+}
+
+@code {
+    private const int PageSize = 20;
+    private const int LoadSize = 200;
+
+    private CollectionDefinition? _definition;
+    private List<ContentItem> _all = [];
+    private List<ContentItem> _visible = [];
+    private string _filter = string.Empty;
+    private bool _draftsOnly;
+    private int _page = 1;
+    private string? _status;
+    private string? _loadedCollection;
+
+    /// <summary>Gets or sets the collection name from the route.</summary>
+    [Parameter] public string Collection { get; set; } = string.Empty;
+
+    private int _pageCount => Math.Max(1, (_visible.Count + PageSize - 1) / PageSize);
+
+    private IEnumerable<ContentItem> _pageItems => _visible.Skip((_page - 1) * PageSize).Take(PageSize);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedCollection == Collection)
+        {
+            return;
+        }
+
+        _loadedCollection = Collection;
+        _status = System.Web.HttpUtility.ParseQueryString(new Uri(Nav.Uri).Query)["status"] switch
+        {
+            "deleted" => "StatusDeleted",
+            "gone" => "StatusGone",
+            _ => null,
+        };
+        _definition = Site.Current.Collections.FirstOrDefault(c => string.Equals(c.Name, Collection, StringComparison.Ordinal));
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _all = [];
+        if (_definition is not null)
+        {
+            for (var page = 1; ; page++)
+            {
+                var result = await Store.QueryAsync(new ContentQuery(_definition.Name, LoadSize, true, _definition.Sort, page), default);
+                _all.AddRange(result.Items);
+                if (_all.Count >= result.TotalCount || result.Items.Count == 0)
+                {
+                    break;
+                }
+            }
+        }
+
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        _visible = [.. _all.Where(i =>
+            (!_draftsOnly || i.Draft)
+            && (_filter.Length == 0
+                || i.Title.Contains(_filter, StringComparison.OrdinalIgnoreCase)
+                || i.Path.Value.Contains(_filter, StringComparison.OrdinalIgnoreCase)))];
+        _page = Math.Min(_page, _pageCount);
+    }
+
+    private void OnFilter(ChangeEventArgs e)
+    {
+        _filter = e.Value?.ToString() ?? string.Empty;
+        _page = 1;
+        ApplyFilter();
+    }
+
+    private void OnDraftsOnly(ChangeEventArgs e)
+    {
+        _draftsOnly = e.Value is true;
+        _page = 1;
+        ApplyFilter();
+    }
+
+    private void Previous() => _page--;
+
+    private void Next() => _page++;
+
+    private string EditUrl(ContentItem item) =>
+        $"{Nav.BaseUri}content/{Uri.EscapeDataString(_definition!.Name)}/edit/{string.Join('/', item.Path.Value.Split('/').Select(Uri.EscapeDataString))}";
+
+    private async Task ToggleDraftAsync(ContentItem item)
+    {
+        _status = null;
+        try
+        {
+            _ = await Mediator.SendAsync<SaveContent, ContentItem>(
+                new SaveContent(item with { Draft = !item.Draft }, item.Version), default);
+        }
+        catch (ContentConflictException)
+        {
+            _status = "StatusChanged";
+        }
+        catch (ContentNotFoundException)
+        {
+            _status = "StatusGone";
+        }
+
+        await LoadAsync();
+    }
+}
