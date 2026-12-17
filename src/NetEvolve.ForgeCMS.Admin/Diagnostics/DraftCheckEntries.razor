@@ -1,0 +1,24 @@
+@using System.Globalization
+@inject IStringLocalizer<DiagnosticsResources> L
+
+<p>@L["DraftEntryCount", Entries.Count]</p>
+<ul>
+    @foreach (var entry in Entries.Take(MaxShown))
+    {
+        <li><strong>@L[$"Severity{entry.Severity}"]</strong>: @entry.Code@Position(entry) - @entry.Message</li>
+    }
+</ul>
+@if (Entries.Count > MaxShown)
+{
+    <p>@L["DraftEntriesShown", MaxShown, Entries.Count]</p>
+}
+
+@code {
+    private const int MaxShown = 50;
+
+    /// <summary>Gets or sets the entries of the draft check.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<ContentDiagnosticEntry> Entries { get; set; } = [];
+
+    private static string Position(ContentDiagnosticEntry entry) =>
+        entry.Line is { } line ? string.Create(CultureInfo.InvariantCulture, $" ({line}:{entry.Column})") : string.Empty;
+}

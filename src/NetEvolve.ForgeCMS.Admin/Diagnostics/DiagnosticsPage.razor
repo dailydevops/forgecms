@@ -1,0 +1,128 @@
+@page "/diagnostics"
+@using System.Globalization
+@inject IContentDiagnostics Diagnostics
+@inject IContentStore Store
+@inject ISiteConfigurationProvider Site
+@inject NavigationManager Nav
+@inject IStringLocalizer<DiagnosticsResources> L
+
+<PageTitle>@L["PageTitle", L["DiagnosticsTitle"]]</PageTitle>
+<h1 tabindex="-1">@L["DiagnosticsTitle"]</h1>
+@if (_dropped > 0)
+{
+    <p role="status">@L["Dropped", _dropped]</p>
+}
+@if (_entries.Count == 0)
+{
+    <p>@L["Empty"]</p>
+}
+else
+{
+    <table>
+        <caption>@L["Caption", _entries.Count]</caption>
+        <thead>
+            <tr>
+                <th scope="col">@L["Severity"]</th>
+                <th scope="col">@L["Code"]</th>
+                <th scope="col">@L["File"]</th>
+                <th scope="col">@L["Position"]</th>
+                <th scope="col">@L["Message"]</th>
+                <th scope="col">@L["Actions"]</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var entry in _rows)
+            {
+                <tr>
+                    <td>@L[$"Severity{entry.Severity}"]</td>
+                    <td>@entry.Code</td>
+                    <td>@entry.SourcePath</td>
+                    <td>@Position(entry)</td>
+                    <td>@entry.Message</td>
+                    <td>
+                        @if (_links.TryGetValue(entry, out var url))
+                        {
+                            <a href="@url" aria-label="@L["EditFile", entry.SourcePath]">@L["Edit"]</a>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <nav aria-label="@L["Pages"]">
+        <button type="button" disabled="@(_page <= 1)" @onclick="PreviousAsync">@L["Previous"]</button>
+        <span role="status">@L["PageOf", _page, _pageCount]</span>
+        <button type="button" disabled="@(_page >= _pageCount)" @onclick="NextAsync">@L["Next"]</button>
+    </nav>
+}
+
+@code {
+    private const int PageSize = 50;
+
+    private List<ContentDiagnosticEntry> _entries = [];
+    private List<ContentDiagnosticEntry> _rows = [];
+    private Dictionary<ContentDiagnosticEntry, string> _links = [];
+    private int _dropped;
+    private int _page = 1;
+
+    private int _pageCount => Math.Max(1, (_entries.Count + PageSize - 1) / PageSize);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _dropped = Diagnostics.DroppedCount;
+        _entries =
+        [
+            .. Diagnostics
+                .GetEntries()
+                .OrderBy(e => e.SourcePath, StringComparer.Ordinal)
+                .ThenBy(e => e.Line ?? 0)
+                .ThenBy(e => e.Column ?? 0)
+                .ThenBy(e => e.Code, StringComparer.Ordinal),
+        ];
+        await LoadPageAsync();
+    }
+
+    private async Task LoadPageAsync()
+    {
+        _rows = [.. _entries.Skip((_page - 1) * PageSize).Take(PageSize)];
+        var links = new Dictionary<ContentDiagnosticEntry, string>();
+        foreach (var entry in _rows)
+        {
+            // Only a path that is a stored content item of a configured collection gets an editor link.
+            if (!ContentPath.TryCreate(entry.SourcePath, out var path))
+            {
+                continue;
+            }
+
+            var item = await Store.GetAsync(path, default);
+            if (item is not null && Site.Current.Collections.Any(c => string.Equals(c.Name, item.Collection, StringComparison.Ordinal)))
+            {
+                links[entry] =
+                    $"{Nav.BaseUri}content/{Uri.EscapeDataString(item.Collection)}/edit/{string.Join('/', path.Value.Split('/').Select(Uri.EscapeDataString))}";
+            }
+        }
+
+        _links = links;
+    }
+
+    private async Task PreviousAsync()
+    {
+        _page--;
+        await LoadPageAsync();
+    }
+
+    private async Task NextAsync()
+    {
+        _page++;
+        await LoadPageAsync();
+    }
+
+    private static string Position(ContentDiagnosticEntry entry) =>
+        (entry.Line, entry.Column) switch
+        {
+            (null, null) => string.Empty,
+            (null, var c) => string.Create(CultureInfo.InvariantCulture, $":{c}"),
+            (var l, null) => string.Create(CultureInfo.InvariantCulture, $"{l}"),
+            var (l, c) => string.Create(CultureInfo.InvariantCulture, $"{l}:{c}"),
+        };
+}
