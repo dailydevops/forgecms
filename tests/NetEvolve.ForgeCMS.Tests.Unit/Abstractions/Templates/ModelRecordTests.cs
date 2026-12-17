@@ -102,6 +102,40 @@ public class ModelRecordTests
     }
 
     [Test]
+    public async Task PostListModel_PagingAddressesDefaultToNull()
+    {
+        var model = new PostListModel("List", [], 1, 1);
+
+        _ = await Assert.That(model.PreviousPageUrl).IsNull();
+        _ = await Assert.That(model.NextPageUrl).IsNull();
+    }
+
+    [Test]
+    public async Task PostListModel_KeepsPagingAddresses()
+    {
+        var previous = new Uri("/blog/page/1", UriKind.Relative);
+        var next = new Uri("/blog/page/3", UriKind.Relative);
+        var model = new PostListModel("List", [], 2, 3, previous, next);
+
+        _ = await Assert.That(model.PreviousPageUrl).IsEqualTo(previous);
+        _ = await Assert.That(model.NextPageUrl).IsEqualTo(next);
+    }
+
+    [Test]
+    public async Task PostListModel_FirstPageHasNoPreviousAndLastPageHasNoNext()
+    {
+        var next = new Uri("/blog/page/2", UriKind.Relative);
+        var previous = new Uri("/blog/page/1", UriKind.Relative);
+        var first = new PostListModel("List", [], 1, 2, NextPageUrl: next);
+        var last = new PostListModel("List", [], 2, 2, PreviousPageUrl: previous);
+
+        _ = await Assert.That(first.PreviousPageUrl).IsNull();
+        _ = await Assert.That(first.NextPageUrl).IsEqualTo(next);
+        _ = await Assert.That(last.NextPageUrl).IsNull();
+        _ = await Assert.That(last.PreviousPageUrl).IsEqualTo(previous);
+    }
+
+    [Test]
     public async Task PostModel_KeepsValues()
     {
         var model = new PostModel("Title", Date, Fragment);

@@ -5,5 +5,13 @@ namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 /// <param name="Posts">The posts of the current page.</param>
 /// <param name="Page">The current page, starting at 1.</param>
 /// <param name="PageCount">The total number of pages.</param>
-public sealed record PostListModel(string Title, IReadOnlyList<PostCardModel> Posts, int Page, int PageCount)
-    : ForgeModel;
+/// <param name="PreviousPageUrl">The address of the previous page, or <see langword="null"/> when there is none. Routing fills it; it is site-relative or absolute as routing provides it.</param>
+/// <param name="NextPageUrl">The address of the next page, or <see langword="null"/> when there is none. Routing fills it; it is site-relative or absolute as routing provides it.</param>
+public sealed record PostListModel(
+    string Title,
+    IReadOnlyList<PostCardModel> Posts,
+    int Page,
+    int PageCount,
+    Uri? PreviousPageUrl = null,
+    Uri? NextPageUrl = null
+) : ForgeModel;
