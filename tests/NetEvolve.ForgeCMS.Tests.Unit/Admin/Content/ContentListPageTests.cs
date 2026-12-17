@@ -190,4 +190,171 @@ public class ContentListPageTests
 
         _ = await Assert.That(cut.Find("[role=alert]").TextContent).IsEqualTo("Collection not found.");
     }
+
+    [Test]
+    public async Task LiveRegion_ExistsBeforeAnyChange_AndIsEmpty()
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("a", "Alpha");
+
+        var cut = Render(host);
+
+        var region = cut.Find("[role=status]");
+        _ = await Assert.That(region.GetAttribute("aria-live")).IsNull();
+        _ = await Assert.That(region.TextContent).IsEqualTo(string.Empty);
+        _ = await Assert.That(cut.FindAll("[role=status]").Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Filter_AnnouncesResultCount_IncludingZero()
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("one", "Alpha");
+        _ = await host.SeedAsync("two", "Bravo");
+        var cut = Render(host);
+
+        await cut.Find("#filter").InputAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "alp" });
+        _ = await Assert.That(cut.Find("[role=status]").TextContent).IsEqualTo("1 item found.");
+
+        await cut.Find("#filter").InputAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "zzz" });
+        _ = await Assert.That(cut.Find("[role=status]").TextContent).IsEqualTo("0 items found.");
+    }
+
+    [Test]
+    public async Task DraftsOnly_AnnouncesResultCount()
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("one", "Alpha");
+        _ = await host.SeedAsync("two", "Bravo", draft: true);
+        var cut = Render(host);
+
+        await cut.Find("#drafts-only")
+            .ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true });
+
+        _ = await Assert.That(cut.Find("[role=status]").TextContent).IsEqualTo("1 item found.");
+    }
+
+    [Test]
+    public async Task Paging_AnnouncesPage()
+    {
+        using var host = new ContentTestHost();
+        for (var i = 0; i < 45; i++)
+        {
+            _ = await host.SeedAsync($"p{i:00}", $"Post {i:00}");
+        }
+
+        var cut = Render(host);
+        await cut.FindAll("nav button")[1].ClickAsync();
+        _ = await Assert.That(cut.Find("[role=status]").TextContent).IsEqualTo("Page 2 of 3");
+
+        await cut.FindAll("nav button")[0].ClickAsync();
+        _ = await Assert.That(cut.Find("[role=status]").TextContent).IsEqualTo("Page 1 of 3");
+    }
+
+    [Test]
+    public async Task ToggleDraft_AnnouncesSuccess_AsText()
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("a", "<b>Alpha</b>");
+        var cut = Render(host);
+
+        await cut.Find("tbody button").ClickAsync();
+        var region = cut.Find("[role=status]");
+        _ = await Assert.That(region.TextContent).IsEqualTo("<b>Alpha</b> is now a draft.");
+        _ = await Assert.That(region.QuerySelector("b")).IsNull();
+
+        await cut.Find("tbody button").ClickAsync();
+        _ = await Assert.That(cut.Find("[role=status]").TextContent).IsEqualTo("<b>Alpha</b> is now published.");
+    }
+
+    private static string? LastFocusedId(ContentTestHost host) =>
+        host
+            .Context.JSInterop.Invocations.Where(i => i.Identifier == "Blazor._internal.domWrapper.focus")
+            .Select(i => ((Microsoft.AspNetCore.Components.ElementReference)i.Arguments[0]!).Id)
+            .LastOrDefault();
+
+    private static string? RefId(AngleSharp.Dom.IElement element) => element.GetAttribute("blazor:elementReference");
+
+    // The reference id is only present on the first render of an element, so read it before any later diff.
+    private static async Task<(IRenderedComponent<ContentListPage> Cut, string?[] ButtonIds)> DraftsOnlyAsync(
+        ContentTestHost host
+    )
+    {
+        var cut = Render(host);
+        var ids = cut.FindAll("tbody button").Select(RefId).ToArray();
+        await cut.Find("#drafts-only")
+            .ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true });
+        return (cut, ids);
+    }
+
+    [Test]
+    public async Task Unpublish_RowDisappears_FocusMovesToFollowingRow()
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("a", "Alpha", draft: true);
+        _ = await host.SeedAsync("b", "Bravo", draft: true);
+        _ = await host.SeedAsync("c", "Charlie", draft: true);
+        var (cut, ids) = await DraftsOnlyAsync(host);
+
+        await cut.FindAll("tbody button")[1].ClickAsync();
+
+        _ = await Assert.That(cut.FindAll("tbody tr").Count).IsEqualTo(2);
+        _ = await Assert.That(LastFocusedId(host)).IsEqualTo(ids[2]);
+        _ = await Assert.That(ids[2]).IsNotNull();
+    }
+
+    [Test]
+    public async Task Publish_LastRowDisappears_FocusMovesToNewLastRow()
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("a", "Alpha", draft: true);
+        _ = await host.SeedAsync("b", "Bravo", draft: true);
+        var (cut, ids) = await DraftsOnlyAsync(host);
+
+        await cut.FindAll("tbody button")[1].ClickAsync();
+
+        _ = await Assert.That(LastFocusedId(host)).IsEqualTo(ids[0]);
+        _ = await Assert.That(ids[0]).IsNotNull();
+    }
+
+    [Test]
+    public async Task Publish_OnlyRowDisappears_FocusMovesToFilterInput()
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("a", "Alpha", draft: true);
+        var cut = Render(host);
+        var filterId = RefId(cut.Find("#filter"));
+        await cut.Find("#drafts-only")
+            .ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true });
+
+        await cut.Find("tbody button").ClickAsync();
+
+        _ = await Assert.That(cut.Markup).Contains("No items.");
+        _ = await Assert.That(LastFocusedId(host)).IsEqualTo(filterId);
+        _ = await Assert.That(filterId).IsNotNull();
+    }
+
+    [Test]
+    public async Task Toggle_RowStaysVisible_FocusIsNotMoved()
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("a", "Alpha");
+        var cut = Render(host);
+
+        await cut.Find("tbody button").ClickAsync();
+
+        _ = await Assert.That(LastFocusedId(host)).IsNull();
+    }
+
+    [Test]
+    public async Task Filter_SingleResult_UsesSingularText()
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("a", "Alpha");
+        var cut = Render(host);
+
+        await cut.Find("#filter").InputAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "alp" });
+
+        _ = await Assert.That(cut.Find("[role=status]").TextContent).IsEqualTo("1 item found.");
+    }
 }
