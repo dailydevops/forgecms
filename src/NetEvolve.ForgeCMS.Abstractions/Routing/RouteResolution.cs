@@ -2,7 +2,7 @@ namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
 /// The result of <see cref="IContentRouteIndex.ResolveAsync"/>. A closed set: <see cref="PageRoute"/>,
-/// <see cref="SectionOverviewRoute"/>, <see cref="PageAssetRoute"/> and <see cref="RouteNotFound"/>.
+/// <see cref="SectionOverviewRoute"/>, <see cref="PageAssetRoute"/>, <see cref="RouteRedirect"/> and <see cref="RouteNotFound"/>.
 /// </summary>
 public abstract record RouteResolution
 {

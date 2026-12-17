@@ -15,7 +15,9 @@ using NetEvolve.ForgeCMS.Abstractions.Routing;
 /// </summary>
 public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
 {
-    private readonly Dictionary<string, RouteResolution> _routes;
+    private readonly Dictionary<string, RouteResolution> _routes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ContentAddress> _addresses = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _overviews = new(StringComparer.Ordinal);
 
     /// <summary>Initializes a new instance of the <see cref="InMemoryContentRouteIndex"/> class.</summary>
     /// <param name="collections">The collections, in configuration order.</param>
@@ -26,17 +28,111 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         ArgumentNullException.ThrowIfNull(files);
 
         var all = files.ToList();
-        var claims = new List<(string Route, RouteResolution Result)>();
+        var claims = new List<Claim>();
         foreach (var collection in collections)
         {
             claims.AddRange(Claims(collection, all));
+            _overviews[collection.Name] = Fill(collection.Pattern, string.Empty);
         }
 
-        _routes = claims
-            .GroupBy(c => c.Route, StringComparer.Ordinal)
-            .Where(g => g.Count() == 1)
-            .ToDictionary(g => g.Key, g => g.Single().Result, StringComparer.Ordinal);
+        foreach (var group in claims.GroupBy(c => c.Route, StringComparer.Ordinal).Where(g => g.Count() == 1))
+        {
+            var claim = group.Single();
+            _routes[group.Key] = claim.Result;
+            if (claim.Result is PageRoute page)
+            {
+                _addresses[claim.File] = new ContentAddress(group.Key, page.IsDraft);
+            }
+        }
+
+        ApplyPermalinks(claims);
     }
+
+    private sealed record Claim(string Route, RouteResolution Result, string File, string? Permalink = null);
+
+    /// <inheritdoc/>
+    public ValueTask<ContentAddress?> GetAddressAsync(ContentPath path, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(_addresses.GetValueOrDefault(path.Value));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<string?> GetOverviewAddressAsync(string collection, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(collection);
+
+        return ValueTask.FromResult(_overviews.GetValueOrDefault(collection));
+    }
+
+    private static string Fill(string pattern, string value) =>
+        pattern
+            .Replace("{path}", value, StringComparison.Ordinal)
+            .Replace("{slug}", value, StringComparison.Ordinal)
+            .TrimEnd('/')
+            is { Length: > 0 } r
+            ? r
+            : "/";
+
+    // A permalink is decided against the table before any permalink moved a page; a contested address is not found.
+    private void ApplyPermalinks(List<Claim> claims)
+    {
+        var movable = claims.Where(c =>
+            c.Permalink is not null && c.Permalink != c.Route && _routes.GetValueOrDefault(c.Route) == c.Result
+        );
+        var moves = new List<Claim>();
+        foreach (var group in movable.GroupBy(c => c.Permalink!, StringComparer.Ordinal))
+        {
+            var others = claims.Where(c => c.Route == group.Key).ToList();
+            if (group.Count() == 1 && others.Count == 0)
+            {
+                moves.Add(group.Single());
+                continue;
+            }
+
+            _ = _routes.Remove(group.Key);
+            foreach (var other in others)
+            {
+                _ = _addresses.Remove(other.File);
+            }
+        }
+
+        foreach (var claim in moves)
+        {
+            var page = (PageRoute)claim.Result;
+            _routes[claim.Permalink!] = page;
+            _addresses[claim.File] = new ContentAddress(claim.Permalink!, page.IsDraft);
+            if (_routes.ContainsKey(claim.Route))
+            {
+                _routes[claim.Route] = new RouteRedirect(claim.Permalink!, page.IsDraft);
+            }
+        }
+    }
+
+    // Independent of the flat-file rules: a permalink is a plain path of unreserved-looking segments.
+    private static bool IsValidPermalink(object? value) =>
+        value is string s
+        && s.Length <= 2048
+        && (s == "/" || PermalinkShape().IsMatch(s))
+        && !s.Split('/').Skip(1).Any(seg => seg is "." or "..")
+        && !PercentEscape().IsMatch(s)
+        && !s.Any(c =>
+            char.IsControl(c)
+            || char.IsWhiteSpace(c)
+            || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format
+        )
+        && !Reserved.Contains(s.Split('/')[1], StringComparer.OrdinalIgnoreCase);
+
+    private static readonly string[] Reserved = ["media", "_framework", "_content", "_blazor"];
+
+    // One leading slash, then non-empty segments without backslash, '?' or '#'.
+    [GeneratedRegex(@"^(/[^/\\?#]+)+$")]
+    private static partial Regex PermalinkShape();
+
+    [GeneratedRegex("%[0-9a-fA-F]{2}")]
+    private static partial Regex PercentEscape();
 
     [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}-")]
     private static partial Regex DatePrefix();
@@ -51,10 +147,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     }
 
     // Every claim is (route, result). A route that appears twice is dropped by the caller.
-    private static List<(string Route, RouteResolution Result)> Claims(
-        RouteSeedSource collection,
-        List<RouteSeedFile> allFiles
-    )
+    private static List<Claim> Claims(RouteSeedSource collection, List<RouteSeedFile> allFiles)
     {
         var slug = collection.Pattern.Contains("{slug}", StringComparison.Ordinal);
         var prefix = collection.Folder + "/";
@@ -93,7 +186,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         }
 
         var pages = files.Where(f => f.Rel.EndsWith(".md", StringComparison.Ordinal) && Name(f.Rel) != "_index.md");
-        var result = new List<(string, RouteResolution)>();
+        var result = new List<Claim>();
         var served = new Dictionary<string, (RouteSeedFile File, string Rel)>();
         foreach (var group in pages.GroupBy(p => PageRoute(p.Rel), StringComparer.Ordinal))
         {
@@ -103,8 +196,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                 .ToList();
             if (slug && candidates.Count > 1)
             {
-                result.Add((group.Key, RouteNotFound.Instance));
-                result.Add((group.Key, RouteNotFound.Instance));
+                result.AddRange(candidates.Select(c => new Claim(group.Key, RouteNotFound.Instance, c.File.Path)));
                 continue;
             }
 
@@ -113,7 +205,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             var meta = Merged(winner.File, winner.Rel, sections);
             var draft = IsDraft(meta);
             result.Add(
-                (
+                new Claim(
                     group.Key,
                     new PageRoute(
                         new ContentPath(winner.File.Path),
@@ -122,7 +214,11 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                         meta,
                         draft,
                         NearestSection(Dir(winner.Rel), sections)
-                    )
+                    ),
+                    winner.File.Path,
+                    winner.File.FrontMatter.TryGetValue("permalink", out var permalink) && IsValidPermalink(permalink)
+                        ? (string)permalink!
+                        : null
                 )
             );
 
@@ -132,12 +228,11 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                 result.AddRange(
                     files
                         .Where(f => !f.Rel.EndsWith(".md", StringComparison.Ordinal) && Dir(f.Rel) == Dir(winner.Rel))
-                        .Select(f =>
-                            (
-                                asset + "/" + Name(f.Rel),
-                                (RouteResolution)new PageAssetRoute(new AssetPath(f.File.Path), draft)
-                            )
-                        )
+                        .Select(f => new Claim(
+                            asset + "/" + Name(f.Rel),
+                            new PageAssetRoute(new AssetPath(f.File.Path), draft),
+                            f.File.Path
+                        ))
                 );
             }
         }
@@ -160,14 +255,15 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                 : dir.Length == 0 ? collection.Name
                 : Capitalize(Name(dir).Replace('-', ' ').Replace('_', ' '));
             result.Add(
-                (
+                new Claim(
                     route,
                     new SectionOverviewRoute(
                         collection.Name,
                         new ContentPath(slug || dir.Length == 0 ? collection.Folder : collection.Folder + "/" + dir),
                         title,
                         section is null ? null : ToSection(section)
-                    )
+                    ),
+                    section?.Path ?? collection.Folder + "/" + dir
                 )
             );
         }

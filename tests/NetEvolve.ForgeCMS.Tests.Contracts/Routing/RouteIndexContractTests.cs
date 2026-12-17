@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Contracts.Routing;
 
+using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
@@ -537,6 +538,412 @@ public abstract class RouteIndexContractTests
         _ = await Assert.That(async () => await index.ResolveAsync(null!, default)).Throws<ArgumentNullException>();
     }
 
+    // Reverse lookup: address of a content item and overview address of a collection.
+
+    [Test]
+    public async Task AddressOf_Pages_IsTheDerivedAddressWithDraftFlag()
+    {
+        var index = await Make(
+            [Pages, Posts],
+            [
+                F("pages/about.md"),
+                F("pages/docs/getting-started/index.md"),
+                F("pages/index.md"),
+                F("pages/secret.md", ("draft", true)),
+                F("posts/2027-01-15-hello.md"),
+            ]
+        );
+
+        await ExpectAddress(index, "pages/about.md", "/about", false);
+        await ExpectAddress(index, "pages/docs/getting-started/index.md", "/docs/getting-started", false);
+        await ExpectAddress(index, "pages/index.md", "/", false);
+        await ExpectAddress(index, "pages/secret.md", "/secret", true);
+        await ExpectAddress(index, "posts/2027-01-15-hello.md", "/posts/hello", false);
+    }
+
+    [Test]
+    public async Task AddressOf_ItemsWithoutRoute_IsNull()
+    {
+        var index = await Make(
+            [Pages, Posts],
+            [
+                F("pages/about.md"),
+                F("pages/about/index.md"),
+                F("pages/docs/_index.md"),
+                F("pages/docs/a.md"),
+                F("pages/team/index.md"),
+                F("pages/team/photo.png"),
+                F("pages/_draft.md"),
+                F("pages/.hidden/x.md"),
+                F("posts/2027/2027-01-15-same.md"),
+                F("posts/2028/same.md"),
+            ]
+        );
+
+        foreach (
+            var path in new[]
+            {
+                "pages/about.md", // ignored: about/index.md serves /about
+                "pages/docs/_index.md", // section file, not a page
+                "pages/team/photo.png", // page-local asset
+                "pages/_draft.md",
+                "pages/.hidden/x.md",
+                "pages/unknown.md",
+                "other/x.md",
+                "posts/2027/2027-01-15-same.md", // collided route
+                "posts/2028/same.md",
+            }
+        )
+        {
+            _ = await Assert.That(await index.GetAddressAsync(new ContentPath(path), default)).IsNull();
+        }
+
+        await ExpectAddress(index, "pages/about/index.md", "/about", false);
+    }
+
+    [Test]
+    public async Task OverviewAddress_KnownCollection_IsTheCollectionRoot()
+    {
+        var index = await Make([Pages, Posts], [F("pages/a.md")]);
+
+        _ = await Assert.That(await index.GetOverviewAddressAsync("pages", default)).IsEqualTo("/");
+        _ = await Assert.That(await index.GetOverviewAddressAsync("posts", default)).IsEqualTo("/posts");
+    }
+
+    [Test]
+    public async Task OverviewAddress_UnknownCollection_IsNull_AndNullThrows()
+    {
+        var index = await Make([Pages, Posts], []);
+
+        _ = await Assert.That(await index.GetOverviewAddressAsync("missing", default)).IsNull();
+        _ = await Assert.That(await index.GetOverviewAddressAsync("Posts", default)).IsNull();
+        _ = await Assert.That(await index.GetOverviewAddressAsync("", default)).IsNull();
+        _ = await Assert
+            .That(async () => await index.GetOverviewAddressAsync(null!, default))
+            .Throws<ArgumentNullException>();
+    }
+
+    [Test]
+    public async Task ReverseLookup_CancelledToken_Throws()
+    {
+        var index = await Make([Pages], [F("pages/a.md")]);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        _ = await Assert
+            .That(async () => await index.GetAddressAsync(new ContentPath("pages/a.md"), cts.Token))
+            .Throws<OperationCanceledException>();
+        _ = await Assert
+            .That(async () => await index.GetOverviewAddressAsync("pages", cts.Token))
+            .Throws<OperationCanceledException>();
+    }
+
+    // Permalinks.
+
+    [Test]
+    public async Task Permalink_Valid_ServesPageAtPermalinkAndRedirectsDerivedAddress()
+    {
+        var index = await Make([Pages], [F("pages/about.md", ("permalink", "/company/about-us"))]);
+
+        var page = await Expect<PageRoute>(index, "/company/about-us");
+        var redirect = await Expect<RouteRedirect>(index, "/about");
+
+        _ = await Assert.That(page.Path.Value).IsEqualTo("pages/about.md");
+        _ = await Assert.That(redirect.Target).IsEqualTo("/company/about-us");
+        _ = await Assert.That(redirect.IsDraft).IsFalse();
+        await ExpectAddress(index, "pages/about.md", "/company/about-us", false);
+    }
+
+    [Test]
+    public async Task Permalink_RootAndPostsAndIndexPages_AreSupported()
+    {
+        var index = await Make(
+            [Pages, Posts],
+            [
+                F("pages/welcome.md", ("permalink", "/start")),
+                F("posts/hello.md", ("permalink", "/hello")),
+                F("pages/team/index.md", ("permalink", "/crew")),
+            ]
+        );
+
+        _ = await Assert.That((await Expect<PageRoute>(index, "/start")).Path.Value).IsEqualTo("pages/welcome.md");
+        _ = await Assert.That((await Expect<PageRoute>(index, "/hello")).Path.Value).IsEqualTo("posts/hello.md");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/posts/hello")).Target).IsEqualTo("/hello");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/team")).Target).IsEqualTo("/crew");
+        _ = await Assert.That((await Expect<PageRoute>(index, "/crew")).Path.Value).IsEqualTo("pages/team/index.md");
+    }
+
+    [Test]
+    public async Task Permalink_Root_MovesThePageToTheRoot()
+    {
+        var index = await Make([Posts], [F("posts/hello.md", ("permalink", "/"))]);
+
+        _ = await Assert.That((await Expect<PageRoute>(index, "/")).Path.Value).IsEqualTo("posts/hello.md");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/posts/hello")).Target).IsEqualTo("/");
+        await ExpectAddress(index, "posts/hello.md", "/", false);
+    }
+
+    [Test]
+    public async Task Permalink_PageLocalAssets_KeepTheirDerivedAddresses()
+    {
+        var index = await Make([Pages], [F("pages/team/index.md", ("permalink", "/crew")), F("pages/team/photo.png")]);
+
+        _ = await Expect<PageAssetRoute>(index, "/team/photo.png");
+        _ = await Assert.That(await index.ResolveAsync("/crew/photo.png", default)).IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    public async Task Permalink_EqualToOwnDerivedAddress_IsNoRedirect()
+    {
+        var index = await Make([Pages], [F("pages/about.md", ("permalink", "/about"))]);
+
+        _ = await Expect<PageRoute>(index, "/about");
+        await ExpectAddress(index, "pages/about.md", "/about", false);
+    }
+
+    [Test]
+    public async Task Permalink_OnDraft_StaysADraftEverywhere()
+    {
+        var index = await Make([Pages], [F("pages/wip.md", ("permalink", "/soon"), ("draft", true))]);
+
+        _ = await Assert.That((await Expect<PageRoute>(index, "/soon")).IsDraft).IsTrue();
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/wip")).IsDraft).IsTrue();
+        await ExpectAddress(index, "pages/wip.md", "/soon", true);
+    }
+
+    [Test]
+    public async Task Permalink_InheritedThroughCascade_IsIgnored()
+    {
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/docs/_index.md", ("cascade", Fm(("permalink", "/same")))),
+                F("pages/docs/a.md"),
+                F("pages/docs/b.md"),
+            ]
+        );
+
+        _ = await Expect<PageRoute>(index, "/docs/a");
+        _ = await Expect<PageRoute>(index, "/docs/b");
+        _ = await Assert.That(await index.ResolveAsync("/same", default)).IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    [Arguments("/a")]
+    [Arguments("/a/b/c")]
+    [Arguments("/_private")]
+    [Arguments("/media2")]
+    [Arguments("/mediafiles/x")]
+    [Arguments("/a.b")]
+    [Arguments("/..a")]
+    [Arguments("/a..")]
+    [Arguments("/a:b")]
+    [Arguments("/a@b")]
+    [Arguments("/100%")]
+    [Arguments("/a%zz")]
+    [Arguments("/%")]
+    [Arguments("/\u00fcber")]
+    public async Task Permalink_ValidValue_IsAccepted(string permalink)
+    {
+        var index = await Make([Pages], [F("pages/x.md", ("permalink", permalink))]);
+
+        _ = await Assert.That((await Expect<PageRoute>(index, permalink)).Path.Value).IsEqualTo("pages/x.md");
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/x")).Target).IsEqualTo(permalink);
+    }
+
+    [Test]
+    public async Task Permalink_ValidAtMaximumLength_IsAcceptedAndOneMoreIsIgnored()
+    {
+        var max = "/" + new string('a', 2047);
+        var index = await Make(
+            [Pages],
+            [F("pages/x.md", ("permalink", max)), F("pages/y.md", ("permalink", max + "a"))]
+        );
+
+        _ = await Assert.That((await Expect<RouteRedirect>(index, "/x")).Target).IsEqualTo(max);
+        _ = await Expect<PageRoute>(index, "/y");
+        await ExpectAddress(index, "pages/y.md", "/y", false);
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("about")]
+    [Arguments("about/us")]
+    [Arguments("//evil.example")]
+    [Arguments("//evil.example/a")]
+    [Arguments("///a")]
+    [Arguments("/\\evil.example")]
+    [Arguments("\\evil.example")]
+    [Arguments("/\\/evil.example")]
+    [Arguments("/a\\b")]
+    [Arguments("http://evil.example/a")]
+    [Arguments("https://evil.example")]
+    [Arguments("javascript:alert(1)")]
+    [Arguments("/http://evil.example")]
+    [Arguments("/a//b")]
+    [Arguments("/a/")]
+    [Arguments("/a/b/")]
+    [Arguments("/a/./b")]
+    [Arguments("/a/../b")]
+    [Arguments("/.")]
+    [Arguments("/..")]
+    [Arguments("/./a")]
+    [Arguments("/../a")]
+    [Arguments("/a/..")]
+    [Arguments("/a?x=1")]
+    [Arguments("/a#top")]
+    [Arguments("/?x")]
+    [Arguments("/#x")]
+    [Arguments("/a b")]
+    [Arguments(" /a")]
+    [Arguments("/a ")]
+    [Arguments("/a\tb")]
+    [Arguments("/a\nb")]
+    [Arguments("/a\r\nLocation: http://evil.example")]
+    [Arguments("/a\u0000b")]
+    [Arguments("/a\u007fb")]
+    [Arguments("/a\u0085b")]
+    [Arguments("/a\u2028b")]
+    [Arguments("/a\u202eb")]
+    [Arguments("/a\u200bb")]
+    [Arguments("/a%2fb")]
+    [Arguments("/a%2Fb")]
+    [Arguments("/a%5cb")]
+    [Arguments("/a%5Cb")]
+    [Arguments("/%2e%2e/a")]
+    [Arguments("/%2E/a")]
+    [Arguments("/a/%2e%2E")]
+    [Arguments("/a%00b")]
+    [Arguments("/a%0d%0aLocation:%20x")]
+    [Arguments("/a%09b")]
+    [Arguments("/a%7fb")]
+    [Arguments("/a%41")]
+    [Arguments("/media")]
+    [Arguments("/media/logo.png")]
+    [Arguments("/Media/logo.png")]
+    [Arguments("/_framework")]
+    [Arguments("/_framework/blazor.js")]
+    [Arguments("/_content/pkg/a.css")]
+    [Arguments("/_blazor")]
+    [Arguments("/_blazor/negotiate")]
+    [Arguments("/_BLAZOR/x")]
+    public async Task Permalink_Hostile_IsIgnoredAndPageStaysAtDerivedAddress(string value)
+    {
+        var index = await Make([Pages], [F("pages/x.md", ("permalink", value)), F("pages/y.md")]);
+
+        _ = await Assert.That((await Expect<PageRoute>(index, "/x")).Path.Value).IsEqualTo("pages/x.md");
+        await ExpectAddress(index, "pages/x.md", "/x", false);
+        await ExpectNoRedirectAnywhere(index);
+        _ = await Assert.That(await index.ResolveAsync(value, default)).IsNotTypeOf<PageRoute>();
+    }
+
+    [Test]
+    public async Task Permalink_NonStringValues_AreIgnored()
+    {
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/a.md", ("permalink", 42)),
+                F("pages/b.md", ("permalink", true)),
+                F("pages/c.md", ("permalink", null)),
+                F("pages/d.md", ("permalink", new List<object?> { "/d2" })),
+                F("pages/e.md", ("permalink", Fm(("path", "/e2")))),
+            ]
+        );
+
+        foreach (var name in new[] { "a", "b", "c", "d", "e" })
+        {
+            _ = await Expect<PageRoute>(index, "/" + name);
+            await ExpectAddress(index, $"pages/{name}.md", "/" + name, false);
+        }
+
+        await ExpectNoRedirectAnywhere(index);
+    }
+
+    [Test]
+    public async Task PermalinkCollision_SamePermalinkOnTwoPages_IsNotFoundAndPagesStayWhereTheyAre()
+    {
+        var index = await Make(
+            [Pages, Posts],
+            [
+                F("pages/a.md", ("permalink", "/shared")),
+                F("posts/b.md", ("permalink", "/shared")),
+                F("pages/c.md", ("permalink", "/own")),
+            ]
+        );
+
+        _ = await Assert.That(await index.ResolveAsync("/shared", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/a");
+        _ = await Expect<PageRoute>(index, "/posts/b");
+        await ExpectAddress(index, "pages/a.md", "/a", false);
+        await ExpectAddress(index, "posts/b.md", "/posts/b", false);
+        _ = await Expect<RouteRedirect>(index, "/c");
+    }
+
+    [Test]
+    public async Task PermalinkCollision_WithThePageAtThatAddress_IsNotFoundForBothAndNoRedirect()
+    {
+        var index = await Make([Pages], [F("pages/a.md", ("permalink", "/b")), F("pages/b.md"), F("pages/c.md")]);
+
+        _ = await Assert.That(await index.ResolveAsync("/b", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/a");
+        _ = await Expect<PageRoute>(index, "/c");
+        await ExpectAddress(index, "pages/a.md", "/a", false);
+        _ = await Assert.That(await index.GetAddressAsync(new ContentPath("pages/b.md"), default)).IsNull();
+    }
+
+    [Test]
+    public async Task PermalinkCollision_WithAnOverview_IsNotFoundAndPageStays()
+    {
+        var index = await Make([Pages], [F("pages/docs/a.md"), F("pages/note.md", ("permalink", "/docs"))]);
+
+        _ = await Assert.That(await index.ResolveAsync("/docs", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/note");
+        _ = await Expect<PageRoute>(index, "/docs/a");
+        await ExpectAddress(index, "pages/note.md", "/note", false);
+    }
+
+    [Test]
+    public async Task PermalinkCollision_WithAPageLocalAsset_IsNotFoundAndPageStays()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/team/index.md"), F("pages/team/photo.png"), F("pages/note.md", ("permalink", "/team/photo.png"))]
+        );
+
+        _ = await Assert.That(await index.ResolveAsync("/team/photo.png", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/note");
+        _ = await Expect<PageRoute>(index, "/team");
+        await ExpectAddress(index, "pages/note.md", "/note", false);
+    }
+
+    [Test]
+    public async Task PermalinkCollision_DraftPermalinkTakesPart()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/live.md", ("permalink", "/same")), F("pages/wip.md", ("permalink", "/same"), ("draft", true))]
+        );
+
+        _ = await Assert.That(await index.ResolveAsync("/same", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/live");
+        await ExpectAddress(index, "pages/live.md", "/live", false);
+        await ExpectAddress(index, "pages/wip.md", "/wip", true);
+    }
+
+    [Test]
+    public async Task PermalinkCollision_DoesNotDependOnOrder_AndMovedPagesStillCount()
+    {
+        // b moves to /x, a wants b's derived address: contested, so a stays and b's derived address is not found.
+        var index = await Make([Pages], [F("pages/a.md", ("permalink", "/b")), F("pages/b.md", ("permalink", "/x"))]);
+
+        _ = await Assert.That(await index.ResolveAsync("/b", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/a");
+        _ = await Expect<PageRoute>(index, "/x");
+        await ExpectAddress(index, "pages/a.md", "/a", false);
+        await ExpectAddress(index, "pages/b.md", "/x", false);
+    }
+
     private ValueTask<IContentRouteIndex> Make(
         IReadOnlyList<RouteSeedSource> collections,
         IReadOnlyList<RouteSeedFile> files
@@ -548,6 +955,22 @@ public abstract class RouteIndexContractTests
         var result = await index.ResolveAsync(path, default);
         _ = await Assert.That(result).IsTypeOf<T>();
         return (T)result;
+    }
+
+    private static async Task ExpectAddress(IContentRouteIndex index, string path, string address, bool draft)
+    {
+        var result = await index.GetAddressAsync(new ContentPath(path), default);
+        _ = await Assert.That(result).IsNotNull();
+        _ = await Assert.That(result!.Address).IsEqualTo(address);
+        _ = await Assert.That(result.IsDraft).IsEqualTo(draft);
+    }
+
+    private static async Task ExpectNoRedirectAnywhere(IContentRouteIndex index)
+    {
+        foreach (var path in new[] { "/x", "/y", "/a", "/b", "/c", "/d", "/e" })
+        {
+            _ = await Assert.That(await index.ResolveAsync(path, default)).IsNotTypeOf<RouteRedirect>();
+        }
     }
 
     private static RouteSeedFile F(string path, params (string Key, object? Value)[] frontMatter) =>

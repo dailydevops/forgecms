@@ -101,6 +101,44 @@ public class FlatFileContentRouteIndexTests
     }
 
     [Test]
+    public async Task Permalink_Collision_WarnsOnceNamingEveryFile(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/a.md", "---\npermalink: /same\n---\n");
+        fixture.Write("blog/b.md", "---\npermalink: /same\n---\n");
+        fixture.Write("docs/c.md", "---\npermalink: /docs/d\n---\n");
+        fixture.Write("docs/d.md", "");
+
+        var index = Index(fixture);
+
+        _ = await Assert.That(await index.ResolveAsync("/same", cancellationToken)).IsTypeOf<RouteNotFound>();
+        _ = await Assert.That(await index.ResolveAsync("/docs/d", cancellationToken)).IsTypeOf<RouteNotFound>();
+        var warnings = fixture.Warnings.Where(w => w.Contains("Permalink '", StringComparison.Ordinal)).ToList();
+        _ = await Assert.That(warnings.Count).IsEqualTo(2);
+        var same = warnings.Single(w => w.Contains("'/same'", StringComparison.Ordinal));
+        _ = await Assert.That(same).Contains("docs/a.md").And.Contains("blog/b.md");
+        var other = warnings.Single(w => w.Contains("'/docs/d'", StringComparison.Ordinal));
+        _ = await Assert.That(other).Contains("docs/c.md").And.Contains("docs/d.md");
+    }
+
+    [Test]
+    public async Task Permalink_Invalid_WarnsOnceWithFileAndValue(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/a.md", "---\npermalink: //evil.example/x\n---\n");
+
+        var index = Index(fixture);
+
+        _ = await Assert.That(await index.ResolveAsync("/docs/a", cancellationToken)).IsTypeOf<PageRoute>();
+        _ = await fixture.Store.GetAsync(new ContentPath("docs/a.md"), cancellationToken);
+        var warnings = fixture.Warnings.Where(w => w.Contains("InvalidPermalink", StringComparison.Ordinal)).ToList();
+        _ = await Assert.That(warnings.Count).IsGreaterThanOrEqualTo(1);
+        _ = await Assert.That(warnings[0]).Contains("docs/a.md").And.Contains("//evil.example/x");
+    }
+
+    [Test]
     public async Task Resolve_BrokenFrontMatterAndSymbolicLinks_AreNotServedAndDoNotCrash(
         CancellationToken cancellationToken
     )

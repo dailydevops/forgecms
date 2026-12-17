@@ -1,7 +1,7 @@
 namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
 
 /// <summary>A file that was ignored, or a URL that is not served, because of a conflict with other files.</summary>
-/// <param name="Code">A stable code, see <see cref="IgnoredPage"/>, <see cref="IgnoredOverview"/> and <see cref="DuplicateRoute"/>.</param>
+/// <param name="Code">A stable code, see <see cref="IgnoredPage"/>, <see cref="IgnoredOverview"/>, <see cref="DuplicateRoute"/>, <see cref="InvalidPermalink"/> and <see cref="PermalinkCollision"/>.</param>
 /// <param name="Message">A human-readable message.</param>
 /// <param name="Path">The affected file path relative to the collection folder.</param>
 public sealed record LookupWarning(string Code, string Message, string Path)
@@ -17,4 +17,16 @@ public sealed record LookupWarning(string Code, string Message, string Path)
     /// <see cref="Path"/> is the first of the files in ordinal order; the message names all of them.
     /// </summary>
     public const string DuplicateRoute = "DuplicateRoute";
+
+    /// <summary>
+    /// The <c>permalink</c> of a page is invalid and ignored; the page stays at its derived address.
+    /// The message names the file and the (sanitized) value.
+    /// </summary>
+    public const string InvalidPermalink = "InvalidPermalink";
+
+    /// <summary>
+    /// A permalink is claimed by several pages, or equals the address of another page, overview or page-local asset;
+    /// the address is not served. The message names every file. Reported by the route index, which sees all collections.
+    /// </summary>
+    public const string PermalinkCollision = "PermalinkCollision";
 }
