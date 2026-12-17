@@ -15,6 +15,19 @@ public abstract class AssetStoreContractTests
     private const string Png = "image/png";
     private const string Text = "text/plain";
 
+    /// <summary>
+    /// Gets the path prefix the suite puts in front of every asset path it builds, including list filters and
+    /// expected paths. The default is empty; a store that writes only below a folder overrides it, for example
+    /// with <c>media/</c>.
+    /// </summary>
+    protected virtual string PathPrefix => string.Empty;
+
+    /// <summary>
+    /// Gets the media type used by the binary round-trip case. The default is <c>application/octet-stream</c>;
+    /// a store with an allow-list of media types overrides it with an accepted type.
+    /// </summary>
+    protected virtual string BinaryMediaType => "application/octet-stream";
+
     /// <summary>Creates a fresh, empty store for one test.</summary>
     /// <returns>The store under test.</returns>
     protected abstract IAssetStore CreateStore();
@@ -24,7 +37,7 @@ public abstract class AssetStoreContractTests
     {
         var store = CreateStore();
 
-        _ = await Assert.That(await store.GetAsync(new AssetPath("img/none.png"), default)).IsNull();
+        _ = await Assert.That(await store.GetAsync(PathOf("img/none.png"), default)).IsNull();
     }
 
     [Test]
@@ -37,7 +50,7 @@ public abstract class AssetStoreContractTests
 
         _ = await Assert.That(loaded).IsNotNull();
         _ = await Assert.That(loaded!.Info.Id).IsEqualTo(saved.Id);
-        _ = await Assert.That(loaded.Info.Path).IsEqualTo(new AssetPath("img/a.png"));
+        _ = await Assert.That(loaded.Info.Path).IsEqualTo(PathOf("img/a.png"));
         _ = await Assert.That(loaded.Info.ContentType).IsEqualTo(Png);
         _ = await Assert.That(loaded.Info.Length).IsEqualTo(3L);
         _ = await Assert.That(loaded.Info.Version).IsEqualTo(saved.Version);
@@ -50,7 +63,7 @@ public abstract class AssetStoreContractTests
 
         var saved = await SaveAsync(store, "img/a.png", "héllo", Png);
 
-        _ = await Assert.That(saved.Path).IsEqualTo(new AssetPath("img/a.png"));
+        _ = await Assert.That(saved.Path).IsEqualTo(PathOf("img/a.png"));
         _ = await Assert.That(saved.ContentType).IsEqualTo(Png);
         _ = await Assert.That(saved.Length).IsEqualTo((long)Encoding.UTF8.GetByteCount("héllo"));
     }
@@ -85,9 +98,9 @@ public abstract class AssetStoreContractTests
         ct.ThrowIfCancellationRequested();
         var store = CreateStore();
         byte[] bytes = [0, 1, 2, 254, 255, 0, 128];
-        var path = new AssetPath("bin/a.dat");
+        var path = PathOf("bin/a.dat");
 
-        var saved = await store.SaveAsync(path, new MemoryStream(bytes), "application/octet-stream", null, default);
+        var saved = await store.SaveAsync(path, new MemoryStream(bytes), BinaryMediaType, null, default);
         var handle = await store.GetAsync(path, default);
         await using var stream = await handle!.OpenReadAsync(default);
         using var copy = new MemoryStream();
@@ -144,7 +157,7 @@ public abstract class AssetStoreContractTests
         _ = await Assert
             .That(async () => await SaveAsync(store, "docs/none.txt", "x", Text, new AssetVersion("v1")))
             .Throws<AssetNotFoundException>();
-        _ = await Assert.That(await store.GetAsync(new AssetPath("docs/none.txt"), default)).IsNull();
+        _ = await Assert.That(await store.GetAsync(PathOf("docs/none.txt"), default)).IsNull();
     }
 
     [Test]
@@ -177,7 +190,7 @@ public abstract class AssetStoreContractTests
         var store = CreateStore();
 
         _ = await Assert
-            .That(async () => await store.DeleteAsync(new AssetPath("docs/none.txt"), new AssetVersion("v1"), default))
+            .That(async () => await store.DeleteAsync(PathOf("docs/none.txt"), new AssetVersion("v1"), default))
             .Throws<AssetNotFoundException>();
     }
 
@@ -213,7 +226,9 @@ public abstract class AssetStoreContractTests
         var result = await store.ListAsync(new AssetQuery(10), default);
 
         _ = await Assert.That(result.TotalCount).IsEqualTo(4);
-        _ = await Assert.That(Paths(result)).IsEquivalentTo(["docs/a.txt", "docs/b.txt", "img/a.png", "img/b.png"]);
+        _ = await Assert
+            .That(Paths(result))
+            .IsEquivalentTo(Expected("docs/a.txt", "docs/b.txt", "img/a.png", "img/b.png"));
     }
 
     [Test]
@@ -222,10 +237,10 @@ public abstract class AssetStoreContractTests
         var store = CreateStore();
         await SeedAsync(store);
 
-        var result = await store.ListAsync(new AssetQuery(10, PathPrefix: "img/"), default);
+        var result = await store.ListAsync(new AssetQuery(10, PathPrefix: PathPrefix + "img/"), default);
 
         _ = await Assert.That(result.TotalCount).IsEqualTo(2);
-        _ = await Assert.That(Paths(result)).IsEquivalentTo(["img/a.png", "img/b.png"]);
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(Expected("img/a.png", "img/b.png"));
     }
 
     [Test]
@@ -234,7 +249,7 @@ public abstract class AssetStoreContractTests
         var store = CreateStore();
         await SeedAsync(store);
 
-        var result = await store.ListAsync(new AssetQuery(10, PathPrefix: "IMG/"), default);
+        var result = await store.ListAsync(new AssetQuery(10, PathPrefix: PathPrefix + "IMG/"), default);
 
         _ = await Assert.That(result.Items).IsEmpty();
         _ = await Assert.That(result.TotalCount).IsEqualTo(0);
@@ -249,7 +264,7 @@ public abstract class AssetStoreContractTests
         var result = await store.ListAsync(new AssetQuery(10, ContentType: Text), default);
 
         _ = await Assert.That(result.TotalCount).IsEqualTo(2);
-        _ = await Assert.That(Paths(result)).IsEquivalentTo(["docs/a.txt", "docs/b.txt"]);
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(Expected("docs/a.txt", "docs/b.txt"));
     }
 
     [Test]
@@ -259,9 +274,12 @@ public abstract class AssetStoreContractTests
         await SeedAsync(store);
         _ = await SaveAsync(store, "img/c.txt", "c", Text);
 
-        var result = await store.ListAsync(new AssetQuery(10, PathPrefix: "img/", ContentType: Text), default);
+        var result = await store.ListAsync(
+            new AssetQuery(10, PathPrefix: PathPrefix + "img/", ContentType: Text),
+            default
+        );
 
-        _ = await Assert.That(Paths(result)).IsEquivalentTo(["img/c.txt"]);
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(Expected("img/c.txt"));
         _ = await Assert.That(result.TotalCount).IsEqualTo(1);
     }
 
@@ -293,7 +311,7 @@ public abstract class AssetStoreContractTests
 
         var result = await store.ListAsync(new AssetQuery(10), default);
 
-        _ = await Assert.That(Paths(result)).IsEquivalentTo(["docs/b.txt"]);
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(Expected("docs/b.txt"));
     }
 
     [Test]
@@ -309,7 +327,7 @@ public abstract class AssetStoreContractTests
 
         _ = await Assert
             .That(result.Items.Select(i => i.Path.Value).ToArray())
-            .IsEquivalentTo(["B.txt", "a.txt", "a/z.txt", "b.txt"], CollectionOrdering.Matching);
+            .IsEquivalentTo(Expected("B.txt", "a.txt", "a/z.txt", "b.txt"), CollectionOrdering.Matching);
     }
 
     [Test]
@@ -334,7 +352,7 @@ public abstract class AssetStoreContractTests
 
         var result = await store.ListAsync(new AssetQuery(10, ContentType: "IMAGE/PNG"), default);
 
-        _ = await Assert.That(Paths(result)).IsEquivalentTo(["img/a.png", "img/b.png"]);
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(Expected("img/a.png", "img/b.png"));
     }
 
     [Test]
@@ -385,7 +403,7 @@ public abstract class AssetStoreContractTests
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes("skipped-kept"));
         stream.Position = "skipped-".Length;
 
-        var saved = await store.SaveAsync(new AssetPath("docs/a.txt"), stream, Text, null, default);
+        var saved = await store.SaveAsync(PathOf("docs/a.txt"), stream, Text, null, default);
 
         _ = await Assert.That(saved.Length).IsEqualTo((long)"kept".Length);
         _ = await Assert.That(await ReadAsync(store, saved.Path)).IsEqualTo("kept");
@@ -432,7 +450,7 @@ public abstract class AssetStoreContractTests
         _ = await Assert
             .That(async () => await SaveAsync(store, "docs/a.txt", "x", contentType!))
             .Throws<ArgumentException>();
-        _ = await Assert.That(await store.GetAsync(new AssetPath("docs/a.txt"), default)).IsNull();
+        _ = await Assert.That(await store.GetAsync(PathOf("docs/a.txt"), default)).IsNull();
     }
 
     [Test]
@@ -456,11 +474,15 @@ public abstract class AssetStoreContractTests
         _ = await SaveAsync(store, "docs/a.txt", "lower", Text);
         _ = await SaveAsync(store, "docs/A.txt", "upper", Text);
 
-        _ = await Assert.That(await ReadAsync(store, new AssetPath("docs/a.txt"))).IsEqualTo("lower");
-        _ = await Assert.That(await ReadAsync(store, new AssetPath("docs/A.txt"))).IsEqualTo("upper");
+        _ = await Assert.That(await ReadAsync(store, PathOf("docs/a.txt"))).IsEqualTo("lower");
+        _ = await Assert.That(await ReadAsync(store, PathOf("docs/A.txt"))).IsEqualTo("upper");
     }
 
-    private static ValueTask<AssetInfo> SaveAsync(
+    private AssetPath PathOf(string path) => new(PathPrefix + path);
+
+    private string[] Expected(params string[] paths) => [.. paths.Select(p => PathPrefix + p)];
+
+    private ValueTask<AssetInfo> SaveAsync(
         IAssetStore store,
         string path,
         string content,
@@ -468,7 +490,7 @@ public abstract class AssetStoreContractTests
         AssetVersion? expected = null
     ) =>
         store.SaveAsync(
-            new AssetPath(path),
+            PathOf(path),
             new MemoryStream(Encoding.UTF8.GetBytes(content)),
             contentType,
             expected,
@@ -491,7 +513,7 @@ public abstract class AssetStoreContractTests
 
     private static string[] Paths(PagedResult<AssetInfo> result) => [.. result.Items.Select(i => i.Path.Value).Order()];
 
-    private static async Task SeedAsync(IAssetStore store)
+    private async Task SeedAsync(IAssetStore store)
     {
         _ = await SaveAsync(store, "docs/a.txt", "a", Text);
         _ = await SaveAsync(store, "docs/b.txt", "b", Text);

@@ -2,7 +2,13 @@ namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 using NetEvolve.ForgeCMS.Abstractions.Content;
 
-/// <summary>Reads and writes assets such as images and other files.</summary>
+/// <summary>
+/// Reads and writes assets such as images and other files.
+/// A store may restrict where assets can be written and deleted (writable locations) and which media types it
+/// accepts. A save or delete outside a writable location throws <see cref="InvalidAssetPathException"/>; a refused
+/// media type on save throws <see cref="ArgumentException"/>. Within a writable location the usual rules apply,
+/// for example a missing asset throws <see cref="AssetNotFoundException"/> where documented.
+/// </summary>
 public interface IAssetStore
 {
     /// <summary>Gets an asset.</summary>
@@ -38,8 +44,9 @@ public interface IAssetStore
     /// <returns>The metadata of the saved asset with its new version.</returns>
     /// <exception cref="ArgumentException">
     /// <paramref name="path"/> is uninitialized (<see langword="default"/>), or <paramref name="contentType"/> is
-    /// <see langword="null"/>, empty or whitespace.
+    /// <see langword="null"/>, empty or whitespace, or the store refuses <paramref name="contentType"/>.
     /// </exception>
+    /// <exception cref="InvalidAssetPathException"><paramref name="path"/> is outside a writable location of the store.</exception>
     /// <exception cref="AssetConflictException">
     /// The stored version differs from <paramref name="expectedVersion"/>, or <paramref name="expectedVersion"/> is
     /// <see langword="null"/> and the asset already exists.
@@ -58,7 +65,8 @@ public interface IAssetStore
     /// <param name="expectedVersion">The version the caller last read.</param>
     /// <param name="ct">The cancellation token.</param>
     /// <exception cref="ArgumentException"><paramref name="path"/> is uninitialized (<see langword="default"/>).</exception>
+    /// <exception cref="InvalidAssetPathException"><paramref name="path"/> is outside a writable location of the store.</exception>
     /// <exception cref="AssetConflictException">The stored version differs from <paramref name="expectedVersion"/>.</exception>
-    /// <exception cref="AssetNotFoundException">The asset does not exist.</exception>
+    /// <exception cref="AssetNotFoundException">The asset does not exist inside a writable location.</exception>
     ValueTask DeleteAsync(AssetPath path, AssetVersion expectedVersion, CancellationToken ct);
 }
