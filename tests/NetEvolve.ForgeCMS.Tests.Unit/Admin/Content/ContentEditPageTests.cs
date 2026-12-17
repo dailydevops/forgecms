@@ -116,6 +116,7 @@ public class ContentEditPageTests
     {
         using var host = new ContentTestHost();
         var cut = RenderNew(host);
+        var slugRef = cut.Find("#slug").GetAttribute("blazor:elementReference");
         await cut.Find("#title").InputAsync(Value("Title"));
         await cut.Find("#slug").InputAsync(Value(slug));
 
@@ -601,6 +602,7 @@ public class ContentEditPageTests
     {
         using var host = new ContentTestHost();
         var cut = RenderNew(host);
+        var titleRef = cut.Find("#title").GetAttribute("blazor:elementReference");
 
         await cut.Find("form").SubmitAsync();
 
@@ -610,7 +612,7 @@ public class ContentEditPageTests
         _ = await Assert.That(cut.Find("#" + describedBy).TextContent).IsEqualTo("The title is required.");
         _ = await Assert.That(cut.Find("#slug").GetAttribute("aria-invalid")).IsNull();
         _ = await Assert.That(cut.Find("[role=alert]").TextContent).IsEqualTo("The title is required.");
-        _ = await Assert.That(LastFocusedId(host)).IsEqualTo(title.GetAttribute("blazor:elementReference"));
+        _ = await Assert.That(LastFocusedId(host)).IsEqualTo(titleRef);
     }
 
     [Test]
@@ -620,6 +622,7 @@ public class ContentEditPageTests
     {
         using var host = new ContentTestHost();
         var cut = RenderNew(host);
+        var slugRef = cut.Find("#slug").GetAttribute("blazor:elementReference");
         await cut.Find("#title").InputAsync(Value("Title"));
         await cut.Find("#slug").InputAsync(Value(slug));
 
@@ -632,7 +635,7 @@ public class ContentEditPageTests
         var error = ids.Single(id => id != "slug-hint");
         _ = await Assert.That(cut.Find("#" + error).TextContent).Contains("lowercase letters");
         _ = await Assert.That(cut.Find("#title").GetAttribute("aria-invalid")).IsNull();
-        _ = await Assert.That(LastFocusedId(host)).IsEqualTo(input.GetAttribute("blazor:elementReference"));
+        _ = await Assert.That(LastFocusedId(host)).IsEqualTo(slugRef);
     }
 
     [Test]
