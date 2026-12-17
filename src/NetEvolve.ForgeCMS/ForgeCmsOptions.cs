@@ -20,6 +20,12 @@ public sealed class ForgeCmsOptions
     public TimeSpan ClientCacheMaxAge { get; set; }
 
     /// <summary>
+    /// Gets or sets the <c>max-age</c> of the <c>Cache-Control</c> header of delivered assets. The default is zero:
+    /// <c>public, max-age=0, must-revalidate</c> together with an <c>ETag</c>. A negative value counts as zero.
+    /// </summary>
+    public TimeSpan AssetCacheMaxAge { get; set; }
+
+    /// <summary>
     /// Gets the request path prefixes of the host (for example <c>/api</c>) that ForgeCMS never renders, in addition to the
     /// fixed <c>/media</c>, <c>/_framework</c>, <c>/_content</c> and <c>/_blazor</c>. An entry starts with <c>/</c>, has no
     /// trailing slash and is not the root; an invalid entry is ignored with a warning. Prefixes are compared per segment and
