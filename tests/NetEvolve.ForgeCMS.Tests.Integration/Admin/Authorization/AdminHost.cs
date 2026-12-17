@@ -30,9 +30,6 @@ internal static class AdminHost
         _ = builder.Services.AddForgeCmsAdmin(configureAdmin ?? (_ => { }));
 
         var app = builder.Build();
-        _ = app.UseAuthentication();
-        _ = app.UseAuthorization();
-        _ = app.UseAntiforgery();
         _ = app.MapForgeCmsAdmin(path);
         await app.StartAsync(cancellationToken);
         return app;

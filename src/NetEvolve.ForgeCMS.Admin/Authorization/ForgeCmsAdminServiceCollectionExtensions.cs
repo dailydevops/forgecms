@@ -9,8 +9,8 @@ using Microsoft.Extensions.Options;
 public static class ForgeCmsAdminServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the admin (interactive Blazor Server) and its authorization options. The host must also configure authentication,
-    /// call <c>UseAuthentication</c>, <c>UseAuthorization</c> and <c>UseAntiforgery</c>, and map the admin with <c>MapForgeCmsAdmin</c>.
+    /// Registers the admin (interactive Blazor Server) and its authorization options. The host must also register an authentication scheme
+    /// and map the admin with <c>MapForgeCmsAdmin</c>; that call sets up routing, authentication, authorization and antiforgery for the admin branch itself.
     /// Without <see cref="ForgeCmsAdminOptions.RequirePolicy"/> the host fails at startup with an <see cref="OptionsValidationException"/>.
     /// </summary>
     /// <param name="services">The service collection.</param>
