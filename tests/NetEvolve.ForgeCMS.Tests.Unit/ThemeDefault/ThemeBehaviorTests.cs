@@ -26,6 +26,33 @@ public class ThemeBehaviorTests
     }
 
     [Test]
+    public async Task ThemeToggle_Both_NameContainsVisibleLabelAndExposesState()
+    {
+        var html = await ThemeRender.SlotAsync(typeof(ThemeToggle), new ThemeToggleModel(ColorModes.Both));
+
+        // WCAG 2.5.3: no aria-label that could override the visible text; WCAG 4.1.2: state is exposed.
+        _ = await Assert
+            .That(html)
+            .DoesNotContain("aria-label")
+            .And.Contains(">Theme</button>")
+            .And.Contains("aria-pressed=\"false\"");
+    }
+
+    [Test]
+    public async Task ThemeScript_UpdatesPressedStateOnLoadAndClick(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var script = await File.ReadAllTextAsync(
+            Path.Combine(ThemeRender.ProjectDirectory, "wwwroot", "theme.js"),
+            cancellationToken
+        );
+
+        _ = await Assert.That(script).Contains("function sync(").And.Contains("\"aria-pressed\"");
+        // sync runs once on load and once after each click.
+        _ = await Assert.That(script.Split("sync(").Length - 1).IsEqualTo(3);
+    }
+
+    [Test]
     public async Task Header_Both_ContainsToggle() =>
         _ = await Assert
             .That(await ThemeRender.SlotAsync(typeof(Header), new HeaderModel("S", ThemeRender.Nav())))
