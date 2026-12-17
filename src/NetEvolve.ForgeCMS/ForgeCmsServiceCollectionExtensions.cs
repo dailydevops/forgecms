@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
+using NetEvolve.ForgeCMS.Assets;
 using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.Hosting;
 using NetEvolve.ForgeCMS.HotReload;
@@ -38,6 +39,7 @@ public static class ForgeCmsServiceCollectionExtensions
             .AddForgeTemplates()
             .AddForgeTheming()
             .AddForgeRouting()
+            .AddForgeAssets()
             .AddForgeMessaging()
             .AddForgeHotReload()
             .AddForgeExport()

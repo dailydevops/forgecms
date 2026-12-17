@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Assets;
 using NetEvolve.ForgeCMS.Rendering;
 
 /// <summary>
@@ -33,9 +34,10 @@ internal sealed partial class RouteResolver(
         {
             PageRoute { IsDraft: false } page => new Serve(new ContentTarget(page, address == "/")),
             SectionOverviewRoute overview => Overview(overview, address, query),
+            PageAssetRoute { IsDraft: false } file when !trailing => new ServeAsset(file.Path),
             RouteRedirect { IsDraft: false } redirect => Redirect(redirect, address, query),
             RouteNotFound => await PagedAsync(address, query, ct).ConfigureAwait(false),
-            // Drafts, drafted files and files (asset delivery is not part of the page endpoint) look like unknown addresses.
+            // Drafts and drafted files look like unknown addresses.
             _ => Missing.Instance,
         };
 
