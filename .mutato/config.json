@@ -1,0 +1,14 @@
+{
+  "$schema": "https://mutato.dev/schema/v1/config.json",
+  "projects": [
+    "src/NetEvolve.ForgeCMS/NetEvolve.ForgeCMS.csproj",
+    "src/NetEvolve.ForgeCMS.Abstractions/NetEvolve.ForgeCMS.Abstractions.csproj"
+  ],
+  "test-projects": [
+    "tests/NetEvolve.ForgeCMS.Tests.Unit/NetEvolve.ForgeCMS.Tests.Unit.csproj",
+    "tests/NetEvolve.ForgeCMS.Tests.Contracts/NetEvolve.ForgeCMS.Tests.Contracts.csproj"
+  ],
+  "json-report": ".mutato/reports/report.json",
+  "html-report": ".mutato/reports/report.html",
+  "thresholds": { "high": 80, "break": 60 }
+}
