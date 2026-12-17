@@ -17,6 +17,12 @@ public static class ForgeCmsEndpointRouteBuilderExtensions
     /// A draft is shown only when the registered <c>IPreviewAuthorizer</c> permits the request. The host must call
     /// <c>UseAuthentication()</c> before the request reaches this endpoint; the core never authenticates, challenges or writes cookies.
     /// Without an authorizer every draft stays not found.
+    /// <para>
+    /// Composition with the admin: because this is a fallback route, it also matches the admin prefix when the host's routing runs
+    /// before the admin branch. <c>MapForgeCmsAdmin</c> discards that match inside its branch, so it can be called before or after
+    /// this method, with or without an explicit <c>UseRouting()</c>; an address below the admin prefix is answered by the admin and
+    /// never by this endpoint.
+    /// </para>
     /// </remarks>
     /// <param name="app">The application.</param>
     /// <returns>The endpoint convention builder of the fallback route.</returns>

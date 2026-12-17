@@ -28,7 +28,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly IContentDiagnosticsSink? _sink;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
         new Dictionary<string, (FrontMatterDocument, string)>();
-    private volatile RouteTable _table = new([], [], []);
+    private volatile RouteTable _table = new([], [], [], []);
 
     /// <summary>Initializes a new instance of the <see cref="FlatFileContentRouteIndex"/> class and builds the route table.</summary>
     /// <param name="guard">The path guard of the content root.</param>
@@ -91,6 +91,77 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ArgumentNullException.ThrowIfNull(collection);
 
         return ValueTask.FromResult(_table.Overviews.GetValueOrDefault(collection));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
+        ContentPath path,
+        string permalink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(permalink);
+
+        if (PermalinkRules.Check(permalink) is { } reason)
+        {
+            return ValueTask.FromResult(
+                new PermalinkValidation(
+                    false,
+                    ContentDiagnosticCodes.InvalidPermalink,
+                    $"The permalink is invalid: {reason}."
+                )
+            );
+        }
+
+        var address = PermalinkRules.Normalize(permalink);
+        var taken = _table.Claimed.TryGetValue(address, out var files) && files.Any(f => f != path.Value);
+        return ValueTask.FromResult(
+            taken
+                ? new PermalinkValidation(
+                    false,
+                    ContentDiagnosticCodes.PermalinkCollision,
+                    "Another item already has this address."
+                )
+                : PermalinkValidation.Valid
+        );
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<string?> GetProspectiveAddressAsync(ContentPath path, string? permalink, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        // The rules are those of indexing: the lookup builder derives the route and judges the permalink for a
+        // collection that holds just this one file. Nothing is read, stored or indexed.
+        if (!path.Value.EndsWith(".md", StringComparison.Ordinal))
+        {
+            return ValueTask.FromResult<string?>(null);
+        }
+
+        foreach (var collection in _configuration.Current.Collections)
+        {
+            var prefix = collection.Folder + "/";
+            if (!path.Value.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var front = new Dictionary<string, object?>(StringComparer.Ordinal);
+            if (permalink is not null)
+            {
+                front["permalink"] = permalink;
+            }
+
+            var page = ContentIndexBuilder
+                .Build(collection, [new LookupFile(path.Value[prefix.Length..], front)])
+                .Entries.FirstOrDefault(e => e.Kind == LookupEntryKind.Page);
+            return ValueTask.FromResult(
+                page is null ? null : CanonicalForms.OfPage(path.Value, page.Permalink ?? page.Route)
+            );
+        }
+
+        return ValueTask.FromResult<string?>(null);
     }
 
     /// <summary>
@@ -193,7 +264,33 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             }
         }
 
-        ApplyPermalinks(claims, routes, addresses, found);
+        var fileMoves = ApplyPermalinks(claims, routes, addresses, found);
+
+        // Every address a file claims before and through its permalink, whether or not it is served: what a new
+        // permalink may not take. The moved page-local files of a page claim <permalink>/<file> for that page.
+        var claimed = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var claim in claims)
+        {
+            foreach (var address in claim.Entry.Permalink is { } p ? [claim.Route, p] : new[] { claim.Route })
+            {
+                if (!claimed.TryGetValue(address, out var files))
+                {
+                    claimed[address] = files = [];
+                }
+
+                files.Add(claim.File);
+            }
+        }
+
+        foreach (var (page, _, target) in fileMoves)
+        {
+            if (!claimed.TryGetValue(target, out var files))
+            {
+                claimed[target] = files = [];
+            }
+
+            files.Add(page.File);
+        }
 
         return new(
             CanonicalForms.Routes(routes),
@@ -206,13 +303,14 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 c => c.Name,
                 c => CanonicalForms.Slash(ContentIndexBuilder.RootRoute(c)),
                 StringComparer.Ordinal
-            )
+            ),
+            claimed
         );
     }
 
     // Collisions are decided on the table before any permalink is applied, so the outcome does not depend on order.
     // The page-local files of a moved page claim <permalink>/<file>; they take part like the permalink itself.
-    private void ApplyPermalinks(
+    private List<(Claim Page, Claim File, string Target)> ApplyPermalinks(
         List<Claim> claims,
         Dictionary<string, RouteResolution> routes,
         Dictionary<string, ContentAddress> addresses,
@@ -327,6 +425,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 routes[file.Route] = new RouteRedirect(target, asset.IsDraft);
             }
         }
+
+        return fileMoves;
     }
 
     private sealed record Claim(string Route, RouteResolution Result, string File, LookupEntry Entry);
@@ -334,7 +434,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private sealed record RouteTable(
         Dictionary<string, RouteResolution> Routes,
         Dictionary<string, ContentAddress> Addresses,
-        Dictionary<string, string> Overviews
+        Dictionary<string, string> Overviews,
+        Dictionary<string, List<string>> Claimed
     );
 
     private List<Claim> Claims(
