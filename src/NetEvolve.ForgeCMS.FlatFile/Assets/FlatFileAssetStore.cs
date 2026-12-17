@@ -215,6 +215,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
                 throw;
             }
 
+            Written?.Invoke(relative);
             return await BuildInfoAsync(relative, new FileInfo(full), type, ct).ConfigureAwait(false);
         }
         finally
@@ -245,6 +246,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
 
             File.Delete(full);
             File.Delete(full + AssetNames.CompanionSuffix);
+            Written?.Invoke(path.Value);
         }
         finally
         {
@@ -254,6 +256,18 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
 
     /// <summary>Releases the write lock.</summary>
     public void Dispose() => _gate.Dispose();
+
+    /// <summary>
+    /// Raised with the relative path of an asset after the store saved or deleted it, while the write lock is
+    /// still held. Lets the file watcher (WP-112) absorb the store's own writes instead of reporting them again.
+    /// </summary>
+    internal event Action<string>? Written;
+
+    /// <summary>Gets the write lock; the file watcher holds it while it scans, so a scan never sees half a write.</summary>
+    internal SemaphoreSlim WriteLock => _gate;
+
+    /// <summary>Gets the page-local assets found by the last scan.</summary>
+    internal IReadOnlyCollection<string> PageAssets => _pageAssets;
 
     /// <summary>
     /// Scans the collection folders again for page-local assets (non-Markdown files directly beside an
