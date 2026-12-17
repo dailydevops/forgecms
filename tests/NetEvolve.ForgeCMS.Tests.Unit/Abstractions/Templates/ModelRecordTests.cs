@@ -10,8 +10,32 @@ public class ModelRecordTests
     private static readonly RenderFragment Fragment = _ => { };
 
     [Test]
-    public async Task FooterModel_KeepsSiteTitle() =>
-        await Assert.That(new FooterModel("Site").SiteTitle).IsEqualTo("Site");
+    public async Task FooterModel_KeepsValues()
+    {
+        var navigation = new NavigationModel([]);
+        var model = new FooterModel("Site", navigation);
+
+        _ = await Assert.That(model.SiteTitle).IsEqualTo("Site");
+        _ = await Assert.That(model.Navigation).IsEqualTo(navigation);
+    }
+
+    [Test]
+    public async Task HeaderModel_KeepsValues()
+    {
+        var navigation = new NavigationModel([]);
+        var model = new HeaderModel("Site", navigation);
+
+        _ = await Assert.That(model.SiteTitle).IsEqualTo("Site");
+        _ = await Assert.That(model.Navigation).IsEqualTo(navigation);
+    }
+
+    [Test]
+    public async Task SidebarModel_KeepsNavigation()
+    {
+        var navigation = new NavigationModel([]);
+
+        _ = await Assert.That(new SidebarModel(navigation).Navigation).IsEqualTo(navigation);
+    }
 
     [Test]
     public async Task NavigationItem_KeepsValues()
@@ -64,9 +88,9 @@ public class ModelRecordTests
             "Site",
             "de",
             Fragment,
-            new HeaderModel("Site"),
-            new NavigationModel([]),
-            new FooterModel("Site")
+            new HeaderModel("Site", new NavigationModel([])),
+            new SidebarModel(new NavigationModel([])),
+            new FooterModel("Site", new NavigationModel([]))
         );
 
         _ = await Assert.That(model.PageTitle).IsEqualTo("Page");
@@ -74,7 +98,7 @@ public class ModelRecordTests
         _ = await Assert.That(model.Language).IsEqualTo("de");
         _ = await Assert.That(model.Content).IsEqualTo(Fragment);
         _ = await Assert.That(model.Header.SiteTitle).IsEqualTo("Site");
-        _ = await Assert.That(model.Navigation.Items).IsEmpty();
+        _ = await Assert.That(model.Sidebar.Navigation.Items).IsEmpty();
         _ = await Assert.That(model.Footer.SiteTitle).IsEqualTo("Site");
     }
 
@@ -136,6 +160,21 @@ public class ModelRecordTests
     }
 
     [Test]
+    public async Task PostListModel_IntroDefaultsToNullAndIsKept()
+    {
+        _ = await Assert.That(new PostListModel("List", [], 1, 1).Intro).IsNull();
+        _ = await Assert.That(new PostListModel("List", [], 1, 1, Intro: Fragment).Intro).IsEqualTo(Fragment);
+    }
+
+    [Test]
+    public async Task PostModel_DateIsOptional() =>
+        await Assert.That(new PostModel("Title", null, Fragment).Date).IsNull();
+
+    [Test]
+    public async Task PostCardModel_DateIsOptional() =>
+        await Assert.That(new PostCardModel(Url, "Title", null, "Summary").Date).IsNull();
+
+    [Test]
     public async Task PostModel_KeepsValues()
     {
         var model = new PostModel("Title", Date, Fragment);
@@ -151,5 +190,5 @@ public class ModelRecordTests
 
     [Test]
     public async Task Models_AreForgeModels() =>
-        await Assert.That(new FooterModel("Site")).IsAssignableTo<ForgeModel>();
+        await Assert.That(new SidebarModel(new NavigationModel([]))).IsAssignableTo<ForgeModel>();
 }

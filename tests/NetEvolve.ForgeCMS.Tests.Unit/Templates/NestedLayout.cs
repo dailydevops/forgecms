@@ -21,8 +21,8 @@ public sealed class NestedLayout : SiteLayout
         builder.AddAttribute(7, nameof(ForgeTemplate.Model), Model.Header);
         builder.CloseComponent();
         builder.OpenComponent<ForgeTemplate>(8);
-        builder.AddAttribute(9, nameof(ForgeTemplate.Slot), typeof(Navigation));
-        builder.AddAttribute(10, nameof(ForgeTemplate.Model), Model.Navigation);
+        builder.AddAttribute(9, nameof(ForgeTemplate.Slot), typeof(Sidebar));
+        builder.AddAttribute(10, nameof(ForgeTemplate.Model), Model.Sidebar);
         builder.CloseComponent();
     }
 }

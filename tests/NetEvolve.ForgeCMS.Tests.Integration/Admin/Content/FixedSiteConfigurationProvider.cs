@@ -10,6 +10,16 @@ public sealed class FixedSiteConfigurationProvider : ISiteConfigurationProvider
         new(
             "Synthetic site",
             new Uri("https://example.test/"),
-            [new CollectionDefinition("blog", "blog", new UrlPattern("/blog/{slug}"), null, "PageLayout", true, null)]
+            [
+                new CollectionDefinition(
+                    "blog",
+                    "blog",
+                    new UrlPattern("/blog/{slug}"),
+                    null,
+                    "PageLayout",
+                    ListingPlaces.Header,
+                    null
+                ),
+            ]
         );
 }

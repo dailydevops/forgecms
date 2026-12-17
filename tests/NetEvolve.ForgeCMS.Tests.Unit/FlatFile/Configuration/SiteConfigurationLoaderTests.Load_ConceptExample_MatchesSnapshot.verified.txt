@@ -11,7 +11,6 @@
       },
       Sort: {},
       DefaultSlot: PageLayout,
-      Listed: false,
       PagingSegment: page
     },
     {
@@ -25,7 +24,7 @@
         Direction: Descending
       },
       DefaultSlot: PostLayout,
-      Listed: true,
+      Listed: Header, Sidebar,
       PageSize: 10,
       PagingSegment: page
     }

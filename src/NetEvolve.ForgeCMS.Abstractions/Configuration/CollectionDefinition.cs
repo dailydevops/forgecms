@@ -23,8 +23,8 @@ public sealed record CollectionDefinition
     /// <summary>Gets the default slot name, for example <c>PageLayout</c>.</summary>
     public string DefaultSlot { get; }
 
-    /// <summary>Gets a value indicating whether the collection is listed.</summary>
-    public bool Listed { get; }
+    /// <summary>Gets the places where the collection is linked. Defaults to <see cref="ListingPlaces.None"/>.</summary>
+    public ListingPlaces Listed { get; }
 
     /// <summary>Gets the page size, or <see langword="null"/> when unpaged. Otherwise greater than zero.</summary>
     public int? PageSize { get; }
@@ -44,7 +44,7 @@ public sealed record CollectionDefinition
     /// <param name="urlPattern">The URL pattern.</param>
     /// <param name="sort">The sort order, or <see langword="null"/>.</param>
     /// <param name="defaultSlot">The default slot name.</param>
-    /// <param name="listed">Whether the collection is listed.</param>
+    /// <param name="listed">The places where the collection is linked; only defined <see cref="ListingPlaces"/> bits.</param>
     /// <param name="pageSize">The page size, or <see langword="null"/> for no paging.</param>
     /// <param name="pagingStyle">The URL form of the follow-up pages.</param>
     /// <param name="pagingSegment">The paging segment word; one URL path segment without characters that need escaping.</param>
@@ -55,7 +55,7 @@ public sealed record CollectionDefinition
         UrlPattern urlPattern,
         ContentSort? sort,
         string defaultSlot,
-        bool listed = false,
+        ListingPlaces listed = ListingPlaces.None,
         int? pageSize = null,
         PagingStyle pagingStyle = PagingStyle.Path,
         string pagingSegment = "page"
@@ -76,6 +76,11 @@ public sealed record CollectionDefinition
         if (!Enum.IsDefined(pagingStyle))
         {
             throw new ArgumentOutOfRangeException(nameof(pagingStyle), pagingStyle, "Unknown paging style.");
+        }
+
+        if ((listed & ~(ListingPlaces.Header | ListingPlaces.Footer | ListingPlaces.Sidebar)) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(listed), listed, "Unknown listing place.");
         }
 
         if (!IsValidSegment(pagingSegment))

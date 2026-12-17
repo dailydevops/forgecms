@@ -15,9 +15,9 @@ public class NestedSlotTests
         "Site",
         "en-US",
         b => b.AddContent(0, "body"),
-        new HeaderModel("Site"),
-        new NavigationModel([]),
-        new FooterModel("Site")
+        new HeaderModel("Site", new NavigationModel([])),
+        new SidebarModel(new NavigationModel([new NavigationItem("A", new Uri("/a", UriKind.Relative))])),
+        new FooterModel("Site", new NavigationModel([]))
     );
 
     private static void RegisterAll(IForgeTemplateRegistry r) =>
@@ -28,6 +28,7 @@ public class NestedSlotTests
             .Use<Navigation, TextNavigation>()
             .Use<Header, TextHeader>()
             .Use<Footer, TextFooter>()
+            .Use<Sidebar, TextSidebar>()
             .Use<NotFound, G>()
             .Use<ThemeToggle, H>()
             .Use<NoteDirective, I>()
@@ -48,11 +49,11 @@ public class NestedSlotTests
 
     [Test]
     public async Task Render_ThemeLayout_PlacesNestedSlotsInItsOwnOrder() =>
-        await Assert.That(await RenderAsync()).IsEqualTo("<main>body</main>[footer:Site][header:Site][nav:0]");
+        await Assert.That(await RenderAsync()).IsEqualTo("<main>body</main>[footer:Site][header:Site][sidebar:1]");
 
     [Test]
     public async Task Render_ReplacedNestedSlot_WinsOverThemeComponent() =>
         await Assert
             .That(await RenderAsync(b => b.ReplaceTemplate<Header, ReplacementHeader>()))
-            .IsEqualTo("<main>body</main>[footer:Site][replaced-header:Site][nav:0]");
+            .IsEqualTo("<main>body</main>[footer:Site][replaced-header:Site][sidebar:1]");
 }

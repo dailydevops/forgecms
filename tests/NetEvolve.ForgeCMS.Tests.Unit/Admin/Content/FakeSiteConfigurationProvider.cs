@@ -16,7 +16,7 @@ public sealed class FakeSiteConfigurationProvider : ISiteConfigurationProvider
                     new UrlPattern("/blog/{slug}"),
                     new ContentSort(ContentSortField.Title, SortDirection.Ascending),
                     "PageLayout",
-                    true,
+                    ListingPlaces.Header,
                     null
                 ),
             ]

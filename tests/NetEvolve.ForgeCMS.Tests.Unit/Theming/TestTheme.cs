@@ -18,6 +18,7 @@ public sealed class TestTheme : IForgeTheme
             .Use<Navigation, D>()
             .Use<Header, E>()
             .Use<Footer, F>()
+            .Use<Sidebar, K>()
             .Use<NotFound, G>()
             .Use<ThemeToggle, H>()
             .Use<NoteDirective, I>()
