@@ -60,7 +60,13 @@ public static class FlatFileBuilderExtensions
         services.TryAddSingleton<FlatFileContentStore>();
         services.TryAddSingleton<IContentStore>(sp => sp.GetRequiredService<FlatFileContentStore>());
         services.TryAddSingleton<IAssetStore, FlatFileAssetStore>();
-        services.TryAddSingleton<FlatFileContentRouteIndex>();
+        services.TryAddSingleton(sp => new FlatFileContentRouteIndex(
+            sp.GetRequiredService<PathGuard>(),
+            sp.GetRequiredService<ISiteConfigurationProvider>(),
+            sp.GetRequiredService<IOptions<FlatFileOptions>>(),
+            sp.GetRequiredService<ILogger<FlatFileContentRouteIndex>>(),
+            sp.GetRequiredService<FlatFileContentStore>()
+        ));
         services.TryAddSingleton<IContentRouteIndex>(sp => sp.GetRequiredService<FlatFileContentRouteIndex>());
         ContentRootWatcherRegistration.AddContentRootWatcher(services, configure);
         return builder;

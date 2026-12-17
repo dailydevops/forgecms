@@ -202,6 +202,9 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         }
     }
 
+    /// <summary>The current snapshot; the route index takes the parsed files of unreadable files from it.</summary>
+    internal ContentIndex Index => _index;
+
     /// <summary>Releases the write lock.</summary>
     public void Dispose() => _gate.Dispose();
 
