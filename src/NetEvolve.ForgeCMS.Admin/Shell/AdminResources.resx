@@ -10,4 +10,6 @@
   <data name="SignedInAs" xml:space="preserve"><value>Signed in as {0}</value></data>
   <data name="SignOut" xml:space="preserve"><value>Sign out</value></data>
   <data name="Welcome" xml:space="preserve"><value>Welcome to the ForgeCMS admin.</value></data>
+  <data name="NotFound" xml:space="preserve"><value>Page not found</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
 </root>

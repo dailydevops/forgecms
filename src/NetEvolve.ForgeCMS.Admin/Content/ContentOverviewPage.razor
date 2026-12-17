@@ -3,7 +3,8 @@
 @inject NavigationManager Nav
 @inject IStringLocalizer<ContentResources> L
 
-<h1>@L["ContentTitle"]</h1>
+<PageTitle>@L["PageTitle", L["ContentTitle"]]</PageTitle>
+<h1 tabindex="-1">@L["ContentTitle"]</h1>
 <ul>
     @foreach (var collection in Site.Current.Collections)
     {

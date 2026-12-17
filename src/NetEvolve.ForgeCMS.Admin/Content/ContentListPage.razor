@@ -5,13 +5,15 @@
 @inject NavigationManager Nav
 @inject IStringLocalizer<ContentResources> L
 
+<PageTitle>@L["PageTitle", _definition?.Name ?? L["CollectionNotFound"]]</PageTitle>
 @if (_definition is null)
 {
+    <h1 tabindex="-1">@L["NotFoundTitle"]</h1>
     <p role="alert">@L["CollectionNotFound"]</p>
 }
 else
 {
-    <h1>@_definition.Name</h1>
+    <h1 tabindex="-1">@_definition.Name</h1>
     <p role="status">@(_status is not null ? L[_status].Value : _announcement)</p>
     <p><a href="@($"{Nav.BaseUri}content/{Uri.EscapeDataString(_definition.Name)}/new")">@L["New"]</a></p>
     <div role="search">
