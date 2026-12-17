@@ -242,7 +242,7 @@ internal sealed partial class StaticExporter(
                 return;
             }
 
-            var bytes = await renderer.RenderAsync(target, ct).ConfigureAwait(false);
+            var bytes = await renderer.RenderPlainAsync(target, ct).ConfigureAwait(false);
             if (bytes.Length > MaxFileBytes)
             {
                 throw new IOException("The rendered page is larger than the allowed size.");
