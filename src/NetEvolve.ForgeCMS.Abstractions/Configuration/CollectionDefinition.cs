@@ -26,8 +26,14 @@ public sealed record CollectionDefinition
     /// <summary>Gets the places where the collection is linked. Defaults to <see cref="ListingPlaces.None"/>.</summary>
     public ListingPlaces Listed { get; }
 
-    /// <summary>Gets the page size, or <see langword="null"/> when unpaged. Otherwise greater than zero.</summary>
-    public int? PageSize { get; }
+    /// <summary>The default page size, used when a collection defines none.</summary>
+    public const int DefaultPageSize = 20;
+
+    /// <summary>The maximum page size.</summary>
+    public const int MaxPageSize = 100;
+
+    /// <summary>Gets the page size, from 1 to <see cref="MaxPageSize"/>. Overviews are always paged.</summary>
+    public int PageSize { get; }
 
     /// <summary>Gets the URL form of the follow-up pages. Defaults to <see cref="PagingStyle.Path"/>.</summary>
     public PagingStyle PagingStyle { get; }
@@ -45,7 +51,7 @@ public sealed record CollectionDefinition
     /// <param name="sort">The sort order, or <see langword="null"/>.</param>
     /// <param name="defaultSlot">The default slot name.</param>
     /// <param name="listed">The places where the collection is linked; only defined <see cref="ListingPlaces"/> bits.</param>
-    /// <param name="pageSize">The page size, or <see langword="null"/> for no paging.</param>
+    /// <param name="pageSize">The page size, from 1 to <see cref="MaxPageSize"/>.</param>
     /// <param name="pagingStyle">The URL form of the follow-up pages.</param>
     /// <param name="pagingSegment">The paging segment word; one URL path segment without characters that need escaping.</param>
     /// <exception cref="ArgumentException">An argument is invalid.</exception>
@@ -56,7 +62,7 @@ public sealed record CollectionDefinition
         ContentSort? sort,
         string defaultSlot,
         ListingPlaces listed = ListingPlaces.None,
-        int? pageSize = null,
+        int pageSize = DefaultPageSize,
         PagingStyle pagingStyle = PagingStyle.Path,
         string pagingSegment = "page"
     )
@@ -68,9 +74,13 @@ public sealed record CollectionDefinition
             throw new ArgumentException($"'{folder}' is not a valid content folder.", nameof(folder));
         }
 
-        if (pageSize is <= 0)
+        if (pageSize is < 1 or > MaxPageSize)
         {
-            throw new ArgumentOutOfRangeException(nameof(pageSize), pageSize, "Page size must be greater than zero.");
+            throw new ArgumentOutOfRangeException(
+                nameof(pageSize),
+                pageSize,
+                $"Page size must be between 1 and {MaxPageSize}."
+            );
         }
 
         if (!Enum.IsDefined(pagingStyle))

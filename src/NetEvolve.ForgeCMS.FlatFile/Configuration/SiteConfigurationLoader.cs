@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.FlatFile.Configuration;
 
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
@@ -196,12 +197,17 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
             listed = ParseListed(listedEntry.Value);
         }
 
-        int? pageSize = null;
+        var pageSize = CollectionDefinition.DefaultPageSize;
         if (values.TryGetValue("pageSize", out var sizeNode))
         {
-            pageSize = int.TryParse(Scalar(sizeNode), out var n)
-                ? n
-                : throw Fail(sizeNode.Value, "'pageSize' must be an integer.");
+            pageSize =
+                int.TryParse(Scalar(sizeNode), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
+                && n is >= 1 and <= CollectionDefinition.MaxPageSize
+                    ? n
+                    : throw Fail(
+                        sizeNode.Value,
+                        $"'pageSize' must be an integer from 1 to {CollectionDefinition.MaxPageSize}."
+                    );
         }
 
         var pagingStyle = PagingStyle.Path;
