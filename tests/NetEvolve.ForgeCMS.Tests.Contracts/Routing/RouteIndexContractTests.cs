@@ -859,6 +859,21 @@ public abstract class RouteIndexContractTests
     }
 
     [Test]
+    public async Task PermalinkFiles_ReservedForgeCmsPermalink_MovesNothing()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/team/index.md", ("permalink", "/_forgecms/x")), F("pages/team/a.png")]
+        );
+
+        _ = await Assert
+            .That(await index.ResolveAsync("/_forgecms/x/a.png", default))
+            .IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/team/");
+        _ = await Expect<PageAssetRoute>(index, "/team/a.png");
+    }
+
+    [Test]
     public async Task PermalinkFiles_MovedAddressOverMaximumLength_IsNotMoved()
     {
         var permalink = "/" + new string('a', 2040);
@@ -1124,6 +1139,9 @@ public abstract class RouteIndexContractTests
     [Arguments("/_blazor")]
     [Arguments("/_blazor/negotiate")]
     [Arguments("/_BLAZOR/x")]
+    [Arguments("/_forgecms")]
+    [Arguments("/_forgecms/x")]
+    [Arguments("/_FORGECMS/x")]
     public async Task Permalink_Hostile_IsIgnoredAndPageStaysAtDerivedAddress(string value)
     {
         var index = await Make([Pages], [F("pages/x.md", ("permalink", value)), F("pages/y.md")]);
@@ -1608,6 +1626,9 @@ public abstract class RouteIndexContractTests
         "/_blazor",
         "/_blazor/negotiate",
         "/_BLAZOR/x",
+        "/_forgecms",
+        "/_forgecms/x",
+        "/_FORGECMS/x",
     ];
 
     /// <summary>Gets the hostile permalinks the indexing tests use, one per test case.</summary>
@@ -1698,6 +1719,9 @@ public abstract class RouteIndexContractTests
     [Arguments("/_framework/x")]
     [Arguments("/_content/x")]
     [Arguments("/_BLAZOR")]
+    [Arguments("/_forgecms")]
+    [Arguments("/_forgecms/x")]
+    [Arguments("/_FORGECMS/x")]
     public async Task ValidatePermalink_ReservedPrefix_IsInvalid(string value)
     {
         var index = await Make([Pages], [F("pages/x.md")]);

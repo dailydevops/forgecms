@@ -85,6 +85,26 @@ public class PermalinkTests
     }
 
     [Test]
+    [Arguments("/_forgecms/x")]
+    [Arguments("/_FORGECMS")]
+    public async Task Permalink_BelowTheForgeCmsPrefix_IsIgnoredAndThePageStaysAtItsDerivedAddress(
+        string permalink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync(
+            [new SeedPage("pages/about.md", "About", "text", StandardSite.Meta(("permalink", permalink)))],
+            ct: ct
+        );
+
+        var derived = await host.GetAsync("/about", cancellationToken: ct);
+
+        _ = await Assert.That(derived.Status).IsEqualTo(200);
+        _ = await Assert.That(derived.Body).Contains("<h1>About</h1>");
+    }
+
+    [Test]
     public async Task Permalink_Collision_Answers404ForBoth(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

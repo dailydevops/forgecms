@@ -375,7 +375,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     // One trailing slash means the same as none; the root stays.
     private static string Normalize(string s) => s.Length > 1 && s[^1] == '/' ? s[..^1] : s;
 
-    private static readonly string[] Reserved = ["media", "_framework", "_content", "_blazor"];
+    private static readonly string[] Reserved = ["media", "_framework", "_content", "_blazor", "_forgecms"];
 
     // One leading slash, then non-empty segments without backslash, '?' or '#'.
     [GeneratedRegex(@"^(/[^/\\?#]+)+$")]

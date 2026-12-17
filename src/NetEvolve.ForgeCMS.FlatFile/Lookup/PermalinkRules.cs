@@ -13,7 +13,7 @@ internal static class PermalinkRules
     /// <summary>The longest accepted permalink, the same limit as for request paths.</summary>
     internal const int MaxLength = 2048;
 
-    private static readonly string[] Reserved = ["media", "_framework", "_content", "_blazor"];
+    private static readonly string[] Reserved = ["media", "_framework", "_content", "_blazor", "_forgecms"];
 
     /// <summary>Checks a permalink value.</summary>
     /// <param name="value">The front matter value.</param>
