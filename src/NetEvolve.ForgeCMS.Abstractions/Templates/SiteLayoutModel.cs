@@ -18,4 +18,11 @@ public sealed record SiteLayoutModel(
     HeaderModel Header,
     SidebarModel Sidebar,
     FooterModel Footer
-) : ForgeModel;
+) : ForgeModel
+{
+    /// <summary>
+    /// Gets a value indicating whether the page is a preview of unpublished content. The core sets it; the theme renders the preview notice.
+    /// The default is <see langword="false"/>.
+    /// </summary>
+    public bool IsPreview { get; init; }
+}
