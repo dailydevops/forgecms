@@ -1,0 +1,213 @@
+namespace NetEvolve.ForgeCMS.FlatFile.Routing;
+
+using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.FlatFile.Content;
+using NetEvolve.ForgeCMS.FlatFile.Lookup;
+
+/// <summary>
+/// <see cref="IContentRouteIndex"/> over the content root. The route table is built with
+/// <see cref="ContentIndexBuilder"/> for every collection; resolving a path is an ordinal dictionary lookup, so a
+/// request path never reaches the file system. Problems in single files are reported by
+/// <see cref="FlatFileContentStore"/>, which scans the same files; this index only reports the collisions between
+/// collections.
+/// </summary>
+public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
+{
+    private readonly PathGuard _guard;
+    private readonly ISiteConfigurationProvider _configuration;
+    private readonly int _parallelism;
+    private readonly ILogger<FlatFileContentRouteIndex> _logger;
+    private volatile IReadOnlyDictionary<string, RouteResolution> _routes = new Dictionary<string, RouteResolution>();
+
+    /// <summary>Initializes a new instance of the <see cref="FlatFileContentRouteIndex"/> class and builds the route table.</summary>
+    /// <param name="guard">The path guard of the content root.</param>
+    /// <param name="configuration">The site configuration that defines the collections.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="logger">The logger.</param>
+    public FlatFileContentRouteIndex(
+        PathGuard guard,
+        ISiteConfigurationProvider configuration,
+        IOptions<FlatFileOptions> options,
+        ILogger<FlatFileContentRouteIndex> logger
+    )
+    {
+        ArgumentNullException.ThrowIfNull(guard);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        _guard = guard;
+        _configuration = configuration;
+        _parallelism = options.Value.MaxDegreeOfParallelism;
+        _logger = logger;
+        _ = Rebuild();
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<RouteResolution> ResolveAsync(string requestPath, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(requestPath);
+
+        return ValueTask.FromResult(_routes.GetValueOrDefault(requestPath) ?? RouteNotFound.Instance);
+    }
+
+    /// <summary>
+    /// Scans the content root again and swaps the route table. A failed rebuild keeps the old table and logs the
+    /// failure. Used by the file watcher (WP-112).
+    /// </summary>
+    /// <returns><see langword="true"/> when the new table was applied.</returns>
+    internal bool Rebuild()
+    {
+        try
+        {
+            _routes = Build();
+            return true;
+        }
+        catch (Exception ex)
+            when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or AggregateException)
+        {
+            LogRebuildFailed(_logger, ex);
+            return false;
+        }
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Route '{Route}' is claimed by several collections and is not served: {Files}."
+    )]
+    private static partial void LogCollision(ILogger logger, string route, string files);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Rebuilding the route index failed, keeping the old index.")]
+    private static partial void LogRebuildFailed(ILogger logger, Exception exception);
+
+    private static string DirOf(string path) => path[..path.LastIndexOf('/', StringComparison.Ordinal)];
+
+    private Dictionary<string, RouteResolution> Build()
+    {
+        var configuration = _configuration.Current;
+        var claims = new List<(string Route, RouteResolution Result, string File)>();
+        foreach (var collection in configuration.Collections)
+        {
+            claims.AddRange(Claims(configuration, collection));
+        }
+
+        var routes = new Dictionary<string, RouteResolution>(StringComparer.Ordinal);
+        foreach (var group in claims.GroupBy(c => c.Route, StringComparer.Ordinal))
+        {
+            if (group.Count() == 1)
+            {
+                routes[group.Key] = group.First().Result;
+            }
+            else
+            {
+                LogCollision(
+                    _logger,
+                    group.Key,
+                    string.Join(", ", group.Select(c => c.File).Order(StringComparer.Ordinal))
+                );
+            }
+        }
+
+        return routes;
+    }
+
+    private List<(string Route, RouteResolution Result, string File)> Claims(
+        SiteConfiguration configuration,
+        CollectionDefinition collection
+    )
+    {
+        string folder;
+        try
+        {
+            folder = _guard.Resolve(collection.Folder);
+        }
+        catch (InvalidContentPathException)
+        {
+            return [];
+        }
+
+        if (!Directory.Exists(folder))
+        {
+            return [];
+        }
+
+        var ignored = new ConcurrentBag<ContentDiagnostic>();
+        var files = new List<string>();
+        var assets = new List<string>();
+        ContentIndex.Walk(
+            new DirectoryInfo(folder),
+            collection.Folder,
+            configuration,
+            collection,
+            files,
+            assets,
+            ignored
+        );
+        var parsed = new ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)>(
+            StringComparer.Ordinal
+        );
+        _ = Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = _parallelism }, path =>
+            ContentIndex.Read(_guard, path, parsed, ignored)
+        );
+
+        var prefix = collection.Folder + "/";
+        var lookup = parsed
+            .Select(p => new LookupFile(
+                p.Key[prefix.Length..],
+                p.Value.Document.Values,
+                p.Key.EndsWith("/_index.md", StringComparison.Ordinal) ? p.Value.Document.Body : string.Empty
+            ))
+            .Concat(assets.Select(a => new LookupFile(a[prefix.Length..])));
+        var entries = ContentIndexBuilder.Build(collection, lookup).Entries;
+
+        // An asset is a draft when the index.md page beside it is.
+        var draftFolders = entries
+            .Where(e =>
+                e.Kind == LookupEntryKind.Page
+                && e.IsDraft
+                && e.Path.Value.EndsWith("/index.md", StringComparison.Ordinal)
+            )
+            .Select(e => DirOf(e.Path.Value))
+            .ToHashSet(StringComparer.Ordinal);
+
+        return [.. entries.Select(e => (e.Route, ToResolution(collection, e, parsed, draftFolders), e.Path.Value))];
+    }
+
+    private static RouteResolution ToResolution(
+        CollectionDefinition collection,
+        LookupEntry entry,
+        ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)> parsed,
+        HashSet<string> draftFolders
+    )
+    {
+        var path = entry.Path.Value;
+        var section = entry.Section is null
+            ? null
+            : new RouteSection(entry.Section.Path, entry.Section.FrontMatter, entry.Section.Body);
+        switch (entry.Kind)
+        {
+            case LookupEntryKind.Page:
+                return new PageRoute(
+                    entry.Path,
+                    new ContentId(parsed[path].Document.Id ?? ContentIndex.DeriveId(path)),
+                    collection.Name,
+                    entry.Metadata,
+                    entry.IsDraft,
+                    section
+                );
+            case LookupEntryKind.PageAsset:
+                return new PageAssetRoute(new AssetPath(path), draftFolders.Contains(DirOf(path)));
+            default:
+                // The overview of a section file is named by that file; an automatic overview by its folder.
+                var folder = path.EndsWith("/_index.md", StringComparison.Ordinal) ? DirOf(path) : path;
+                return new SectionOverviewRoute(collection.Name, new ContentPath(folder), entry.Title, section);
+        }
+    }
+}

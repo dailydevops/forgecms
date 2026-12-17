@@ -461,9 +461,6 @@ public abstract class RouteIndexContractTests
     [Arguments("/docs/%2e%2e/about")]
     [Arguments("/%2E%2E%2Fabout")]
     [Arguments("/docs%2fa")]
-    [Arguments("/about\0")]
-    [Arguments("/ab\0out")]
-    [Arguments("\0")]
     [Arguments("/ABOUT")]
     [Arguments("/About")]
     [Arguments("/about?x=1")]
@@ -515,6 +512,10 @@ public abstract class RouteIndexContractTests
         foreach (
             var path in new[]
             {
+                "/about\0",
+                "/ab\0out",
+                "\0",
+                "/\0/about",
                 "/about\r\n",
                 "/about\t",
                 "/\u202eabout",

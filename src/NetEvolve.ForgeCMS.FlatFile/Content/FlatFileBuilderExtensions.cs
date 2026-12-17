@@ -7,7 +7,9 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Configuration;
+using NetEvolve.ForgeCMS.FlatFile.Routing;
 
 /// <summary>Registration of the flat-file stores on the ForgeCMS builder.</summary>
 public static class FlatFileBuilderExtensions
@@ -16,7 +18,8 @@ public static class FlatFileBuilderExtensions
     /// Registers <see cref="FlatFileOptions"/> (bound from <c>ForgeCms</c>, validated at startup), the
     /// <see cref="PathGuard"/> of the content root, <see cref="SiteConfigurationLoader"/> as
     /// <see cref="ISiteConfigurationProvider"/> (loaded when first resolved; an invalid file fails the start) and
-    /// <see cref="FlatFileContentStore"/> as <see cref="IContentStore"/>.
+    /// <see cref="FlatFileContentStore"/> as <see cref="IContentStore"/> and <see cref="FlatFileContentRouteIndex"/> as
+    /// <see cref="IContentRouteIndex"/>.
     /// </summary>
     /// <param name="builder">The ForgeCMS builder.</param>
     /// <param name="configure">Optional delegate that configures <see cref="FlatFileOptions"/>.</param>
@@ -53,6 +56,8 @@ public static class FlatFileBuilderExtensions
         services.TryAddSingleton<ISiteConfigurationProvider>(sp => sp.GetRequiredService<SiteConfigurationLoader>());
         services.TryAddSingleton<FlatFileContentStore>();
         services.TryAddSingleton<IContentStore>(sp => sp.GetRequiredService<FlatFileContentStore>());
+        services.TryAddSingleton<FlatFileContentRouteIndex>();
+        services.TryAddSingleton<IContentRouteIndex>(sp => sp.GetRequiredService<FlatFileContentRouteIndex>());
         return builder;
     }
 }

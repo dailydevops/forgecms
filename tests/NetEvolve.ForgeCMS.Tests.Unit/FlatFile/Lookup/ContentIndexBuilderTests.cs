@@ -384,6 +384,14 @@ public class ContentIndexBuilderTests
     }
 
     [Test]
+    public async Task DuplicateRouteWarning_MatchesSnapshot()
+    {
+        var r = Build(Posts, F("2027/2027-01-15-same.md"), F("2028/same.md"), F("other.md"));
+
+        _ = await Verify(new { r.Warnings, Routes = Routes(r) });
+    }
+
+    [Test]
     public async Task NullArguments_Throw()
     {
         _ = Assert.Throws<ArgumentNullException>(() => ContentIndexBuilder.Build(null!, []));
