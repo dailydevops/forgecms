@@ -1,0 +1,32 @@
+namespace NetEvolve.ForgeCMS.FlatFile.Content;
+
+/// <summary>
+/// A problem found while reading content. Broken content never crashes and never stops the start; it produces
+/// one of these instead. This is the single place where content problems are described, so that they can be
+/// collected as diagnostics later.
+/// </summary>
+/// <param name="Code">A stable code, see the constants.</param>
+/// <param name="Message">A human-readable message.</param>
+/// <param name="Path">The path of the file or folder, relative to the content root.</param>
+/// <param name="Line">The 1-based line, or <see langword="null"/> when unknown.</param>
+/// <param name="Column">The 1-based column, or <see langword="null"/> when unknown.</param>
+internal sealed record ContentDiagnostic(string Code, string Message, string Path, int? Line = null, int? Column = null)
+{
+    /// <summary>The front matter is invalid or a typed key has the wrong type; the file is skipped.</summary>
+    public const string InvalidFrontMatter = "InvalidFrontMatter";
+
+    /// <summary>A symbolic link below the content root; it is not indexed.</summary>
+    public const string SymbolicLink = "SymbolicLink";
+
+    /// <summary>A collection folder does not exist.</summary>
+    public const string MissingFolder = "MissingFolder";
+
+    /// <summary>A file cannot be read.</summary>
+    public const string Unreadable = "Unreadable";
+
+    /// <summary>A file name is not a valid content path.</summary>
+    public const string InvalidPath = "InvalidPath";
+
+    /// <summary>Two pages of a collection resolve to the same URL; the collection has no default titles.</summary>
+    public const string DuplicateRoute = "DuplicateRoute";
+}
