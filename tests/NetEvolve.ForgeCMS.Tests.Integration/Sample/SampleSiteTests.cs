@@ -20,6 +20,27 @@ public partial class SampleSiteTests
     }
 
     [Test]
+    [NotInParallel] // sets a process-wide environment variable
+    public async Task Start_OutsideDevelopmentWithDevelopmentAuthFromEnvironmentVariable_Fails(
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        const string variable = "Sample__DevelopmentAuth__Enabled";
+        Environment.SetEnvironmentVariable(variable, "true");
+        try
+        {
+            await using var factory = new SampleSiteFactory("Staging");
+
+            _ = await Assert.That(() => factory.CreateClient()).Throws<InvalidOperationException>();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, null);
+        }
+    }
+
+    [Test]
     public async Task Admin_InProductionWithoutDevelopmentAuth_IsRefused(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

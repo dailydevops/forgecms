@@ -39,6 +39,7 @@ internal sealed partial class StaticExporter(
     private HashSet<string> _written = new(OutputPaths.PathComparer);
     private readonly HashSet<string> _dirs = new(OutputPaths.PathComparer);
     private readonly List<(string Folder, string Address)> _pageFolders = [];
+    private readonly SortedSet<string> _sectionFolders = new(StringComparer.Ordinal);
     private readonly List<string> _exported = [];
     private readonly List<string> _skipped = [];
     private readonly List<string> _failed = [];
@@ -61,6 +62,7 @@ internal sealed partial class StaticExporter(
         {
             await ExportItemsAsync(collection, ct).ConfigureAwait(false);
             await ExportOverviewAsync(collection, ct).ConfigureAwait(false);
+            await ExportSectionOverviewsAsync(collection, ct).ConfigureAwait(false);
         }
 
         await ExportMediaAsync(ct).ConfigureAwait(false);
@@ -196,6 +198,7 @@ internal sealed partial class StaticExporter(
     {
         ct.ThrowIfCancellationRequested();
         var page = 1;
+        _sectionFolders.Clear();
         try
         {
             while (true)
@@ -214,6 +217,7 @@ internal sealed partial class StaticExporter(
                     .ConfigureAwait(false);
                 foreach (var item in result.Items)
                 {
+                    CollectSectionFolders(collection, item);
                     await ExportItemAsync(item, ct).ConfigureAwait(false);
                 }
 
@@ -264,6 +268,64 @@ internal sealed partial class StaticExporter(
         }
     }
 
+    // Candidate section folders: every folder between the collection folder and a published item. The route index
+    // confirms each candidate; a folder it does not serve as an overview of this collection is never exported.
+    private void CollectSectionFolders(CollectionDefinition collection, ContentItem item)
+    {
+        var value = item.Path.Value;
+        var prefix = collection.Folder + "/";
+        if (item.Draft || !value.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var at = value.IndexOf('/', prefix.Length, StringComparison.Ordinal);
+        while (at > 0)
+        {
+            _ = _sectionFolders.Add(value[prefix.Length..at]);
+            at = value.IndexOf('/', at + 1, StringComparison.Ordinal);
+        }
+    }
+
+    private async Task ExportSectionOverviewsAsync(CollectionDefinition collection, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var name = LogText.Clean(collection.Name);
+        try
+        {
+            if (await index.GetOverviewAddressAsync(collection.Name, ct).ConfigureAwait(false) is not { } root)
+            {
+                return;
+            }
+
+            foreach (var folder in _sectionFolders)
+            {
+                ct.ThrowIfCancellationRequested();
+                var address = root.TrimEnd('/') + "/" + folder + "/";
+                try
+                {
+                    if (
+                        await index.ResolveAsync(address, ct).ConfigureAwait(false) is SectionOverviewRoute route
+                        && route.Collection == collection.Name
+                        && route.Folder.Value == collection.Folder + "/" + folder
+                    )
+                    {
+                        await ExportOverviewPagesAsync(collection, address, route, LogText.Clean(address), ct)
+                            .ConfigureAwait(false);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    Fail(LogText.Clean(address), ex);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Fail(name, ex);
+        }
+    }
+
     private async Task ExportOverviewAsync(CollectionDefinition collection, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -278,38 +340,51 @@ internal sealed partial class StaticExporter(
                 return;
             }
 
-            var first = await store
-                .QueryAsync(
-                    new ContentQuery(collection.Name, collection.PageSize, false, collection.Sort, 1, route.Folder),
-                    ct
-                )
-                .ConfigureAwait(false);
-            var pageCount = Math.Max(1, (int)Math.Ceiling(first.TotalCount / (double)collection.PageSize));
-            await WriteAsync(address, new OverviewTarget(route, address, 1, address == "/"), ct).ConfigureAwait(false);
-            if (pageCount > 1 && collection.PagingStyle == PagingStyle.Query)
-            {
-                WarnQueryPaging(logger, name);
-                _skipped.Add(name);
-                return;
-            }
-
-            for (var page = 2; page <= pageCount; page++)
-            {
-                var pageAddress = $"{address.TrimEnd('/')}/{collection.PagingSegment}/{page}";
-                if (await index.ResolveAsync(pageAddress, ct).ConfigureAwait(false) is not RouteNotFound)
-                {
-                    // A real content item at that address wins; the page of the overview is not reachable.
-                    Skip(LogText.Clean(pageAddress), "a content item owns this address");
-                    continue;
-                }
-
-                await WriteAsync(pageAddress, new OverviewTarget(route, address, page, address == "/"), ct)
-                    .ConfigureAwait(false);
-            }
+            await ExportOverviewPagesAsync(collection, address, route, name, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             Fail(name, ex);
+        }
+    }
+
+    // One query for the count, then one resolve and one render per page; the same for the root and every section.
+    private async Task ExportOverviewPagesAsync(
+        CollectionDefinition collection,
+        string address,
+        SectionOverviewRoute route,
+        string name,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var first = await store
+            .QueryAsync(
+                new ContentQuery(collection.Name, collection.PageSize, false, collection.Sort, 1, route.Folder),
+                ct
+            )
+            .ConfigureAwait(false);
+        var pageCount = Math.Max(1, (int)Math.Ceiling(first.TotalCount / (double)collection.PageSize));
+        await WriteAsync(address, new OverviewTarget(route, address, 1, address == "/"), ct).ConfigureAwait(false);
+        if (pageCount > 1 && collection.PagingStyle == PagingStyle.Query)
+        {
+            WarnQueryPaging(logger, name);
+            _skipped.Add(name);
+            return;
+        }
+
+        for (var page = 2; page <= pageCount; page++)
+        {
+            var pageAddress = $"{address.TrimEnd('/')}/{collection.PagingSegment}/{page}";
+            if (await index.ResolveAsync(pageAddress, ct).ConfigureAwait(false) is not RouteNotFound)
+            {
+                // A real content item at that address wins; the page of the overview is not reachable.
+                Skip(LogText.Clean(pageAddress), "a content item owns this address");
+                continue;
+            }
+
+            await WriteAsync(pageAddress, new OverviewTarget(route, address, page, address == "/"), ct)
+                .ConfigureAwait(false);
         }
     }
 

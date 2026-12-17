@@ -7,12 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
 /// <summary>Shared defaults of the ForgeCMS hosts: OpenTelemetry, health checks, service discovery and HTTP resilience.</summary>
 public static class ServiceDefaultsExtensions
 {
+    private const string OtlpEndpointKey = "OTEL_EXPORTER_OTLP_ENDPOINT";
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
 
@@ -32,8 +34,7 @@ public static class ServiceDefaultsExtensions
         });
 
         // The ASP.NET Core, Kestrel and HttpClient runtimes publish their own sources and meters; naming them needs no instrumentation package.
-        // ponytail: no OTLP exporter (package not pinned), so nothing leaves the process; add OpenTelemetry.Exporter.OpenTelemetryProtocol and call UseOtlpExporter() to feed the Aspire dashboard.
-        _ = builder
+        var telemetry = builder
             .Services.AddOpenTelemetry()
             .WithMetrics(m =>
                 m.AddMeter(
@@ -47,6 +48,12 @@ public static class ServiceDefaultsExtensions
             .WithTracing(t =>
                 t.AddSource(builder.Environment.ApplicationName, "Microsoft.AspNetCore", "System.Net.Http")
             );
+
+        // Export only when a collector is configured (the Aspire AppHost sets the variable); otherwise nothing is sent.
+        if (!string.IsNullOrWhiteSpace(builder.Configuration[OtlpEndpointKey]))
+        {
+            _ = telemetry.UseOtlpExporter();
+        }
 
         _ = builder.Services.AddHealthChecks().AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
 

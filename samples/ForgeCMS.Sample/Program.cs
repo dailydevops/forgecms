@@ -65,7 +65,7 @@ var app = builder.Build();
 app.UseForgeCmsSecurityHeaders();
 
 // The admin is its own pipeline branch and must come before the host's routing: otherwise the host's routing
-// matches the ForgeCMS fallback for the admin prefix first and the admin never runs.
+// matches the ForgeCMS fallback for the admin prefix first and the admin never runs. See issue #212.
 app.MapForgeCmsAdmin("/cms");
 
 app.UseRouting();
