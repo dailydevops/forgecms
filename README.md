@@ -49,6 +49,8 @@ Without `--environment Development` the sample runs with a placeholder authentic
 
 Stop the sample with `Ctrl+C`.
 
+To write the sample as static files instead, run `dotnet run --project samples/ForgeCMS.Sample -- --export <directory> [--overwrite]`. The sample exports and ends without listening on a port; see [Static export](docs/static-export.md#run-the-export-from-the-sample).
+
 ## Use it in your own application
 
 > [!NOTE]
