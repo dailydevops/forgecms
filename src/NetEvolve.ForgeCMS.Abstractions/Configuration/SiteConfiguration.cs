@@ -13,7 +13,7 @@ public sealed partial record SiteConfiguration
     /// <summary>Gets the site title.</summary>
     public string Title { get; }
 
-    /// <summary>Gets the base URL of the site.</summary>
+    /// <summary>Gets the base URL of the site: an absolute <c>http</c> or <c>https</c> URL with a host, without user info, query or fragment; a path is allowed.</summary>
     public Uri BaseUrl { get; }
 
     /// <summary>Gets the site language as a BCP 47 tag (<c>language[-script][-region]</c>), for example <c>de</c> or <c>en-US</c>.</summary>
@@ -31,7 +31,7 @@ public sealed partial record SiteConfiguration
     /// <param name="collections">The collections.</param>
     /// <param name="sections">Unknown sections to preserve, or <see langword="null"/> for none.</param>
     /// <param name="language">The language tag; defaults to <c>en</c>.</param>
-    /// <exception cref="ArgumentException">The title is empty, the language is not a valid tag, or a collection name occurs more than once.</exception>
+    /// <exception cref="ArgumentException">The title is empty, the base URL is not an absolute http(s) URL with a host and without user info, query, fragment or control characters, the language is not a valid tag, or a collection name occurs more than once.</exception>
     /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
     public SiteConfiguration(
         string title,
@@ -44,6 +44,14 @@ public sealed partial record SiteConfiguration
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(baseUrl);
         ArgumentNullException.ThrowIfNull(collections);
+        if (!IsValidBaseUrl(baseUrl))
+        {
+            throw new ArgumentException(
+                "The base URL must be an absolute http or https URL with a host, without user info, query or fragment.",
+                nameof(baseUrl)
+            );
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(language);
         if (!LanguageTag().IsMatch(language))
         {
@@ -65,4 +73,14 @@ public sealed partial record SiteConfiguration
         Collections = collections;
         Sections = sections ?? new Dictionary<string, object?>();
     }
+
+    // Uri.TryCreate(Absolute) alone also yields file:///x on Linux for "/x"; check scheme and parts explicitly.
+    private static bool IsValidBaseUrl(Uri uri) =>
+        uri.IsAbsoluteUri
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+        && uri.Host.Length > 0
+        && uri.UserInfo.Length == 0
+        && uri.Query.Length == 0
+        && uri.Fragment.Length == 0
+        && !uri.OriginalString.Any(char.IsControl);
 }
