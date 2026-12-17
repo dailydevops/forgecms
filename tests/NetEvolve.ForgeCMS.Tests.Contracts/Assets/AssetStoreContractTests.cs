@@ -1,0 +1,361 @@
+namespace NetEvolve.ForgeCMS.Tests.Contracts.Assets;
+
+using System.Text;
+using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+
+/// <summary>
+/// Contract every <see cref="IAssetStore"/> implementation must pass. To run it against an implementation,
+/// derive a concrete test class and override <see cref="CreateStore"/>; TUnit runs the inherited tests.
+/// Each test gets a fresh, empty store.
+/// </summary>
+public abstract class AssetStoreContractTests
+{
+    private const string Png = "image/png";
+    private const string Text = "text/plain";
+
+    /// <summary>Creates a fresh, empty store for one test.</summary>
+    /// <returns>The store under test.</returns>
+    protected abstract IAssetStore CreateStore();
+
+    [Test]
+    public async Task Get_Missing_ReturnsNull()
+    {
+        var store = CreateStore();
+
+        _ = await Assert.That(await store.GetAsync(new AssetPath("img/none.png"), default)).IsNull();
+    }
+
+    [Test]
+    public async Task Get_Existing_ReturnsSavedMetadata()
+    {
+        var store = CreateStore();
+        var saved = await SaveAsync(store, "img/a.png", "abc", Png);
+
+        var loaded = await store.GetAsync(saved.Path, default);
+
+        _ = await Assert.That(loaded).IsNotNull();
+        _ = await Assert.That(loaded!.Info.Id).IsEqualTo(saved.Id);
+        _ = await Assert.That(loaded.Info.Path).IsEqualTo(new AssetPath("img/a.png"));
+        _ = await Assert.That(loaded.Info.ContentType).IsEqualTo(Png);
+        _ = await Assert.That(loaded.Info.Length).IsEqualTo(3L);
+        _ = await Assert.That(loaded.Info.Version).IsEqualTo(saved.Version);
+    }
+
+    [Test]
+    public async Task Save_New_ReturnsMetadataOfStoredContent()
+    {
+        var store = CreateStore();
+
+        var saved = await SaveAsync(store, "img/a.png", "héllo", Png);
+
+        _ = await Assert.That(saved.Path).IsEqualTo(new AssetPath("img/a.png"));
+        _ = await Assert.That(saved.ContentType).IsEqualTo(Png);
+        _ = await Assert.That(saved.Length).IsEqualTo((long)Encoding.UTF8.GetByteCount("héllo"));
+    }
+
+    [Test]
+    public async Task OpenRead_ReturnsSavedContent()
+    {
+        var store = CreateStore();
+        var saved = await SaveAsync(store, "docs/a.txt", "hello world", Text);
+
+        _ = await Assert.That(await ReadAsync(store, saved.Path)).IsEqualTo("hello world");
+    }
+
+    [Test]
+    public async Task OpenRead_CalledTwice_ReturnsIndependentStreams()
+    {
+        var store = CreateStore();
+        var saved = await SaveAsync(store, "docs/a.txt", "hello", Text);
+        var handle = await store.GetAsync(saved.Path, default);
+
+        await using var first = await handle!.OpenReadAsync(default);
+        await using var second = await handle.OpenReadAsync(default);
+
+        _ = await Assert.That(first).IsNotSameReferenceAs(second);
+        _ = await Assert.That(await ReadAllAsync(first, default)).IsEqualTo("hello");
+        _ = await Assert.That(await ReadAllAsync(second, default)).IsEqualTo("hello");
+    }
+
+    [Test]
+    public async Task Save_BinaryContent_RoundTripsBytes(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var store = CreateStore();
+        byte[] bytes = [0, 1, 2, 254, 255, 0, 128];
+        var path = new AssetPath("bin/a.dat");
+
+        var saved = await store.SaveAsync(path, new MemoryStream(bytes), "application/octet-stream", null, default);
+        var handle = await store.GetAsync(path, default);
+        await using var stream = await handle!.OpenReadAsync(default);
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy, ct);
+
+        _ = await Assert.That(saved.Length).IsEqualTo(bytes.LongLength);
+        _ = await Assert.That(copy.ToArray()).IsEquivalentTo(bytes);
+    }
+
+    [Test]
+    public async Task Save_EmptyContent_StoresZeroLengthAsset()
+    {
+        var store = CreateStore();
+
+        var saved = await SaveAsync(store, "docs/empty.txt", string.Empty, Text);
+
+        _ = await Assert.That(saved.Length).IsEqualTo(0L);
+        _ = await Assert.That(await ReadAsync(store, saved.Path)).IsEqualTo(string.Empty);
+    }
+
+    [Test]
+    public async Task Save_WithCurrentVersion_OverwritesContentAndChangesVersion()
+    {
+        var store = CreateStore();
+        var first = await SaveAsync(store, "docs/a.txt", "one", Text);
+
+        var second = await SaveAsync(store, "docs/a.txt", "three", Text, first.Version);
+
+        _ = await Assert.That(second.Version).IsNotEqualTo(first.Version);
+        _ = await Assert.That(second.Length).IsEqualTo(5L);
+        _ = await Assert.That(await ReadAsync(store, second.Path)).IsEqualTo("three");
+        var loaded = await store.GetAsync(second.Path, default);
+        _ = await Assert.That(loaded!.Info.Version).IsEqualTo(second.Version);
+    }
+
+    [Test]
+    public async Task Save_StaleVersion_ThrowsConflictAndKeepsStoredAsset()
+    {
+        var store = CreateStore();
+        var first = await SaveAsync(store, "docs/a.txt", "one", Text);
+        _ = await SaveAsync(store, "docs/a.txt", "two", Text, first.Version);
+
+        _ = await Assert
+            .That(async () => await SaveAsync(store, "docs/a.txt", "stale", Text, first.Version))
+            .Throws<AssetConflictException>();
+        _ = await Assert.That(await ReadAsync(store, first.Path)).IsEqualTo("two");
+    }
+
+    [Test]
+    public async Task Save_MissingAssetWithExpectedVersion_ThrowsNotFound()
+    {
+        var store = CreateStore();
+
+        _ = await Assert
+            .That(async () => await SaveAsync(store, "docs/none.txt", "x", Text, new AssetVersion("v1")))
+            .Throws<AssetNotFoundException>();
+        _ = await Assert.That(await store.GetAsync(new AssetPath("docs/none.txt"), default)).IsNull();
+    }
+
+    [Test]
+    public async Task Delete_CurrentVersion_RemovesAsset()
+    {
+        var store = CreateStore();
+        var saved = await SaveAsync(store, "docs/a.txt", "one", Text);
+
+        await store.DeleteAsync(saved.Path, saved.Version, default);
+
+        _ = await Assert.That(await store.GetAsync(saved.Path, default)).IsNull();
+    }
+
+    [Test]
+    public async Task Delete_StaleVersion_ThrowsConflictAndKeepsAsset()
+    {
+        var store = CreateStore();
+        var first = await SaveAsync(store, "docs/a.txt", "one", Text);
+        _ = await SaveAsync(store, "docs/a.txt", "two", Text, first.Version);
+
+        _ = await Assert
+            .That(async () => await store.DeleteAsync(first.Path, first.Version, default))
+            .Throws<AssetConflictException>();
+        _ = await Assert.That(await ReadAsync(store, first.Path)).IsEqualTo("two");
+    }
+
+    [Test]
+    public async Task Delete_Missing_ThrowsNotFound()
+    {
+        var store = CreateStore();
+
+        _ = await Assert
+            .That(async () => await store.DeleteAsync(new AssetPath("docs/none.txt"), new AssetVersion("v1"), default))
+            .Throws<AssetNotFoundException>();
+    }
+
+    [Test]
+    public async Task Delete_ThenSaveNew_Succeeds()
+    {
+        var store = CreateStore();
+        var first = await SaveAsync(store, "docs/a.txt", "one", Text);
+        await store.DeleteAsync(first.Path, first.Version, default);
+
+        var again = await SaveAsync(store, "docs/a.txt", "two", Text);
+
+        _ = await Assert.That(await ReadAsync(store, again.Path)).IsEqualTo("two");
+    }
+
+    [Test]
+    public async Task List_Empty_ReturnsEmptyPage()
+    {
+        var store = CreateStore();
+
+        var result = await store.ListAsync(new AssetQuery(10), default);
+
+        _ = await Assert.That(result.Items).IsEmpty();
+        _ = await Assert.That(result.TotalCount).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task List_WithoutFilter_ReturnsAllAssets()
+    {
+        var store = CreateStore();
+        await SeedAsync(store);
+
+        var result = await store.ListAsync(new AssetQuery(10), default);
+
+        _ = await Assert.That(result.TotalCount).IsEqualTo(4);
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["docs/a.txt", "docs/b.txt", "img/a.png", "img/b.png"]);
+    }
+
+    [Test]
+    public async Task List_ByPathPrefix_ReturnsOnlyMatches()
+    {
+        var store = CreateStore();
+        await SeedAsync(store);
+
+        var result = await store.ListAsync(new AssetQuery(10, PathPrefix: "img/"), default);
+
+        _ = await Assert.That(result.TotalCount).IsEqualTo(2);
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["img/a.png", "img/b.png"]);
+    }
+
+    [Test]
+    public async Task List_PathPrefix_IsOrdinalAndCaseSensitive()
+    {
+        var store = CreateStore();
+        await SeedAsync(store);
+
+        var result = await store.ListAsync(new AssetQuery(10, PathPrefix: "IMG/"), default);
+
+        _ = await Assert.That(result.Items).IsEmpty();
+        _ = await Assert.That(result.TotalCount).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task List_ByContentType_ReturnsOnlyMatches()
+    {
+        var store = CreateStore();
+        await SeedAsync(store);
+
+        var result = await store.ListAsync(new AssetQuery(10, ContentType: Text), default);
+
+        _ = await Assert.That(result.TotalCount).IsEqualTo(2);
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["docs/a.txt", "docs/b.txt"]);
+    }
+
+    [Test]
+    public async Task List_PrefixAndContentType_AreCombined()
+    {
+        var store = CreateStore();
+        await SeedAsync(store);
+        _ = await SaveAsync(store, "img/c.txt", "c", Text);
+
+        var result = await store.ListAsync(new AssetQuery(10, PathPrefix: "img/", ContentType: Text), default);
+
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["img/c.txt"]);
+        _ = await Assert.That(result.TotalCount).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task List_Paging_ReturnsPageSizeItemsAndTotalCount()
+    {
+        var store = CreateStore();
+        await SeedAsync(store);
+
+        var first = await store.ListAsync(new AssetQuery(3), default);
+        var second = await store.ListAsync(new AssetQuery(3, Page: 2), default);
+
+        _ = await Assert.That(first.Items.Count).IsEqualTo(3);
+        _ = await Assert.That(first.TotalCount).IsEqualTo(4);
+        _ = await Assert.That(first.Page).IsEqualTo(1);
+        _ = await Assert.That(first.PageSize).IsEqualTo(3);
+        _ = await Assert.That(second.Items.Count).IsEqualTo(1);
+        _ = await Assert.That(second.TotalCount).IsEqualTo(4);
+        _ = await Assert.That(second.Page).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task List_ReflectsSaveAndDelete()
+    {
+        var store = CreateStore();
+        var a = await SaveAsync(store, "docs/a.txt", "a", Text);
+        _ = await SaveAsync(store, "docs/b.txt", "b", Text);
+        await store.DeleteAsync(a.Path, a.Version, default);
+
+        var result = await store.ListAsync(new AssetQuery(10), default);
+
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["docs/b.txt"]);
+    }
+
+    [Test]
+    [Arguments("../secret.txt")]
+    [Arguments("docs/../../secret.txt")]
+    [Arguments("docs/./a.txt")]
+    [Arguments("/docs/a.txt")]
+    [Arguments("docs\\a.txt")]
+    [Arguments("docs//a.txt")]
+    [Arguments("")]
+    public async Task Path_TraversalOrMalformed_IsRejected(string value)
+    {
+        _ = await Assert.That(AssetPath.TryCreate(value, out _)).IsFalse();
+        _ = await Assert.That(() => new AssetPath(value)).Throws<InvalidAssetPathException>();
+    }
+
+    [Test]
+    public async Task Path_DifferingOnlyInCase_AreDistinctAssets()
+    {
+        var store = CreateStore();
+        _ = await SaveAsync(store, "docs/a.txt", "lower", Text);
+        _ = await SaveAsync(store, "docs/A.txt", "upper", Text);
+
+        _ = await Assert.That(await ReadAsync(store, new AssetPath("docs/a.txt"))).IsEqualTo("lower");
+        _ = await Assert.That(await ReadAsync(store, new AssetPath("docs/A.txt"))).IsEqualTo("upper");
+    }
+
+    private static ValueTask<AssetInfo> SaveAsync(
+        IAssetStore store,
+        string path,
+        string content,
+        string contentType,
+        AssetVersion? expected = null
+    ) =>
+        store.SaveAsync(
+            new AssetPath(path),
+            new MemoryStream(Encoding.UTF8.GetBytes(content)),
+            contentType,
+            expected,
+            default
+        );
+
+    private static async Task<string> ReadAsync(IAssetStore store, AssetPath path)
+    {
+        var handle = await store.GetAsync(path, default);
+        await using var stream = await handle!.OpenReadAsync(default);
+        return await ReadAllAsync(stream, default);
+    }
+
+    private static async Task<string> ReadAllAsync(Stream stream, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
+        return await reader.ReadToEndAsync(ct);
+    }
+
+    private static string[] Paths(PagedResult<AssetInfo> result) => [.. result.Items.Select(i => i.Path.Value).Order()];
+
+    private static async Task SeedAsync(IAssetStore store)
+    {
+        _ = await SaveAsync(store, "docs/a.txt", "a", Text);
+        _ = await SaveAsync(store, "docs/b.txt", "b", Text);
+        _ = await SaveAsync(store, "img/a.png", "c", Png);
+        _ = await SaveAsync(store, "img/b.png", "d", Png);
+    }
+}
