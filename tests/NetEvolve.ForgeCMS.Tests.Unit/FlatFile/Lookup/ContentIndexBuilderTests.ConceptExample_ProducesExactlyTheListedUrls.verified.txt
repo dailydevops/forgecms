@@ -1,0 +1,121 @@
+﻿{
+  pages: [
+    {
+      Route: /,
+      Path: {
+        Value: pages/index.md
+      },
+      Title: pages,
+      IsDraft: false
+    },
+    {
+      Route: /about,
+      Path: {
+        Value: pages/about.md
+      },
+      Title: About,
+      IsDraft: false
+    },
+    {
+      Route: /docs,
+      Kind: SectionOverview,
+      Path: {
+        Value: pages/docs/_index.md
+      },
+      Title: Documentation,
+      IsDraft: false,
+      Metadata: {
+        cascade: {
+          showToc: true
+        },
+        title: Documentation
+      },
+      Section: {
+        Path: {
+          Value: pages/docs/_index.md
+        },
+        FrontMatter: {
+          cascade: {
+            showToc: true
+          },
+          title: Documentation
+        },
+        Body: body of docs/_index.md
+      }
+    },
+    {
+      Route: /docs/configuration,
+      Path: {
+        Value: pages/docs/configuration.md
+      },
+      Title: Configuration,
+      IsDraft: false,
+      Metadata: {
+        showToc: true
+      },
+      Section: {
+        Path: {
+          Value: pages/docs/_index.md
+        },
+        FrontMatter: {
+          cascade: {
+            showToc: true
+          },
+          title: Documentation
+        },
+        Body: body of docs/_index.md
+      }
+    },
+    {
+      Route: /docs/getting-started,
+      Path: {
+        Value: pages/docs/getting-started/index.md
+      },
+      Title: Getting started,
+      IsDraft: false,
+      Metadata: {
+        showToc: true
+      },
+      Section: {
+        Path: {
+          Value: pages/docs/_index.md
+        },
+        FrontMatter: {
+          cascade: {
+            showToc: true
+          },
+          title: Documentation
+        },
+        Body: body of docs/_index.md
+      }
+    },
+    {
+      Route: /docs/getting-started/diagram.png,
+      Kind: PageAsset,
+      Path: {
+        Value: pages/docs/getting-started/diagram.png
+      },
+      Title: diagram.png,
+      IsDraft: false
+    }
+  ],
+  posts: [
+    {
+      Route: /posts,
+      Kind: SectionOverview,
+      Path: {
+        Value: posts
+      },
+      Title: posts,
+      IsDraft: false
+    },
+    {
+      Route: /posts/release-1-0,
+      Path: {
+        Value: posts/2027/2027-01-15-release-1-0.md
+      },
+      Title: Release 1 0,
+      IsDraft: false
+    }
+  ]
+}
