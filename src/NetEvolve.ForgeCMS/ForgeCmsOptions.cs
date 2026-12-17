@@ -29,7 +29,9 @@ public sealed class ForgeCmsOptions
     /// Gets the request path prefixes of the host (for example <c>/api</c>) that ForgeCMS never renders, in addition to the
     /// fixed <c>/media</c>, <c>/_framework</c>, <c>/_content</c> and <c>/_blazor</c>. An entry starts with <c>/</c>, has no
     /// trailing slash and is not the root; an invalid entry is ignored with a warning. Prefixes are compared per segment and
-    /// case-insensitively. The admin area needs no entry.
+    /// case-insensitively. The admin area needs no entry. At most 64 entries of at most 2048 characters are accepted, no
+    /// entry contains <c>//</c>, <c>?</c> or <c>#</c>. The list is read once when the host starts; a later change has no effect.
+    /// A permalink at or below such a prefix is ignored like any invalid permalink (see <c>ReservedPrefixSet</c>).
     /// </summary>
     public IList<string> ReservedPrefixes { get; } = [];
 
