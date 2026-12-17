@@ -1,0 +1,30 @@
+@inherits PostList
+@{
+    var previous = ThemeAddress.Href(Model.PreviousPageUrl);
+    var next = ThemeAddress.Href(Model.NextPageUrl);
+}
+<section class="forge-list">
+    <h1>@Model.Title</h1>
+    @if (Model.Intro is not null)
+    {
+        <div class="forge-content">@Model.Intro</div>
+    }
+    @foreach (var post in Model.Posts)
+    {
+        <ForgeTemplate Slot="typeof(PostCard)" Model="post" />
+    }
+    @if (Model.PageCount > 1)
+    {
+        <nav class="forge-pager" aria-label="Pagination">
+            @if (previous is not null)
+            {
+                <a rel="prev" href="@previous">Previous</a>
+            }
+            <span>Page @Model.Page of @Model.PageCount</span>
+            @if (next is not null)
+            {
+                <a rel="next" href="@next">Next</a>
+            }
+        </nav>
+    }
+</section>
