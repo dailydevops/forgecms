@@ -44,6 +44,11 @@ internal sealed class FlatFileOptionsValidator(IServiceProvider services) : IVal
             failures.Add("WatchDebounce must not be negative.");
         }
 
+        if (options.MaxAssetBytes < 1)
+        {
+            failures.Add("MaxAssetBytes must be at least 1.");
+        }
+
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 
