@@ -62,6 +62,23 @@ public class FlatFileDiagnosticsTests
     }
 
     [Test]
+    public async Task PermalinkBelowAHostReservedPrefix_YieldsOneWarningNamingFileAndPermalink()
+    {
+        using var fixture = new FlatFileFixture(OneCollection)
+        {
+            Reserved = new NetEvolve.ForgeCMS.Abstractions.Routing.ReservedPrefixSet(["/api"]),
+        };
+        fixture.Write("docs/a.md", "---\ntitle: T\npermalink: /api/landing\n---\nbody\n");
+
+        var entries = Diagnostics(fixture).GetEntries("docs/a.md");
+
+        _ = await Assert.That(entries.Count).IsEqualTo(1);
+        _ = await Assert.That(entries[0].Code).IsEqualTo(ContentDiagnosticCodes.InvalidPermalink);
+        _ = await Assert.That(entries[0].Message).Contains("/api/landing");
+        _ = await Assert.That(entries[0].SourcePath).IsEqualTo("docs/a.md");
+    }
+
+    [Test]
     public async Task InvalidFrontMatter_Fixed_DisappearsAfterRebuild()
     {
         using var fixture = new FlatFileFixture(OneCollection);

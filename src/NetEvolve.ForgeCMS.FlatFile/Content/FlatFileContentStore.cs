@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
 /// Stores content items as Markdown files with YAML front matter below the content root. The index holds the front
@@ -19,6 +20,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
     private readonly int _parallelism;
     private readonly ILogger<FlatFileContentStore> _logger;
     private readonly IContentDiagnosticsSink? _sink;
+    private readonly ReservedPrefixSet? _reserved;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile ContentIndex _index = ContentIndex.Empty;
 
@@ -28,12 +30,14 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
     /// <param name="options">The options.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="sink">The diagnostics sink, or <see langword="null"/> when none is registered; the store then only logs.</param>
+    /// <param name="reserved">The reserved prefixes the core registers; <see langword="null"/> means only the fixed ones.</param>
     public FlatFileContentStore(
         PathGuard guard,
         ISiteConfigurationProvider configuration,
         IOptions<FlatFileOptions> options,
         ILogger<FlatFileContentStore> logger,
-        IContentDiagnosticsSink? sink = null
+        IContentDiagnosticsSink? sink = null,
+        ReservedPrefixSet? reserved = null
     )
     {
         ArgumentNullException.ThrowIfNull(guard);
@@ -46,6 +50,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         _parallelism = options.Value.MaxDegreeOfParallelism;
         _logger = logger;
         _sink = sink;
+        _reserved = reserved;
         _ = Rebuild();
     }
 
@@ -240,7 +245,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         _gate.Wait();
         try
         {
-            var next = ContentIndex.Build(_guard, _configuration.Current, _parallelism, _index);
+            var next = ContentIndex.Build(_guard, _configuration.Current, _parallelism, _index, _reserved);
             _index = next;
             foreach (var d in next.Diagnostics)
             {

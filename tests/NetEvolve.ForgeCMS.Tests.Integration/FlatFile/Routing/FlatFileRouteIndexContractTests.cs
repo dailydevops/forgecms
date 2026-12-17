@@ -16,6 +16,7 @@ public sealed class FlatFileRouteIndexContractTests : RouteIndexContractTests, I
     protected override ValueTask<IContentRouteIndex> CreateAsync(
         IReadOnlyList<RouteSeedSource> collections,
         IReadOnlyList<RouteSeedFile> files,
+        ReservedPrefixSet reserved,
         CancellationToken ct
     )
     {
@@ -33,6 +34,7 @@ public sealed class FlatFileRouteIndexContractTests : RouteIndexContractTests, I
                 )
         );
         _fixtures.Add(fixture);
+        fixture.Reserved = reserved;
         foreach (var file in files)
         {
             // JSON is a valid YAML flow mapping, so it serializes the nested front matter exactly.

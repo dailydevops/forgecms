@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
 using System.Globalization;
 using System.Text;
 using System.Text.Unicode;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
 /// Validates the <c>permalink</c> front matter value. A permalink is untrusted input and becomes a redirect
@@ -13,12 +14,11 @@ internal static class PermalinkRules
     /// <summary>The longest accepted permalink, the same limit as for request paths.</summary>
     internal const int MaxLength = 2048;
 
-    private static readonly string[] Reserved = ["media", "_framework", "_content", "_blazor", "_forgecms"];
-
     /// <summary>Checks a permalink value.</summary>
     /// <param name="value">The front matter value.</param>
+    /// <param name="reserved">The reserved prefixes (fixed and host); <see langword="null"/> means only the fixed ones.</param>
     /// <returns>The reason why the value is invalid, or <see langword="null"/> when it is valid.</returns>
-    internal static string? Check(object? value)
+    internal static string? Check(object? value, ReservedPrefixSet? reserved = null)
     {
         if (value is not string s)
         {
@@ -78,7 +78,7 @@ internal static class PermalinkRules
             return "it has a dot segment";
         }
 
-        return Reserved.Contains(segments[0], StringComparer.OrdinalIgnoreCase)
+        return (reserved ?? ReservedPrefixSet.Default).IsReserved(Normalize(s))
             ? "it lies below a reserved prefix"
             : null;
     }
