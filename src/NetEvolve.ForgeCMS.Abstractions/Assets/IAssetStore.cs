@@ -9,22 +9,41 @@ public interface IAssetStore
     /// <param name="path">The asset path.</param>
     /// <param name="ct">The cancellation token.</param>
     /// <returns>The handle, or <see langword="null"/> when the asset does not exist.</returns>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is uninitialized (<see langword="default"/>).</exception>
     ValueTask<AssetHandle?> GetAsync(AssetPath path, CancellationToken ct);
 
-    /// <summary>Lists assets.</summary>
+    /// <summary>
+    /// Lists assets, ordered by path (ordinal, ascending), so paging is stable between calls.
+    /// A page beyond the last page returns empty items with the real <see cref="PagedResult{T}.TotalCount"/>
+    /// and the requested <see cref="PagedResult{T}.Page"/> and <see cref="PagedResult{T}.PageSize"/>.
+    /// </summary>
     /// <param name="query">The query.</param>
     /// <param name="ct">The cancellation token.</param>
     /// <returns>One page of asset metadata.</returns>
     ValueTask<PagedResult<AssetInfo>> ListAsync(AssetQuery query, CancellationToken ct);
 
-    /// <summary>Saves an asset.</summary>
+    /// <summary>
+    /// Saves an asset. The content is read from the current position of <paramref name="content"/> to its end;
+    /// the stream is neither rewound nor disposed, the caller owns it. Overwriting an existing asset keeps its
+    /// <see cref="AssetId"/>; only the version changes.
+    /// </summary>
     /// <param name="path">The asset path.</param>
     /// <param name="content">The content to store.</param>
     /// <param name="contentType">The media type.</param>
-    /// <param name="expectedVersion">The version the caller last read, or <see langword="null"/> for a new asset.</param>
+    /// <param name="expectedVersion">
+    /// The version the caller last read, or <see langword="null"/> for a new asset. A <see langword="null"/> value
+    /// on a path that already exists is a conflict.
+    /// </param>
     /// <param name="ct">The cancellation token.</param>
     /// <returns>The metadata of the saved asset with its new version.</returns>
-    /// <exception cref="AssetConflictException">The stored version differs from <paramref name="expectedVersion"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="path"/> is uninitialized (<see langword="default"/>), or <paramref name="contentType"/> is
+    /// <see langword="null"/>, empty or whitespace.
+    /// </exception>
+    /// <exception cref="AssetConflictException">
+    /// The stored version differs from <paramref name="expectedVersion"/>, or <paramref name="expectedVersion"/> is
+    /// <see langword="null"/> and the asset already exists.
+    /// </exception>
     /// <exception cref="AssetNotFoundException">The asset to update does not exist.</exception>
     ValueTask<AssetInfo> SaveAsync(
         AssetPath path,
@@ -38,6 +57,7 @@ public interface IAssetStore
     /// <param name="path">The asset path.</param>
     /// <param name="expectedVersion">The version the caller last read.</param>
     /// <param name="ct">The cancellation token.</param>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is uninitialized (<see langword="default"/>).</exception>
     /// <exception cref="AssetConflictException">The stored version differs from <paramref name="expectedVersion"/>.</exception>
     /// <exception cref="AssetNotFoundException">The asset does not exist.</exception>
     ValueTask DeleteAsync(AssetPath path, AssetVersion expectedVersion, CancellationToken ct);

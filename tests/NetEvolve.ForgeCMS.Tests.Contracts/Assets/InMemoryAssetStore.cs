@@ -5,7 +5,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>
 /// Thread-safe in-memory <see cref="IAssetStore"/> for tests. Versions are random GUID tokens.
-/// Listing is ordered by path (ordinal); the contract does not fix an order.
+/// Listing is ordered by path (ordinal ascending).
 /// </summary>
 public sealed class InMemoryAssetStore : IAssetStore
 {
@@ -16,6 +16,8 @@ public sealed class InMemoryAssetStore : IAssetStore
     public ValueTask<AssetHandle?> GetAsync(AssetPath path, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+
+        ArgumentException.ThrowIfNullOrEmpty(path.Value, nameof(path));
 
         lock (_gate)
         {
@@ -49,7 +51,11 @@ public sealed class InMemoryAssetStore : IAssetStore
                         (
                             query.PathPrefix is null
                             || i.Path.Value.StartsWith(query.PathPrefix, StringComparison.Ordinal)
-                        ) && (query.ContentType is null || i.ContentType == query.ContentType)
+                        )
+                        && (
+                            query.ContentType is null
+                            || string.Equals(i.ContentType, query.ContentType, StringComparison.OrdinalIgnoreCase)
+                        )
                     )
                     .OrderBy(i => i.Path.Value, StringComparer.Ordinal),
             ];
@@ -70,6 +76,7 @@ public sealed class InMemoryAssetStore : IAssetStore
     {
         ct.ThrowIfCancellationRequested();
 
+        ArgumentException.ThrowIfNullOrEmpty(path.Value, nameof(path));
         ArgumentNullException.ThrowIfNull(content);
         ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
 
@@ -109,6 +116,8 @@ public sealed class InMemoryAssetStore : IAssetStore
     public ValueTask DeleteAsync(AssetPath path, AssetVersion expectedVersion, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+
+        ArgumentException.ThrowIfNullOrEmpty(path.Value, nameof(path));
 
         lock (_gate)
         {

@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 using System.Text;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using TUnit.Assertions.Enums;
 
 /// <summary>
 /// Contract every <see cref="IAssetStore"/> implementation must pass. To run it against an implementation,
@@ -293,6 +294,145 @@ public abstract class AssetStoreContractTests
         var result = await store.ListAsync(new AssetQuery(10), default);
 
         _ = await Assert.That(Paths(result)).IsEquivalentTo(["docs/b.txt"]);
+    }
+
+    [Test]
+    public async Task List_ReturnsAssetsOrderedByPathOrdinalAscending()
+    {
+        var store = CreateStore();
+        _ = await SaveAsync(store, "b.txt", "1", Text);
+        _ = await SaveAsync(store, "a/z.txt", "2", Text);
+        _ = await SaveAsync(store, "B.txt", "3", Text);
+        _ = await SaveAsync(store, "a.txt", "4", Text);
+
+        var result = await store.ListAsync(new AssetQuery(10), default);
+
+        _ = await Assert
+            .That(result.Items.Select(i => i.Path.Value).ToArray())
+            .IsEquivalentTo(["B.txt", "a.txt", "a/z.txt", "b.txt"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task List_PageBeyondLast_ReturnsEmptyItemsWithRealTotalCount()
+    {
+        var store = CreateStore();
+        await SeedAsync(store);
+
+        var result = await store.ListAsync(new AssetQuery(3, Page: 5), default);
+
+        _ = await Assert.That(result.Items).IsEmpty();
+        _ = await Assert.That(result.TotalCount).IsEqualTo(4);
+        _ = await Assert.That(result.Page).IsEqualTo(5);
+        _ = await Assert.That(result.PageSize).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task List_ContentType_IgnoresCase()
+    {
+        var store = CreateStore();
+        await SeedAsync(store);
+
+        var result = await store.ListAsync(new AssetQuery(10, ContentType: "IMAGE/PNG"), default);
+
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["img/a.png", "img/b.png"]);
+    }
+
+    [Test]
+    [Arguments("image")]
+    [Arguments("image/")]
+    [Arguments("image/*")]
+    [Arguments("image/pn")]
+    public async Task List_ContentType_IsNoPrefixMatchAndNoWildcard(string filter)
+    {
+        var store = CreateStore();
+        await SeedAsync(store);
+
+        var result = await store.ListAsync(new AssetQuery(10, ContentType: filter), default);
+
+        _ = await Assert.That(result.Items).IsEmpty();
+        _ = await Assert.That(result.TotalCount).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Save_NullExpectedVersionOnExistingPath_ThrowsConflictAndKeepsStoredAsset()
+    {
+        var store = CreateStore();
+        var first = await SaveAsync(store, "docs/a.txt", "one", Text);
+
+        _ = await Assert
+            .That(async () => await SaveAsync(store, "docs/a.txt", "other", Text))
+            .Throws<AssetConflictException>();
+        _ = await Assert.That(await ReadAsync(store, first.Path)).IsEqualTo("one");
+    }
+
+    [Test]
+    public async Task Save_Overwrite_KeepsAssetId()
+    {
+        var store = CreateStore();
+        var first = await SaveAsync(store, "docs/a.txt", "one", Text);
+
+        var second = await SaveAsync(store, "docs/a.txt", "two", Text, first.Version);
+
+        _ = await Assert.That(second.Id).IsEqualTo(first.Id);
+        _ = await Assert.That(second.Version).IsNotEqualTo(first.Version);
+    }
+
+    [Test]
+    public async Task Save_ReadsFromCurrentPosition_DoesNotRewindOrDisposeStream(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var store = CreateStore();
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes("skipped-kept"));
+        stream.Position = "skipped-".Length;
+
+        var saved = await store.SaveAsync(new AssetPath("docs/a.txt"), stream, Text, null, default);
+
+        _ = await Assert.That(saved.Length).IsEqualTo((long)"kept".Length);
+        _ = await Assert.That(await ReadAsync(store, saved.Path)).IsEqualTo("kept");
+        _ = await Assert.That(stream.Position).IsEqualTo(stream.Length);
+        _ = await Assert.That(stream.CanRead).IsTrue();
+    }
+
+    [Test]
+    public async Task Get_UninitializedPath_ThrowsArgumentException()
+    {
+        var store = CreateStore();
+
+        _ = await Assert.That(async () => await store.GetAsync(default, default)).Throws<ArgumentException>();
+    }
+
+    [Test]
+    public async Task Delete_UninitializedPath_ThrowsArgumentException()
+    {
+        var store = CreateStore();
+
+        _ = await Assert
+            .That(async () => await store.DeleteAsync(default, new AssetVersion("v1"), default))
+            .Throws<ArgumentException>();
+    }
+
+    [Test]
+    public async Task Save_UninitializedPath_ThrowsArgumentException()
+    {
+        var store = CreateStore();
+
+        _ = await Assert
+            .That(async () => await store.SaveAsync(default, new MemoryStream(), Text, null, default))
+            .Throws<ArgumentException>();
+    }
+
+    [Test]
+    [Arguments(null)]
+    [Arguments("")]
+    [Arguments("  ")]
+    public async Task Save_NullEmptyOrWhitespaceContentType_ThrowsArgumentException(string? contentType)
+    {
+        var store = CreateStore();
+
+        _ = await Assert
+            .That(async () => await SaveAsync(store, "docs/a.txt", "x", contentType!))
+            .Throws<ArgumentException>();
+        _ = await Assert.That(await store.GetAsync(new AssetPath("docs/a.txt"), default)).IsNull();
     }
 
     [Test]
