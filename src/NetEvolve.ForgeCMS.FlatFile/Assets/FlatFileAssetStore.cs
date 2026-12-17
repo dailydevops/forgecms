@@ -1,0 +1,515 @@
+namespace NetEvolve.ForgeCMS.FlatFile.Assets;
+
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.FlatFile.Content;
+using NetEvolve.ForgeCMS.FlatFile.Lookup;
+
+/// <summary>
+/// Stores assets as files below the content root. Writes and deletes are only possible below <c>media/</c>;
+/// page-local files beside an <c>index.md</c> are read and listed only. Every path goes through
+/// <see cref="PathGuard"/>. Markdown, YAML, companion files and dot-files are never addressable. The media type
+/// supplied on save must be on the allow-list (<see cref="AssetMediaTypes"/>) and is kept in a companion file
+/// <c>&lt;name&gt;.&lt;ext&gt;.meta.json</c>; without one the type comes from the extension.
+/// </summary>
+public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
+{
+    private const string MediaFolder = "media";
+    private const string MediaPrefix = MediaFolder + "/";
+    private const int MaxCompanionBytes = 4096;
+
+    private readonly PathGuard _guard;
+    private readonly ISiteConfigurationProvider _configuration;
+    private readonly long _maxBytes;
+    private readonly ILogger<FlatFileAssetStore> _logger;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private volatile HashSet<string> _pageAssets = [];
+
+    /// <summary>Initializes a new instance of the <see cref="FlatFileAssetStore"/> class and finds the page-local assets.</summary>
+    /// <param name="guard">The path guard of the content root.</param>
+    /// <param name="configuration">The site configuration that defines the collections.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="logger">The logger.</param>
+    public FlatFileAssetStore(
+        PathGuard guard,
+        ISiteConfigurationProvider configuration,
+        IOptions<FlatFileOptions> options,
+        ILogger<FlatFileAssetStore> logger
+    )
+    {
+        ArgumentNullException.ThrowIfNull(guard);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        _guard = guard;
+        _configuration = configuration;
+        _maxBytes = options.Value.MaxAssetBytes;
+        _logger = logger;
+        Rebuild();
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<AssetHandle?> GetAsync(AssetPath path, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        Require(path);
+
+        var relative = path.Value;
+        var media = relative.StartsWith(MediaPrefix, StringComparison.Ordinal);
+        if (AssetNames.IsForbidden(relative) || !(media || _pageAssets.Contains(relative)))
+        {
+            return null;
+        }
+
+        string full;
+        try
+        {
+            full = _guard.Resolve(relative);
+        }
+        catch (InvalidContentPathException ex)
+        {
+            Log(new(ContentDiagnostic.SymbolicLink, ex.Message, relative));
+            return null;
+        }
+
+        var file = new FileInfo(full);
+        if (!file.Exists)
+        {
+            return null;
+        }
+
+        var info = await InfoAsync(relative, file, media, ct).ConfigureAwait(false);
+        return new AssetHandle(info, _ =>
+            ValueTask.FromResult<Stream>(
+                new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true)
+            )
+        );
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<PagedResult<AssetInfo>> ListAsync(AssetQuery query, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(query);
+
+        var candidates = new List<(string Path, bool Media)>();
+        candidates.AddRange(ScanMedia().Select(p => (p, true)));
+        candidates.AddRange(_pageAssets.Select(p => (p, false)));
+
+        var matches = new List<(string Path, bool Media, string Type)>();
+        foreach (var (relative, media) in candidates.OrderBy(c => c.Path, StringComparer.Ordinal))
+        {
+            if (query.PathPrefix is not null && !relative.StartsWith(query.PathPrefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string full;
+            try
+            {
+                full = _guard.Resolve(relative);
+            }
+            catch (InvalidContentPathException ex)
+            {
+                Log(new(ContentDiagnostic.SymbolicLink, ex.Message, relative));
+                continue;
+            }
+
+            if (!File.Exists(full))
+            {
+                continue;
+            }
+
+            var type = TypeOf(relative, full, media);
+            if (query.ContentType is null || string.Equals(type, query.ContentType, StringComparison.OrdinalIgnoreCase))
+            {
+                matches.Add((relative, media, type));
+            }
+        }
+
+        var items = new List<AssetInfo>();
+        foreach (var (relative, _, type) in matches.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize))
+        {
+            var file = new FileInfo(_guard.Resolve(relative));
+            items.Add(await BuildInfoAsync(relative, file, type, ct).ConfigureAwait(false));
+        }
+
+        return new PagedResult<AssetInfo>(items, matches.Count, query.Page, query.PageSize);
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<AssetInfo> SaveAsync(
+        AssetPath path,
+        Stream content,
+        string contentType,
+        AssetVersion? expectedVersion,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        Require(path);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
+
+        if (!AssetMediaTypes.TryGetAllowed(contentType, out var type))
+        {
+            throw new ArgumentException($"The media type '{contentType}' is not allowed.", nameof(contentType));
+        }
+
+        var relative = path.Value;
+        var full = ResolveWritable(path);
+        var bytes = await ReadLimitedAsync(content, ct).ConfigureAwait(false);
+
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!File.Exists(full))
+            {
+                if (expectedVersion is not null)
+                {
+                    throw new AssetNotFoundException(path);
+                }
+            }
+            else if (
+                expectedVersion is null
+                || await VersionOfFileAsync(full, ct).ConfigureAwait(false) != expectedVersion.Value.Value
+            )
+            {
+                throw new AssetConflictException(path);
+            }
+
+            // Companion first: a crash between the two writes leaves no asset (new) or the old bytes with a
+            // type from the allow-list (overwrite), never an asset with an unlisted type.
+            var companion = full + AssetNames.CompanionSuffix;
+            var previous =
+                File.Exists(companion) && !PathGuard.IsLink(new FileInfo(companion))
+                    ? await File.ReadAllBytesAsync(companion, ct).ConfigureAwait(false)
+                    : null;
+            await AtomicFileWriter
+                .WriteAsync(companion, JsonSerializer.SerializeToUtf8Bytes(new { contentType = type }), ct)
+                .ConfigureAwait(false);
+            try
+            {
+                await AtomicFileWriter.WriteAsync(full, bytes, ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                if (previous is null)
+                {
+                    File.Delete(companion);
+                }
+                else
+                {
+                    await AtomicFileWriter
+                        .WriteAsync(companion, previous, CancellationToken.None)
+                        .ConfigureAwait(false);
+                }
+
+                throw;
+            }
+
+            return await BuildInfoAsync(relative, new FileInfo(full), type, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = _gate.Release();
+        }
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DeleteAsync(AssetPath path, AssetVersion expectedVersion, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        Require(path);
+
+        var full = ResolveWritable(path);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!File.Exists(full))
+            {
+                throw new AssetNotFoundException(path);
+            }
+
+            if (await VersionOfFileAsync(full, ct).ConfigureAwait(false) != expectedVersion.Value)
+            {
+                throw new AssetConflictException(path);
+            }
+
+            File.Delete(full);
+            File.Delete(full + AssetNames.CompanionSuffix);
+        }
+        finally
+        {
+            _ = _gate.Release();
+        }
+    }
+
+    /// <summary>Releases the write lock.</summary>
+    public void Dispose() => _gate.Dispose();
+
+    /// <summary>
+    /// Scans the collection folders again for page-local assets (non-Markdown files directly beside an
+    /// <c>index.md</c>, as defined by the page lookup). Used by the file watcher (WP-112).
+    /// </summary>
+    internal void Rebuild()
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        var diagnostics = new ConcurrentBag<ContentDiagnostic>();
+        var configuration = _configuration.Current;
+        foreach (var collection in configuration.Collections)
+        {
+            try
+            {
+                var folder = _guard.Resolve(collection.Folder);
+                if (!Directory.Exists(folder))
+                {
+                    continue;
+                }
+
+                var files = new List<string>();
+                var assets = new List<string>();
+                ContentIndex.Walk(
+                    new DirectoryInfo(folder),
+                    collection.Folder,
+                    configuration,
+                    collection,
+                    files,
+                    assets,
+                    diagnostics
+                );
+                var prefix = collection.Folder + "/";
+                var lookup = files
+                    .Select(f => new LookupFile(f[prefix.Length..], new Dictionary<string, object?>()))
+                    .Concat(assets.Select(a => new LookupFile(a[prefix.Length..])));
+                foreach (var entry in ContentIndexBuilder.Build(collection, lookup).Entries)
+                {
+                    if (entry.Kind == LookupEntryKind.PageAsset && !AssetNames.IsForbidden(entry.Path.Value))
+                    {
+                        _ = found.Add(entry.Path.Value);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is InvalidContentPathException or IOException or UnauthorizedAccessException)
+            {
+                Log(new(ContentDiagnostic.Unreadable, ex.Message, collection.Folder));
+            }
+        }
+
+        foreach (var d in diagnostics)
+        {
+            Log(d);
+        }
+
+        _pageAssets = found;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Asset problem {Code} in '{Path}': {Reason}")]
+    private static partial void LogDiagnostic(ILogger logger, string code, string path, string reason);
+
+    private static void Require(AssetPath path)
+    {
+        if (path.Value is null)
+        {
+            throw new ArgumentException("The asset path is not initialized.", nameof(path));
+        }
+    }
+
+    private void Log(ContentDiagnostic d) => LogDiagnostic(_logger, d.Code, d.Path, d.Message);
+
+    // Writes and deletes: only below media/, never a forbidden name, never through a link.
+    private string ResolveWritable(AssetPath path)
+    {
+        var relative = path.Value;
+        if (!relative.StartsWith(MediaPrefix, StringComparison.Ordinal) || AssetNames.IsForbidden(relative))
+        {
+            throw new InvalidAssetPathException(relative, "Assets can only be written below 'media/'.");
+        }
+
+        try
+        {
+            return _guard.Resolve(relative);
+        }
+        catch (InvalidContentPathException ex)
+        {
+            throw new InvalidAssetPathException(relative, ex.Message);
+        }
+    }
+
+    // The limit is enforced while copying; Stream.Length is not trusted. Nothing touches the disk before it holds.
+    private async Task<byte[]> ReadLimitedAsync(Stream content, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await content.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+        {
+            if (buffer.Length + read > _maxBytes)
+            {
+                throw new ArgumentException($"The asset exceeds the limit of {_maxBytes} bytes.", nameof(content));
+            }
+
+            await buffer.WriteAsync(chunk.AsMemory(0, read), ct).ConfigureAwait(false);
+        }
+
+        return buffer.ToArray();
+    }
+
+    private static async Task<string> VersionOfFileAsync(string full, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
+        await using var _ = stream.ConfigureAwait(false);
+        return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false));
+    }
+
+    private ValueTask<AssetInfo> InfoAsync(string relative, FileInfo file, bool media, CancellationToken ct) =>
+        BuildInfoAsync(relative, file, TypeOf(relative, file.FullName, media), ct);
+
+    private static async ValueTask<AssetInfo> BuildInfoAsync(
+        string relative,
+        FileInfo file,
+        string type,
+        CancellationToken ct
+    ) =>
+        new()
+        {
+            // Paths of assets and content never collide (content is .md), so the id scheme of the content store is shared.
+            Id = new AssetId(ContentIndex.DeriveId(relative)),
+            Path = new AssetPath(relative),
+            ContentType = type,
+            Length = file.Length,
+            Version = new AssetVersion(await VersionOfFileAsync(file.FullName, ct).ConfigureAwait(false)),
+            LastModified = new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero),
+        };
+
+    // Below media/ the companion file wins when it is valid and allowed; everything else falls back to the extension.
+    private string TypeOf(string relative, string full, bool media)
+    {
+        if (media)
+        {
+            var companion = new FileInfo(full + AssetNames.CompanionSuffix);
+            if (companion.Exists)
+            {
+                var type = ReadCompanion(companion, relative);
+                if (type is not null)
+                {
+                    return type;
+                }
+            }
+        }
+
+        return AssetMediaTypes.FromExtension(relative);
+    }
+
+    private string? ReadCompanion(FileInfo companion, string relative)
+    {
+        var path = relative + AssetNames.CompanionSuffix;
+        if (PathGuard.IsLink(companion))
+        {
+            Log(new(ContentDiagnostic.SymbolicLink, $"'{path}' is a symbolic link and is ignored.", path));
+            return null;
+        }
+
+        if (companion.Length > MaxCompanionBytes)
+        {
+            Log(
+                new(AssetDiagnosticCodes.InvalidCompanion, $"'{path}' is larger than {MaxCompanionBytes} bytes.", path)
+            );
+            return null;
+        }
+
+        string? declared;
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(companion.FullName));
+            declared =
+                document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("contentType", out var value)
+                && value.ValueKind == JsonValueKind.String
+                    ? value.GetString()
+                    : null;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            Log(new(AssetDiagnosticCodes.InvalidCompanion, $"'{path}' cannot be read: {ex.Message}", path));
+            return null;
+        }
+
+        if (declared is null)
+        {
+            Log(new(AssetDiagnosticCodes.InvalidCompanion, $"'{path}' has no 'contentType' string.", path));
+            return null;
+        }
+
+        if (!AssetMediaTypes.TryGetAllowed(declared, out var allowed))
+        {
+            Log(
+                new(
+                    AssetDiagnosticCodes.DisallowedMediaType,
+                    $"'{path}' names the media type '{declared}', which is not allowed.",
+                    path
+                )
+            );
+            return null;
+        }
+
+        return allowed;
+    }
+
+    // Files below media/ without hidden entries, links and forbidden names; links are reported.
+    private List<string> ScanMedia()
+    {
+        var result = new List<string>();
+        string root;
+        try
+        {
+            root = _guard.Resolve(MediaFolder);
+        }
+        catch (InvalidContentPathException ex)
+        {
+            Log(new(ContentDiagnostic.SymbolicLink, ex.Message, MediaFolder));
+            return result;
+        }
+
+        if (Directory.Exists(root))
+        {
+            Walk(new DirectoryInfo(root), MediaFolder, result);
+        }
+
+        return result;
+    }
+
+    private void Walk(DirectoryInfo directory, string relative, List<string> result)
+    {
+        foreach (var entry in directory.EnumerateFileSystemInfos())
+        {
+            var path = relative + "/" + entry.Name;
+            if (entry.Name[0] == '.')
+            {
+                continue;
+            }
+
+            if (PathGuard.IsLink(entry))
+            {
+                Log(new(ContentDiagnostic.SymbolicLink, $"'{path}' is a symbolic link and is ignored.", path));
+            }
+            else if (entry is DirectoryInfo child)
+            {
+                Walk(child, path, result);
+            }
+            else if (!AssetNames.IsForbidden(path) && AssetPath.TryCreate(path, out _))
+            {
+                result.Add(path);
+            }
+        }
+    }
+}

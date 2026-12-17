@@ -4,10 +4,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.FlatFile.Assets;
 using NetEvolve.ForgeCMS.FlatFile.Configuration;
 using NetEvolve.ForgeCMS.FlatFile.Routing;
 
@@ -56,6 +58,7 @@ public static class FlatFileBuilderExtensions
         services.TryAddSingleton<ISiteConfigurationProvider>(sp => sp.GetRequiredService<SiteConfigurationLoader>());
         services.TryAddSingleton<FlatFileContentStore>();
         services.TryAddSingleton<IContentStore>(sp => sp.GetRequiredService<FlatFileContentStore>());
+        services.TryAddSingleton<IAssetStore, FlatFileAssetStore>();
         services.TryAddSingleton<FlatFileContentRouteIndex>();
         services.TryAddSingleton<IContentRouteIndex>(sp => sp.GetRequiredService<FlatFileContentRouteIndex>());
         return builder;

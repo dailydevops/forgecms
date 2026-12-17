@@ -14,4 +14,7 @@ public sealed class FlatFileOptions
 
     /// <summary>Gets or sets the maximum number of files read in parallel while the index is built.</summary>
     public int MaxDegreeOfParallelism { get; set; } = Environment.ProcessorCount;
+
+    /// <summary>Gets or sets the maximum size in bytes of one asset written through the asset store. The default is 10 MB.</summary>
+    public long MaxAssetBytes { get; set; } = 10 * 1024 * 1024;
 }
