@@ -23,6 +23,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly ISiteConfigurationProvider _configuration;
     private readonly int _parallelism;
     private readonly ILogger<FlatFileContentRouteIndex> _logger;
+    private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
+        new Dictionary<string, (FrontMatterDocument, string)>();
     private volatile RouteTable _table = new([], [], []);
 
     /// <summary>Initializes a new instance of the <see cref="FlatFileContentRouteIndex"/> class and builds the route table.</summary>
@@ -84,7 +86,9 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     {
         try
         {
-            _table = Build();
+            var kept = new Dictionary<string, (FrontMatterDocument, string)>(StringComparer.Ordinal);
+            _table = Build(kept);
+            _parsed = kept;
             return true;
         }
         catch (Exception ex)
@@ -112,13 +116,13 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
 
     private static string DirOf(string path) => path[..path.LastIndexOf('/', StringComparison.Ordinal)];
 
-    private RouteTable Build()
+    private RouteTable Build(Dictionary<string, (FrontMatterDocument, string)> kept)
     {
         var configuration = _configuration.Current;
         var claims = new List<Claim>();
         foreach (var collection in configuration.Collections)
         {
-            claims.AddRange(Claims(configuration, collection));
+            claims.AddRange(Claims(configuration, collection, kept));
         }
 
         var routes = new Dictionary<string, RouteResolution>(StringComparer.Ordinal);
@@ -208,7 +212,11 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         Dictionary<string, string> Overviews
     );
 
-    private List<Claim> Claims(SiteConfiguration configuration, CollectionDefinition collection)
+    private List<Claim> Claims(
+        SiteConfiguration configuration,
+        CollectionDefinition collection,
+        Dictionary<string, (FrontMatterDocument, string)> kept
+    )
     {
         string folder;
         try
@@ -241,8 +249,13 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             StringComparer.Ordinal
         );
         _ = Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = _parallelism }, path =>
-            ContentIndex.Read(_guard, path, parsed, ignored)
+            ContentIndex.Read(_guard, path, parsed, ignored, _parsed)
         );
+
+        foreach (var (path, (document, version)) in parsed)
+        {
+            kept[path] = (ContentIndex.Retain(path, document), version);
+        }
 
         var prefix = collection.Folder + "/";
         var lookup = parsed
