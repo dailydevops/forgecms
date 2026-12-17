@@ -1,0 +1,333 @@
+namespace NetEvolve.ForgeCMS.FlatFile.Content;
+
+using System.Text;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+
+/// <summary>
+/// Stores content items as Markdown files with YAML front matter below the content root. The index holds the front
+/// matter of all files; the body is read lazily by <see cref="GetAsync"/>, so <see cref="QueryAsync"/> returns items
+/// with an empty <see cref="ContentItem.Body"/>. Every path is resolved through <see cref="PathGuard"/>.
+/// </summary>
+public sealed partial class FlatFileContentStore : IContentStore, IDisposable
+{
+    private readonly PathGuard _guard;
+    private readonly ISiteConfigurationProvider _configuration;
+    private readonly int _parallelism;
+    private readonly ILogger<FlatFileContentStore> _logger;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private volatile ContentIndex _index = ContentIndex.Empty;
+
+    /// <summary>Initializes a new instance of the <see cref="FlatFileContentStore"/> class and builds the index.</summary>
+    /// <param name="guard">The path guard of the content root.</param>
+    /// <param name="configuration">The site configuration that defines the collections.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="logger">The logger.</param>
+    public FlatFileContentStore(
+        PathGuard guard,
+        ISiteConfigurationProvider configuration,
+        IOptions<FlatFileOptions> options,
+        ILogger<FlatFileContentStore> logger
+    )
+    {
+        ArgumentNullException.ThrowIfNull(guard);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        _guard = guard;
+        _configuration = configuration;
+        _parallelism = options.Value.MaxDegreeOfParallelism;
+        _logger = logger;
+        _ = Rebuild();
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<ContentItem?> GetAsync(ContentPath path, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var relative = path.Value;
+        if (!IsContentPath(relative))
+        {
+            return null;
+        }
+
+        var full = _guard.Resolve(relative);
+        if (!_index.Items.TryGetValue(relative, out var indexed))
+        {
+            return null;
+        }
+
+        try
+        {
+            var bytes = await File.ReadAllBytesAsync(full, ct).ConfigureAwait(false);
+            return ContentIndex.ToItem(relative, indexed.Collection, bytes, withBody: true, indexed.Title);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+        catch (FrontMatterException ex)
+        {
+            LogDiagnostic(_logger, ContentDiagnostic.InvalidFrontMatter, relative, ex.Line, ex.Column, ex.Message);
+            return null;
+        }
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<PagedResult<ContentItem>> QueryAsync(ContentQuery query, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(query);
+
+        var matches = _index
+            .Items.Values.Where(i => i.Collection == query.Collection && (query.IncludeDrafts || !i.Draft))
+            .ToList();
+        var items = Sort(matches, query.Sort).Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToList();
+        return ValueTask.FromResult(new PagedResult<ContentItem>(items, matches.Count, query.Page, query.PageSize));
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<ContentItem> SaveAsync(
+        ContentItem item,
+        ContentVersion? expectedVersion,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(item);
+
+        if (item.Version != expectedVersion)
+        {
+            throw new ArgumentException("item.Version must equal expectedVersion.", nameof(item));
+        }
+
+        var relative = item.Path.Value;
+        RequireContentPath(relative);
+        var collection = CollectionOf(relative)
+            ?? throw new ArgumentException($"'{relative}' is not inside a collection folder.", nameof(item));
+        if (collection.Name != item.Collection)
+        {
+            throw new ArgumentException(
+                $"'{relative}' belongs to the collection '{collection.Name}', not '{item.Collection}'.",
+                nameof(item)
+            );
+        }
+
+        var full = _guard.Resolve(relative);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!File.Exists(full))
+            {
+                if (expectedVersion is not null)
+                {
+                    throw new ContentNotFoundException(item.Path);
+                }
+            }
+            else if (
+                expectedVersion is null
+                || ContentIndex.VersionOf(await File.ReadAllBytesAsync(full, ct).ConfigureAwait(false))
+                    != expectedVersion.Value.Value
+            )
+            {
+                throw new ContentConflictException(item.Path);
+            }
+
+            var bytes = Encoding.UTF8.GetBytes(FrontMatterWriter.Write(ToDocument(item)));
+            await AtomicFileWriter.WriteAsync(full, bytes, ct).ConfigureAwait(false);
+            var saved = item with
+            {
+                Collection = collection.Name,
+                Version = new ContentVersion(ContentIndex.VersionOf(bytes)),
+            };
+            _index = _index.With(saved with { Body = string.Empty });
+            return saved;
+        }
+        finally
+        {
+            _ = _gate.Release();
+        }
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DeleteAsync(ContentPath path, ContentVersion expectedVersion, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var relative = path.Value;
+        RequireContentPath(relative);
+        var full = _guard.Resolve(relative);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!File.Exists(full) || CollectionOf(relative) is null)
+            {
+                throw new ContentNotFoundException(path);
+            }
+
+            if (
+                ContentIndex.VersionOf(await File.ReadAllBytesAsync(full, ct).ConfigureAwait(false))
+                != expectedVersion.Value
+            )
+            {
+                throw new ContentConflictException(path);
+            }
+
+            File.Delete(full);
+            _index = _index.Without(relative);
+        }
+        finally
+        {
+            _ = _gate.Release();
+        }
+    }
+
+    /// <summary>Releases the write lock.</summary>
+    public void Dispose() => _gate.Dispose();
+
+    /// <summary>
+    /// Scans the content root again and swaps the snapshot. A failed rebuild keeps the old snapshot and logs the
+    /// failure. Used by the file watcher (WP-112).
+    /// </summary>
+    /// <returns><see langword="true"/> when the new snapshot was applied.</returns>
+    internal bool Rebuild()
+    {
+        _gate.Wait();
+        try
+        {
+            var next = ContentIndex.Build(_guard, _configuration.Current, _parallelism);
+            _index = next;
+            foreach (var d in next.Diagnostics)
+            {
+                LogDiagnostic(_logger, d.Code, d.Path, d.Line, d.Column, d.Message);
+            }
+
+            return true;
+        }
+        catch (Exception ex)
+            when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or AggregateException)
+        {
+            LogRebuildFailed(_logger, ex);
+            return false;
+        }
+        finally
+        {
+            _ = _gate.Release();
+        }
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Content problem {Code} in '{Path}' (line {Line}, column {Column}): {Reason}"
+    )]
+    private static partial void LogDiagnostic(
+        ILogger logger,
+        string code,
+        string path,
+        int? line,
+        int? column,
+        string reason
+    );
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Rebuilding the content index failed, keeping the old index.")]
+    private static partial void LogRebuildFailed(ILogger logger, Exception exception);
+
+    // Only lowercase .md files outside hidden folders are content.
+    private static bool IsContentPath(string path) =>
+        path.EndsWith(".md", StringComparison.Ordinal)
+        && path[0] != '.'
+        && !path.Contains("/.", StringComparison.Ordinal);
+
+    private static void RequireContentPath(string path)
+    {
+        if (!IsContentPath(path))
+        {
+            throw new InvalidContentPathException(path, "Only .md files outside hidden folders are content.");
+        }
+    }
+
+    private CollectionDefinition? CollectionOf(string path) =>
+        _configuration
+            .Current.Collections.Where(c => path.StartsWith(c.Folder + "/", StringComparison.Ordinal))
+            .OrderByDescending(c => c.Folder.Length)
+            .FirstOrDefault();
+
+    private static FrontMatterDocument ToDocument(ContentItem item)
+    {
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (item.Id.Value != ContentIndex.DeriveId(item.Path.Value))
+        {
+            values["id"] = item.Id.Value.ToString();
+        }
+
+        values["title"] = item.Title;
+        if (item.Date is { } date)
+        {
+            values["date"] = date;
+        }
+
+        if (item.Order is { } order)
+        {
+            values["order"] = order;
+        }
+
+        if (item.Draft)
+        {
+            values["draft"] = true;
+        }
+
+        var metadata = item
+            .Metadata.Where(p => p.Key is not ("id" or "title" or "date" or "order" or "draft"))
+            .ToList();
+        foreach (var (key, value) in metadata)
+        {
+            values[key] = value;
+        }
+
+        return new(
+            null,
+            item.Title,
+            item.Date,
+            item.Order,
+            item.Draft,
+            values,
+            metadata.ToDictionary(p => p.Key, p => p.Value),
+            item.Body
+        );
+    }
+
+    private static IEnumerable<ContentItem> Sort(List<ContentItem> items, ContentSort sort)
+    {
+        var descending = sort.Direction == SortDirection.Descending;
+
+        // Items without a value for the sort field come last in both directions.
+        var withValue = items.Where(i => HasValue(i, sort.Field));
+        var withoutValue = items
+            .Where(i => !HasValue(i, sort.Field))
+            .OrderBy(i => i.Path.Value, StringComparer.Ordinal);
+
+        var ordered = (sort.Field, descending) switch
+        {
+            (ContentSortField.Order, false) => withValue.OrderBy(i => i.Order),
+            (ContentSortField.Order, true) => withValue.OrderByDescending(i => i.Order),
+            (ContentSortField.Date, false) => withValue.OrderBy(i => i.Date),
+            (ContentSortField.Date, true) => withValue.OrderByDescending(i => i.Date),
+            (_, false) => withValue.OrderBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
+            (_, true) => withValue.OrderByDescending(i => i.Title, StringComparer.OrdinalIgnoreCase),
+        };
+
+        return ordered.ThenBy(i => i.Path.Value, StringComparer.Ordinal).Concat(withoutValue);
+    }
+
+    private static bool HasValue(ContentItem item, ContentSortField field) =>
+        field switch
+        {
+            ContentSortField.Order => item.Order is not null,
+            ContentSortField.Date => item.Date is not null,
+            _ => true,
+        };
+}

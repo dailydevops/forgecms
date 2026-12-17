@@ -1,0 +1,267 @@
+namespace NetEvolve.ForgeCMS.FlatFile.Content;
+
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.FlatFile.Lookup;
+
+/// <summary>
+/// Immutable snapshot of all content files: path to item without body (the body is read lazily), plus the
+/// diagnostics of the scan. The path to id map is what lets a store name the id of a deleted file.
+/// </summary>
+internal sealed class ContentIndex
+{
+    private static readonly Guid IdNamespace = new("5b0d3c1a-8f4e-4d6b-9a52-7e1c0f3b2d44");
+
+    private ContentIndex(IReadOnlyDictionary<string, ContentItem> items, IReadOnlyList<ContentDiagnostic> diagnostics)
+    {
+        Items = items;
+        Diagnostics = diagnostics;
+    }
+
+    public static ContentIndex Empty { get; } = new(new Dictionary<string, ContentItem>(), []);
+
+    public IReadOnlyDictionary<string, ContentItem> Items { get; }
+
+    public IReadOnlyList<ContentDiagnostic> Diagnostics { get; }
+
+    /// <summary>Derives the id of a file without <c>id</c> key: a name-based GUID over the content path (SHA-256).</summary>
+    public static Guid DeriveId(string path)
+    {
+        Span<byte> input = stackalloc byte[16 + Encoding.UTF8.GetMaxByteCount(path.Length)];
+        _ = IdNamespace.TryWriteBytes(input, bigEndian: true, out _);
+        var length = 16 + Encoding.UTF8.GetBytes(path, input[16..]);
+        Span<byte> hash = stackalloc byte[32];
+        _ = SHA256.HashData(input[..length], hash);
+        hash[6] = (byte)((hash[6] & 0x0F) | 0x80);
+        hash[8] = (byte)((hash[8] & 0x3F) | 0x80);
+        return new Guid(hash[..16], bigEndian: true);
+    }
+
+    public static string VersionOf(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+
+    /// <summary>Builds an item from the bytes of a file.</summary>
+    /// <exception cref="FrontMatterException">The front matter is invalid.</exception>
+    public static ContentItem ToItem(
+        string path,
+        string collection,
+        ReadOnlySpan<byte> bytes,
+        bool withBody,
+        string? fallbackTitle
+    ) =>
+        ToItem(
+            path,
+            collection,
+            FrontMatterReader.Read(Encoding.UTF8.GetString(bytes)),
+            VersionOf(bytes),
+            withBody,
+            fallbackTitle
+        );
+
+    public ContentIndex With(ContentItem item) =>
+        new(
+            new Dictionary<string, ContentItem>(Items, StringComparer.Ordinal) { [item.Path.Value] = item },
+            Diagnostics
+        );
+
+    public ContentIndex Without(string path)
+    {
+        var items = new Dictionary<string, ContentItem>(Items, StringComparer.Ordinal);
+        _ = items.Remove(path);
+        return new(items, Diagnostics);
+    }
+
+    /// <summary>Scans every collection folder. Files are read in parallel; broken files become diagnostics.</summary>
+    public static ContentIndex Build(PathGuard guard, SiteConfiguration configuration, int maxDegreeOfParallelism)
+    {
+        var diagnostics = new ConcurrentBag<ContentDiagnostic>();
+        var items = new Dictionary<string, ContentItem>(StringComparer.Ordinal);
+        var options = new ParallelOptions { MaxDegreeOfParallelism = maxDegreeOfParallelism };
+        foreach (var collection in configuration.Collections)
+        {
+            string folder;
+            try
+            {
+                folder = guard.Resolve(collection.Folder);
+            }
+            catch (InvalidContentPathException ex)
+            {
+                diagnostics.Add(new(ContentDiagnostic.SymbolicLink, ex.Message, collection.Folder));
+                continue;
+            }
+
+            if (!Directory.Exists(folder))
+            {
+                diagnostics.Add(
+                    new(
+                        ContentDiagnostic.MissingFolder,
+                        $"The collection folder '{collection.Folder}' does not exist.",
+                        collection.Folder
+                    )
+                );
+                continue;
+            }
+
+            var files = new List<string>();
+            Walk(new DirectoryInfo(folder), collection.Folder, configuration, collection, files, diagnostics);
+
+            var parsed = new ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)>(
+                StringComparer.Ordinal
+            );
+            _ = Parallel.ForEach(files, options, path => Read(guard, path, parsed, diagnostics));
+
+            var titles = DefaultTitles(collection, parsed, diagnostics);
+            foreach (var (path, (document, version)) in parsed)
+            {
+                items[path] = ToItem(
+                    path,
+                    collection.Name,
+                    document,
+                    version,
+                    withBody: false,
+                    titles.GetValueOrDefault(path)
+                );
+            }
+        }
+
+        return new(
+            items,
+            [.. diagnostics.OrderBy(d => d.Path, StringComparer.Ordinal).ThenBy(d => d.Code, StringComparer.Ordinal)]
+        );
+    }
+
+    private static ContentItem ToItem(
+        string path,
+        string collection,
+        FrontMatterDocument document,
+        string version,
+        bool withBody,
+        string? fallbackTitle
+    ) =>
+        new()
+        {
+            Id = new ContentId(document.Id ?? DeriveId(path)),
+            Collection = collection,
+            Path = new ContentPath(path),
+            Title = document.Title ?? fallbackTitle ?? System.IO.Path.GetFileNameWithoutExtension(path),
+            Date = document.Date,
+            Order = document.Order,
+            Draft = document.Draft,
+            Metadata = document.Metadata,
+            Body = withBody ? document.Body : string.Empty,
+            Version = new ContentVersion(version),
+        };
+
+    private static void Walk(
+        DirectoryInfo directory,
+        string relative,
+        SiteConfiguration configuration,
+        CollectionDefinition collection,
+        List<string> files,
+        ConcurrentBag<ContentDiagnostic> diagnostics
+    )
+    {
+        foreach (var entry in directory.EnumerateFileSystemInfos())
+        {
+            var path = relative + "/" + entry.Name;
+            if (entry.Name[0] == '.')
+            {
+                continue;
+            }
+
+            if (PathGuard.IsLink(entry))
+            {
+                diagnostics.Add(
+                    new(ContentDiagnostic.SymbolicLink, $"'{path}' is a symbolic link and is ignored.", path)
+                );
+            }
+            else if (entry is DirectoryInfo child)
+            {
+                // A folder that is the root of another collection belongs to that collection.
+                if (!configuration.Collections.Any(c => c != collection && c.Folder == path))
+                {
+                    Walk(child, path, configuration, collection, files, diagnostics);
+                }
+            }
+            else if (entry.Name.EndsWith(".md", StringComparison.Ordinal))
+            {
+                if (ContentPath.TryCreate(path, out _))
+                {
+                    files.Add(path);
+                }
+                else
+                {
+                    diagnostics.Add(new(ContentDiagnostic.InvalidPath, $"'{path}' is not a valid content path.", path));
+                }
+            }
+        }
+    }
+
+    private static void Read(
+        PathGuard guard,
+        string path,
+        ConcurrentDictionary<string, (FrontMatterDocument, string)> parsed,
+        ConcurrentBag<ContentDiagnostic> diagnostics
+    )
+    {
+        byte[] bytes;
+        try
+        {
+            bytes = File.ReadAllBytes(guard.Resolve(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            diagnostics.Add(new(ContentDiagnostic.Unreadable, $"'{path}' cannot be read: {ex.Message}", path));
+            return;
+        }
+
+        try
+        {
+            parsed[path] = (FrontMatterReader.Read(Encoding.UTF8.GetString(bytes)), VersionOf(bytes));
+        }
+        catch (FrontMatterException ex)
+        {
+            diagnostics.Add(
+                new(
+                    ContentDiagnostic.InvalidFrontMatter,
+                    $"'{path}' is skipped: {ex.Message}",
+                    path,
+                    ex.Line,
+                    ex.Column
+                )
+            );
+        }
+    }
+
+    // Files without a title get the default title of the page lookup; its warnings are reported too.
+    private static Dictionary<string, string> DefaultTitles(
+        CollectionDefinition collection,
+        ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)> parsed,
+        ConcurrentBag<ContentDiagnostic> diagnostics
+    )
+    {
+        var prefix = collection.Folder + "/";
+        try
+        {
+            var result = ContentIndexBuilder.Build(
+                collection,
+                parsed.Select(p => new LookupFile(p.Key[prefix.Length..], p.Value.Document.Values))
+            );
+            foreach (var warning in result.Warnings)
+            {
+                diagnostics.Add(new(warning.Code, warning.Message, prefix + warning.Path));
+            }
+
+            return result
+                .Entries.Where(e => e.Kind != LookupEntryKind.PageAsset)
+                .ToDictionary(e => e.Path.Value, e => e.Title, StringComparer.Ordinal);
+        }
+        catch (ContentIndexException ex)
+        {
+            diagnostics.Add(new(ContentDiagnostic.DuplicateRoute, ex.Message, prefix + ex.Files[0]));
+            return [];
+        }
+    }
+}
