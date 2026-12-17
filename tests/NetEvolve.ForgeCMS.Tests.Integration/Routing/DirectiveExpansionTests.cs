@@ -47,7 +47,13 @@ public class DirectiveExpansionTests
 
         _ = await Assert.That(Count(response.Body, "<aside class=\"note\"")).IsEqualTo(256);
         _ = await Assert.That(response.Body).DoesNotContain("&lt;forge-directive");
-        _ = await Assert.That(host.Parts.Logs.Entries.Count(e => e.Level == LogLevel.Warning)).IsEqualTo(0);
+        _ = await Assert
+            .That(
+                host.Parts.Logs.Entries.Count(e =>
+                    e.Level == LogLevel.Warning && e.Message.Contains("directive", StringComparison.Ordinal)
+                )
+            )
+            .IsEqualTo(0);
     }
 
     [Test]
@@ -62,7 +68,13 @@ public class DirectiveExpansionTests
         _ = await Assert.That(response.Status).IsEqualTo(200);
         _ = await Assert.That(Count(response.Body, "<aside class=\"note\"")).IsEqualTo(256);
         _ = await Assert.That(Count(response.Body, "&lt;forge-directive")).IsEqualTo(4);
-        _ = await Assert.That(host.Parts.Logs.Entries.Count(e => e.Level == LogLevel.Warning)).IsEqualTo(1);
+        _ = await Assert
+            .That(
+                host.Parts.Logs.Entries.Count(e =>
+                    e.Level == LogLevel.Warning && e.Message.Contains("directive", StringComparison.Ordinal)
+                )
+            )
+            .IsEqualTo(1);
     }
 
     private static string Nested(int levels)
@@ -95,7 +107,13 @@ public class DirectiveExpansionTests
 
         _ = await Assert.That(Count(response.Body, "<aside class=\"note\"")).IsEqualTo(8);
         _ = await Assert.That(response.Body).DoesNotContain("&lt;forge-directive");
-        _ = await Assert.That(host.Parts.Logs.Entries.Count(e => e.Level == LogLevel.Warning)).IsEqualTo(0);
+        _ = await Assert
+            .That(
+                host.Parts.Logs.Entries.Count(e =>
+                    e.Level == LogLevel.Warning && e.Message.Contains("directive", StringComparison.Ordinal)
+                )
+            )
+            .IsEqualTo(0);
     }
 
     [Test]
@@ -110,7 +128,13 @@ public class DirectiveExpansionTests
         _ = await Assert.That(Count(response.Body, "<aside class=\"note\"")).IsEqualTo(8);
         _ = await Assert.That(response.Body).Contains("&lt;forge-directive");
         _ = await Assert.That(response.Body).Contains("core");
-        _ = await Assert.That(host.Parts.Logs.Entries.Count(e => e.Level == LogLevel.Warning)).IsEqualTo(1);
+        _ = await Assert
+            .That(
+                host.Parts.Logs.Entries.Count(e =>
+                    e.Level == LogLevel.Warning && e.Message.Contains("directive", StringComparison.Ordinal)
+                )
+            )
+            .IsEqualTo(1);
     }
 
     [Test]

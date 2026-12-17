@@ -27,9 +27,9 @@ internal sealed partial class ForgeCacheInvalidator(
         string[] tags;
         using (var scope = services.CreateScope())
         {
-            var site = scope.ServiceProvider.GetRequiredService<ISiteConfigurationProvider>().Current;
+            var site = scope.ServiceProvider.GetService<ISiteConfigurationProvider>()?.Current;
             var collection = site
-                .Collections.Where(c => path == c.Folder || path.StartsWith(c.Folder + "/", StringComparison.Ordinal))
+                ?.Collections.Where(c => path == c.Folder || path.StartsWith(c.Folder + "/", StringComparison.Ordinal))
                 .OrderByDescending(c => c.Folder.Length)
                 .FirstOrDefault();
             // Content outside every collection is not expected; clearing everything is the safe answer.

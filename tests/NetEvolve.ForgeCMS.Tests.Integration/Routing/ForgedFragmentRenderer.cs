@@ -9,6 +9,7 @@ public sealed class ForgedFragmentRenderer : IMarkdownRenderer
     /// <inheritdoc/>
     public ValueTask<string> RenderAsync(ContentItem item, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(item);
         return RenderAsync(item.Body, cancellationToken);
     }
