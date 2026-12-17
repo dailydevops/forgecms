@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.HotReload;
+using NetEvolve.ForgeCMS.Http;
 
 /// <summary>Maps the public ForgeCMS request path.</summary>
 public static class ForgeCmsEndpointRouteBuilderExtensions
@@ -29,6 +30,7 @@ public static class ForgeCmsEndpointRouteBuilderExtensions
                     .RequestServices.GetRequiredService<ForgeCmsEndpoint>()
                     .HandleAsync(context, context.RequestAborted)
             )
+            .WithMetadata(PageEndpointMarker.Instance)
             .WithDisplayName("ForgeCMS");
     }
 }

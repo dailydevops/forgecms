@@ -199,7 +199,7 @@ public partial class ThemeSecurityTests
             _ = await Assert.That(text).DoesNotContain("MarkupString").Because(file);
             _ = await Assert
                 .That(Regex.Count(text, "<script"))
-                .IsEqualTo(Regex.Count(text, "<script src=\"@\\(DefaultTheme.Assets\\)/"))
+                .IsEqualTo(Regex.Count(text, "<script src=\"@Asset\\(\""))
                 .Because(file);
         }
     }
