@@ -52,7 +52,7 @@ public class HighlightJsTests
 
         _ = await Assert
             .That(html)
-            .Contains("<script src=\"/_content/NetEvolve.ForgeCMS.Theme.Default/code.js\"></script></body>");
+            .Contains("<script src=\"/_content/NetEvolve.ForgeCMS.Theme.Default/code.js\" defer></script></body>");
         _ = await Assert.That(html).DoesNotContain("highlight.min.js");
     }
 }
