@@ -1,0 +1,34 @@
+# Data flow
+
+What ForgeCMS stores, what it sends, and what it sets in the browser. This page describes the packages of Milestone 1 and the sample host. Your own host adds whatever you add to it.
+
+## What is stored
+
+| Where | What | Notes |
+| --- | --- | --- |
+| The content root (files) | Pages as Markdown with front matter, `forgecms.yaml`, page-local files, `media/` | Read by the flat-file store. Written only by the admin (Markdown files) and by code that uses the asset store (below `media/` only). Writes are atomic. |
+| Memory of the process | The index of all content, rendered Markdown fragments, rendered pages, the diagnostics | In-process (`HybridCache` without a second level). The core registers no `IDistributedCache`; if your host registers one, HybridCache can use it as its second level, so decide that deliberately. The core writes nothing to disk for caching. |
+| The application log | Content problems with file paths, rejected addresses (cleaned of control characters), render errors | Paths come from your content. |
+| The host | The authentication cookie, the data protection keys | Not part of ForgeCMS. See [Security](security.md). |
+
+ForgeCMS has no database in Milestone 1 and keeps no visitor data of its own: no visitor accounts and no analytics.
+
+## What is sent
+
+- **To visitors**: HTML pages, the theme's static files, assets from the content root, and the response headers described in [Security](security.md). The default theme loads nothing from another origin: stylesheet, scripts and the syntax highlighter come from the site itself.
+- **To third parties**: nothing. The ForgeCMS packages make no outgoing HTTP request and contain no `HttpClient` use. External links in Markdown are never requested, not even by the link check.
+- **Telemetry**: only the sample host, through `aspire/ForgeCMS.ServiceDefaults`, sets up OpenTelemetry. It exports over OTLP **only** when the environment variable `OTEL_EXPORTER_OTLP_ENDPOINT` is set; otherwise nothing is sent. If you copy these defaults to your host, check what the sources named there (ASP.NET Core, Kestrel, `HttpClient`) put into traces, metrics and logs before you point them at a collector.
+- **In Development only**: a same-origin event stream (`/_forgecms/reload`) that tells the open browser tab to reload.
+
+## Cookies and browser storage
+
+| Name | Set by | When | Purpose |
+| --- | --- | --- | --- |
+| none | the ForgeCMS core | never | The core sets no cookie on public pages. Visiting the site does not set a cookie. |
+| `.AspNetCore.Antiforgery.*` | the admin (ASP.NET Core antiforgery) | on admin pages | Protects forms of the admin against cross-site requests. |
+| your authentication cookie | the host's authentication scheme | at sign-in | ForgeCMS does not write it. It must cover the whole site so the draft preview works, see [Security](security.md). |
+| `localStorage` key `forgecms-theme` | the default theme (`theme.js`) | when a visitor uses the light/dark toggle | Remembers `light` or `dark` in the visitor's browser. It is never sent to the server. |
+
+## Where untrusted data comes from
+
+Content files, the front matter, `forgecms.yaml` and uploaded assets are data that the operator or editors supply; treat them as untrusted. The code validates them where they enter: content paths, permalinks, request paths, URL schemes of Markdown links, media types of assets, and the CSS class names of the default theme. Raw HTML in Markdown is the deliberate exception, see [Security](security.md#raw-html-in-markdown).

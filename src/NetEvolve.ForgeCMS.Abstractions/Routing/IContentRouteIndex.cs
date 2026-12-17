@@ -14,7 +14,9 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// against the routes it serves. Every string that is not exactly such a route resolves to
 /// <see cref="RouteNotFound"/> without an exception. This includes empty strings, a missing leading slash, several
 /// trailing slashes, empty segments, <c>.</c> and <c>..</c> segments, backslashes, encoded sequences (they are literal
-/// characters), control characters and very long input.
+/// characters), control characters and very long input. The index does not cut the extra slashes; the request
+/// pipeline (<c>RouteResolver</c>) does that before it asks again: it answers <c>/about//</c> with a redirect to
+/// <c>/about</c> when the cut address exists and with not found otherwise.
 /// </para>
 /// <para>
 /// Canonical form: everything that is a folder ends with exactly one slash: a page from an <c>index.md</c>
@@ -54,8 +56,9 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// <c>/start//</c> is invalid), no empty segment, no
 /// <c>.</c> or <c>..</c> segment, no <c>?</c>, <c>#</c> or backslash, no control, format or white-space character,
 /// no percent-encoded sequence (<c>%</c> followed by two hex digits, any case; write the character itself) and does
-/// not start with a reserved prefix (<c>/media</c>, <c>/_framework</c>, <c>/_content</c>, <c>/_blazor</c>, compared
-/// per segment and case-insensitively). Because of these rules a permalink cannot name a host or a path outside the
+/// not start with a reserved prefix (<see cref="ReservedPrefixSet"/>: the fixed ones and the host's own, compared
+/// per segment and case-insensitively; an index resolves the set from the service provider and falls back to
+/// <see cref="ReservedPrefixSet.Default"/>). Because of these rules a permalink cannot name a host or a path outside the
 /// site. An invalid permalink is ignored with a warning naming file and value; the page stays at its derived
 /// address. For a page with a valid permalink, the permalink resolves to its <see cref="PageRoute"/> in the
 /// canonical form of the page (a page from an <c>index.md</c> is at <c>&lt;permalink&gt;/</c>) and the address derived

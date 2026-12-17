@@ -137,6 +137,15 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
             throw Fail(baseUrlNode, $"'{baseUrlText}' is not an absolute URL.");
         }
 
+        try
+        {
+            _ = new SiteConfiguration(title, baseUrl, []);
+        }
+        catch (ArgumentException ex)
+        {
+            throw Fail(baseUrlNode, $"'{baseUrlText}' is not valid: {ex.Message}", ex);
+        }
+
         var language = "en";
         if (siteValues.TryGetValue("language", out var languageEntry))
         {

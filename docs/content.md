@@ -1,0 +1,233 @@
+# Content
+
+Content is a folder tree of Markdown files below the content root. This page describes how files become addresses (page lookup), what front matter ForgeCMS reads, how permalinks, overviews and paging work, and how files that are not Markdown are served.
+
+The sample content in [`samples/ForgeCMS.Sample/content`](../samples/ForgeCMS.Sample/content) uses most of these rules.
+
+## Files and folders
+
+```text
+content/
+  forgecms.yaml            site and collections, see site-configuration.md
+  pages/                   a collection (folder: pages)
+    index.md               the start page: /
+    about.md               /about
+    docs/
+      _index.md            the section file of /docs/ (title, intro text, cascade)
+      configuration.md     /docs/configuration
+      getting-started/
+        index.md           /docs/getting-started/
+        diagram.png        page-local file: /docs/getting-started/diagram.png
+  posts/                   a collection (folder: posts)
+    2026/
+      2026-12-01-hello-forgecms.md      /posts/hello-forgecms
+  media/                   global assets: /media/...
+```
+
+- A file is part of a collection when it lies below the `folder` of that collection. A folder that is the root of another collection belongs to that other collection.
+- A name that starts with a dot is ignored, and so is every file below a folder that starts with a dot. A file whose name starts with `_` is ignored too, except `_index.md`.
+- Files and folders are read as UTF-8. The extension for pages is `.md`.
+- Symbolic links below the content root are not followed. They are ignored and reported (`SymbolicLink`). The content root itself may be a link; it is resolved once at start.
+
+## Page lookup
+
+The `urlPattern` of the collection turns a file into an address. The pattern has one placeholder.
+
+### `{path}` collections
+
+The placeholder is replaced by the path of the file below the collection folder, without `.md`.
+
+| File below the collection folder | Address (pattern `/{path}`) | Canonical form |
+| --- | --- | --- |
+| `index.md` | `/` | `/` |
+| `about.md` | `/about` | `/about` |
+| `docs/index.md` | `/docs` | `/docs/` |
+| `docs/guide.md` | `/docs/guide` | `/docs/guide` |
+| `docs/guide/index.md` | `/docs/guide` | `/docs/guide/` |
+| `docs/_index.md`, no page at `/docs` | overview of `/docs` | `/docs/` |
+
+With a longer pattern such as `/handbook/{path}` the address is prefixed: `about.md` becomes `/handbook/about`.
+
+### `{slug}` collections
+
+The placeholder is replaced by the slug of the file name. Folders are not part of the address, so you can group files by year.
+
+- The slug is the file name without `.md` and without a leading date `YYYY-MM-DD-`. `posts/2026/2026-12-01-hello-forgecms.md` has the slug `hello-forgecms`.
+- For `<slug-folder>/index.md` the slug is the name of the folder (`posts/launch/index.md` is `launch`).
+- The collection has exactly one overview, at the collection root (`/posts/` for the pattern `/posts/{slug}`).
+- When several files have the same slug, **none** of them is served at that address (see [Conflicts](#conflicts)).
+
+### Precedence of files for one address
+
+When several files claim one address in a `{path}` collection, one wins and the others are ignored with a warning (`IgnoredFile`):
+
+1. `a/b/index.md`
+2. `a/b.md`
+3. the generated overview of a section (an `_index.md` or an automatic overview)
+
+So with both `docs.md` and `docs/index.md`, the file `docs/index.md` serves `/docs/` and `docs.md` is ignored. A page file at an address also wins against the `_index.md` of that folder.
+
+### Trailing slash
+
+Everything that is a folder ends with exactly one slash: a page from an `index.md`, and every overview. A page from a single file and a page-local file have no trailing slash. The file decides the form, a permalink does not change it.
+
+The other form answers `301` with the canonical address: `/docs` redirects to `/docs/`, `/about/` redirects to `/about`. Trailing slashes that do not belong to the address are cut: `/about//` also answers `301` to `/about`. An address that matches nothing, with or without slashes, answers `404`.
+
+### Reserved addresses
+
+These prefixes are never rendered as pages: `/media`, `/_framework`, `/_content`, `/_blazor` and `/_forgecms`, plus the prefixes in `ForgeCmsOptions.ReservedPrefixes`. They are compared per segment and without regard to case. The host's prefixes are read once when the host starts; a later change has no effect. A permalink at or below a reserved prefix is invalid, see [Permalinks](#permalinks). See [Host API and options](host-api.md#forgecmsoptions).
+
+A request path is only looked at when it starts with exactly one `/`, is at most 2048 characters long and has no control character and no backslash. Everything else answers `404`.
+
+## Sections and overviews
+
+An overview lists the pages of a folder. Overviews are generated; you do not need a file for them.
+
+- For a `{path}` collection, every folder that contains a published page has an overview at its address, up to the collection root. It lists the pages directly in the folder plus the `index.md` page of each folder one level below.
+- For a `{slug}` collection, the root is the only overview and lists every page of the collection.
+- An `_index.md` in the folder gives the overview its title (front matter `title`) and an introduction (its Markdown body, shown above the list). Without it the title is derived from the folder name (`getting-started` becomes `Getting started`; for the collection root the collection name is used as written).
+- Draft pages are not listed and do not create an overview. A page that has no public address (for example because of a [conflict](#conflicts)) is left out of the list but still takes a place in the page count, so a list page can be shorter than `pageSize`.
+- The overview is rendered with the `PostList` slot and each entry with the `PostCard` slot. The card shows the title, the date and the `summary` front matter value.
+
+### `listed`: links to overviews
+
+`listed` in `forgecms.yaml` adds a link to the overview of the collection to the `header`, `footer` and/or `sidebar` navigation. The link text is the title of the overview. A collection that serves nothing at its overview address gets no link.
+
+### Paging
+
+Overviews are always paged. The page size is `pageSize` (default 20, maximum 100) and the order is `sort` (default `order asc`).
+
+| `paging` | Page 2 of `/posts/` | Notes |
+| --- | --- | --- |
+| `path` (default) | `/posts/page/2` | The word `page` is `pagingSegment`. |
+| `query` | `/posts/?page=2` | Only the parameter name `page`. |
+
+Page 1 is the overview address itself; `/posts/page/1` and `?page=1` answer `301` to it. A page number that is zero, has a leading zero or sign, is not a number, or lies beyond the last page answers `404`. The pager links use `rel="prev"` and `rel="next"`.
+
+## Front matter
+
+A Markdown file may start with a YAML block between two lines that contain only `---`. The first line of the file must be the opening `---`. A byte order mark is accepted. Without front matter the whole file is the body.
+
+```markdown
+---
+title: Hello ForgeCMS
+date: 2026-12-01
+summary: The first post of the sample site.
+---
+Welcome to the blog.
+```
+
+| Key | Type | Meaning | Invalid value |
+| --- | --- | --- | --- |
+| `title` | text | The page title. Without it, a title is derived from the file name (for `index.md` from the folder name). | A list or mapping: `'title' must be a single value.` |
+| `date` | date or date-time | Publication date, shown by the default `PostLayout` and used by `sort: date`. A value without offset is read as UTC. | `'date' must be a date or a date with time.` |
+| `order` | integer | Manual position for `sort: order`. | `'order' must be an integer.` |
+| `draft` | `true` or `false` | A draft is not published. | `'draft' must be true or false.` (`yes` is rejected) |
+| `id` | GUID | A stable identifier. | `'id' must be a GUID.` |
+| `summary` | text | The text of the card in overviews. Not used when it is not text. | none |
+| `permalink` | text | Moves the page to another address, see [Permalinks](#permalinks). | Ignored with a warning (`InvalidPermalink`). |
+| `slot` | `PageLayout` or `PostLayout` | The layout slot of this page; overrides `defaultSlot`. | Another value: `PageLayout` is used and `UnknownSlot` is reported. |
+| `cascade` | mapping | Only in `_index.md`: values that apply to every page below, see [Cascade](#cascade). | |
+
+Every other key is kept in the metadata of the item (available to your code through `IContentStore`, `ContentItem.Metadata`). The core and the default theme do not interpret it; for example `tags` or `showToc` have no effect.
+
+A value that is empty (`title:`) counts as not set. A file with invalid front matter is skipped, see [Broken files](#broken-files).
+
+### Content id
+
+Every item has a `ContentId`: the `id` from the front matter when present, otherwise a GUID derived from the content path (a name-based hash). A derived id changes when the file is moved or renamed; set `id` to keep it. The id is used for cache tags and fragment keys.
+
+### Cascade
+
+An `_index.md` can pass values to all pages below its folder with `cascade`:
+
+```yaml
+---
+title: Documentation
+cascade:
+  draft: true
+---
+```
+
+The nearest `_index.md` wins over a farther one, and a value in the page's own front matter wins over a cascaded one: with the cascade above, a page that sets `draft: false` itself is published and every other page below the folder is a draft. The page lookup applies `draft` and `slot` from the cascaded values. `permalink` is never inherited. Other keys travel with the route but the core does not use them.
+
+## Drafts
+
+A page with `draft: true` is published nowhere. For every request the draft answers like an address that does not exist (`404` with the not-found page), also its page-local files and the redirects to it. Only a request that the registered `IPreviewAuthorizer` permits sees the draft, rendered with a preview notice and with `Cache-Control: no-store, private`. The admin registers an authorizer that allows exactly the requests that satisfy the admin policy. See [Admin](admin.md) and [Security](security.md).
+
+Drafts are not listed in overviews, not exported ([Static export](static-export.md)) and do not create overviews.
+
+## Permalinks
+
+`permalink` in the front matter of a page moves it to a chosen address. The value is untrusted input and becomes a redirect target, so only a plain site-relative path is accepted.
+
+A valid permalink:
+
+- is text of at most 2048 characters that starts with exactly one `/`;
+- has at most one trailing slash (`/start/` means `/start`; `//` and `/start//` are invalid);
+- has no empty, `.` or `..` segment;
+- contains no `\`, `?`, `#`, and no control, format or white-space character;
+- contains no percent-encoded sequence (`%` followed by two hex digits; write the character itself);
+- is not at or below a reserved prefix (per segment, ignoring case): `/media`, `/_framework`, `/_content`, `/_blazor`, `/_forgecms` or a prefix from `ForgeCmsOptions.ReservedPrefixes`. With `/api` reserved, `/api` and `/api/x` are invalid and `/apix` is valid.
+
+An invalid permalink, a reserved one included, is ignored with a warning (`InvalidPermalink`, visible in the diagnostics); the page stays at its derived address. The draft check of the admin reports it as an error and blocks saving.
+
+For a page with a valid permalink:
+
+- The permalink serves the page. The form follows the file, not the permalink: a page from `index.md` is served at `<permalink>/`, a single-file page at `<permalink>`.
+- The address derived from the file path answers `301` to the permalink, in both forms.
+- Page-local files follow the page: `docs/guide/pic.png` with the permalink `/guide` is served at `/guide/pic.png`, and the derived address redirects there. A permalink of `/` places files at `/<file>`.
+- A page-local file whose new address would break one of the permalink rules (for example a file name with a space) cannot move. It is then not reachable at all, neither at the new nor at the derived address, and `AssetNotMoved` names it.
+
+### Conflicts
+
+A conflict never crashes the site and never serves a random winner.
+
+- **Duplicate route.** Several files of a `{slug}` collection with the same slug, or two collections that produce the same address: that address answers `404`, no file is served there, one warning (`DuplicateRoute`) names every file. Everything else keeps working. The files stay readable by path (the admin can edit them).
+- **Permalink collision.** A permalink that another page also claims, or that equals the address of another page, overview or page-local file: that address answers `404`, no claimant is served there, one warning (`PermalinkCollision`) names every file. The pages whose permalink collided are not moved; they stay at their derived addresses and those do not redirect. Drafts take part in the check, so publishing a draft later cannot silently change another page.
+
+## Broken files
+
+A broken file is skipped with a warning and the rest of the site keeps working.
+
+| Problem | Effect | Code |
+| --- | --- | --- |
+| Invalid front matter (YAML error, front matter not closed, wrong type of a typed key) | The file is skipped. The warning names file, line and column. | `InvalidFrontMatter` |
+| A file cannot be read | The entry of the last scan, if any, is kept. | `Unreadable` |
+| A file name that is not a valid content path | The file is skipped. | `InvalidPath` |
+| A collection folder does not exist | The collection is empty. | `MissingFolder` |
+| A symbolic link | It is ignored. | `SymbolicLink` |
+
+Only an invalid `forgecms.yaml` (and a missing or unreadable content root) stops the start. See [Diagnostics](diagnostics.md) for how the warnings are shown.
+
+## Markdown
+
+Markdown is rendered with [Markdig](https://github.com/xoofx/markdig) and its advanced extensions (tables, footnotes, task lists and others), plus directives, see [Directives](directives.md).
+
+- **Raw HTML is rendered as written.** Unless `ForgeCmsOptions.DisableHtml` is `true`, HTML in a Markdown file is part of the page, including `<script>` elements, event handler attributes and `javascript:` links in raw `<a>` tags. ForgeCMS does not sanitize it. The default Content Security Policy blocks inline scripts, event handler attributes and inline styles in the browser, but the markup is still delivered. Treat every author as someone who can publish markup. See [Security](security.md#raw-html-in-markdown).
+- With `DisableHtml = true` raw HTML is shown as text.
+- Links and images written in Markdown syntax are checked: a scheme other than `http`, `https` or `mailto` (for example `javascript:`) is replaced by `#`. Relative links stay.
+- Rendered fragments are cached per content version; a change to a file invalidates them.
+
+### Links and images between files
+
+A link such as `[guide](/docs/guide/)` or an image such as `![x](diagram.png)` is a normal address. Relative targets are resolved the way a browser does, against the address of the page, which is why page-local files sit at `<page address>/<file>`. The link check reports targets that resolve to nothing (`BrokenInternalLink`, `BrokenAssetReference`). External links are only classified and never requested.
+
+## Files that are not Markdown
+
+### Page-local files
+
+A file in the same folder as an `index.md` page, that is not Markdown, is served at `<page address>/<file name>`: `docs/getting-started/diagram.png` is `/docs/getting-started/diagram.png`. Only files directly in that folder count, and only for a page from an `index.md`; a single-file page such as `about.md` has none, and a file in a subfolder is served only when that subfolder has an `index.md` of its own. The files of a draft page are drafts too.
+
+### Global assets: `media/`
+
+Files below `media/` at the top of the content root are served at `/media/...`. They belong to no collection and are never pages.
+
+### Rules for all assets
+
+- The media type comes from the file extension (the allow-list below). Below `media/` a companion file `<name>.<ext>.meta.json` with `{"contentType": "image/png"}` can set the type; the value must be on the allow-list, the file at most 4096 bytes. An invalid companion is ignored and reported (`InvalidCompanion`, `DisallowedMediaType`). There is no content sniffing, and every asset response carries `X-Content-Type-Options: nosniff`.
+- Allow-list by extension: `.png .jpg .jpeg .gif .webp .avif .bmp .ico .pdf .txt .csv .json .woff .woff2 .ttf .otf .mp3 .ogg .wav .m4a .mp4 .webm .ogv .zip`. Any other extension, **including `.svg`**, has no allowed type and is delivered as a download (`Content-Disposition: attachment`, `application/octet-stream`) with a warning in the log.
+- Never addressable, whatever the folder: names that start with a dot, and files ending in `.md`, `.markdown`, `.yaml`, `.yml` or `.meta.json`. That keeps `forgecms.yaml`, your Markdown sources and the companion files private.
+- Writing is possible only below `media/` and only through the asset store (`IAssetStore`, `SaveAsset`); the admin has **no** upload screen. The size limit is `FlatFileOptions.MaxAssetBytes` (default 10 MB) and the type must be on the allow-list.
+- Delivery supports `ETag`, conditional requests and single byte ranges. `AssetCacheMaxAge` sets the `max-age` (default 0).
+- Uploads and files in the content root are untrusted data. See [Security](security.md).

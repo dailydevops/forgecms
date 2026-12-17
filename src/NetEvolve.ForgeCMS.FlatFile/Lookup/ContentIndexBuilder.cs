@@ -4,6 +4,7 @@ using System.Collections;
 using System.Text.RegularExpressions;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
 /// Maps the files of one collection folder to URLs (page lookup, FR-17). Pure function: no file access.
@@ -20,11 +21,16 @@ public static partial class ContentIndexBuilder
     /// <summary>Builds the route table of a collection.</summary>
     /// <param name="collection">The collection definition.</param>
     /// <param name="files">The files below the collection folder, with already parsed front matter.</param>
+    /// <param name="reserved">The reserved prefixes (fixed and host) a permalink must not lie below; <see langword="null"/> means only the fixed ones.</param>
     /// <returns>
     /// The route table and the warnings for ignored files. A URL that several pages of a <c>{slug}</c> collection
     /// claim is left out of the table and reported as <see cref="LookupWarning.DuplicateRoute"/>.
     /// </returns>
-    public static ContentIndexResult Build(CollectionDefinition collection, IEnumerable<LookupFile> files)
+    public static ContentIndexResult Build(
+        CollectionDefinition collection,
+        IEnumerable<LookupFile> files,
+        ReservedPrefixSet? reserved = null
+    )
     {
         ArgumentNullException.ThrowIfNull(collection);
         ArgumentNullException.ThrowIfNull(files);
@@ -112,7 +118,7 @@ public static partial class ContentIndexBuilder
             string? permalink = null;
             if (winner.FrontMatter.TryGetValue("permalink", out var rawPermalink))
             {
-                if (PermalinkRules.Check(rawPermalink) is { } reason)
+                if (PermalinkRules.Check(rawPermalink, reserved) is { } reason)
                 {
                     warnings.Add(
                         new(

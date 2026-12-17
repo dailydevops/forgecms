@@ -1,0 +1,49 @@
+# NetEvolve.ForgeCMS.Admin
+
+The administration UI of ForgeCMS, an interactive Blazor Server application mounted below a path prefix of your choice.
+
+- Content: list with filter and drafts-only view, create, edit (title, slug, date, draft flag, permalink, Markdown with a preview), publish and unpublish, delete, with a version check against concurrent edits.
+- A draft check runs before saving: an invalid or colliding permalink blocks the save, broken links and asset references are warnings.
+- A diagnostics screen lists the content problems with the code, file and position.
+- There is no asset upload screen.
+- It also lets the signed-in admin preview drafts on the public site.
+
+## Authentication is yours
+
+The admin brings no sign-in. The host registers an authentication scheme and a policy; **without a policy the start fails** and a policy that only requires an authenticated user is rejected. Every address below the prefix needs the policy first.
+
+## Minimal usage
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>();
+
+// Your own authentication scheme goes here; the cookie scheme below only shows where it is registered.
+builder.Services.AddAuthentication("Cookies").AddCookie();
+builder.Services.AddAuthorization();
+builder.Services.AddForgeCmsAdmin(o =>
+    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin"))
+);
+
+var app = builder.Build();
+
+app.UseForgeCmsSecurityHeaders();
+app.MapForgeCmsAdmin("/cms");
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseForgeCmsCompression();
+app.MapStaticAssets();
+app.MapForgeCms();
+app.Run();
+```
+
+Replace the cookie scheme with the real sign-in of your host before an editor uses it, and keep its cookie path at `/` so the draft preview works on the public addresses. The sample's development sign-in, which signs in every request, is not for production.
+
+## Documentation
+
+- [Admin](https://github.com/dailydevops/forgecms/blob/main/docs/admin.md)
+- [Security guidance for operators](https://github.com/dailydevops/forgecms/blob/main/docs/security.md)
+- [Diagnostics](https://github.com/dailydevops/forgecms/blob/main/docs/diagnostics.md)
+- [Repository README](https://github.com/dailydevops/forgecms/blob/main/README.md)

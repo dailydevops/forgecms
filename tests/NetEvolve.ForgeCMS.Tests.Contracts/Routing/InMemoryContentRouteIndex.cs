@@ -23,14 +23,22 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private readonly List<(string Owner, string Address)> _movedFiles = [];
     private readonly Dictionary<string, List<string>> _assetNames = new(StringComparer.Ordinal);
     private readonly List<RouteSeedSource> _collections;
+    private readonly ReservedPrefixSet _reserved;
 
     /// <summary>Initializes a new instance of the <see cref="InMemoryContentRouteIndex"/> class.</summary>
     /// <param name="collections">The collections, in configuration order.</param>
     /// <param name="files">The files below the content root.</param>
-    public InMemoryContentRouteIndex(IEnumerable<RouteSeedSource> collections, IEnumerable<RouteSeedFile> files)
+    /// <param name="reserved">The reserved prefixes; <see langword="null"/> means only the fixed ones.</param>
+    public InMemoryContentRouteIndex(
+        IEnumerable<RouteSeedSource> collections,
+        IEnumerable<RouteSeedFile> files,
+        ReservedPrefixSet? reserved = null
+    )
     {
         ArgumentNullException.ThrowIfNull(collections);
         ArgumentNullException.ThrowIfNull(files);
+
+        _reserved = reserved ?? ReservedPrefixSet.Default;
 
         var all = files.ToList();
         _collections = collections.ToList();
@@ -398,7 +406,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     }
 
     // Independent of the flat-file rules: a permalink is a plain path of unreserved-looking segments.
-    private static bool IsValidPermalink(object? value) =>
+    private bool IsValidPermalink(object? value) =>
         value is string s
         && s.Length <= 2048
         && (s == "/" || PermalinkShape().IsMatch(Normalize(s)))
@@ -409,12 +417,10 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             || char.IsWhiteSpace(c)
             || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format
         )
-        && !Reserved.Contains(s.Split('/')[1], StringComparer.OrdinalIgnoreCase);
+        && !_reserved.IsReserved(Normalize(s));
 
     // One trailing slash means the same as none; the root stays.
     private static string Normalize(string s) => s.Length > 1 && s[^1] == '/' ? s[..^1] : s;
-
-    private static readonly string[] Reserved = ["media", "_framework", "_content", "_blazor", "_forgecms"];
 
     // One leading slash, then non-empty segments without backslash, '?' or '#'.
     [GeneratedRegex(@"^(/[^/\\?#]+)+$")]
@@ -436,7 +442,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     }
 
     // Every claim is (route, result). A route that appears twice is dropped by the caller.
-    private static List<Claim> Claims(RouteSeedSource collection, List<RouteSeedFile> allFiles)
+    private List<Claim> Claims(RouteSeedSource collection, List<RouteSeedFile> allFiles)
     {
         var slug = collection.Pattern.Contains("{slug}", StringComparison.Ordinal);
         var prefix = collection.Folder + "/";
