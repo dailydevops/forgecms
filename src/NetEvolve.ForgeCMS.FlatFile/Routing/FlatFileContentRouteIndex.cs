@@ -20,6 +20,9 @@ using NetEvolve.ForgeCMS.FlatFile.Lookup;
 /// </summary>
 public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
 {
+    // The most page-local files of one page whose moved addresses a prospective check compares.
+    private const int MaxProspectiveFiles = 256;
+
     private readonly PathGuard _guard;
     private readonly ISiteConfigurationProvider _configuration;
     private readonly int _parallelism;
@@ -28,7 +31,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly IContentDiagnosticsSink? _sink;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
         new Dictionary<string, (FrontMatterDocument, string)>();
-    private volatile RouteTable _table = new([], [], [], []);
+    private volatile RouteTable _table = new([], [], [], [], []);
 
     /// <summary>Initializes a new instance of the <see cref="FlatFileContentRouteIndex"/> class and builds the route table.</summary>
     /// <param name="guard">The path guard of the content root.</param>
@@ -114,10 +117,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             );
         }
 
-        var address = PermalinkRules.Normalize(permalink);
-        var taken = _table.Claimed.TryGetValue(address, out var files) && files.Any(f => f != path.Value);
         return ValueTask.FromResult(
-            taken
+            IsTaken(path, PermalinkRules.Normalize(permalink))
                 ? new PermalinkValidation(
                     false,
                     ContentDiagnosticCodes.PermalinkCollision,
@@ -132,11 +133,108 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
 
-        // The rules are those of indexing: the lookup builder derives the route and judges the permalink for a
-        // collection that holds just this one file. Nothing is read, stored or indexed.
+        var page = Prospect(path, permalink);
+        return ValueTask.FromResult(
+            page is null ? null : CanonicalForms.OfPage(path.Value, page.Permalink ?? page.Route)
+        );
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<AddressCollision>> GetProspectiveCollisionsAsync(
+        ContentPath path,
+        string? permalink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var collisions = new List<AddressCollision>();
+        if (Prospect(path, permalink) is { } page)
+        {
+            var derivedTaken = page.Permalink != page.Route && IsTaken(path, page.Route);
+            if (derivedTaken)
+            {
+                collisions.Add(
+                    new(
+                        page.Route,
+                        ContentDiagnosticCodes.DuplicateRoute,
+                        "Another item already has the address of this page; it would not be served."
+                    )
+                );
+            }
+
+            // A page whose permalink or derived address is contested moves nothing, so its files claim nothing new.
+            if (MovedFileNames(path, page) is var (moved, names))
+            {
+                foreach (var name in names)
+                {
+                    var address = PermalinkRules.MovedAddress(moved, name);
+                    if (PermalinkRules.Check(address) is null && IsTaken(path, address))
+                    {
+                        collisions.Add(
+                            new(
+                                address,
+                                ContentDiagnosticCodes.PermalinkCollision,
+                                $"The page-local file '{name}' would get the address '{address}', which another item already has; it would not be served."
+                            )
+                        );
+                    }
+                }
+            }
+        }
+
+        return ValueTask.FromResult<IReadOnlyList<AddressCollision>>(collisions);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<UnmovedFile>> GetProspectiveUnmovedFilesAsync(
+        ContentPath path,
+        string? permalink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var unmoved = new List<UnmovedFile>();
+        if (Prospect(path, permalink) is { } page && MovedFileNames(path, page) is var (moved, names))
+        {
+            // The same rule as indexing: a moved address that fails the permalink check is not moved.
+            foreach (var name in names)
+            {
+                if (PermalinkRules.Check(PermalinkRules.MovedAddress(moved, name)) is { } reason)
+                {
+                    unmoved.Add(new(name, reason));
+                }
+            }
+        }
+
+        return ValueTask.FromResult<IReadOnlyList<UnmovedFile>>(unmoved);
+    }
+
+    // The page-local files that follow the permalink of an index.md page, with the permalink they follow: only when the
+    // permalink is valid, moves the page and neither it nor the derived address is contested (a page that is not moved
+    // moves nothing). At most MaxProspectiveFiles names are returned.
+    private (string Permalink, IEnumerable<string> Names)? MovedFileNames(ContentPath path, LookupEntry page) =>
+        page.Permalink is { } moved
+        && moved != page.Route
+        && !IsTaken(path, page.Route)
+        && !IsTaken(path, moved)
+        && _table.Files.TryGetValue(DirOf(path.Value), out var names)
+        && path.Value.EndsWith("/index.md", StringComparison.Ordinal)
+            ? (moved, names.Take(MaxProspectiveFiles))
+            : null;
+
+    // Whether an item other than the given one claims the address (before or through a permalink), served or not.
+    private bool IsTaken(ContentPath path, string address) =>
+        _table.Claimed.TryGetValue(address, out var files) && files.Any(f => f != path.Value);
+
+    // The rules are those of indexing: the lookup builder derives the route and judges the permalink for a collection
+    // that holds just this one file. Nothing is read, stored or indexed.
+    private LookupEntry? Prospect(ContentPath path, string? permalink)
+    {
         if (!path.Value.EndsWith(".md", StringComparison.Ordinal))
         {
-            return ValueTask.FromResult<string?>(null);
+            return null;
         }
 
         foreach (var collection in _configuration.Current.Collections)
@@ -153,15 +251,12 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 front["permalink"] = permalink;
             }
 
-            var page = ContentIndexBuilder
+            return ContentIndexBuilder
                 .Build(collection, [new LookupFile(path.Value[prefix.Length..], front)])
                 .Entries.FirstOrDefault(e => e.Kind == LookupEntryKind.Page);
-            return ValueTask.FromResult(
-                page is null ? null : CanonicalForms.OfPage(path.Value, page.Permalink ?? page.Route)
-            );
         }
 
-        return ValueTask.FromResult<string?>(null);
+        return null;
     }
 
     /// <summary>
@@ -264,7 +359,11 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             }
         }
 
-        var fileMoves = ApplyPermalinks(claims, routes, addresses, found);
+        // The page-local files that are served at their derived address, per folder: what a moved page takes along.
+        var filesByFolder = claims
+            .Where(c => c.Entry.Kind == LookupEntryKind.PageAsset && Served(routes, c))
+            .ToLookup(c => DirOf(c.File), StringComparer.Ordinal);
+        var fileMoves = ApplyPermalinks(claims, filesByFolder, routes, addresses, found);
 
         // Every address a file claims before and through its permalink, whether or not it is served: what a new
         // permalink may not take. The moved page-local files of a page claim <permalink>/<file> for that page.
@@ -304,25 +403,29 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 c => CanonicalForms.Slash(ContentIndexBuilder.RootRoute(c)),
                 StringComparer.Ordinal
             ),
-            claimed
+            claimed,
+            filesByFolder.ToDictionary(
+                g => g.Key,
+                g => g.Select(c => c.Entry.Title).Order(StringComparer.Ordinal).ToArray(),
+                StringComparer.Ordinal
+            )
         );
     }
+
+    private static bool Served(Dictionary<string, RouteResolution> routes, Claim c) =>
+        routes.TryGetValue(c.Route, out var served) && ReferenceEquals(served, c.Result);
 
     // Collisions are decided on the table before any permalink is applied, so the outcome does not depend on order.
     // The page-local files of a moved page claim <permalink>/<file>; they take part like the permalink itself.
     private List<(Claim Page, Claim File, string Target)> ApplyPermalinks(
         List<Claim> claims,
+        ILookup<string, Claim> filesByFolder,
         Dictionary<string, RouteResolution> routes,
         Dictionary<string, ContentAddress> addresses,
         List<ContentDiagnostic> found
     )
     {
-        bool Served(Claim c) => routes.TryGetValue(c.Route, out var served) && ReferenceEquals(served, c.Result);
-
-        var movable = claims.Where(c => c.Entry.Permalink is { } p && p != c.Route && Served(c)).ToList();
-        var filesByFolder = claims
-            .Where(c => c.Entry.Kind == LookupEntryKind.PageAsset && Served(c))
-            .ToLookup(c => DirOf(c.File), StringComparer.Ordinal);
+        var movable = claims.Where(c => c.Entry.Permalink is { } p && p != c.Route && Served(routes, c)).ToList();
         var fileMoves = new List<(Claim Page, Claim File, string Target)>();
         var unmovable = new List<(Claim Page, Claim File, string Reason)>();
         foreach (var page in movable.Where(c => c.File.EndsWith("/index.md", StringComparison.Ordinal)))
@@ -330,7 +433,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             var permalink = page.Entry.Permalink!;
             foreach (var file in filesByFolder[DirOf(page.File)])
             {
-                var target = (permalink == "/" ? string.Empty : permalink) + "/" + file.Entry.Title;
+                var target = PermalinkRules.MovedAddress(permalink, file.Entry.Title);
                 if (PermalinkRules.Check(target) is { } reason)
                 {
                     unmovable.Add((page, file, reason));
@@ -435,7 +538,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         Dictionary<string, RouteResolution> Routes,
         Dictionary<string, ContentAddress> Addresses,
         Dictionary<string, string> Overviews,
-        Dictionary<string, List<string>> Claimed
+        Dictionary<string, List<string>> Claimed,
+        Dictionary<string, string[]> Files
     );
 
     private List<Claim> Claims(

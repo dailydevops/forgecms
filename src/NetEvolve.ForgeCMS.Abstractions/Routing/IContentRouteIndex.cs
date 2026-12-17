@@ -126,7 +126,8 @@ public interface IContentRouteIndex
     /// Valid, or the reason: <c>InvalidPermalink</c> for a form violation, <c>PermalinkCollision</c> when another
     /// item has that address as derived address, permalink, overview, page-local file or moved page-local file (the
     /// address <c>&lt;permalink&gt;/&lt;file&gt;</c> of a file of a page with a valid permalink). The current permalink or
-    /// derived address of the item itself and its own moved files are not a collision. A trailing slash is ignored as in indexing. The addresses the page-local files of the item itself would get under the new permalink are not compared. The answer
+    /// derived address of the item itself and its own moved files are not a collision. A trailing slash is ignored as in indexing. The addresses the page-local files of the item itself would get under the new permalink are compared by
+    /// <see cref="GetProspectiveCollisionsAsync"/>. The answer
     /// is relative to the index as it is now: an item that is created at the same moment is not known.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="permalink"/> is <see langword="null"/>.</exception>
@@ -155,4 +156,75 @@ public interface IContentRouteIndex
     /// already knows from the given permalink too, not from the stored one.
     /// </returns>
     ValueTask<string?> GetProspectiveAddressAsync(ContentPath path, string? permalink, CancellationToken ct);
+
+    /// <summary>
+    /// Finds the addresses an item would claim after it is saved with the given permalink that another item already
+    /// serves or contests, with the rules of indexing: what <see cref="ValidatePermalinkAsync"/> does not cover.
+    /// A pure computation: nothing is stored or indexed and the file system is not read. Path and permalink come from
+    /// an editor form and are untrusted.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// First, the address the page has by its name alone (the derived address, as in
+    /// <see cref="GetProspectiveAddressAsync"/> without a permalink), also when it is not a valid permalink form (a
+    /// file name with a space); code <c>DuplicateRoute</c>. It is not reported when the valid permalink is the same
+    /// address, because <see cref="ValidatePermalinkAsync"/> reports that.
+    /// </para>
+    /// <para>
+    /// Second, when the item is a page from an <c>index.md</c> that has page-local files, the draft permalink is valid
+    /// and neither it nor the derived address collides (otherwise the page moves nothing): the address
+    /// <c>&lt;permalink&gt;/&lt;file&gt;</c> of each page-local file, code <c>PermalinkCollision</c>. A file whose moved
+    /// address would violate the permalink rules is not moved and claims nothing (indexing warns about it, see the
+    /// remarks of <see cref="IContentRouteIndex"/>); it is not reported here. The item's own addresses and files, as
+    /// indexed now, are no collision. At most the first 256 page-local files in ordinal order of their names are
+    /// compared; the rest are not.
+    /// </para>
+    /// <para>
+    /// The answer is relative to the index as it is now: an item that is created at the same moment is not known.
+    /// </para>
+    /// </remarks>
+    /// <param name="path">The content path of the item, existing or new.</param>
+    /// <param name="permalink">
+    /// The permalink as it would be written in the front matter, or <see langword="null"/> for none. An invalid value
+    /// is ignored as in indexing. No exception is thrown for a malformed value.
+    /// </param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>
+    /// The collisions; empty when there are none, also when the path would not be served as a page (see
+    /// <see cref="GetProspectiveAddressAsync"/>).
+    /// </returns>
+    ValueTask<IReadOnlyList<AddressCollision>> GetProspectiveCollisionsAsync(
+        ContentPath path,
+        string? permalink,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Finds the page-local files of an item that would not follow its permalink after it is saved, with the rules and
+    /// the code path of indexing: the files for which indexing reports <c>AssetNotMoved</c> (a moved address that
+    /// would violate the permalink rules, see the remarks of <see cref="IContentRouteIndex"/>). Such a file is not
+    /// served at all. A pure computation: nothing is stored or indexed and the file system is not read. Path and
+    /// permalink come from an editor form and are untrusted.
+    /// </summary>
+    /// <remarks>
+    /// The item must be a page from an <c>index.md</c> with page-local files, the draft permalink must be valid and
+    /// differ from the derived address, and neither may be contested by another item (otherwise the page moves nothing
+    /// and nothing is reported), exactly the conditions under which
+    /// <see cref="GetProspectiveCollisionsAsync"/> compares moved files. The answer does not depend on the stored
+    /// permalink of the item: a draft that keeps it gets the same answer as indexing gives for the stored state. At
+    /// most the first 256 page-local files in ordinal order of their names are looked at; the rest are not. The
+    /// answer is relative to the index as it is now.
+    /// </remarks>
+    /// <param name="path">The content path of the item, existing or new.</param>
+    /// <param name="permalink">
+    /// The permalink as it would be written in the front matter, or <see langword="null"/> for none. An invalid value
+    /// is ignored as in indexing. No exception is thrown for a malformed value.
+    /// </param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The files that would not move, in ordinal order of their names; empty when there are none.</returns>
+    ValueTask<IReadOnlyList<UnmovedFile>> GetProspectiveUnmovedFilesAsync(
+        ContentPath path,
+        string? permalink,
+        CancellationToken ct
+    );
 }

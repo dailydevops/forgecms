@@ -19,7 +19,8 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// <see cref="NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex.GetProspectiveAddressAsync"/> from the path and
 /// the draft permalink: for a new page as for a stored one, also when the draft changes the permalink. Besides the
 /// permalink, the check reports as <see cref="ContentDiagnosticSeverity.Error"/> when the address the file would
-/// have by its name alone is already claimed by another item (indexing would serve neither). Known limit: the check
+/// have by its name alone (also when that is not a valid permalink form) or an address its page-local files would get
+/// under the permalink is already claimed by another item (indexing would serve neither). Known limit: the check
 /// runs against the current index. A link to a page or file that is created at the same moment counts as broken, and a
 /// permalink is compared with the addresses indexed now. A path outside every collection, or an ignored file, has no
 /// address: its relative references are not checked, absolute targets are.

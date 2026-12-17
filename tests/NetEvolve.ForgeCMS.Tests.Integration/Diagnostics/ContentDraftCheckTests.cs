@@ -445,5 +445,17 @@ public class ContentDraftCheckTests
             string? permalink,
             CancellationToken ct
         ) => ValueTask.FromResult<string?>(null);
+
+        public ValueTask<IReadOnlyList<AddressCollision>> GetProspectiveCollisionsAsync(
+            ContentPath path,
+            string? permalink,
+            CancellationToken ct
+        ) => ValueTask.FromResult<IReadOnlyList<AddressCollision>>([]);
+
+        public ValueTask<IReadOnlyList<UnmovedFile>> GetProspectiveUnmovedFilesAsync(
+            ContentPath path,
+            string? permalink,
+            CancellationToken ct
+        ) => ValueTask.FromResult<IReadOnlyList<UnmovedFile>>([]);
     }
 }

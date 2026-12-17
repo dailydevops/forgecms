@@ -41,7 +41,6 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
 
         try
         {
-            var colliding = false;
             if (permalink is not null)
             {
                 var result =
@@ -52,7 +51,6 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
                             $"The permalink is longer than {MaxPermalinkLength} characters."
                         )
                         : await index.ValidatePermalinkAsync(path, permalink, ct).ConfigureAwait(false);
-                colliding = result.Code == ContentDiagnosticCodes.PermalinkCollision;
                 if (!result.IsValid)
                 {
                     entries.Add(
@@ -74,26 +72,31 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
             // against it, for a new page and for a stored one whose permalink the draft changes.
             var usable = permalink is { Length: <= MaxPermalinkLength } ? permalink : null;
             var target = await index.GetProspectiveAddressAsync(path, usable, ct).ConfigureAwait(false);
-            var derived = usable is null
-                ? target
-                : await index.GetProspectiveAddressAsync(path, null, ct).ConfigureAwait(false);
-            if (
-                derived is not null
-                && !(colliding && derived == target)
-                && (await index.ValidatePermalinkAsync(path, derived, ct).ConfigureAwait(false)).Code
-                    == ContentDiagnosticCodes.PermalinkCollision
-            )
+
+            // The index names every address this item would claim that another item has, with the rules of indexing:
+            // indexing serves neither claimant, so the page or one of its files would answer "not found".
+            foreach (var collision in await index.GetProspectiveCollisionsAsync(path, usable, ct).ConfigureAwait(false))
             {
-                // Indexing serves neither claimant of a contested address: the page would answer "not found".
+                entries.Add(
+                    Clean(
+                        new(ContentDiagnosticSeverity.Error, collision.Code, path.Value, null, null, collision.Message)
+                    )
+                );
+            }
+
+            // A file that cannot follow the permalink is served nowhere after saving; saving is still possible, so it
+            // is a warning. The file name is untrusted: Clean limits control characters, markup and length.
+            foreach (var file in await index.GetProspectiveUnmovedFilesAsync(path, usable, ct).ConfigureAwait(false))
+            {
                 entries.Add(
                     Clean(
                         new(
-                            ContentDiagnosticSeverity.Error,
-                            ContentDiagnosticCodes.DuplicateRoute,
+                            ContentDiagnosticSeverity.Warning,
+                            ContentDiagnosticCodes.AssetNotMoved,
                             path.Value,
                             null,
                             null,
-                            "Another item already has the address of this page; it would not be served."
+                            $"The page-local file '{file.FileName}' does not follow the permalink '{usable}' and would not be served: {file.Reason}."
                         )
                     )
                 );
