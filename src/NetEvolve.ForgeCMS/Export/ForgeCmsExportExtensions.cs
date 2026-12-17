@@ -8,8 +8,10 @@ public static class ForgeCmsExportExtensions
 {
     /// <summary>
     /// Renders every published page and every overview (with its follow-up pages in path style) and writes each as
-    /// <c>&lt;address&gt;/index.html</c> below <paramref name="outputDirectory"/>. Drafts, redirects and error pages are never
-    /// written; assets are not part of this export. A broken page is reported as failed and does not stop the export.
+    /// <c>&lt;address&gt;/index.html</c> below <paramref name="outputDirectory"/>. Media below <c>/media</c> and the page-local files of
+    /// published pages are copied to the addresses the site serves them at, read only through the asset store; a file the site
+    /// would not show inline, or that a static host would run, is skipped with a warning. Drafts, redirects and error pages are
+    /// never written. A broken page is reported as failed and does not stop the export.
     /// Nothing is ever deleted.
     /// </summary>
     /// <param name="app">The application.</param>
