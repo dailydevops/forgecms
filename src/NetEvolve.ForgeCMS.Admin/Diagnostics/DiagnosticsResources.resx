@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NavDiagnostics" xml:space="preserve"><value>Diagnostics</value></data>
+  <data name="DiagnosticsTitle" xml:space="preserve"><value>Content diagnostics</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
+  <data name="Empty" xml:space="preserve"><value>No diagnostics. The content has no known problems.</value></data>
+  <data name="Dropped" xml:space="preserve"><value>{0} further entries were dropped because of the limits and are not listed.</value></data>
+  <data name="Caption" xml:space="preserve"><value>Content diagnostics, {0} entries</value></data>
+  <data name="Severity" xml:space="preserve"><value>Severity</value></data>
+  <data name="SeverityWarning" xml:space="preserve"><value>Warning</value></data>
+  <data name="Code" xml:space="preserve"><value>Code</value></data>
+  <data name="File" xml:space="preserve"><value>File</value></data>
+  <data name="Position" xml:space="preserve"><value>Position (line:column)</value></data>
+  <data name="Message" xml:space="preserve"><value>Message</value></data>
+  <data name="Actions" xml:space="preserve"><value>Actions</value></data>
+  <data name="Edit" xml:space="preserve"><value>Edit</value></data>
+  <data name="EditFile" xml:space="preserve"><value>Edit {0}</value></data>
+  <data name="Pages" xml:space="preserve"><value>Pages</value></data>
+  <data name="Previous" xml:space="preserve"><value>Previous</value></data>
+  <data name="Next" xml:space="preserve"><value>Next</value></data>
+  <data name="PageOf" xml:space="preserve"><value>Page {0} of {1}</value></data>
+</root>
