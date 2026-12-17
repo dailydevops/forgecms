@@ -26,6 +26,7 @@
     <PackageVersion Include="NetEvolve.Ids" Version="0.43.0" />
     <PackageVersion Include="NetEvolve.Pulse" Version="0.84.106" />
     <PackageVersion Include="NetEvolve.Pulse.SourceGeneration" Version="0.84.106" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <PackageVersion Include="YamlDotNet" Version="18.1.1" />
   </ItemGroup>
