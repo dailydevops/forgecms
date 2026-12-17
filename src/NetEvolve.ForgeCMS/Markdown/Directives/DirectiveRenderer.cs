@@ -39,9 +39,33 @@ internal sealed partial class DirectiveRenderer(DirectiveRegistry registry, ILog
         if (DirectiveSyntax.IsValidName(name) && _warned.Add(name))
         {
             LogUnknownDirective(logger, name);
+            Note(document, name, obj.Line);
         }
 
         WriteAsText(renderer, obj, name, properties);
+    }
+
+    /// <summary>The key under which the unknown directives of a document are kept on the <see cref="MarkdownDocument"/>.</summary>
+    private static readonly object UnknownKey = new();
+
+    /// <summary>Gets the unknown directive names of a rendered document with their 0-based line in the body, first use only.</summary>
+    internal static IReadOnlyList<(string Name, int Line)> UnknownOf(MarkdownDocument document) =>
+        document.GetData(UnknownKey) as List<(string, int)> ?? [];
+
+    private static void Note(MarkdownDocument? document, string name, int line)
+    {
+        if (document is null)
+        {
+            return;
+        }
+
+        if (document.GetData(UnknownKey) is not List<(string, int)> list)
+        {
+            list = [];
+            document.SetData(UnknownKey, list);
+        }
+
+        list.Add((name, line));
     }
 
     private static MarkdownDocument? RootOf(Block block)

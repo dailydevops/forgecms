@@ -4,9 +4,11 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Markdown.Directives;
 using NetEvolve.ForgeCMS.Routing;
 
@@ -30,15 +32,19 @@ internal sealed partial class PageModelBuilder(
         [nameof(PostLayout)] = typeof(PostLayout),
     };
 
-    internal async ValueTask<SiteLayoutModel> BuildAsync(RenderTarget target, CancellationToken ct)
+    internal async ValueTask<SiteLayoutModel> BuildAsync(
+        RenderTarget target,
+        CancellationToken ct,
+        RenderWarnings? warnings = null
+    )
     {
         ct.ThrowIfCancellationRequested();
         var site = configuration.Current;
-        var expander = new FragmentExpander(directives, logger);
+        var expander = new FragmentExpander(directives, logger, warnings);
         var preview = target is ContentTarget { IsPreview: true };
         var (title, isStart, content) = target switch
         {
-            ContentTarget c => await ContentAsync(c, site, expander, ct).ConfigureAwait(false),
+            ContentTarget c => await ContentAsync(c, site, expander, warnings, ct).ConfigureAwait(false),
             OverviewTarget o => await OverviewAsync(o, site, expander, ct).ConfigureAwait(false),
             NotFoundTarget n => (null, false, Slot(typeof(NotFound), new NotFoundModel(n.RequestedPath))),
             _ => throw new ArgumentException("Unknown render target.", nameof(target)),
@@ -63,6 +69,7 @@ internal sealed partial class PageModelBuilder(
         ContentTarget target,
         SiteConfiguration site,
         FragmentExpander expander,
+        RenderWarnings? warnings,
         CancellationToken ct
     )
     {
@@ -75,7 +82,7 @@ internal sealed partial class PageModelBuilder(
         }
 
         var body = expander.Expand(await markdown.RenderAsync(item, ct).ConfigureAwait(false));
-        var slot = ContentSlot(route, site.Collections.FirstOrDefault(c => c.Name == route.Collection));
+        var slot = ContentSlot(route, site.Collections.FirstOrDefault(c => c.Name == route.Collection), warnings);
         ForgeModel model =
             slot == typeof(PostLayout) ? new PostModel(item.Title, item.Date, body) : new PageModel(item.Title, body);
         return (item.Title, target.IsStart, Slot(slot, model));
@@ -211,7 +218,7 @@ internal sealed partial class PageModelBuilder(
     }
 
     // Closed list: the slot comes from a fixed name table, never from a type lookup by name.
-    private Type ContentSlot(PageRoute route, CollectionDefinition? collection)
+    private Type ContentSlot(PageRoute route, CollectionDefinition? collection, RenderWarnings? warnings)
     {
         if (route.Metadata.TryGetValue("slot", out var value))
         {
@@ -221,6 +228,10 @@ internal sealed partial class PageModelBuilder(
             }
 
             LogUnknownSlot(logger, LogText.Clean(value?.ToString()), LogText.Clean(route.Path.Value));
+            warnings?.Add(
+                ContentDiagnosticCodes.UnknownSlot,
+                $"The slot '{value}' is not one of PageLayout and PostLayout; PageLayout is used."
+            );
             return typeof(PageLayout);
         }
 
@@ -230,6 +241,10 @@ internal sealed partial class PageModelBuilder(
         }
 
         LogUnknownSlot(logger, LogText.Clean(collection?.DefaultSlot), LogText.Clean(route.Path.Value));
+        warnings?.Add(
+            ContentDiagnosticCodes.UnknownSlot,
+            $"The default slot '{collection?.DefaultSlot}' of the collection is not one of PageLayout and PostLayout; PageLayout is used."
+        );
         return typeof(PageLayout);
     }
 

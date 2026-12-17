@@ -5,11 +5,17 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Diagnostics;
 
 /// <summary>Runs <see cref="HtmlRenderer"/> on the root slot <see cref="SiteLayout"/>.</summary>
-internal sealed class PageRenderer(PageModelBuilder builder, IServiceProvider services, ILoggerFactory loggers)
-    : IPageRenderer
+internal sealed partial class PageRenderer(
+    PageModelBuilder builder,
+    IServiceProvider services,
+    ILoggerFactory loggers,
+    IContentDiagnosticsSink? sink = null
+) : IPageRenderer
 {
     public ValueTask<byte[]> RenderAsync(RenderTarget target, CancellationToken ct) => RenderAsync(target, true, ct);
 
@@ -19,7 +25,8 @@ internal sealed class PageRenderer(PageModelBuilder builder, IServiceProvider se
     private async ValueTask<byte[]> RenderAsync(RenderTarget target, bool withProvider, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var model = await builder.BuildAsync(target, ct).ConfigureAwait(false);
+        var warnings = target is ContentTarget content ? new RenderWarnings(content.Route.Path.Value) : null;
+        var model = await builder.BuildAsync(target, ct, warnings).ConfigureAwait(false);
         var parameters = ParameterView.FromDictionary(
             new Dictionary<string, object?>
             {
@@ -37,7 +44,29 @@ internal sealed class PageRenderer(PageModelBuilder builder, IServiceProvider se
                     (await renderer.RenderComponentAsync(root, parameters).ConfigureAwait(false)).ToHtmlString()
                 )
                 .ConfigureAwait(false);
+            Report(warnings);
             return Encoding.UTF8.GetBytes(html);
         }
     }
+
+    // The warnings of a page replace those of its last render; a sink that fails never fails the page.
+    private void Report(RenderWarnings? warnings)
+    {
+        if (warnings is null || sink is null)
+        {
+            return;
+        }
+
+        try
+        {
+            sink.ReplaceForSource("core.render", warnings.Path, warnings.Snapshot());
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogReportFailed(loggers.CreateLogger<PageRenderer>(), ex);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The render warnings could not be recorded.")]
+    private static partial void LogReportFailed(ILogger logger, Exception exception);
 }

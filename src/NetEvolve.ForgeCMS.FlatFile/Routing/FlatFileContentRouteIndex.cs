@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.FlatFile.Lookup;
@@ -24,6 +25,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly int _parallelism;
     private readonly ILogger<FlatFileContentRouteIndex> _logger;
     private readonly FlatFileContentStore? _store;
+    private readonly IContentDiagnosticsSink? _sink;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
         new Dictionary<string, (FrontMatterDocument, string)>();
     private volatile RouteTable _table = new([], [], []);
@@ -47,7 +49,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ISiteConfigurationProvider configuration,
         IOptions<FlatFileOptions> options,
         ILogger<FlatFileContentRouteIndex> logger,
-        FlatFileContentStore? store
+        FlatFileContentStore? store,
+        IContentDiagnosticsSink? sink = null
     )
     {
         ArgumentNullException.ThrowIfNull(guard);
@@ -60,6 +63,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         _parallelism = options.Value.MaxDegreeOfParallelism;
         _logger = logger;
         _store = store;
+        _sink = sink;
         _ = Rebuild();
     }
 
@@ -99,8 +103,11 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         try
         {
             var kept = new Dictionary<string, (FrontMatterDocument, string)>(StringComparer.Ordinal);
-            _table = Build(kept);
+            var found = new List<ContentDiagnostic>();
+            _table = Build(kept, found);
             _parsed = kept;
+            ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.RouteOwner, found);
+            ContentDiagnosticReporter.Rebuilt(_sink, _logger);
             return true;
         }
         catch (Exception ex)
@@ -138,9 +145,20 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     [LoggerMessage(Level = LogLevel.Error, Message = "Rebuilding the route index failed, keeping the old index.")]
     private static partial void LogRebuildFailed(ILogger logger, Exception exception);
 
+    private static string Clean(string? value) => ContentDiagnosticText.Clean(value);
+
+    // One entry for every file involved, so that each file shows the problem.
+    private static void Report(List<ContentDiagnostic> found, string code, string message, IEnumerable<string> files)
+    {
+        foreach (var file in files)
+        {
+            found.Add(new(code, message, file));
+        }
+    }
+
     private static string DirOf(string path) => path[..path.LastIndexOf('/', StringComparison.Ordinal)];
 
-    private RouteTable Build(Dictionary<string, (FrontMatterDocument, string)> kept)
+    private RouteTable Build(Dictionary<string, (FrontMatterDocument, string)> kept, List<ContentDiagnostic> found)
     {
         var configuration = _configuration.Current;
         var claims = new List<Claim>();
@@ -164,15 +182,18 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             }
             else
             {
-                LogCollision(
-                    _logger,
-                    group.Key,
-                    string.Join(", ", group.Select(c => c.File).Order(StringComparer.Ordinal))
+                var files = string.Join(", ", group.Select(c => c.File).Order(StringComparer.Ordinal));
+                LogCollision(_logger, Clean(group.Key), Clean(files));
+                Report(
+                    found,
+                    ContentDiagnosticCodes.DuplicateRoute,
+                    $"Route '{group.Key}' is claimed by several collections and is not served: {files}.",
+                    group.Select(c => c.File)
                 );
             }
         }
 
-        ApplyPermalinks(claims, routes, addresses);
+        ApplyPermalinks(claims, routes, addresses, found);
 
         return new(
             routes,
@@ -186,7 +207,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private void ApplyPermalinks(
         List<Claim> claims,
         Dictionary<string, RouteResolution> routes,
-        Dictionary<string, ContentAddress> addresses
+        Dictionary<string, ContentAddress> addresses,
+        List<ContentDiagnostic> found
     )
     {
         bool Served(Claim c) => routes.TryGetValue(c.Route, out var served) && ReferenceEquals(served, c.Result);
@@ -231,14 +253,22 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 .Concat(others.Select(c => c.File))
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal);
+            var list = string.Join(", ", files);
             if (group.Any(t => t.IsFile))
             {
-                LogAddressCollision(_logger, group.Key, string.Join(", ", files));
+                LogAddressCollision(_logger, Clean(group.Key), Clean(list));
             }
             else
             {
-                LogPermalinkCollision(_logger, group.Key, string.Join(", ", files));
+                LogPermalinkCollision(_logger, Clean(group.Key), Clean(list));
             }
+
+            Report(
+                found,
+                ContentDiagnosticCodes.PermalinkCollision,
+                $"Address '{group.Key}' is claimed by several files or equals another address and is not served: {list}.",
+                files
+            );
 
             _ = routes.Remove(group.Key);
             voided.UnionWith(group.Select(t => t.Claim.File));
@@ -263,7 +293,14 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         // A file that cannot follow its moved page is not served at its old address either.
         foreach (var (page, file, reason) in unmovable.Where(m => !voided.Contains(m.Page.File)))
         {
-            LogAssetNotMoved(_logger, file.File, page.Entry.Permalink!, reason);
+            LogAssetNotMoved(_logger, Clean(file.File), Clean(page.Entry.Permalink), Clean(reason));
+            found.Add(
+                new(
+                    ContentDiagnosticCodes.AssetNotMoved,
+                    $"'{file.File}' does not follow the permalink '{page.Entry.Permalink}' of its page and is not served: {reason}.",
+                    file.File
+                )
+            );
             _ = routes.Remove(file.Route);
         }
 

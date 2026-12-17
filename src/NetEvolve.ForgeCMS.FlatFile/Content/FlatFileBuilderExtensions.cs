@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Storage;
@@ -70,7 +71,8 @@ public static class FlatFileBuilderExtensions
             sp.GetRequiredService<ISiteConfigurationProvider>(),
             sp.GetRequiredService<IOptions<FlatFileOptions>>(),
             sp.GetRequiredService<ILogger<FlatFileContentRouteIndex>>(),
-            sp.GetRequiredService<FlatFileContentStore>()
+            sp.GetRequiredService<FlatFileContentStore>(),
+            sp.GetService<IContentDiagnosticsSink>()
         ));
         services.TryAddSingleton<IContentRouteIndex>(sp => sp.GetRequiredService<FlatFileContentRouteIndex>());
         ContentRootWatcherRegistration.AddContentRootWatcher(services, configure);

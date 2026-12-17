@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.FlatFile.Lookup;
 
@@ -28,6 +29,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
     private readonly ISiteConfigurationProvider _configuration;
     private readonly long _maxBytes;
     private readonly ILogger<FlatFileAssetStore> _logger;
+    private readonly IContentDiagnosticsSink? _sink;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile HashSet<string> _pageAssets = [];
 
@@ -36,11 +38,13 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
     /// <param name="configuration">The site configuration that defines the collections.</param>
     /// <param name="options">The options.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="sink">The diagnostics sink, or <see langword="null"/> when none is registered; the store then only logs.</param>
     public FlatFileAssetStore(
         PathGuard guard,
         ISiteConfigurationProvider configuration,
         IOptions<FlatFileOptions> options,
-        ILogger<FlatFileAssetStore> logger
+        ILogger<FlatFileAssetStore> logger,
+        IContentDiagnosticsSink? sink = null
     )
     {
         ArgumentNullException.ThrowIfNull(guard);
@@ -52,6 +56,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         _configuration = configuration;
         _maxBytes = options.Value.MaxAssetBytes;
         _logger = logger;
+        _sink = sink;
         Rebuild();
     }
 
@@ -322,6 +327,8 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
             Log(d);
         }
 
+        ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.AssetOwner, diagnostics);
+        ContentDiagnosticReporter.Rebuilt(_sink, _logger);
         _pageAssets = found;
     }
 
@@ -336,7 +343,13 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         }
     }
 
-    private void Log(ContentDiagnostic d) => LogDiagnostic(_logger, d.Code, d.Path, d.Message);
+    private void Log(ContentDiagnostic d) =>
+        LogDiagnostic(
+            _logger,
+            ContentDiagnosticText.Clean(d.Code),
+            ContentDiagnosticText.Clean(d.Path),
+            ContentDiagnosticText.Clean(d.Message)
+        );
 
     // Writes and deletes: only below media/, never a forbidden name, never through a link.
     private string ResolveWritable(AssetPath path)
