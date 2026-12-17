@@ -21,6 +21,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private readonly Dictionary<string, string> _overviews = new(StringComparer.Ordinal);
     private readonly List<Claim> _claims = [];
     private readonly List<(string Owner, string Address)> _movedFiles = [];
+    private readonly Dictionary<string, List<string>> _assetNames = new(StringComparer.Ordinal);
     private readonly List<RouteSeedSource> _collections;
 
     /// <summary>Initializes a new instance of the <see cref="InMemoryContentRouteIndex"/> class.</summary>
@@ -95,10 +96,8 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             );
         }
 
-        var address = Normalize(permalink);
         return ValueTask.FromResult(
-            _claims.Any(c => c.File != path.Value && (c.Route == address || c.Permalink == address))
-            || _movedFiles.Any(m => m.Owner != path.Value && m.Address == address)
+            IsTaken(path, Normalize(permalink))
                 ? new PermalinkValidation(
                     false,
                     ContentDiagnosticCodes.PermalinkCollision,
@@ -106,6 +105,71 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                 )
                 : PermalinkValidation.Valid
         );
+    }
+
+    private bool IsTaken(ContentPath path, string address) =>
+        _claims.Any(c => c.File != path.Value && (c.Route == address || c.Permalink == address))
+        || _movedFiles.Any(m => m.Owner != path.Value && m.Address == address);
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<AddressCollision>> GetProspectiveCollisionsAsync(
+        ContentPath path,
+        string? permalink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var collisions = new List<AddressCollision>();
+        var collection = _collections.FirstOrDefault(c =>
+            path.Value.StartsWith(c.Folder + "/", StringComparison.Ordinal)
+        );
+        if (
+            collection is not null
+            && DerivedRoute(collection, path.Value[(collection.Folder.Length + 1)..]) is { } derived
+        )
+        {
+            var moved = permalink is not null && IsValidPermalink(permalink) ? Normalize(permalink) : null;
+            var derivedTaken = moved != derived && IsTaken(path, derived);
+            if (derivedTaken)
+            {
+                collisions.Add(
+                    new(
+                        derived,
+                        ContentDiagnosticCodes.DuplicateRoute,
+                        "Another item already has the address of this page; it would not be served."
+                    )
+                );
+            }
+
+            if (
+                moved is not null
+                && moved != derived
+                && !derivedTaken
+                && !IsTaken(path, moved)
+                && Name(path.Value) == "index.md"
+                && _assetNames.TryGetValue(Dir(path.Value), out var names)
+            )
+            {
+                var prefix = moved == "/" ? string.Empty : moved;
+                foreach (var name in names.Order(StringComparer.Ordinal).Take(256))
+                {
+                    var address = prefix + "/" + name;
+                    if (IsValidPermalink(address) && IsTaken(path, address))
+                    {
+                        collisions.Add(
+                            new(
+                                address,
+                                ContentDiagnosticCodes.PermalinkCollision,
+                                $"The page-local file '{name}' would get the address '{address}', which another item already has; it would not be served."
+                            )
+                        );
+                    }
+                }
+            }
+        }
+
+        return ValueTask.FromResult<IReadOnlyList<AddressCollision>>(collisions);
     }
 
     /// <inheritdoc/>
@@ -216,6 +280,16 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private void ApplyPermalinks(List<Claim> claims)
     {
         bool Served(Claim c) => _routes.GetValueOrDefault(c.Route) == c.Result;
+
+        foreach (var file in claims.Where(c => c.Result is PageAssetRoute && Served(c)))
+        {
+            if (!_assetNames.TryGetValue(Dir(file.File), out var names))
+            {
+                _assetNames[Dir(file.File)] = names = [];
+            }
+
+            names.Add(Name(file.File));
+        }
 
         var pages = claims.Where(c => c.Permalink is not null && c.Permalink != c.Route && Served(c)).ToList();
         var wanted = new List<(Claim Page, Claim File, string Target)>();

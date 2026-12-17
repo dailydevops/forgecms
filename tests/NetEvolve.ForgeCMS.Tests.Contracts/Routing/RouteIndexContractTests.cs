@@ -2028,6 +2028,285 @@ public abstract class RouteIndexContractTests
             .Throws<OperationCanceledException>();
     }
 
+    // The addresses a prospective item claims that another item has (GetProspectiveCollisionsAsync): moved
+    // page-local files and a derived address that is not a valid permalink form.
+
+    private static async Task<IReadOnlyList<(string Address, string Code)>> Collisions(
+        IContentRouteIndex index,
+        string path,
+        string? permalink = null
+    ) =>
+        [
+            .. (await index.GetProspectiveCollisionsAsync(new ContentPath(path), permalink, default)).Select(c =>
+                (c.Address, c.Code)
+            ),
+        ];
+
+    [Test]
+    public async Task Collisions_MovedFile_AgainstAPage_IsReported()
+    {
+        // The draft page of the name "pic.png" holds /moved/pic.png without making an overview of /moved.
+        var index = await Make(
+            [Pages],
+            [F("pages/a/index.md"), F("pages/a/pic.png"), F("pages/moved/pic.png.md", ("draft", true))]
+        );
+
+        _ = await Assert
+            .That(await Collisions(index, "pages/a/index.md", "/moved"))
+            .IsEquivalentTo([("/moved/pic.png", "PermalinkCollision")]);
+        _ = await Assert
+            .That(await Collisions(index, "pages/a/index.md", "/moved/"))
+            .IsEquivalentTo([("/moved/pic.png", "PermalinkCollision")]);
+        _ = await Assert.That(await Collisions(index, "pages/a/index.md", "/free")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Collisions_MovedFile_AgainstAnOverview_IsReported()
+    {
+        var index = await Make(
+            [Pages, new("deep", "deep", "/moved/pic.png/{slug}")],
+            [F("pages/a/index.md"), F("pages/a/pic.png"), F("deep/p.md")]
+        );
+
+        _ = await Assert
+            .That(await Collisions(index, "pages/a/index.md", "/moved"))
+            .IsEquivalentTo([("/moved/pic.png", "PermalinkCollision")]);
+    }
+
+    [Test]
+    public async Task Collisions_MovedFile_AgainstAPermalink_IsReported()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/a/index.md"), F("pages/a/pic.png"), F("pages/b.md", ("permalink", "/moved/pic.png"))]
+        );
+
+        _ = await Assert
+            .That(await Collisions(index, "pages/a/index.md", "/moved"))
+            .IsEquivalentTo([("/moved/pic.png", "PermalinkCollision")]);
+    }
+
+    [Test]
+    public async Task Collisions_RootPermalink_ComparesTheFilesAtTheRoot()
+    {
+        var index = await Make(
+            [Pages, Flat],
+            [F("pages/a/index.md", ("draft", true)), F("pages/a/pic.png"), F("flat/pic.png.md", ("draft", true))]
+        );
+
+        _ = await Assert
+            .That(await Collisions(index, "pages/a/index.md", "/"))
+            .IsEquivalentTo([("/pic.png", "PermalinkCollision")]);
+    }
+
+    [Test]
+    public async Task Collisions_OnlyTheCollidingFilesAreReported()
+    {
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/a/index.md"),
+                F("pages/a/pic.png"),
+                F("pages/a/other.png"),
+                F("pages/moved/pic.png.md", ("draft", true)),
+            ]
+        );
+
+        _ = await Assert
+            .That(await Collisions(index, "pages/a/index.md", "/moved"))
+            .IsEquivalentTo([("/moved/pic.png", "PermalinkCollision")]);
+    }
+
+    [Test]
+    public async Task Collisions_OwnFilesAndOwnCurrentAddresses_AreNoCollision()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/a/index.md", ("permalink", "/moved")), F("pages/a/pic.png"), F("pages/other.md")]
+        );
+
+        // The same permalink again, a new one, and none: the page never collides with its own files.
+        _ = await Assert.That(await Collisions(index, "pages/a/index.md", "/moved")).IsEmpty();
+        _ = await Assert.That(await Collisions(index, "pages/a/index.md", "/elsewhere")).IsEmpty();
+        _ = await Assert.That(await Collisions(index, "pages/a/index.md")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Collisions_PageWithoutPageLocalFiles_ClaimsNothingMore()
+    {
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/a/index.md"),
+                F("pages/s.md"),
+                F("pages/f/index.md"),
+                F("pages/f/pic.png"),
+                F("pages/f/sibling.md"),
+                F("pages/moved/pic.png.md", ("draft", true)),
+            ]
+        );
+
+        // A page beside an index.md with files is not that folder page: the files do not follow it.
+        _ = await Assert.That(await Collisions(index, "pages/f/sibling.md", "/moved")).IsEmpty();
+
+        _ = await Assert.That(await Collisions(index, "pages/a/index.md", "/moved")).IsEmpty();
+        _ = await Assert.That(await Collisions(index, "pages/s.md", "/moved")).IsEmpty();
+        _ = await Assert.That(await Collisions(index, "pages/new/index.md", "/moved")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Collisions_ContestedPermalink_MovesNothing_SoNoFileIsReported()
+    {
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/a/index.md"),
+                F("pages/a/pic.png"),
+                F("pages/b.md", ("permalink", "/moved")),
+                F("pages/moved/pic.png.md", ("draft", true)),
+            ]
+        );
+
+        _ = await Assert.That(await Collisions(index, "pages/a/index.md", "/moved")).IsEmpty();
+        _ = await Assert
+            .That((await index.ValidatePermalinkAsync(new ContentPath("pages/a/index.md"), "/moved", default)).Code)
+            .IsEqualTo("PermalinkCollision");
+    }
+
+    [Test]
+    public async Task Collisions_FileWhoseMovedAddressIsInvalid_IsNotReported()
+    {
+        // A file name with a space is not moved (and not served); it claims no address, so nothing collides.
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/a/index.md"),
+                F("pages/a/my pic.png"),
+                F("pages/b.md", ("permalink", "/moved/my pic.png")),
+                F("pages/moved/my pic.png.md", ("draft", true)),
+            ]
+        );
+
+        _ = await Assert.That(await Collisions(index, "pages/a/index.md", "/moved")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Collisions_DerivedAddressThatIsNotAValidPermalink_IsComparedWithExistingAddresses()
+    {
+        var index = await Make([Pages, Flat], [F("pages/my page.md"), F("flat/other page.md"), F("flat/my page.md")]);
+
+        // The derived address contains a space: the permalink validation would only say "invalid form".
+        _ = await Assert
+            .That(await Collisions(index, "pages/my page.md"))
+            .IsEquivalentTo([("/my page", "DuplicateRoute")]);
+        _ = await Assert
+            .That(await Collisions(index, "pages/my page.md", "/free"))
+            .IsEquivalentTo([("/my page", "DuplicateRoute")]);
+        _ = await Assert.That(await Collisions(index, "pages/new page.md")).IsEmpty();
+        _ = await Assert
+            .That(await Collisions(index, "pages/other page.md"))
+            .IsEquivalentTo([("/other page", "DuplicateRoute")]);
+    }
+
+    [Test]
+    public async Task Collisions_DerivedAddress_OfAnotherPagesPermalink_AndOfAFilePage_IsReported()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/b.md", ("permalink", "/taken")), F("pages/c/index.md"), F("pages/c/pic.png")]
+        );
+
+        _ = await Assert.That(await Collisions(index, "pages/taken.md")).IsEquivalentTo([("/taken", "DuplicateRoute")]);
+        _ = await Assert
+            .That(await Collisions(index, "pages/c/pic.png.md"))
+            .IsEquivalentTo([("/c/pic.png", "DuplicateRoute")]);
+        _ = await Assert.That(await Collisions(index, "pages/b.md", "/taken")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Collisions_ValidPermalinkEqualToTheDerivedAddress_IsLeftToTheValidation()
+    {
+        var index = await Make([Pages, Flat], [F("pages/x.md"), F("flat/x.md")]);
+
+        _ = await Assert.That(await Collisions(index, "pages/x.md", "/x")).IsEmpty();
+        _ = await Assert
+            .That((await index.ValidatePermalinkAsync(new ContentPath("pages/new.md"), "/x", default)).Code)
+            .IsEqualTo("PermalinkCollision");
+    }
+
+    [Test]
+    public async Task Collisions_FilesBeyondTheCap_AreNotCompared()
+    {
+        var files = new List<RouteSeedFile> { F("pages/a/index.md") };
+        files.AddRange(Enumerable.Range(0, 300).Select(i => F($"pages/a/f{i:000}.png")));
+        // Names in ordinal order: f255 is the last file that is compared, f256 the first that is not.
+        files.Add(F("posts/f255.png.md", ("draft", true)));
+        files.Add(F("posts/f256.png.md", ("draft", true)));
+        var index = await Make([Pages, new("posts", "posts", "/blog/{slug}")], files);
+
+        _ = await Assert
+            .That(await Collisions(index, "pages/a/index.md", "/blog"))
+            .IsEquivalentTo([("/blog/f255.png", "PermalinkCollision")]);
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Hostile))]
+    public async Task Collisions_HostilePermalink_NeverThrows_AndIsIgnored(string value)
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/a/index.md"), F("pages/a/pic.png"), F("pages/moved/pic.png.md", ("draft", true))]
+        );
+
+        _ = await Assert.That(await Collisions(index, "pages/a/index.md", value)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Collisions_VeryLongOrMalformedInput_IsBounded_AndNeverThrows()
+    {
+        var index = await Make([Pages], [F("pages/a/index.md"), F("pages/a/pic.png")]);
+        var long1 = "/" + new string('a', 100_000);
+
+        _ = await Assert.That(await Collisions(index, "pages/a/index.md", long1)).IsEmpty();
+        _ = await Assert.That(await Collisions(index, "pages/a/index.md", string.Empty)).IsEmpty();
+        _ = await Assert.That(await Collisions(index, "pages/" + new string('b', 5000) + ".md")).IsEmpty();
+        foreach (var path in new[] { "elsewhere/x.md", "x.md", "pages", "pages/pic.png", "pages/_x.md", "pages/.x.md" })
+        {
+            _ = await Assert.That(await Collisions(index, path, "/moved")).IsEmpty();
+        }
+    }
+
+    [Test]
+    public async Task Collisions_StoresNothing()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/a/index.md"), F("pages/a/pic.png"), F("pages/moved/pic.png.md", ("draft", true))]
+        );
+
+        _ = await Collisions(index, "pages/a/index.md", "/moved");
+        _ = await Collisions(index, "pages/new/index.md", "/start");
+
+        _ = await Assert.That(await index.ResolveAsync("/moved/pic.png", default)).IsTypeOf<PageRoute>();
+        _ = await Assert.That(await index.ResolveAsync("/moved", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.ResolveAsync("/start/", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.GetAddressAsync(new ContentPath("pages/a/index.md"), default)).IsNotNull();
+        _ = await Assert.That((await Collisions(index, "pages/a/index.md", "/moved")).Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Collisions_Cancelled_Throws_AndNullPermalinkIsAllowed()
+    {
+        var index = await Make([Pages], [F("pages/other.md")]);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        _ = await Assert
+            .That(async () => await index.GetProspectiveCollisionsAsync(new ContentPath("pages/n.md"), null, cts.Token))
+            .Throws<OperationCanceledException>();
+        _ = await Assert.That(await Collisions(index, "pages/n.md", null)).IsEmpty();
+    }
+
     private ValueTask<IContentRouteIndex> Make(
         IReadOnlyList<RouteSeedSource> collections,
         IReadOnlyList<RouteSeedFile> files
