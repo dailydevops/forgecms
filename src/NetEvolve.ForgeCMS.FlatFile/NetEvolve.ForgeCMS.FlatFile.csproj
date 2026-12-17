@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="YamlDotNet" />
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Abstractions\NetEvolve.ForgeCMS.Abstractions.csproj" />
   </ItemGroup>
 </Project>
