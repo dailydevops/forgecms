@@ -328,6 +328,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         }
 
         ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.AssetOwner, diagnostics);
+        ContentDiagnosticReporter.Rebuilt(_sink, _logger);
         _pageAssets = found;
     }
 

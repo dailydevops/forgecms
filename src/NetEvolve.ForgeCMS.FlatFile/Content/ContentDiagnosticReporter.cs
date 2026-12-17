@@ -68,6 +68,24 @@ internal static partial class ContentDiagnosticReporter
         }
     }
 
+    /// <summary>Tells the sink that an index was rebuilt; the core then checks the links again.</summary>
+    internal static void Rebuilt(IContentDiagnosticsSink? sink, ILogger logger)
+    {
+        if (sink is null)
+        {
+            return;
+        }
+
+        try
+        {
+            sink.NotifyIndexRebuilt();
+        }
+        catch (Exception ex)
+        {
+            LogSinkFailed(logger, "rebuild", ex);
+        }
+    }
+
     [LoggerMessage(
         Level = LogLevel.Warning,
         Message = "The diagnostics sink failed for '{Owner}'; the report is skipped."

@@ -29,9 +29,17 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
     public MarkdownRenderer(
         HybridCache cache,
         IOptions<ForgeCmsOptions> options,
+        IEnumerable<IMarkdownPipelineConfigurator> configurators
+    )
+        : this(cache, options, configurators, null, null) { }
+
+    // The constructor with the most resolvable parameters is the one the container picks.
+    public MarkdownRenderer(
+        HybridCache cache,
+        IOptions<ForgeCmsOptions> options,
         IEnumerable<IMarkdownPipelineConfigurator> configurators,
-        IContentDiagnosticsSink? sink = null,
-        ILogger<MarkdownRenderer>? logger = null
+        IContentDiagnosticsSink? sink,
+        ILogger<MarkdownRenderer>? logger
     )
     {
         ArgumentNullException.ThrowIfNull(cache);

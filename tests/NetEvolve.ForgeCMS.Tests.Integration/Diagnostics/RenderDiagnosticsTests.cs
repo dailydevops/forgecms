@@ -116,4 +116,37 @@ public class RenderDiagnosticsTests
             .That(host.Services.GetRequiredService<IContentDiagnostics>().GetEntries("pages/d.md"))
             .IsEmpty();
     }
+
+    [Test]
+    public async Task AThrowingSink_NeverFailsThePage(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await RoutingHost.StartAsync(
+            StandardSite.Collections(),
+            [new SeedPage("pages/d.md", "D", "::bogus")],
+            services: s => s.AddSingleton<IContentDiagnosticsSink>(new ThrowingSink()),
+            cancellationToken: ct
+        );
+
+        var response = await host.GetAsync("/d", cancellationToken: ct);
+
+        _ = await Assert.That(response.Status).IsEqualTo(200);
+    }
+
+    private sealed class ThrowingSink : IContentDiagnosticsSink
+    {
+        public void ReplaceForSource(
+            string owner,
+            string sourcePath,
+            IReadOnlyCollection<ContentDiagnosticEntry> entries
+        ) => throw new InvalidOperationException("sink failure");
+
+        public void ReplaceAll(
+            string owner,
+            IReadOnlyCollection<ContentDiagnosticEntry> entries,
+            int droppedByReporter = 0
+        ) => throw new InvalidOperationException("sink failure");
+
+        public void NotifyIndexRebuilt() => throw new InvalidOperationException("sink failure");
+    }
 }

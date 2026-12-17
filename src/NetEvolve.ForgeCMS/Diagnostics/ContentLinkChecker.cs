@@ -39,7 +39,10 @@ internal sealed partial class ContentLinkChecker(
     private int _dirty;
     private int _running;
 
-    /// <summary>Asks for a pass; requests that arrive while one runs are coalesced into one more pass.</summary>
+    /// <summary>Gets the time a request waits for further requests (the three indexes report one after the other) before the pass runs.</summary>
+    internal TimeSpan Debounce { get; init; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Asks for a pass; requests that arrive close together or while one runs are coalesced into one more pass.</summary>
     internal void Request()
     {
         _ = Interlocked.Exchange(ref _dirty, 1);
@@ -105,10 +108,12 @@ internal sealed partial class ContentLinkChecker(
     {
         try
         {
-            while (Interlocked.Exchange(ref _dirty, 0) == 1)
+            while (Volatile.Read(ref _dirty) == 1)
             {
                 try
                 {
+                    await Task.Delay(Debounce, _stop.Token).ConfigureAwait(false);
+                    _ = Interlocked.Exchange(ref _dirty, 0);
                     await RunAsync(_stop.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (_stop.IsCancellationRequested)
@@ -144,7 +149,8 @@ internal sealed partial class ContentLinkChecker(
             }
 
             var body = item.Body.Length > MaxBodyLength ? item.Body[..MaxBodyLength] : item.Body;
-            var address = (await pass.Index.GetAddressAsync(path, ct).ConfigureAwait(false))?.Address;
+            string? address = null;
+            var addressKnown = false;
             var inPage = 0;
             foreach (var link in Markdown.Parse(body, Pipeline).Descendants<LinkInline>())
             {
@@ -153,7 +159,19 @@ internal sealed partial class ContentLinkChecker(
                     break;
                 }
 
-                var target = LinkTargets.Classify(link.Url, address);
+                var target = LinkTargets.Classify(link.Url, null);
+                if (target.Kind == LinkTargetKind.Ignore && link.Url is [not ('#' or '?'), ..])
+                {
+                    // A relative target needs the address of the page; it is only asked for when one occurs.
+                    if (!addressKnown)
+                    {
+                        address = (await pass.Index.GetAddressAsync(path, ct).ConfigureAwait(false))?.Address;
+                        addressKnown = true;
+                    }
+
+                    target = LinkTargets.Classify(link.Url, address);
+                }
+
                 if (target.Kind is LinkTargetKind.Ignore or LinkTargetKind.External)
                 {
                     continue;

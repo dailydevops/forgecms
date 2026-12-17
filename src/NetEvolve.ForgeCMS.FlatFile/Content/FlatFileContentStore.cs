@@ -253,6 +253,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
                 ContentDiagnosticReporter.ContentOwner,
                 next.Diagnostics
             );
+            ContentDiagnosticReporter.Rebuilt(_sink, _logger);
 
             return true;
         }

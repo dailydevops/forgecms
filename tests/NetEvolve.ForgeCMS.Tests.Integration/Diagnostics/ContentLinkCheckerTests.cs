@@ -191,25 +191,23 @@ public class ContentLinkCheckerTests
     }
 
     [Test]
-    public async Task Startup_RunsAPass_AndAChangeEventRunsAnother(CancellationToken ct)
+    public async Task AnIndexRebuildNotification_RunsAPass_AndCoalescesBursts(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync("[bad](/nowhere)", ct);
         var diagnostics = host.Services.GetRequiredService<IContentDiagnostics>();
+        var sink = host.Services.GetRequiredService<IContentDiagnosticsSink>();
+        _ = await Assert.That(diagnostics.GetEntries("pages/d.md")).IsEmpty();
+
+        for (var i = 0; i < 20; i++)
+        {
+            sink.NotifyIndexRebuilt();
+        }
 
         await WaitForAsync(() => diagnostics.GetEntries("pages/d.md").Count == 1, ct);
 
-        var item = await host.UpdateBodyAsync("pages/d.md", "[good](/about)", ct);
-        await host.PublishAsync(
-            new ContentChanged
-            {
-                ContentId = item.Id,
-                Path = item.Path,
-                Kind = ChangeKind.Updated,
-                Version = item.Version,
-            },
-            ct
-        );
+        _ = await host.UpdateBodyAsync("pages/d.md", "[good](/about)", ct);
+        sink.NotifyIndexRebuilt();
         await WaitForAsync(() => diagnostics.GetEntries("pages/d.md").Count == 0, ct);
     }
 
@@ -340,10 +338,7 @@ public class ContentLinkCheckerTests
                 TState state,
                 Exception? exception,
                 Func<TState, Exception?, string> formatter
-            )
-            {
-                logs.Enqueue(formatter(state, exception));
-            }
+            ) => logs.Enqueue(formatter(state, exception));
         }
     }
 }

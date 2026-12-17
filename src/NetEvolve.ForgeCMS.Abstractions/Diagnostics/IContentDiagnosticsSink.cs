@@ -28,4 +28,10 @@ public interface IContentDiagnosticsSink
     /// <param name="entries">The new entries; the collector keeps no more than its limits.</param>
     /// <param name="droppedByReporter">The number of entries the reporter left out itself because of the limits.</param>
     void ReplaceAll(string owner, IReadOnlyCollection<ContentDiagnosticEntry> entries, int droppedByReporter = 0);
+
+    /// <summary>
+    /// Tells the collector that an index (content, routes, assets) was rebuilt and its reports are in. The collector
+    /// then runs the link check over all pages; calls that come close together are coalesced into one pass.
+    /// </summary>
+    void NotifyIndexRebuilt();
 }

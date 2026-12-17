@@ -107,6 +107,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             _table = Build(kept, found);
             _parsed = kept;
             ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.RouteOwner, found);
+            ContentDiagnosticReporter.Rebuilt(_sink, _logger);
             return true;
         }
         catch (Exception ex)

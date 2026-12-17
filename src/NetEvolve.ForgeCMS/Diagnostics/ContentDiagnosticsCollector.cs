@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Diagnostics;
 
 using System.Collections.Immutable;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 
@@ -9,9 +10,10 @@ using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 /// atomic for them. At most <see cref="MaxPerSource"/> entries per source path and <see cref="MaxTotal"/> in total are
 /// kept; the rest is counted. Text is cleaned and limited on the way in. A failure inside is logged and swallowed.
 /// </summary>
-internal sealed partial class ContentDiagnosticsCollector(ILogger<ContentDiagnosticsCollector> logger)
-    : IContentDiagnostics,
-        IContentDiagnosticsSink
+internal sealed partial class ContentDiagnosticsCollector(
+    ILogger<ContentDiagnosticsCollector> logger,
+    IServiceProvider? services = null
+) : IContentDiagnostics, IContentDiagnosticsSink
 {
     internal const int MaxPerSource = 200;
     internal const int MaxTotal = 5000;
@@ -44,6 +46,19 @@ internal sealed partial class ContentDiagnosticsCollector(ILogger<ContentDiagnos
         IReadOnlyCollection<ContentDiagnosticEntry> entries,
         int droppedByReporter = 0
     ) => Replace(owner, null, entries, droppedByReporter);
+
+    // The link checker is resolved when the first rebuild is reported, so it only exists in an application with stores that report.
+    public void NotifyIndexRebuilt()
+    {
+        try
+        {
+            services?.GetService<ContentLinkChecker>()?.Request();
+        }
+        catch (Exception ex)
+        {
+            LogReportFailed(logger, ex);
+        }
+    }
 
     // path == null: the whole owner is replaced.
     private void Replace(string? owner, string? path, IReadOnlyCollection<ContentDiagnosticEntry>? entries, int dropped)

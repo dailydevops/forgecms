@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
+using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.FlatFile.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Content;
@@ -305,6 +306,122 @@ public class FlatFileDiagnosticsTests
         _ = await Assert.That(store.Rebuild()).IsTrue();
     }
 
+    [Test]
+    public async Task BrokenLinkInAFile_IsReportedAfterTheRebuild_AndGoneWhenFixed(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture(OneCollection);
+        fixture.Write("docs/a.md", Doc);
+        fixture.Write("docs/b.md", "---\ntitle: B\n---\nSee [a](/docs/a), [gone](/docs/gone) and ![x](missing.png).\n");
+        var diagnostics = Diagnostics(fixture);
+        var checker = fixture.Services.GetRequiredService<ContentLinkChecker>();
+
+        await checker.RunAsync(ct);
+
+        var entries = diagnostics.GetEntries("docs/b.md");
+        _ = await Assert.That(entries.Count).IsEqualTo(2);
+        _ = await Assert
+            .That(entries.Select(e => e.Code))
+            .IsEquivalentTo([ContentDiagnosticCodes.BrokenInternalLink, ContentDiagnosticCodes.BrokenAssetReference]);
+
+        fixture.Write("docs/b.md", "---\ntitle: B\n---\nSee [a](/docs/a).\n");
+        RebuildAll(fixture);
+        await checker.RunAsync(ct);
+
+        _ = await Assert.That(diagnostics.GetEntries("docs/b.md")).IsEmpty();
+    }
+
+    [Test]
+    public async Task PageLocalAsset_IsAFoundReference(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture(OneCollection);
+        fixture.Write("docs/guide/index.md", "---\ntitle: G\n---\n![pic](guide/pic.png) ![nope](guide/nope.png)\n");
+        fixture.Write("docs/guide/pic.png", "x");
+        var diagnostics = Diagnostics(fixture);
+
+        await fixture.Services.GetRequiredService<ContentLinkChecker>().RunAsync(ct);
+
+        _ = await Assert.That(diagnostics.GetEntries("docs/guide/index.md").Count).IsEqualTo(1);
+        _ = await Assert.That(diagnostics.GetEntries("docs/guide/index.md")[0].Message).Contains("nope.png");
+    }
+
+    [Test]
+    public async Task AnIndexRebuild_StartsTheLinkPass(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture(OneCollection);
+        fixture.Write("docs/b.md", "---\ntitle: B\n---\n[gone](/docs/gone)\n");
+        var diagnostics = Diagnostics(fixture);
+
+        RebuildAll(fixture);
+
+        var until = DateTime.UtcNow.AddSeconds(15);
+        while (diagnostics.GetEntries("docs/b.md").Count == 0 && DateTime.UtcNow < until)
+        {
+            await Task.Delay(20, ct);
+        }
+
+        _ = await Assert.That(diagnostics.GetEntries("docs/b.md").Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task ThrowingSink_NeverBreaksSaveDeleteOrALazyRead(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture(OneCollection);
+        fixture.Write("docs/a.md", Doc);
+        var guard = fixture.Services.GetRequiredService<PathGuard>();
+        var configuration = fixture.Services.GetRequiredService<ISiteConfigurationProvider>();
+        var options = Options.Create(new FlatFileOptions { ContentRoot = fixture.Root });
+        using var store = new FlatFileContentStore(
+            guard,
+            configuration,
+            options,
+            NullLogger<FlatFileContentStore>.Instance,
+            new ThrowingSink()
+        );
+        var item = (await store.GetAsync(new ContentPath("docs/a.md"), ct))!;
+
+        var saved = await store.SaveAsync(item with { Title = "Changed" }, item.Version, ct);
+        fixture.Write("docs/a.md", "---\ntitle: [unclosed\n---\n");
+        var broken = await store.GetAsync(new ContentPath("docs/a.md"), ct);
+        fixture.Write("docs/a.md", Doc);
+        var current = (await store.GetAsync(new ContentPath("docs/a.md"), ct))!;
+        await store.DeleteAsync(current.Path, current.Version!.Value, ct);
+
+        _ = await Assert.That(saved.Title).IsEqualTo("Changed");
+        _ = await Assert.That(broken).IsNull();
+    }
+
+    [Test]
+    public async Task PageLocalFile_ThatCannotFollowItsPermalink_IsReported()
+    {
+        using var fixture = new FlatFileFixture(OneCollection);
+        fixture.Write("docs/g/index.md", "---\npermalink: /moved\n---\n");
+        fixture.Write("docs/g/my pic.png", "x");
+
+        var entries = Diagnostics(fixture).GetEntries("docs/g/my pic.png");
+
+        _ = await Assert.That(entries.Any(e => e.Code == ContentDiagnosticCodes.AssetNotMoved)).IsTrue();
+    }
+
+    [Test]
+    public async Task MovedPageLocalFile_CollidingWithAnAddress_IsReported()
+    {
+        using var fixture = new FlatFileFixture(OneCollection);
+        fixture.Write("docs/g/index.md", "---\npermalink: /moved\n---\n");
+        fixture.Write("docs/g/pic.png", "x");
+        fixture.Write("docs/other.md", "---\npermalink: /moved/pic.png\n---\n");
+
+        var entries = Diagnostics(fixture)
+            .GetEntries()
+            .Where(e => e.Code == ContentDiagnosticCodes.PermalinkCollision)
+            .ToList();
+
+        _ = await Assert.That(entries.Count).IsGreaterThan(0);
+    }
+
     private sealed class ThrowingSink : IContentDiagnosticsSink
     {
         public void ReplaceForSource(
@@ -318,5 +435,7 @@ public class FlatFileDiagnosticsTests
             IReadOnlyCollection<ContentDiagnosticEntry> entries,
             int droppedByReporter = 0
         ) => throw new InvalidOperationException("sink failure");
+
+        public void NotifyIndexRebuilt() => throw new InvalidOperationException("sink failure");
     }
 }

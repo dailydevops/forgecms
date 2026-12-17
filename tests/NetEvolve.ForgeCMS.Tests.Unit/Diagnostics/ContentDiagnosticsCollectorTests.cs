@@ -176,6 +176,21 @@ public class ContentDiagnosticsCollectorTests
     }
 
     [Test]
+    public async Task NotifyIndexRebuilt_WithoutAProvider_OrWithAFailingOne_NeverThrows()
+    {
+        var plain = Create();
+        var failing = new ContentDiagnosticsCollector(
+            NullLogger<ContentDiagnosticsCollector>.Instance,
+            new ThrowingProvider()
+        );
+
+        plain.NotifyIndexRebuilt();
+        failing.NotifyIndexRebuilt();
+
+        _ = await Assert.That(failing.GetEntries()).IsEmpty();
+    }
+
+    [Test]
     public async Task Snapshots_AreStable()
     {
         var collector = Create();
@@ -247,6 +262,11 @@ public class ContentDiagnosticsCollectorTests
 
         _ = await Assert.That(failures).IsEqualTo(0);
         _ = await Assert.That(collector.GetEntries().Count).IsEqualTo(404);
+    }
+
+    private sealed class ThrowingProvider : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => throw new InvalidOperationException("boom");
     }
 
     private sealed class ThrowingCollection : IReadOnlyCollection<ContentDiagnosticEntry>
