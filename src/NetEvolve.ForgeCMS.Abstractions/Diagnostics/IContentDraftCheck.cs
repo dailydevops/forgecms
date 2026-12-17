@@ -15,8 +15,17 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// draft page is not reported as broken, as in the background pass.
 /// </para>
 /// <para>
-/// Known limit: the check runs against the current index. A link to a page or file that is created at the same moment
-/// counts as broken, and a permalink is compared with the addresses indexed now. A relative reference needs the address of the page; for a content path the index does not know yet (a new item) it is not checked, absolute targets are. The text is untrusted: the work is
+/// Relative references resolve against the address the page has after saving, computed by
+/// <see cref="NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex.GetProspectiveAddressAsync"/> from the path and
+/// the draft permalink: for a new page as for a stored one, also when the draft changes the permalink. Besides the
+/// permalink, the check reports as <see cref="ContentDiagnosticSeverity.Error"/> when the address the file would
+/// have by its name alone is already claimed by another item (indexing would serve neither). Known limit: the check
+/// runs against the current index. A link to a page or file that is created at the same moment counts as broken, and a
+/// permalink is compared with the addresses indexed now. A path outside every collection, or an ignored file, has no
+/// address: its relative references are not checked, absolute targets are.
+/// </para>
+/// <para>
+/// The text is untrusted: the work is
 /// bounded (body size, links per page), cancellation is honored and every text in an entry is cleaned. Malformed input
 /// yields entries, not exceptions. Only hosts that use the ForgeCMS core have an implementation.
 /// </para>

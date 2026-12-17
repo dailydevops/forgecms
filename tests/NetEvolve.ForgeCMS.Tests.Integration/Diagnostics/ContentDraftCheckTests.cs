@@ -95,15 +95,129 @@ public class ContentDraftCheckTests
     }
 
     [Test]
-    public async Task RelativeReferences_OfAPathTheIndexDoesNotKnow_AreNotChecked(CancellationToken ct)
+    public async Task RelativeReferences_OfANewFolderPage_ResolveAgainstTheFutureFolderAddress(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync("x", ct);
 
-        var entries = await CheckAsync(host, "pages/docs/brand-new.md", "[gone](guide/gone) [abs](/gone)", null, ct);
+        var entries = await CheckAsync(
+            host,
+            "pages/docs/fresh/index.md",
+            "![gone](pic.png) [ok](../note) [ok2](../guide/pic.png) [up](../../about)",
+            null,
+            ct
+        );
 
         _ = await Assert.That(entries.Count).IsEqualTo(1);
-        _ = await Assert.That(entries[0].Message).Contains("/gone");
+        _ = await Assert.That(entries[0].Code).IsEqualTo(ContentDiagnosticCodes.BrokenAssetReference);
+        _ = await Assert.That(entries[0].Severity).IsEqualTo(ContentDiagnosticSeverity.Warning);
+        _ = await Assert.That(entries[0].Message).Contains("pic.png");
+    }
+
+    [Test]
+    public async Task RelativeReferences_OfANewSingleFilePage_AreCheckedAgainstTheFutureAddress(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync("x", ct);
+
+        var entries = await CheckAsync(
+            host,
+            "pages/docs/brand-new.md",
+            "[a](../about) [b](other) [c](guide/) [gone](../missing) [abs](/gone)",
+            null,
+            ct
+        );
+
+        _ = await Assert.That(entries.Count).IsEqualTo(2);
+        _ = await Assert.That(entries.Any(e => e.Message.Contains("../missing", StringComparison.Ordinal))).IsTrue();
+        _ = await Assert.That(entries.Any(e => e.Message.Contains("/gone", StringComparison.Ordinal))).IsTrue();
+    }
+
+    [Test]
+    public async Task RelativeReferences_OfANewPage_UseTheDraftPermalink_AndIgnoreAnInvalidOne(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync("x", ct);
+
+        // At /start/ the relative target `note` is /start/note (missing); at the derived /docs/ it is /docs/note.
+        var moved = await CheckAsync(host, "pages/docs/brand-new.md", "[n](note)", "/start/", ct);
+        var invalid = await CheckAsync(host, "pages/docs/brand-new.md", "[n](note)", "/a b", ct);
+
+        _ = await Assert.That(moved.Count).IsEqualTo(1);
+        _ = await Assert.That(moved[0].Code).IsEqualTo(ContentDiagnosticCodes.BrokenInternalLink);
+        _ = await Assert.That(invalid.Select(e => e.Code)).IsEquivalentTo([ContentDiagnosticCodes.InvalidPermalink]);
+    }
+
+    [Test]
+    public async Task RelativeReferences_OfAStoredPage_ResolveAgainstTheAddressItHasAfterSaving(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var body = "[a](note) [b](/start/note)";
+        await using var host = await RoutingHost.StartAsync(
+            StandardSite.Collections(),
+            [
+                new SeedPage("pages/docs/p.md", "P", body, StandardSite.Meta(("permalink", "/start"))),
+                new("pages/docs/note.md", "Note", "n"),
+            ],
+            cancellationToken: ct
+        );
+        await host.Services.GetRequiredService<ContentLinkChecker>().RunAsync(ct);
+        var stored = host.Services.GetRequiredService<IContentDiagnostics>().GetEntries("pages/docs/p.md");
+
+        var same = await CheckAsync(host, "pages/docs/p.md", body, "/start", ct);
+        var removed = await CheckAsync(host, "pages/docs/p.md", body, null, ct);
+
+        // Stored at /start: `note` is /note (missing) and /start/note is missing. Without the permalink the page is
+        // saved at /docs/p, where `note` resolves.
+        _ = await Assert.That(stored.Count).IsEqualTo(2);
+        _ = await Assert
+            .That(same.Select(e => (e.Code, e.Message)))
+            .IsEquivalentTo(stored.Select(e => (e.Code, e.Message)));
+        _ = await Assert.That(removed.Count).IsEqualTo(1);
+        _ = await Assert.That(removed[0].Message).Contains("/start/note");
+    }
+
+    [Test]
+    public async Task NewPage_WhoseDerivedAddressIsTaken_IsABlockingError(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync("x", ct);
+
+        // pages/about/index.md would be /about/, the address of pages/about.md.
+        var derived = await CheckAsync(host, "pages/about/index.md", "text", null, ct);
+        // With a free permalink the derived address is still contested: indexing serves neither.
+        var withPermalink = await CheckAsync(host, "pages/about/index.md", "text", "/fresh", ct);
+        // A taken permalink is one entry, not two.
+        var taken = await CheckAsync(host, "pages/brand-new.md", "text", "/about", ct);
+        var free = await CheckAsync(host, "pages/brand-new.md", "text", null, ct);
+
+        foreach (var entries in new[] { derived, withPermalink })
+        {
+            _ = await Assert.That(entries.Count).IsEqualTo(1);
+            _ = await Assert.That(entries[0].Severity).IsEqualTo(ContentDiagnosticSeverity.Error);
+            _ = await Assert.That(entries[0].Code).IsEqualTo(ContentDiagnosticCodes.DuplicateRoute);
+        }
+
+        _ = await Assert.That(taken.Select(e => e.Code)).IsEquivalentTo([ContentDiagnosticCodes.PermalinkCollision]);
+        _ = await Assert.That(free).IsEmpty();
+    }
+
+    [Test]
+    public async Task NewPage_WithAnAddressOfAMovedFileOfAnotherPage_IsABlockingError(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await RoutingHost.StartAsync(
+            StandardSite.Collections(),
+            [
+                new SeedPage("pages/a/index.md", "A", "x", StandardSite.Meta(("permalink", "/moved"))),
+                new("pages/a/pic.png", "pic"),
+            ],
+            cancellationToken: ct
+        );
+
+        var entries = await CheckAsync(host, "pages/new.md", "text", "/moved/pic.png", ct);
+
+        _ = await Assert.That(entries.Select(e => e.Code)).IsEquivalentTo([ContentDiagnosticCodes.PermalinkCollision]);
     }
 
     [Test]
@@ -325,5 +439,11 @@ public class ContentDraftCheckTests
             string permalink,
             CancellationToken ct
         ) => ValueTask.FromResult(validation ?? PermalinkValidation.Valid);
+
+        public ValueTask<string?> GetProspectiveAddressAsync(
+            ContentPath path,
+            string? permalink,
+            CancellationToken ct
+        ) => ValueTask.FromResult<string?>(null);
     }
 }

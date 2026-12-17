@@ -20,6 +20,8 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private readonly Dictionary<string, ContentAddress> _addresses = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _overviews = new(StringComparer.Ordinal);
     private readonly List<Claim> _claims = [];
+    private readonly List<(string Owner, string Address)> _movedFiles = [];
+    private readonly List<RouteSeedSource> _collections;
 
     /// <summary>Initializes a new instance of the <see cref="InMemoryContentRouteIndex"/> class.</summary>
     /// <param name="collections">The collections, in configuration order.</param>
@@ -30,8 +32,9 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         ArgumentNullException.ThrowIfNull(files);
 
         var all = files.ToList();
+        _collections = collections.ToList();
         var claims = new List<Claim>();
-        foreach (var collection in collections)
+        foreach (var collection in _collections)
         {
             claims.AddRange(Claims(collection, all));
             _overviews[collection.Name] = Fill(collection.Pattern, string.Empty);
@@ -95,12 +98,61 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         var address = Normalize(permalink);
         return ValueTask.FromResult(
             _claims.Any(c => c.File != path.Value && (c.Route == address || c.Permalink == address))
+            || _movedFiles.Any(m => m.Owner != path.Value && m.Address == address)
                 ? new PermalinkValidation(
                     false,
                     ContentDiagnosticCodes.PermalinkCollision,
                     "Another item already has this address."
                 )
                 : PermalinkValidation.Valid
+        );
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<string?> GetProspectiveAddressAsync(ContentPath path, string? permalink, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var collection = _collections.FirstOrDefault(c =>
+            path.Value.StartsWith(c.Folder + "/", StringComparison.Ordinal)
+        );
+        if (collection is null)
+        {
+            return ValueTask.FromResult<string?>(null);
+        }
+
+        var rel = path.Value[(collection.Folder.Length + 1)..];
+        if (DerivedRoute(collection, rel) is not { } route)
+        {
+            return ValueTask.FromResult<string?>(null);
+        }
+
+        var address = permalink is not null && IsValidPermalink(permalink) ? Normalize(permalink) : route;
+        return ValueTask.FromResult<string?>(Name(rel) == "index.md" && address != "/" ? address + "/" : address);
+    }
+
+    // The route a page file claims by its name alone, or null when the file is no page: not Markdown, ignored, a section file.
+    private static string? DerivedRoute(RouteSeedSource collection, string rel)
+    {
+        if (
+            !rel.EndsWith(".md", StringComparison.Ordinal)
+            || Name(rel) == "_index.md"
+            || rel.Split('/').Any(s => s.StartsWith('.', StringComparison.Ordinal))
+            || IsPrivate(Name(rel))
+        )
+        {
+            return null;
+        }
+
+        var slug = collection.Pattern.Contains("{slug}", StringComparison.Ordinal);
+        var name = Name(rel)[..^3];
+        var dir = Dir(rel);
+        return Fill(
+            collection.Pattern,
+            name == "index" ? (slug ? Name(dir) : dir)
+                : slug ? DatePrefix().Replace(name, string.Empty)
+                : dir.Length == 0 ? name
+                : dir + "/" + name
         );
     }
 
@@ -179,6 +231,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
 
         // A file name that cannot be part of a valid address is not moved.
         var fits = wanted.Where(w => IsValidPermalink(w.Target)).ToList();
+        _movedFiles.AddRange(fits.Select(w => (w.Page.File, w.Target)));
         var claimants = pages
             .Select(p => (Address: p.Permalink!, p.File, IsFile: false))
             .Concat(fits.Select(w => (Address: w.Target, w.File.File, IsFile: true)))
@@ -292,21 +345,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                 ? r
                 : "/";
 
-        string PageRoute(string rel)
-        {
-            var name = Name(rel)[..^3];
-            var dir = Dir(rel);
-            if (name == "index")
-            {
-                return Route(slug ? Name(dir) : dir);
-            }
-
-            return Route(
-                slug ? DatePrefix().Replace(name, string.Empty)
-                : dir.Length == 0 ? name
-                : dir + "/" + name
-            );
-        }
+        string PageRoute(string rel) => DerivedRoute(collection, rel)!;
 
         var pages = files.Where(f => f.Rel.EndsWith(".md", StringComparison.Ordinal) && Name(f.Rel) != "_index.md");
         var result = new List<Claim>();

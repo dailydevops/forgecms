@@ -41,6 +41,7 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
 
         try
         {
+            var colliding = false;
             if (permalink is not null)
             {
                 var result =
@@ -51,6 +52,7 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
                             $"The permalink is longer than {MaxPermalinkLength} characters."
                         )
                         : await index.ValidatePermalinkAsync(path, permalink, ct).ConfigureAwait(false);
+                colliding = result.Code == ContentDiagnosticCodes.PermalinkCollision;
                 if (!result.IsValid)
                 {
                     entries.Add(
@@ -66,6 +68,35 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
                         )
                     );
                 }
+            }
+
+            // The address after saving: the permalink when valid, else the derived one. Relative references resolve
+            // against it, for a new page and for a stored one whose permalink the draft changes.
+            var usable = permalink is { Length: <= MaxPermalinkLength } ? permalink : null;
+            var target = await index.GetProspectiveAddressAsync(path, usable, ct).ConfigureAwait(false);
+            var derived = usable is null
+                ? target
+                : await index.GetProspectiveAddressAsync(path, null, ct).ConfigureAwait(false);
+            if (
+                derived is not null
+                && !(colliding && derived == target)
+                && (await index.ValidatePermalinkAsync(path, derived, ct).ConfigureAwait(false)).Code
+                    == ContentDiagnosticCodes.PermalinkCollision
+            )
+            {
+                // Indexing serves neither claimant of a contested address: the page would answer "not found".
+                entries.Add(
+                    Clean(
+                        new(
+                            ContentDiagnosticSeverity.Error,
+                            ContentDiagnosticCodes.DuplicateRoute,
+                            path.Value,
+                            null,
+                            null,
+                            "Another item already has the address of this page; it would not be served."
+                        )
+                    )
+                );
             }
 
             var resolver = new LinkResolver(
@@ -86,7 +117,8 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
                             entries.Add(Clean(entry));
                         }
                     },
-                    ct
+                    ct,
+                    async token => target ?? (await index.GetAddressAsync(path, token).ConfigureAwait(false))?.Address
                 )
                 .ConfigureAwait(false);
         }

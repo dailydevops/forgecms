@@ -127,6 +127,43 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         );
     }
 
+    /// <inheritdoc/>
+    public ValueTask<string?> GetProspectiveAddressAsync(ContentPath path, string? permalink, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        // The rules are those of indexing: the lookup builder derives the route and judges the permalink for a
+        // collection that holds just this one file. Nothing is read, stored or indexed.
+        if (!path.Value.EndsWith(".md", StringComparison.Ordinal))
+        {
+            return ValueTask.FromResult<string?>(null);
+        }
+
+        foreach (var collection in _configuration.Current.Collections)
+        {
+            var prefix = collection.Folder + "/";
+            if (!path.Value.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var front = new Dictionary<string, object?>(StringComparer.Ordinal);
+            if (permalink is not null)
+            {
+                front["permalink"] = permalink;
+            }
+
+            var page = ContentIndexBuilder
+                .Build(collection, [new LookupFile(path.Value[prefix.Length..], front)])
+                .Entries.FirstOrDefault(e => e.Kind == LookupEntryKind.Page);
+            return ValueTask.FromResult(
+                page is null ? null : CanonicalForms.OfPage(path.Value, page.Permalink ?? page.Route)
+            );
+        }
+
+        return ValueTask.FromResult<string?>(null);
+    }
+
     /// <summary>
     /// Scans the content root again and swaps the route table. A failed rebuild keeps the old table and logs the
     /// failure. Used by the file watcher (WP-112).
@@ -227,9 +264,10 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             }
         }
 
-        ApplyPermalinks(claims, routes, addresses, found);
+        var fileMoves = ApplyPermalinks(claims, routes, addresses, found);
 
-        // Every address a file claims before and through its permalink, whether or not it is served: what a new permalink may not take.
+        // Every address a file claims before and through its permalink, whether or not it is served: what a new
+        // permalink may not take. The moved page-local files of a page claim <permalink>/<file> for that page.
         var claimed = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var claim in claims)
         {
@@ -242,6 +280,16 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
 
                 files.Add(claim.File);
             }
+        }
+
+        foreach (var (page, _, target) in fileMoves)
+        {
+            if (!claimed.TryGetValue(target, out var files))
+            {
+                claimed[target] = files = [];
+            }
+
+            files.Add(page.File);
         }
 
         return new(
@@ -262,7 +310,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
 
     // Collisions are decided on the table before any permalink is applied, so the outcome does not depend on order.
     // The page-local files of a moved page claim <permalink>/<file>; they take part like the permalink itself.
-    private void ApplyPermalinks(
+    private List<(Claim Page, Claim File, string Target)> ApplyPermalinks(
         List<Claim> claims,
         Dictionary<string, RouteResolution> routes,
         Dictionary<string, ContentAddress> addresses,
@@ -377,6 +425,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 routes[file.Route] = new RouteRedirect(target, asset.IsDraft);
             }
         }
+
+        return fileMoves;
     }
 
     private sealed record Claim(string Route, RouteResolution Result, string File, LookupEntry Entry);

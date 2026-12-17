@@ -24,12 +24,17 @@ internal static class DocumentLinkWalk
     /// <param name="markdown">The Markdown text.</param>
     /// <param name="add">Receives each entry.</param>
     /// <param name="ct">The cancellation token.</param>
+    /// <param name="addressOf">
+    /// Gets the address relative targets resolve against; asked for once, and only when a relative target occurs.
+    /// <see langword="null"/>: the address the index serves the path at now.
+    /// </param>
     internal static async Task RunAsync(
         LinkResolver resolver,
         ContentPath path,
         string markdown,
         Action<ContentDiagnosticEntry> add,
-        CancellationToken ct
+        CancellationToken ct,
+        Func<CancellationToken, ValueTask<string?>>? addressOf = null
     )
     {
         ct.ThrowIfCancellationRequested();
@@ -53,7 +58,9 @@ internal static class DocumentLinkWalk
                 // A relative target needs the address of the page; it is only asked for when one occurs.
                 if (!addressKnown)
                 {
-                    address = (await resolver.Index.GetAddressAsync(path, ct).ConfigureAwait(false))?.Address;
+                    address = addressOf is null
+                        ? (await resolver.Index.GetAddressAsync(path, ct).ConfigureAwait(false))?.Address
+                        : await addressOf(ct).ConfigureAwait(false);
                     addressKnown = true;
                 }
 
