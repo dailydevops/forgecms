@@ -1,0 +1,35 @@
+namespace NetEvolve.ForgeCMS.Abstractions.Content;
+
+/// <summary>A content item, typically a Markdown file with front matter.</summary>
+public sealed record ContentItem
+{
+    /// <summary>Gets the identifier.</summary>
+    public required ContentId Id { get; init; }
+
+    /// <summary>Gets the name of the collection the item belongs to.</summary>
+    public required string Collection { get; init; }
+
+    /// <summary>Gets the path of the item.</summary>
+    public required ContentPath Path { get; init; }
+
+    /// <summary>Gets the title.</summary>
+    public required string Title { get; init; }
+
+    /// <summary>Gets the publication date, if any.</summary>
+    public DateTimeOffset? Date { get; init; }
+
+    /// <summary>Gets a value indicating whether the item is a draft.</summary>
+    public bool Draft { get; init; }
+
+    /// <summary>Gets the manual sort order, if any.</summary>
+    public int? Order { get; init; }
+
+    /// <summary>Gets the remaining front matter entries.</summary>
+    public IReadOnlyDictionary<string, object?> Metadata { get; init; } = new Dictionary<string, object?>();
+
+    /// <summary>Gets the Markdown body.</summary>
+    public string Body { get; init; } = string.Empty;
+
+    /// <summary>Gets the version, or <see langword="null"/> when the item is not saved yet.</summary>
+    public ContentVersion? Version { get; init; }
+}
