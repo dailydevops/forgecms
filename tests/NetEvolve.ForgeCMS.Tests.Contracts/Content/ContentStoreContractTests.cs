@@ -23,8 +23,9 @@ public abstract class ContentStoreContractTests
 
     /// <summary>
     /// Runs before each test and before <see cref="CreateStore"/>. A store configured from <c>forgecms.yaml</c>
-    /// overrides it to set up the collections the suite uses: <c>docs</c> and <c>blog</c> (the suite also queries
-    /// the unknown collection <c>nothing</c>, which must not exist).
+    /// overrides it to set up the collections the suite uses: <c>docs</c> with a <c>{path}</c> URL pattern and
+    /// <c>blog</c> with a <c>{slug}</c> URL pattern, both with the collection name as folder (the suite also
+    /// queries the unknown collection <c>nothing</c>, which must not exist).
     /// </summary>
     /// <param name="collections">The collection names to prepare.</param>
     /// <returns>A task that completes when the collections are ready.</returns>
@@ -277,6 +278,115 @@ public abstract class ContentStoreContractTests
         _ = await Assert.That(result.TotalCount).IsEqualTo(3);
         _ = await Assert.That(result.Page).IsEqualTo(5);
         _ = await Assert.That(result.PageSize).IsEqualTo(2);
+    }
+
+    // The folder filter follows the overview rules. The suite expects "docs" to have a {path} URL pattern and
+    // "blog" a {slug} URL pattern.
+    [Test]
+    public async Task Query_FolderInPathCollection_ListsPagesDirectlyInFolderAndSubFolderIndexPages()
+    {
+        var store = CreateStore();
+        await SeedFolderTreeAsync(store);
+
+        var result = await store.QueryAsync(new ContentQuery(Docs, 50, Folder: new ContentPath("docs/guide")), default);
+
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["docs/guide/a.md", "docs/guide/sub/index.md"]);
+        _ = await Assert.That(result.TotalCount).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Query_FolderIsCollectionRoot_ListsTopLevelPagesAndFolderIndexPages()
+    {
+        var store = CreateStore();
+        await SeedFolderTreeAsync(store);
+
+        var result = await store.QueryAsync(new ContentQuery(Docs, 50, Folder: new ContentPath("docs")), default);
+
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["docs/top.md", "docs/other/index.md"]);
+    }
+
+    [Test]
+    public async Task Query_FolderOfSubSection_ListsItsOwnPagesButNotDeeperOnes()
+    {
+        var store = CreateStore();
+        await SeedFolderTreeAsync(store);
+
+        var result = await store.QueryAsync(
+            new ContentQuery(Docs, 50, Folder: new ContentPath("docs/guide/sub")),
+            default
+        );
+
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["docs/guide/sub/index.md", "docs/guide/sub/other.md"]);
+    }
+
+    [Test]
+    public async Task Query_FolderKeepsDraftFilterAndPaging()
+    {
+        var store = CreateStore();
+        _ = await store.SaveAsync(Item(Docs, "g/a.md", "A", order: 1), null, default);
+        _ = await store.SaveAsync(Item(Docs, "g/b.md", "B", order: 2, draft: true), null, default);
+        _ = await store.SaveAsync(Item(Docs, "g/c.md", "C", order: 3), null, default);
+        var folder = new ContentPath("docs/g");
+
+        var published = await store.QueryAsync(new ContentQuery(Docs, 1, Page: 2, Folder: folder), default);
+        var all = await store.QueryAsync(new ContentQuery(Docs, 10, IncludeDrafts: true, Folder: folder), default);
+
+        _ = await Assert.That(Paths(published)).IsEquivalentTo(["docs/g/c.md"]);
+        _ = await Assert.That(published.TotalCount).IsEqualTo(2);
+        _ = await Assert.That(all.TotalCount).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task Query_FolderOutsideCollectionOrUnknown_ReturnsEmpty()
+    {
+        var store = CreateStore();
+        await SeedFolderTreeAsync(store);
+
+        var other = await store.QueryAsync(new ContentQuery(Docs, 50, Folder: new ContentPath("blog")), default);
+        var unknown = await store.QueryAsync(new ContentQuery(Docs, 50, Folder: new ContentPath("docs/none")), default);
+
+        _ = await Assert.That(other.Items).IsEmpty();
+        _ = await Assert.That(unknown.Items).IsEmpty();
+    }
+
+    [Test]
+    public async Task Query_FolderInSlugCollection_RootListsEveryPageAtAnyDepth()
+    {
+        var store = CreateStore();
+        _ = await store.SaveAsync(Item(Blog, "2027/a.md", "A", order: 1), null, default);
+        _ = await store.SaveAsync(Item(Blog, "b.md", "B", order: 2), null, default);
+        _ = await store.SaveAsync(Item(Blog, "c/index.md", "C", order: 3), null, default);
+        _ = await store.SaveAsync(Item(Blog, "_index.md", "Section", order: 4), null, default);
+
+        var root = await store.QueryAsync(new ContentQuery(Blog, 50, Folder: new ContentPath("blog")), default);
+        var sub = await store.QueryAsync(new ContentQuery(Blog, 50, Folder: new ContentPath("blog/2027")), default);
+
+        _ = await Assert.That(Paths(root)).IsEquivalentTo(["blog/2027/a.md", "blog/b.md", "blog/c/index.md"]);
+        _ = await Assert.That(sub.Items).IsEmpty();
+    }
+
+    [Test]
+    public async Task Query_FolderFilter_NeverReturnsSectionFiles()
+    {
+        var store = CreateStore();
+        _ = await store.SaveAsync(Item(Docs, "g/_index.md", "Section"), null, default);
+        _ = await store.SaveAsync(Item(Docs, "g/_draftnote.md", "Note"), null, default);
+        _ = await store.SaveAsync(Item(Docs, "g/a.md", "A"), null, default);
+
+        var result = await store.QueryAsync(new ContentQuery(Docs, 50, Folder: new ContentPath("docs/g")), default);
+
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(["docs/g/a.md"]);
+    }
+
+    [Test]
+    public async Task Query_WithoutFolder_StillReturnsWholeCollection()
+    {
+        var store = CreateStore();
+        await SeedFolderTreeAsync(store);
+
+        var result = await store.QueryAsync(new ContentQuery(Docs, 50), default);
+
+        _ = await Assert.That(result.TotalCount).IsGreaterThanOrEqualTo(7);
     }
 
     [Test]
@@ -534,5 +644,24 @@ public abstract class ContentStoreContractTests
     {
         _ = await store.SaveAsync(Item(Docs, "pub.md", "Published", 1), null, default);
         _ = await store.SaveAsync(Item(Docs, "draft.md", "Draft", 2, draft: true), null, default);
+    }
+
+    private static async Task SeedFolderTreeAsync(IContentStore store)
+    {
+        foreach (
+            var file in new[]
+            {
+                "top.md",
+                "other/index.md",
+                "guide/a.md",
+                "guide/_index.md",
+                "guide/sub/index.md",
+                "guide/sub/other.md",
+                "guide/sub/deep/x.md",
+            }
+        )
+        {
+            _ = await store.SaveAsync(Item(Docs, file, file), null, default);
+        }
     }
 }

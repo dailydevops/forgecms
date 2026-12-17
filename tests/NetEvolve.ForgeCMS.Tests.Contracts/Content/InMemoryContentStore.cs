@@ -10,6 +10,16 @@ public sealed class InMemoryContentStore : IContentStore
 {
     private readonly Dictionary<ContentPath, ContentItem> _items = [];
     private readonly Lock _gate = new();
+    private readonly HashSet<string> _slugCollections;
+
+    /// <summary>Initializes a new instance of the <see cref="InMemoryContentStore"/> class.</summary>
+    /// <param name="slugCollections">
+    /// The collections with a <c>{slug}</c> URL pattern. Their folder filter lists every page of the collection
+    /// (see <see cref="ContentQuery"/>); all other collections use the <c>{path}</c> rules. The collection folder is
+    /// the first segment of an item path.
+    /// </param>
+    public InMemoryContentStore(IEnumerable<string>? slugCollections = null) =>
+        _slugCollections = [.. slugCollections ?? []];
 
     /// <inheritdoc/>
     public ValueTask<ContentItem?> GetAsync(ContentPath path, CancellationToken ct)
@@ -34,7 +44,11 @@ public sealed class InMemoryContentStore : IContentStore
         {
             matches =
             [
-                .. _items.Values.Where(i => i.Collection == query.Collection && (query.IncludeDrafts || !i.Draft)),
+                .. _items.Values.Where(i =>
+                    i.Collection == query.Collection
+                    && (query.IncludeDrafts || !i.Draft)
+                    && (query.Folder is not { } folder || InFolder(i, folder.Value))
+                ),
             ];
         }
 
@@ -95,6 +109,32 @@ public sealed class InMemoryContentStore : IContentStore
             _ = _items.Remove(path);
             return ValueTask.CompletedTask;
         }
+    }
+
+    private bool InFolder(ContentItem item, string folder)
+    {
+        var path = item.Path.Value;
+        var slash = path.LastIndexOf('/', StringComparison.Ordinal);
+        var name = path[(slash + 1)..];
+        if (name.StartsWith('_', StringComparison.Ordinal) || !name.EndsWith(".md", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (_slugCollections.Contains(item.Collection))
+        {
+            var first = path.IndexOf('/', StringComparison.Ordinal);
+            return first >= 0 && folder == path[..first];
+        }
+
+        var directory = slash < 0 ? string.Empty : path[..slash];
+        if (directory == folder)
+        {
+            return true;
+        }
+
+        var parent = directory.LastIndexOf('/', StringComparison.Ordinal);
+        return name == "index.md" && parent >= 0 && directory[..parent] == folder;
     }
 
     private static IEnumerable<ContentItem> Sort(List<ContentItem> items, ContentSort sort)

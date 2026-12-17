@@ -9,5 +9,5 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 public sealed class InMemoryContentStoreTests : ContentStoreContractTests
 {
     /// <inheritdoc/>
-    protected override IContentStore CreateStore() => new InMemoryContentStore();
+    protected override IContentStore CreateStore() => new InMemoryContentStore(["blog"]);
 }

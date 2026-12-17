@@ -105,7 +105,7 @@ internal sealed class ContentIndex
             }
 
             var files = new List<string>();
-            Walk(new DirectoryInfo(folder), collection.Folder, configuration, collection, files, diagnostics);
+            Walk(new DirectoryInfo(folder), collection.Folder, configuration, collection, files, null, diagnostics);
 
             var parsed = new ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)>(
                 StringComparer.Ordinal
@@ -154,12 +154,17 @@ internal sealed class ContentIndex
             Version = new ContentVersion(version),
         };
 
-    private static void Walk(
+    /// <summary>
+    /// Collects the Markdown files below a collection folder; non-Markdown files go to <paramref name="assets"/>
+    /// when it is given. Symbolic links and hidden entries are skipped.
+    /// </summary>
+    internal static void Walk(
         DirectoryInfo directory,
         string relative,
         SiteConfiguration configuration,
         CollectionDefinition collection,
         List<string> files,
+        List<string>? assets,
         ConcurrentBag<ContentDiagnostic> diagnostics
     )
     {
@@ -182,7 +187,7 @@ internal sealed class ContentIndex
                 // A folder that is the root of another collection belongs to that collection.
                 if (!configuration.Collections.Any(c => c != collection && c.Folder == path))
                 {
-                    Walk(child, path, configuration, collection, files, diagnostics);
+                    Walk(child, path, configuration, collection, files, assets, diagnostics);
                 }
             }
             else if (entry.Name.EndsWith(".md", StringComparison.Ordinal))
@@ -196,10 +201,14 @@ internal sealed class ContentIndex
                     diagnostics.Add(new(ContentDiagnostic.InvalidPath, $"'{path}' is not a valid content path.", path));
                 }
             }
+            else if (assets is not null && Abstractions.Assets.AssetPath.TryCreate(path, out _))
+            {
+                assets.Add(path);
+            }
         }
     }
 
-    private static void Read(
+    internal static void Read(
         PathGuard guard,
         string path,
         ConcurrentDictionary<string, (FrontMatterDocument, string)> parsed,
@@ -235,7 +244,7 @@ internal sealed class ContentIndex
         }
     }
 
-    // Files without a title get the default title of the page lookup; its warnings are reported too.
+    // Files without a title get the default title of the page lookup; its warnings (collisions included) are reported too.
     private static Dictionary<string, string> DefaultTitles(
         CollectionDefinition collection,
         ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)> parsed,
@@ -243,25 +252,17 @@ internal sealed class ContentIndex
     )
     {
         var prefix = collection.Folder + "/";
-        try
+        var result = ContentIndexBuilder.Build(
+            collection,
+            parsed.Select(p => new LookupFile(p.Key[prefix.Length..], p.Value.Document.Values))
+        );
+        foreach (var warning in result.Warnings)
         {
-            var result = ContentIndexBuilder.Build(
-                collection,
-                parsed.Select(p => new LookupFile(p.Key[prefix.Length..], p.Value.Document.Values))
-            );
-            foreach (var warning in result.Warnings)
-            {
-                diagnostics.Add(new(warning.Code, warning.Message, prefix + warning.Path));
-            }
+            diagnostics.Add(new(warning.Code, warning.Message, prefix + warning.Path));
+        }
 
-            return result
-                .Entries.Where(e => e.Kind != LookupEntryKind.PageAsset)
-                .ToDictionary(e => e.Path.Value, e => e.Title, StringComparer.Ordinal);
-        }
-        catch (ContentIndexException ex)
-        {
-            diagnostics.Add(new(ContentDiagnostic.DuplicateRoute, ex.Message, prefix + ex.Files[0]));
-            return [];
-        }
+        return result
+            .Entries.Where(e => e.Kind != LookupEntryKind.PageAsset)
+            .ToDictionary(e => e.Path.Value, e => e.Title, StringComparer.Ordinal);
     }
 }

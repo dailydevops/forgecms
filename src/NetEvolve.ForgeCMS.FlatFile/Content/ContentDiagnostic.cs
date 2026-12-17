@@ -27,6 +27,6 @@ internal sealed record ContentDiagnostic(string Code, string Message, string Pat
     /// <summary>A file name is not a valid content path.</summary>
     public const string InvalidPath = "InvalidPath";
 
-    /// <summary>Two pages of a collection resolve to the same URL; the collection has no default titles.</summary>
+    /// <summary>Several pages of a collection claim the same URL; the route is not served, the files stay readable by path.</summary>
     public const string DuplicateRoute = "DuplicateRoute";
 }

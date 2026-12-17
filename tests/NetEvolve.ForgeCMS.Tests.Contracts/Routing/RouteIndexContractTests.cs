@@ -1,0 +1,558 @@
+namespace NetEvolve.ForgeCMS.Tests.Contracts.Routing;
+
+using NetEvolve.ForgeCMS.Abstractions.Routing;
+
+/// <summary>
+/// Contract every <see cref="IContentRouteIndex"/> implementation must pass. It covers the lookup table of the
+/// concept (section 4.3) case by case, the worked example (4.8) and the handling of untrusted request paths.
+/// To run it against an implementation, derive a concrete test class and override <see cref="CreateAsync"/>;
+/// TUnit runs the inherited tests. Each test builds its own index from the given collections and files.
+/// </summary>
+public abstract class RouteIndexContractTests
+{
+    private static readonly RouteSeedSource Pages = new("pages", "pages", "/{path}");
+    private static readonly RouteSeedSource Posts = new("posts", "posts", "/posts/{slug}");
+
+    /// <summary>Creates an index over the given collections and files.</summary>
+    /// <param name="collections">The collections, in configuration order.</param>
+    /// <param name="files">The files below the content root.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The index under test.</returns>
+    protected abstract ValueTask<IContentRouteIndex> CreateAsync(
+        IReadOnlyList<RouteSeedSource> collections,
+        IReadOnlyList<RouteSeedFile> files,
+        CancellationToken ct
+    );
+
+    // Lookup table of section 4.3, rank by rank.
+
+    [Test]
+    public async Task Rank1_IndexMdInFolder_ServesPageAtFolderUrl()
+    {
+        var index = await Make([Pages], [F("pages/docs/getting-started/index.md", ("title", "Start"))]);
+
+        var page = await Expect<PageRoute>(index, "/docs/getting-started");
+
+        _ = await Assert.That(page.Path.Value).IsEqualTo("pages/docs/getting-started/index.md");
+        _ = await Assert.That(page.Collection).IsEqualTo("pages");
+        _ = await Assert.That(page.Metadata["title"]).IsEqualTo("Start");
+    }
+
+    [Test]
+    public async Task Rank1_RootIndexMd_ServesRoot()
+    {
+        var index = await Make([Pages], [F("pages/index.md")]);
+
+        var page = await Expect<PageRoute>(index, "/");
+
+        _ = await Assert.That(page.Path.Value).IsEqualTo("pages/index.md");
+    }
+
+    [Test]
+    public async Task Rank2_PlainMd_ServesPage()
+    {
+        var index = await Make([Pages], [F("pages/about.md"), F("pages/docs/configuration.md")]);
+
+        _ = await Assert.That((await Expect<PageRoute>(index, "/about")).Path.Value).IsEqualTo("pages/about.md");
+        _ = await Assert
+            .That((await Expect<PageRoute>(index, "/docs/configuration")).Path.Value)
+            .IsEqualTo("pages/docs/configuration.md");
+    }
+
+    [Test]
+    public async Task Rank1BeatsRank2_OnlyIndexMdServesTheUrl()
+    {
+        var index = await Make([Pages], [F("pages/about.md"), F("pages/about/index.md")]);
+
+        var page = await Expect<PageRoute>(index, "/about");
+
+        _ = await Assert.That(page.Path.Value).IsEqualTo("pages/about/index.md");
+    }
+
+    [Test]
+    public async Task Rank2BeatsRank3_PageWinsOverSectionOverview()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/docs.md"), F("pages/docs/_index.md", ("title", "Docs")), F("pages/docs/a.md")]
+        );
+
+        var page = await Expect<PageRoute>(index, "/docs");
+
+        _ = await Assert.That(page.Path.Value).IsEqualTo("pages/docs.md");
+    }
+
+    [Test]
+    public async Task Rank3_SectionFile_ServesOverviewWithSectionData()
+    {
+        var index = await Make(
+            [Pages],
+            [
+                new RouteSeedFile("pages/docs/_index.md", Fm(("title", "Documentation")), "Everything you need."),
+                F("pages/docs/a.md"),
+            ]
+        );
+
+        var overview = await Expect<SectionOverviewRoute>(index, "/docs");
+
+        _ = await Assert.That(overview.Collection).IsEqualTo("pages");
+        _ = await Assert.That(overview.Folder.Value).IsEqualTo("pages/docs");
+        _ = await Assert.That(overview.Title).IsEqualTo("Documentation");
+        _ = await Assert.That(overview.Section).IsNotNull();
+        _ = await Assert.That(overview.Section!.Path.Value).IsEqualTo("pages/docs/_index.md");
+        _ = await Assert.That(overview.Section.Body).IsEqualTo("Everything you need.");
+        _ = await Assert.That(overview.Section.FrontMatter["title"]).IsEqualTo("Documentation");
+    }
+
+    [Test]
+    public async Task Rank3_FolderWithPagesBelow_ServesAutomaticOverviewWithDefaultTitle()
+    {
+        var index = await Make([Pages], [F("pages/getting-started/deep_dive/a.md")]);
+
+        var outer = await Expect<SectionOverviewRoute>(index, "/getting-started");
+        var inner = await Expect<SectionOverviewRoute>(index, "/getting-started/deep_dive");
+
+        _ = await Assert.That(outer.Title).IsEqualTo("Getting started");
+        _ = await Assert.That(outer.Folder.Value).IsEqualTo("pages/getting-started");
+        _ = await Assert.That(outer.Section).IsNull();
+        _ = await Assert.That(inner.Title).IsEqualTo("Deep dive");
+        _ = await Assert.That(inner.Folder.Value).IsEqualTo("pages/getting-started/deep_dive");
+    }
+
+    [Test]
+    public async Task Rank3_CollectionRootWithoutIndexMd_ServesOverviewTitledWithCollectionName()
+    {
+        var index = await Make([Pages], [F("pages/a.md")]);
+
+        var overview = await Expect<SectionOverviewRoute>(index, "/");
+
+        _ = await Assert.That(overview.Title).IsEqualTo("pages");
+        _ = await Assert.That(overview.Folder.Value).IsEqualTo("pages");
+    }
+
+    [Test]
+    public async Task Rank3_SectionFileBesideIndexMd_ServesPageWithSectionData()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/docs/index.md"), new RouteSeedFile("pages/docs/_index.md", Fm(("title", "Docs")), "Intro")]
+        );
+
+        var page = await Expect<PageRoute>(index, "/docs");
+
+        _ = await Assert.That(page.Path.Value).IsEqualTo("pages/docs/index.md");
+        _ = await Assert.That(page.Section!.Body).IsEqualTo("Intro");
+    }
+
+    [Test]
+    public async Task Rank3_SectionFileWithoutAnyPage_ServesNothing()
+    {
+        var index = await Make([Pages], [F("pages/docs/_index.md", ("title", "Docs"))]);
+
+        _ = await Assert.That(await index.ResolveAsync("/docs", default)).IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    public async Task Rank3_FolderWithOnlyDrafts_ServesNoOverview()
+    {
+        var index = await Make([Pages], [F("pages/docs/a.md", ("draft", true))]);
+
+        _ = await Assert.That(await index.ResolveAsync("/docs", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/docs/a");
+    }
+
+    [Test]
+    public async Task NoMatch_IsNotFound()
+    {
+        var index = await Make([Pages], [F("pages/about.md")]);
+
+        _ = await Assert.That(await index.ResolveAsync("/missing", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.ResolveAsync("/about/team", default)).IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    public async Task EmptyIndex_IsNotFoundEverywhere()
+    {
+        var index = await Make([Pages], []);
+
+        _ = await Assert.That(await index.ResolveAsync("/", default)).IsEqualTo(RouteNotFound.Instance);
+    }
+
+    // Other .md files, section data and cascade.
+
+    [Test]
+    public async Task OtherMdBesideIndexMd_StaysAPage()
+    {
+        var index = await Make([Pages], [F("pages/about/index.md"), F("pages/about/team.md")]);
+
+        _ = await Assert
+            .That((await Expect<PageRoute>(index, "/about/team")).Path.Value)
+            .IsEqualTo("pages/about/team.md");
+    }
+
+    [Test]
+    public async Task Cascade_InheritedByEveryPageBelow_PageValueWins()
+    {
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/docs/_index.md", ("cascade", Fm(("showToc", true), ("layout", "wide")))),
+                F("pages/docs/a.md"),
+                F("pages/docs/deep/b.md", ("layout", "narrow")),
+            ]
+        );
+
+        var a = await Expect<PageRoute>(index, "/docs/a");
+        var b = await Expect<PageRoute>(index, "/docs/deep/b");
+
+        _ = await Assert.That(a.Metadata["showToc"] is true).IsTrue();
+        _ = await Assert.That(a.Metadata["layout"]).IsEqualTo("wide");
+        _ = await Assert.That(b.Metadata["showToc"] is true).IsTrue();
+        _ = await Assert.That(b.Metadata["layout"]).IsEqualTo("narrow");
+        _ = await Assert.That(a.Section!.Path.Value).IsEqualTo("pages/docs/_index.md");
+    }
+
+    [Test]
+    public async Task Cascade_NearerSectionWinsAndOnlyKeysBelowCascadeAreInherited()
+    {
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/docs/_index.md", ("cascade", Fm(("theme", "far"), ("kept", "yes"))), ("title", "Docs")),
+                F("pages/docs/deep/_index.md", ("cascade", Fm(("theme", "near")))),
+                F("pages/docs/deep/b.md"),
+            ]
+        );
+
+        var page = await Expect<PageRoute>(index, "/docs/deep/b");
+
+        _ = await Assert.That(page.Metadata["theme"]).IsEqualTo("near");
+        _ = await Assert.That(page.Metadata["kept"]).IsEqualTo("yes");
+        _ = await Assert.That(page.Metadata.ContainsKey("title")).IsFalse();
+        _ = await Assert.That(page.Section!.Path.Value).IsEqualTo("pages/docs/deep/_index.md");
+    }
+
+    [Test]
+    public async Task Cascade_CanMakeAPageADraft()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/wip/_index.md", ("cascade", Fm(("draft", true)))), F("pages/wip/a.md")]
+        );
+
+        _ = await Assert.That((await Expect<PageRoute>(index, "/wip/a")).IsDraft).IsTrue();
+    }
+
+    // Page-local assets.
+
+    [Test]
+    public async Task PageAsset_BesideIndexMd_IsServedUnderThePageUrl()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/docs/getting-started/index.md"), F("pages/docs/getting-started/diagram.png")]
+        );
+
+        var asset = await Expect<PageAssetRoute>(index, "/docs/getting-started/diagram.png");
+
+        _ = await Assert.That(asset.Path.Value).IsEqualTo("pages/docs/getting-started/diagram.png");
+        _ = await Assert.That(asset.IsDraft).IsFalse();
+    }
+
+    [Test]
+    public async Task PageAsset_BesideRootIndexMd_IsServedAtRoot()
+    {
+        var index = await Make([Pages], [F("pages/index.md"), F("pages/logo.svg")]);
+
+        _ = await Assert
+            .That((await Expect<PageAssetRoute>(index, "/logo.svg")).Path.Value)
+            .IsEqualTo("pages/logo.svg");
+    }
+
+    [Test]
+    public async Task PageAsset_BesidePlainMdOrInSubFolder_IsNotServed()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/about.md"), F("pages/team.jpg"), F("pages/docs/index.md"), F("pages/docs/img/x.png")]
+        );
+
+        _ = await Assert.That(await index.ResolveAsync("/team.jpg", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.ResolveAsync("/docs/img/x.png", default)).IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    public async Task PageAsset_BesideADraftPage_IsReportedAsDraft()
+    {
+        var index = await Make([Pages], [F("pages/wip/index.md", ("draft", true)), F("pages/wip/a.png")]);
+
+        _ = await Assert.That((await Expect<PageAssetRoute>(index, "/wip/a.png")).IsDraft).IsTrue();
+    }
+
+    [Test]
+    public async Task IgnoredFiles_DotFoldersAndUnderscoreFiles_AreNotServed()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/.hidden/a.md"), F("pages/_partial.md"), F("pages/x/index.md"), F("pages/x/_note.png")]
+        );
+
+        _ = await Assert.That(await index.ResolveAsync("/.hidden/a", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.ResolveAsync("/_partial", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.ResolveAsync("/x/_note.png", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/x");
+    }
+
+    // {slug} collections.
+
+    [Test]
+    public async Task Slug_FileNameWithoutDatePrefix_SubFoldersDoNotEnterTheUrl()
+    {
+        var index = await Make(
+            [Posts],
+            [F("posts/2027/2027-01-15-release-1-0.md"), F("posts/plain.md"), F("posts/my-post/index.md")]
+        );
+
+        _ = await Assert
+            .That((await Expect<PageRoute>(index, "/posts/release-1-0")).Path.Value)
+            .IsEqualTo("posts/2027/2027-01-15-release-1-0.md");
+        _ = await Expect<PageRoute>(index, "/posts/plain");
+        _ = await Assert
+            .That((await Expect<PageRoute>(index, "/posts/my-post")).Path.Value)
+            .IsEqualTo("posts/my-post/index.md");
+        _ = await Assert
+            .That(await index.ResolveAsync("/posts/2027/release-1-0", default))
+            .IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    public async Task Slug_CollectionRoot_IsTheOnlyOverview()
+    {
+        var index = await Make([Posts], [F("posts/2027/a.md"), F("posts/b.md")]);
+
+        var overview = await Expect<SectionOverviewRoute>(index, "/posts");
+
+        _ = await Assert.That(overview.Folder.Value).IsEqualTo("posts");
+        _ = await Assert.That(overview.Title).IsEqualTo("posts");
+        _ = await Assert.That(await index.ResolveAsync("/posts/2027", default)).IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    public async Task Slug_AssetBesideIndexMd_IsServedUnderTheSlug()
+    {
+        var index = await Make([Posts], [F("posts/my-post/index.md"), F("posts/my-post/cover.png")]);
+
+        _ = await Assert
+            .That((await Expect<PageAssetRoute>(index, "/posts/my-post/cover.png")).Path.Value)
+            .IsEqualTo("posts/my-post/cover.png");
+    }
+
+    // Collisions.
+
+    [Test]
+    public async Task Collision_SameSlugInOneCollection_NoFileIsServedAndOthersStillAre()
+    {
+        var index = await Make(
+            [Posts],
+            [F("posts/2027/2027-01-15-same.md"), F("posts/2028/same.md"), F("posts/other.md")]
+        );
+
+        _ = await Assert.That(await index.ResolveAsync("/posts/same", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/posts/other");
+        _ = await Expect<SectionOverviewRoute>(index, "/posts");
+    }
+
+    [Test]
+    public async Task Collision_IndexMdAndPlainMdWithSameSlug_NothingIsServed()
+    {
+        var index = await Make([Posts], [F("posts/a/index.md"), F("posts/a.md"), F("posts/a/x.png")]);
+
+        _ = await Assert.That(await index.ResolveAsync("/posts/a", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await index.ResolveAsync("/posts/a/x.png", default)).IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    public async Task Collision_TwoCollectionsProduceTheSameRoute_NoneIsServed()
+    {
+        var other = new RouteSeedSource("news", "news", "/news/{path}");
+        var clash = new RouteSeedSource("clash", "clash", "/news/{path}");
+        var index = await Make([other, clash], [F("news/a.md"), F("clash/a.md"), F("news/b.md")]);
+
+        _ = await Assert.That(await index.ResolveAsync("/news/a", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That((await Expect<PageRoute>(index, "/news/b")).Collection).IsEqualTo("news");
+    }
+
+    // Drafts and ids.
+
+    [Test]
+    public async Task Draft_IsReportedWithTheFlag_PublishedIsNot()
+    {
+        var index = await Make([Pages], [F("pages/wip.md", ("draft", true)), F("pages/done.md")]);
+
+        _ = await Assert.That((await Expect<PageRoute>(index, "/wip")).IsDraft).IsTrue();
+        _ = await Assert.That((await Expect<PageRoute>(index, "/done")).IsDraft).IsFalse();
+    }
+
+    [Test]
+    public async Task Id_FromFrontMatter_OtherwiseStableAndDistinctPerPath()
+    {
+        var id = Guid.Parse("11111111-2222-3333-4444-555555555555");
+        var index = await Make([Pages], [F("pages/a.md", ("id", id.ToString())), F("pages/b.md"), F("pages/c.md")]);
+
+        var a = await Expect<PageRoute>(index, "/a");
+        var b1 = await Expect<PageRoute>(index, "/b");
+        var b2 = await Expect<PageRoute>(index, "/b");
+        var c = await Expect<PageRoute>(index, "/c");
+
+        _ = await Assert.That(a.Id.Value).IsEqualTo(id);
+        _ = await Assert.That(b1.Id).IsEqualTo(b2.Id);
+        _ = await Assert.That(b1.Id).IsNotEqualTo(c.Id);
+    }
+
+    // Worked example of section 4.8.
+
+    [Test]
+    public async Task WorkedExample_ProducesExactlyTheListedUrls()
+    {
+        var index = await Make(
+            [Pages, Posts],
+            [
+                F("pages/index.md"),
+                F("pages/about.md"),
+                F("pages/docs/_index.md", ("title", "Documentation"), ("cascade", Fm(("showToc", true)))),
+                F("pages/docs/getting-started/index.md"),
+                F("pages/docs/getting-started/diagram.png"),
+                F("pages/docs/configuration.md"),
+                F("posts/2027/2027-01-15-release-1-0.md"),
+            ]
+        );
+
+        _ = await Assert.That((await Expect<PageRoute>(index, "/")).Path.Value).IsEqualTo("pages/index.md");
+        _ = await Assert.That((await Expect<PageRoute>(index, "/about")).Path.Value).IsEqualTo("pages/about.md");
+        var docs = await Expect<SectionOverviewRoute>(index, "/docs");
+        _ = await Assert.That(docs.Title).IsEqualTo("Documentation");
+        var start = await Expect<PageRoute>(index, "/docs/getting-started");
+        _ = await Assert.That(start.Metadata["showToc"] is true).IsTrue();
+        _ = await Expect<PageAssetRoute>(index, "/docs/getting-started/diagram.png");
+        _ = await Expect<PageRoute>(index, "/docs/configuration");
+        _ = await Expect<PageRoute>(index, "/posts/release-1-0");
+        var posts = await Expect<SectionOverviewRoute>(index, "/posts");
+        _ = await Assert.That(posts.Title).IsEqualTo("posts");
+        _ = await Assert.That(await index.ResolveAsync("/media/logo.svg", default)).IsEqualTo(RouteNotFound.Instance);
+    }
+
+    // Untrusted request paths: no exception, no match.
+
+    [Test]
+    [Arguments("")]
+    [Arguments("about")]
+    [Arguments("/about/")]
+    [Arguments("//about")]
+    [Arguments("/docs//a")]
+    [Arguments("/../about")]
+    [Arguments("/docs/../about")]
+    [Arguments("/./about")]
+    [Arguments("/docs/./a")]
+    [Arguments("/..")]
+    [Arguments("\\about")]
+    [Arguments("/docs\\a")]
+    [Arguments("..\\..\\etc\\passwd")]
+    [Arguments("/%2e%2e/about")]
+    [Arguments("/docs/%2e%2e/about")]
+    [Arguments("/%2E%2E%2Fabout")]
+    [Arguments("/docs%2fa")]
+    [Arguments("/ABOUT")]
+    [Arguments("/About")]
+    [Arguments("/about?x=1")]
+    [Arguments("/about#top")]
+    [Arguments("/about ")]
+    [Arguments(" /about")]
+    [Arguments("/pages/about.md")]
+    [Arguments("/about.md")]
+    [Arguments("/_index")]
+    [Arguments("/docs/_index.md")]
+    [Arguments("file:///etc/passwd")]
+    [Arguments("http://example.org/about")]
+    [Arguments("/etc/passwd")]
+    [Arguments("C:\\windows\\system.ini")]
+    public async Task UntrustedPath_ResolvesToNotFound(string requestPath)
+    {
+        var index = await Make(
+            [Pages],
+            [
+                F("pages/about.md"),
+                F("pages/docs/a.md"),
+                F("pages/docs/_index.md"),
+                F("pages/index.md"),
+                F("pages/x.png"),
+            ]
+        );
+
+        _ = await Assert.That(await index.ResolveAsync(requestPath, default)).IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    public async Task UntrustedPath_VeryLongInput_ResolvesToNotFound()
+    {
+        var index = await Make([Pages], [F("pages/about.md")]);
+
+        _ = await Assert
+            .That(await index.ResolveAsync("/" + new string('a', 1_000_000), default))
+            .IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert
+            .That(await index.ResolveAsync(string.Concat(Enumerable.Repeat("/..", 100_000)), default))
+            .IsEqualTo(RouteNotFound.Instance);
+    }
+
+    [Test]
+    public async Task UntrustedPath_ControlAndNonAsciiCharacters_ResolveToNotFound()
+    {
+        var index = await Make([Pages], [F("pages/about.md")]);
+
+        foreach (
+            var path in new[]
+            {
+                "/about\0",
+                "/ab\0out",
+                "\0",
+                "/\0/about",
+                "/about\r\n",
+                "/about\t",
+                "/\u202eabout",
+                "/ab\u200bout",
+                "/\ud800",
+                "/abou\u0074\u0301",
+            }
+        )
+        {
+            _ = await Assert.That(await index.ResolveAsync(path, default)).IsEqualTo(RouteNotFound.Instance);
+        }
+    }
+
+    [Test]
+    public async Task NullPath_Throws()
+    {
+        var index = await Make([Pages], []);
+
+        _ = await Assert.That(async () => await index.ResolveAsync(null!, default)).Throws<ArgumentNullException>();
+    }
+
+    private ValueTask<IContentRouteIndex> Make(
+        IReadOnlyList<RouteSeedSource> collections,
+        IReadOnlyList<RouteSeedFile> files
+    ) => CreateAsync(collections, files, default);
+
+    private static async Task<T> Expect<T>(IContentRouteIndex index, string path)
+        where T : RouteResolution
+    {
+        var result = await index.ResolveAsync(path, default);
+        _ = await Assert.That(result).IsTypeOf<T>();
+        return (T)result;
+    }
+
+    private static RouteSeedFile F(string path, params (string Key, object? Value)[] frontMatter) =>
+        new(path, Fm(frontMatter));
+
+    private static Dictionary<string, object?> Fm(params (string Key, object? Value)[] values) =>
+        values.ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);
+}

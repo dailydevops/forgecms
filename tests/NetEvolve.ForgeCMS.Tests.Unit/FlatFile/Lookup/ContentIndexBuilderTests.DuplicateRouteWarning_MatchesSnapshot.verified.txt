@@ -1,0 +1,13 @@
+﻿{
+  Warnings: [
+    {
+      Code: DuplicateRoute,
+      Message: Route '/posts/same' is claimed by several files and is not served: 2027/2027-01-15-same.md, 2028/same.md.,
+      Path: 2027/2027-01-15-same.md
+    }
+  ],
+  Routes: [
+    /posts,
+    /posts/other
+  ]
+}
