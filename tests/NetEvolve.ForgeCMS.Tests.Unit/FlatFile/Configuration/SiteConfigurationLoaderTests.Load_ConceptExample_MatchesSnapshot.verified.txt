@@ -1,0 +1,39 @@
+﻿{
+  Title: Example Site,
+  BaseUrl: https://example.org,
+  Collections: [
+    {
+      Name: pages,
+      Folder: pages,
+      UrlPattern: {
+        Value: /{path}
+      },
+      Sort: {},
+      DefaultSlot: PageLayout,
+      Listed: false
+    },
+    {
+      Name: posts,
+      Folder: posts,
+      UrlPattern: {
+        Value: /posts/{slug}
+      },
+      Sort: {
+        Field: Date,
+        Direction: Descending
+      },
+      DefaultSlot: PostLayout,
+      Listed: true,
+      PageSize: 10
+    }
+  ],
+  Sections: {
+    analytics: {
+      enabled: true,
+      ids: [
+        a,
+        b
+      ]
+    }
+  }
+}
