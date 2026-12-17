@@ -1,0 +1,53 @@
+# NetEvolve.ForgeCMS.Abstractions
+
+The contracts and models that every ForgeCMS package shares. Themes, plugins and stores compile against this package only; the core and the other packages reference it, and the host composes them.
+
+ForgeCMS is a file-based, Markdown-first content management system for ASP.NET Core, built from Razor Components (.NET 11).
+
+## What is in it
+
+- **Content and assets**: `IContentStore`, `IAssetStore`, `ContentItem`, `ContentPath`, `AssetPath`, with typed exceptions for conflicts and missing items.
+- **Configuration**: `SiteConfiguration`, `CollectionDefinition`, `ISiteConfigurationProvider`.
+- **Routing**: `IContentRouteIndex`, the resolutions of an address (page, overview, page-local file, redirect, not found).
+- **Templates**: the slots (`SiteLayout`, `PageLayout`, `PostLayout`, `PostList`, `PostCard`, `Navigation`, `Header`, `Sidebar`, `Footer`, `NotFound`, `ThemeToggle`, `NoteDirective`), their models, `ForgeTemplate<TModel>`, `ForgeDirective<TModel>` and `IForgeTheme`.
+- **Diagnostics**: `IContentDiagnostics`, `IContentDraftCheck` and the fixed diagnostic codes.
+- **Preview**: `IPreviewAuthorizer`, which decides who may see drafts.
+- **Messaging, Markdown, storage**: change events and commands, `IMarkdownRenderer`, `IMarkdownPipelineConfigurator`, `IProtectedDirectoryProvider`.
+
+## Minimal usage
+
+Implement a contract, for example the decision who may preview drafts. The core asks it only when a request hits a draft, and treats every failure as "no":
+
+```csharp
+public sealed class EditorsMayPreview : IPreviewAuthorizer
+{
+    public ValueTask<bool> MayPreviewAsync(HttpContext context, CancellationToken ct) =>
+        ValueTask.FromResult(context.User.Identity?.IsAuthenticated == true && context.User.IsInRole("editor"));
+}
+```
+
+The component that renders a slot inherits the slot class and receives its model:
+
+```razor
+@inherits PostCard
+<article class="my-card">
+    <h2><a href="@Model.Url.OriginalString">@Model.Title</a></h2>
+    @if (Model.Date is { } date)
+    {
+        <time datetime="@date.ToString("yyyy-MM-dd")">@date.ToString("yyyy-MM-dd")</time>
+    }
+    <p>@Model.Summary</p>
+</article>
+```
+
+The host registers it with `ReplaceTemplate<PostCard, MyPostCard>()` from the `NetEvolve.ForgeCMS` package.
+
+## Documentation
+
+- [Templates and themes](https://github.com/dailydevops/forgecms/blob/main/docs/templates.md)
+- [Directives](https://github.com/dailydevops/forgecms/blob/main/docs/directives.md)
+- [Host API and options](https://github.com/dailydevops/forgecms/blob/main/docs/host-api.md)
+- [Diagnostics](https://github.com/dailydevops/forgecms/blob/main/docs/diagnostics.md)
+- [Repository README](https://github.com/dailydevops/forgecms/blob/main/README.md)
+
+The public API is documented with XML comments.

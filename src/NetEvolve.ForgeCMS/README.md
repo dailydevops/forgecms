@@ -1,0 +1,57 @@
+# NetEvolve.ForgeCMS
+
+The ForgeCMS core: the Markdown pipeline with directives, page rendering through replaceable Razor Component slots, routing and redirects, page and fragment caching, draft preview, security headers, response compression, asset delivery, the content diagnostics and the link check, hot reload in Development, and static export.
+
+The core does not read content itself. It needs a store (for example `NetEvolve.ForgeCMS.FlatFile`) and a theme (for example `NetEvolve.ForgeCMS.Theme.Default`).
+
+## Minimal usage
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>();
+
+var app = builder.Build();
+
+app.UseForgeCmsSecurityHeaders();
+app.UseRouting();
+app.UseForgeCmsCompression();
+app.MapStaticAssets();
+app.MapForgeCms();
+app.Run();
+```
+
+- `AddForgeCms()` registers the core. Options (`ForgeCmsOptions`) are set in code: `DisableHtml`, `PageCacheDuration`, `ClientCacheMaxAge`, `AssetCacheMaxAge`, `ReservedPrefixes`, `EnableHotReload`.
+- `MapForgeCms()` maps the page endpoint as the fallback route. It answers `GET` and `HEAD`.
+- `UseForgeCmsSecurityHeaders()` sends a strict Content Security Policy and further headers on every response.
+- The core sets no cookie and makes no outgoing HTTP request.
+
+Replace a template or add a Markdown directive:
+
+```csharp
+builder
+    .Services.AddForgeCms()
+    .AddFlatFileStore()
+    .AddForgeCmsTheme<DefaultTheme>()
+    .ReplaceTemplate<PostCard, MyPostCard>();
+```
+
+Write the published site as static files:
+
+```csharp
+var result = await app.ExportForgeCmsAsync("/var/www/site-export", overwrite: false);
+Console.WriteLine($"{result.Exported.Count} exported, {result.Skipped.Count} skipped, {result.Failed.Count} failed");
+```
+
+These examples were compiled against the current code.
+
+## Documentation
+
+- [Host API and options](https://github.com/dailydevops/forgecms/blob/main/docs/host-api.md)
+- [Content: page lookup, front matter, permalinks](https://github.com/dailydevops/forgecms/blob/main/docs/content.md)
+- [Directives](https://github.com/dailydevops/forgecms/blob/main/docs/directives.md)
+- [Templates and themes](https://github.com/dailydevops/forgecms/blob/main/docs/templates.md)
+- [Static export](https://github.com/dailydevops/forgecms/blob/main/docs/static-export.md)
+- [Security](https://github.com/dailydevops/forgecms/blob/main/docs/security.md)
+- [Data flow](https://github.com/dailydevops/forgecms/blob/main/docs/data-flow.md)
+- [Repository README](https://github.com/dailydevops/forgecms/blob/main/README.md)
