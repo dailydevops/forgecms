@@ -14,7 +14,9 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// against the routes it serves. Every string that is not exactly such a route resolves to
 /// <see cref="RouteNotFound"/> without an exception. This includes empty strings, a missing leading slash, several
 /// trailing slashes, empty segments, <c>.</c> and <c>..</c> segments, backslashes, encoded sequences (they are literal
-/// characters), control characters and very long input.
+/// characters), control characters and very long input. The index does not cut the extra slashes; the request
+/// pipeline (<c>RouteResolver</c>) does that before it asks again: it answers <c>/about//</c> with a redirect to
+/// <c>/about</c> when the cut address exists and with not found otherwise.
 /// </para>
 /// <para>
 /// Canonical form: everything that is a folder ends with exactly one slash: a page from an <c>index.md</c>
