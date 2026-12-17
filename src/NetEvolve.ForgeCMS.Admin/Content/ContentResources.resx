@@ -27,6 +27,9 @@
   <data name="StatusDeleted" xml:space="preserve"><value>The item was deleted.</value></data>
   <data name="StatusGone" xml:space="preserve"><value>The item no longer exists.</value></data>
   <data name="StatusChanged" xml:space="preserve"><value>The item was changed by someone else; the list was reloaded.</value></data>
+  <data name="ResultCount" xml:space="preserve"><value>{0} items found.</value></data>
+  <data name="NowDraft" xml:space="preserve"><value>{0} is now a draft.</value></data>
+  <data name="NowPublished" xml:space="preserve"><value>{0} is now published.</value></data>
   <data name="NewTitle" xml:space="preserve"><value>New item in {0}</value></data>
   <data name="EditTitle" xml:space="preserve"><value>Edit item in {0}</value></data>
   <data name="Slug" xml:space="preserve"><value>Slug</value></data>

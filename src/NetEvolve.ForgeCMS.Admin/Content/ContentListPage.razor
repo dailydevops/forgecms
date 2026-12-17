@@ -12,10 +12,7 @@
 else
 {
     <h1>@_definition.Name</h1>
-    @if (_status is not null)
-    {
-        <p role="status">@L[_status]</p>
-    }
+    <p role="status">@(_status is not null ? L[_status].Value : _announcement)</p>
     <p><a href="@($"{Nav.BaseUri}content/{Uri.EscapeDataString(_definition.Name)}/new")">@L["New"]</a></p>
     <div role="search">
         <label for="filter">@L["Filter"]</label>
@@ -72,6 +69,7 @@ else
     private bool _draftsOnly;
     private int _page = 1;
     private string? _status;
+    private string _announcement = string.Empty;
     private string? _loadedCollection;
 
     /// <summary>Gets or sets the collection name from the route.</summary>
@@ -133,6 +131,7 @@ else
         _filter = e.Value?.ToString() ?? string.Empty;
         _page = 1;
         ApplyFilter();
+        AnnounceCount();
     }
 
     private void OnDraftsOnly(ChangeEventArgs e)
@@ -140,11 +139,32 @@ else
         _draftsOnly = e.Value is true;
         _page = 1;
         ApplyFilter();
+        AnnounceCount();
     }
 
-    private void Previous() => _page--;
+    private void AnnounceCount()
+    {
+        _status = null;
+        _announcement = L["ResultCount", _visible.Count];
+    }
 
-    private void Next() => _page++;
+    private void Previous()
+    {
+        _page--;
+        AnnouncePage();
+    }
+
+    private void Next()
+    {
+        _page++;
+        AnnouncePage();
+    }
+
+    private void AnnouncePage()
+    {
+        _status = null;
+        _announcement = L["PageOf", _page, _pageCount];
+    }
 
     private string EditUrl(ContentItem item) =>
         $"{Nav.BaseUri}content/{Uri.EscapeDataString(_definition!.Name)}/edit/{string.Join('/', item.Path.Value.Split('/').Select(Uri.EscapeDataString))}";
@@ -156,6 +176,7 @@ else
         {
             _ = await Mediator.SendAsync<SaveContent, ContentItem>(
                 new SaveContent(item with { Draft = !item.Draft }, item.Version), default);
+            _announcement = L[item.Draft ? "NowPublished" : "NowDraft", item.Title];
         }
         catch (ContentConflictException)
         {
