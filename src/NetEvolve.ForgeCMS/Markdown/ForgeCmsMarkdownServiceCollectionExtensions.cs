@@ -1,9 +1,15 @@
 namespace NetEvolve.ForgeCMS.Markdown;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using NetEvolve.ForgeCMS.Abstractions.Markdown;
 
 internal static class ForgeCmsMarkdownServiceCollectionExtensions
 {
-    // Stub, filled by the issue that owns this feature folder.
-    internal static IServiceCollection AddForgeMarkdown(this IServiceCollection services) => services;
+    internal static IServiceCollection AddForgeMarkdown(this IServiceCollection services)
+    {
+        _ = services.AddHybridCache();
+        services.TryAddSingleton<IMarkdownRenderer, MarkdownRenderer>();
+        return services;
+    }
 }
