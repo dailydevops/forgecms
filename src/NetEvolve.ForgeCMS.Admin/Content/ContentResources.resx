@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NavContent" xml:space="preserve"><value>Content</value></data>
+  <data name="ContentTitle" xml:space="preserve"><value>Content</value></data>
+  <data name="CollectionNotFound" xml:space="preserve"><value>Collection not found.</value></data>
+  <data name="ItemNotFound" xml:space="preserve"><value>Content item not found.</value></data>
+  <data name="New" xml:space="preserve"><value>New item</value></data>
+  <data name="Filter" xml:space="preserve"><value>Filter by title or path</value></data>
+  <data name="DraftsOnly" xml:space="preserve"><value>Drafts only</value></data>
+  <data name="Empty" xml:space="preserve"><value>No items.</value></data>
+  <data name="FieldTitle" xml:space="preserve"><value>Title</value></data>
+  <data name="Path" xml:space="preserve"><value>Path</value></data>
+  <data name="Status" xml:space="preserve"><value>Status</value></data>
+  <data name="Actions" xml:space="preserve"><value>Actions</value></data>
+  <data name="Draft" xml:space="preserve"><value>Draft</value></data>
+  <data name="Published" xml:space="preserve"><value>Published</value></data>
+  <data name="Publish" xml:space="preserve"><value>Publish</value></data>
+  <data name="Unpublish" xml:space="preserve"><value>Unpublish</value></data>
+  <data name="Pages" xml:space="preserve"><value>Pages</value></data>
+  <data name="Previous" xml:space="preserve"><value>Previous</value></data>
+  <data name="Next" xml:space="preserve"><value>Next</value></data>
+  <data name="PageOf" xml:space="preserve"><value>Page {0} of {1}</value></data>
+  <data name="StatusDeleted" xml:space="preserve"><value>The item was deleted.</value></data>
+  <data name="StatusGone" xml:space="preserve"><value>The item no longer exists.</value></data>
+  <data name="StatusChanged" xml:space="preserve"><value>The item was changed by someone else; the list was reloaded.</value></data>
+  <data name="NewTitle" xml:space="preserve"><value>New item in {0}</value></data>
+  <data name="EditTitle" xml:space="preserve"><value>Edit item in {0}</value></data>
+  <data name="Slug" xml:space="preserve"><value>Slug</value></data>
+  <data name="DateUtc" xml:space="preserve"><value>Date (UTC)</value></data>
+  <data name="Permalink" xml:space="preserve"><value>Permalink</value></data>
+  <data name="Body" xml:space="preserve"><value>Markdown</value></data>
+  <data name="Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Saved" xml:space="preserve"><value>Saved.</value></data>
+  <data name="Delete" xml:space="preserve"><value>Delete</value></data>
+  <data name="DeleteText" xml:space="preserve"><value>Delete this item permanently?</value></data>
+  <data name="DeleteNow" xml:space="preserve"><value>Delete now</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Preview" xml:space="preserve"><value>Preview</value></data>
+  <data name="TitleRequired" xml:space="preserve"><value>The title is required.</value></data>
+  <data name="SlugInvalid" xml:space="preserve"><value>The slug may contain only lowercase letters, digits and single hyphens.</value></data>
+  <data name="PathExists" xml:space="preserve"><value>An item with this path already exists.</value></data>
+  <data name="DiscardText" xml:space="preserve"><value>There are unsaved changes. Leave this page and discard them?</value></data>
+  <data name="Stay" xml:space="preserve"><value>Stay</value></data>
+  <data name="Discard" xml:space="preserve"><value>Discard changes</value></data>
+  <data name="ConflictTitle" xml:space="preserve"><value>Version conflict</value></data>
+  <data name="ConflictText" xml:space="preserve"><value>The item was changed by someone else since you opened it.</value></data>
+  <data name="ConflictReload" xml:space="preserve"><value>Reload</value></data>
+  <data name="ConflictOverwrite" xml:space="preserve"><value>Overwrite</value></data>
+  <data name="ConflictOverwriteConfirm" xml:space="preserve"><value>Overwrite the stored version with your changes? This cannot be undone.</value></data>
+  <data name="ConflictOverwriteNow" xml:space="preserve"><value>Yes, overwrite</value></data>
+  <data name="Back" xml:space="preserve"><value>Back</value></data>
+</root>

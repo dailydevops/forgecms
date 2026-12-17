@@ -1,0 +1,193 @@
+namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Content;
+
+using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Admin.Content;
+
+public class ContentListPageTests
+{
+    private static IRenderedComponent<ContentListPage> Render(ContentTestHost host, string collection = "blog") =>
+        host.Context.Render<ContentListPage>(p => p.Add(c => c.Collection, collection));
+
+    [Test]
+    public async Task Render_UnknownCollection_ShowsNotFound()
+    {
+        using var host = new ContentTestHost();
+
+        var cut = Render(host, "nope");
+
+        _ = await Assert.That(cut.Find("[role=alert]").TextContent).IsEqualTo("Collection not found.");
+    }
+
+    [Test]
+    public async Task Render_Empty_ShowsMessage()
+    {
+        using var host = new ContentTestHost();
+
+        var cut = Render(host);
+
+        _ = await Assert.That(cut.Markup).Contains("No items.");
+    }
+
+    [Test]
+    public async Task Render_ShowsItemsInCollectionSortWithDraftMarkerAndEditLink()
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("b", "Bravo");
+        _ = await host.SeedAsync("a", "Alpha", draft: true);
+
+        var cut = Render(host);
+
+        var rows = cut.FindAll("tbody tr");
+        _ = await Assert.That(rows.Count).IsEqualTo(2);
+        _ = await Assert.That(rows[0].QuerySelector("a")!.TextContent).IsEqualTo("Alpha");
+        _ = await Assert.That(rows[0].TextContent).Contains("Draft");
+        _ = await Assert.That(rows[1].TextContent).Contains("Published");
+        _ = await Assert
+            .That(rows[0].QuerySelector("a")!.GetAttribute("href"))
+            .IsEqualTo("http://localhost/content/blog/edit/blog/a.md");
+        _ = await Assert
+            .That(cut.FindAll("a").Any(a => a.GetAttribute("href") == "http://localhost/content/blog/new"))
+            .IsTrue();
+    }
+
+    [Test]
+    public async Task Filter_MatchesTitleAndPath_AndDraftsOnly()
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("one", "Alpha");
+        _ = await host.SeedAsync("two", "Bravo", draft: true);
+        var cut = Render(host);
+
+        await cut.Find("#filter").InputAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "alp" });
+        _ = await Assert.That(cut.FindAll("tbody tr").Count).IsEqualTo(1);
+
+        await cut.Find("#filter").InputAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "two" });
+        _ = await Assert.That(cut.FindAll("tbody tr").Count).IsEqualTo(1);
+
+        await cut.Find("#filter")
+            .InputAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = string.Empty });
+        await cut.Find("#drafts-only")
+            .ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true });
+        _ = await Assert.That(cut.FindAll("tbody tr").Count).IsEqualTo(1);
+        _ = await Assert.That(cut.Find("tbody tr").TextContent).Contains("Bravo");
+
+        await cut.Find("#filter").InputAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "zzz" });
+        _ = await Assert.That(cut.Markup).Contains("No items.");
+    }
+
+    [Test]
+    public async Task Paging_ShowsTwentyPerPage()
+    {
+        using var host = new ContentTestHost();
+        for (var i = 0; i < 45; i++)
+        {
+            _ = await host.SeedAsync($"p{i:00}", $"Post {i:00}");
+        }
+
+        var cut = Render(host);
+        _ = await Assert.That(cut.FindAll("tbody tr").Count).IsEqualTo(20);
+        _ = await Assert.That(cut.Find("nav span").TextContent).IsEqualTo("Page 1 of 3");
+        _ = await Assert.That(cut.FindAll("nav button")[0].HasAttribute("disabled")).IsTrue();
+
+        await cut.FindAll("nav button")[1].ClickAsync();
+        await cut.FindAll("nav button")[1].ClickAsync();
+        _ = await Assert.That(cut.FindAll("tbody tr").Count).IsEqualTo(5);
+        _ = await Assert.That(cut.FindAll("nav button")[1].HasAttribute("disabled")).IsTrue();
+
+        await cut.FindAll("nav button")[0].ClickAsync();
+        _ = await Assert.That(cut.Find("nav span").TextContent).IsEqualTo("Page 2 of 3");
+    }
+
+    [Test]
+    public async Task Load_MoreThanOneLoadPage_ReadsAll()
+    {
+        using var host = new ContentTestHost();
+        for (var i = 0; i < 205; i++)
+        {
+            _ = await host.SeedAsync($"p{i:000}", $"Post {i:000}");
+        }
+
+        var cut = Render(host);
+
+        _ = await Assert.That(cut.Find("nav span").TextContent).IsEqualTo("Page 1 of 11");
+    }
+
+    [Test]
+    public async Task ToggleDraft_SavesThroughCommand_AndUpdatesMarker()
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("a", "Alpha");
+        var cut = Render(host);
+
+        await cut.Find("tbody button").ClickAsync();
+
+        _ = await Assert.That(cut.Find("tbody tr").TextContent).Contains("Draft");
+        var stored = await host.Store.GetAsync(new ContentPath("blog/a.md"), default);
+        _ = await Assert.That(stored!.Draft).IsTrue();
+        await cut.Find("tbody button").ClickAsync();
+        _ = await Assert.That(cut.Find("tbody tr").TextContent).Contains("Published");
+    }
+
+    [Test]
+    public async Task ToggleDraft_StaleVersion_ShowsChangedMessage()
+    {
+        using var host = new ContentTestHost();
+        var seeded = await host.SeedAsync("a", "Alpha");
+        var cut = Render(host);
+        _ = await host.Store.SaveAsync(
+            seeded with
+            {
+                Title = "Other",
+                Version = seeded.Version,
+            },
+            seeded.Version,
+            default
+        );
+
+        await cut.Find("tbody button").ClickAsync();
+
+        _ = await Assert.That(cut.Find("[role=status]").TextContent).Contains("changed by someone else");
+        _ = await Assert.That(cut.Find("tbody tr a").TextContent).IsEqualTo("Other");
+    }
+
+    [Test]
+    public async Task ToggleDraft_DeletedMeanwhile_ShowsGoneMessage()
+    {
+        using var host = new ContentTestHost();
+        var seeded = await host.SeedAsync("a", "Alpha");
+        var cut = Render(host);
+        await host.Store.DeleteAsync(seeded.Path, seeded.Version!.Value, default);
+
+        await cut.Find("tbody button").ClickAsync();
+
+        _ = await Assert.That(cut.Find("[role=status]").TextContent).Contains("no longer exists");
+    }
+
+    [Test]
+    [Arguments("deleted", "was deleted")]
+    [Arguments("gone", "no longer exists")]
+    public async Task Status_FromQuery_IsShown(string status, string expected)
+    {
+        using var host = new ContentTestHost();
+        host.Context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>()
+            .NavigateTo($"/content/blog?status={status}");
+
+        var cut = Render(host);
+
+        _ = await Assert.That(cut.Find("[role=status]").TextContent).Contains(expected);
+    }
+
+    [Test]
+    public async Task ParametersChange_SameCollection_DoesNotReload_OtherCollection_Does()
+    {
+        using var host = new ContentTestHost();
+        var cut = Render(host);
+
+        cut.Render(p => p.Add(c => c.Collection, "blog"));
+        cut.Render(p => p.Add(c => c.Collection, "nope"));
+
+        _ = await Assert.That(cut.Find("[role=alert]").TextContent).IsEqualTo("Collection not found.");
+    }
+}
