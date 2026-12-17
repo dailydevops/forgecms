@@ -40,11 +40,36 @@ internal static class OutputPaths
         "LPT9",
     };
 
-    /// <summary>
-    /// How file paths are compared: ignoring case on Windows, exact elsewhere. Ordinal-ignore-case matches NTFS
-    /// (simple per-character case folding); it does not model normalization forms or locale rules, which is the limit.
-    /// </summary>
-    internal static StringComparison Comparison =>
+    private static readonly HashSet<string> ActiveNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "_headers",
+        "_redirects",
+        "web.config",
+    };
+
+    private static readonly HashSet<string> ActiveExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".html",
+        ".htm",
+        ".xhtml",
+        ".xht",
+        ".shtml",
+        ".mht",
+        ".mhtml",
+        ".svg",
+        ".svgz",
+        ".xml",
+        ".xsl",
+        ".xslt",
+        ".js",
+        ".mjs",
+        ".css",
+        ".wasm",
+        ".swf",
+        ".hta",
+    };
+
+    private static StringComparison Comparison =>
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     /// <summary>The directory segments of an address (empty for <c>/</c>), or <see langword="null"/> when it is not allowed.</summary>
@@ -61,20 +86,38 @@ internal static class OutputPaths
 
     /// <summary>
     /// Builds the file path of an address and checks, after full normalization, that it lies inside
-    /// <paramref name="root"/>.
+    /// <paramref name="root"/>. A page address maps to <c>&lt;address&gt;/index.html</c>; with <paramref name="asset"/>
+    /// the address names the file itself.
     /// </summary>
-    internal static string? FilePath(string root, string address)
+    internal static string? FilePath(string root, string address, bool asset = false)
     {
-        if (Segments(address) is not { } segments)
+        if (Segments(address) is not { } segments || (asset && segments.Length == 0))
         {
             return null;
         }
 
-        var full = Path.GetFullPath(Path.Combine([root, .. segments, FileName]));
+        var full = Path.GetFullPath(Path.Combine([root, .. segments, .. asset ? Array.Empty<string>() : [FileName]]));
         return full.Length <= MaxPathLength && full.StartsWith(root + Path.DirectorySeparatorChar, Comparison)
             ? full
             : null;
     }
+
+    /// <summary>Compares file paths the way the file system of this platform most likely does.</summary>
+    internal static StringComparer PathComparer =>
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+
+    /// <summary>
+    /// Checks whether a static host may treat the file as plain data. A file name that a browser would run or that a
+    /// static host reads as configuration (HTML, SVG, XML, scripts, style sheets, dot files, <c>_headers</c>,
+    /// <c>_redirects</c>, <c>web.config</c>) is refused, whatever media type the store holds for it.
+    /// </summary>
+    internal static bool IsPlainDataName(string fileName) =>
+        fileName.Length > 0
+        && fileName[0] != '.'
+        && !ActiveNames.Contains(fileName)
+        && !ActiveExtensions.Contains(Path.GetExtension(fileName));
 
     /// <summary>Checks whether <paramref name="path"/> equals <paramref name="parent"/> or lies below it.</summary>
     internal static bool IsSameOrBelow(string path, string parent) =>
