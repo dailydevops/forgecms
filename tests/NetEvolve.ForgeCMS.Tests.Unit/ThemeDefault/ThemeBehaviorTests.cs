@@ -1,0 +1,142 @@
+namespace NetEvolve.ForgeCMS.Tests.Unit.ThemeDefault;
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Theme.Standard;
+using NetEvolve.ForgeCMS.Theming;
+
+public class ThemeBehaviorTests
+{
+    [Test]
+    [Arguments(ColorModes.Light)]
+    [Arguments(ColorModes.Dark)]
+    [Arguments(ColorModes.None)]
+    public async Task ThemeToggle_SingleMode_RendersNoToggle(ColorModes modes) =>
+        _ = await Assert
+            .That(await ThemeRender.SlotAsync(typeof(ThemeToggle), new ThemeToggleModel(modes)))
+            .IsEqualTo(string.Empty);
+
+    [Test]
+    public async Task ThemeToggle_Both_RendersHiddenButton()
+    {
+        var html = await ThemeRender.SlotAsync(typeof(ThemeToggle), new ThemeToggleModel(ColorModes.Both));
+
+        _ = await Assert.That(html).Contains("<button").And.Contains("data-forge-theme-toggle").And.Contains("hidden");
+    }
+
+    [Test]
+    public async Task Header_Both_ContainsToggle() =>
+        _ = await Assert
+            .That(await ThemeRender.SlotAsync(typeof(Header), new HeaderModel("S", ThemeRender.Nav())))
+            .Contains("data-forge-theme-toggle");
+
+    [Test]
+    [Arguments(ColorModes.Light)]
+    [Arguments(ColorModes.Dark)]
+    public async Task Header_SingleMode_HasNoToggle(ColorModes modes)
+    {
+        var html = await ThemeRender.ComponentAsync<DefaultHeader>(
+            new() { ["Model"] = new HeaderModel("S", ThemeRender.Nav()), ["Modes"] = modes }
+        );
+
+        _ = await Assert.That(html).DoesNotContain("data-forge-theme-toggle");
+    }
+
+    [Test]
+    public async Task SiteLayout_Both_LoadsThemeScriptInHeadWithoutFixedMode()
+    {
+        var html = await ThemeRender.SlotAsync(typeof(SiteLayout), ThemeRender.Layout());
+
+        _ = await Assert
+            .That(html)
+            .Contains("<script src=\"/_content/NetEvolve.ForgeCMS.Theme.Default/theme.js\"></script>");
+        _ = await Assert
+            .That(html.IndexOf("theme.js", StringComparison.Ordinal))
+            .IsLessThan(html.IndexOf("</head>", StringComparison.Ordinal));
+        _ = await Assert.That(html).DoesNotContain("data-theme=");
+    }
+
+    [Test]
+    [Arguments(ColorModes.Light, "light")]
+    [Arguments(ColorModes.Dark, "dark")]
+    public async Task SiteLayout_SingleMode_FixesModeAndSkipsThemeScript(ColorModes modes, string expected)
+    {
+        var html = await ThemeRender.ComponentAsync<DefaultSiteLayout>(
+            new() { ["Model"] = ThemeRender.Layout(), ["Modes"] = modes }
+        );
+
+        _ = await Assert.That(html).Contains($"data-theme=\"{expected}\"").And.DoesNotContain("theme.js");
+    }
+
+    [Test]
+    public async Task SiteLayout_HasLanguageSkipLinkAndLandmarks()
+    {
+        var html = await ThemeRender.SlotAsync(typeof(SiteLayout), ThemeRender.Layout());
+
+        _ = await Assert
+            .That(html)
+            .StartsWith("<!DOCTYPE html>")
+            .And.Contains("<html lang=\"en-US\"")
+            .And.Contains("class=\"forge-skip-link\" href=\"#main\"")
+            .And.Contains("<main id=\"main\"")
+            .And.Contains("<title>About - Sample Site</title>")
+            .And.Contains("<link rel=\"stylesheet\" href=\"/_content/NetEvolve.ForgeCMS.Theme.Default/theme.css\" />");
+    }
+
+    [Test]
+    public async Task Theme_RegistersEverySlotAndBothModes()
+    {
+        var services = new ServiceCollection();
+        _ = services.AddForgeCms().AddForgeCmsTheme<DefaultTheme>();
+        using var provider = services.BuildServiceProvider();
+        var resolver = provider.GetRequiredService<IForgeTemplateResolver>();
+
+        foreach (
+            var slot in new[]
+            {
+                typeof(SiteLayout),
+                typeof(PageLayout),
+                typeof(PostLayout),
+                typeof(PostList),
+                typeof(PostCard),
+                typeof(Navigation),
+                typeof(Header),
+                typeof(Footer),
+                typeof(Sidebar),
+                typeof(NotFound),
+                typeof(ThemeToggle),
+                typeof(NoteDirective),
+            }
+        )
+        {
+            _ = await Assert.That(resolver.Resolve(slot)).IsNotNull();
+        }
+
+        _ = await Assert
+            .That(provider.GetRequiredService<IOptions<ForgeThemeOptions>>().Value.SupportedColorModes)
+            .IsEqualTo(ColorModes.Both);
+    }
+
+    [Test]
+    public async Task Dates_RenderAsIsoTimeElement()
+    {
+        var html = await ThemeRender.SlotAsync(
+            typeof(PostLayout),
+            new PostModel("T", new DateTimeOffset(2026, 3, 9, 23, 30, 0, TimeSpan.FromHours(-5)), ThemeRender.Text("b"))
+        );
+
+        _ = await Assert.That(html).Contains("<time datetime=\"2026-03-09\">2026-03-09</time>");
+    }
+
+    [Test]
+    public async Task NoteDirective_UnknownKind_FallsBackToNote()
+    {
+        var html = await ThemeRender.SlotAsync(
+            typeof(NoteDirective),
+            new NoteModel("x\" onclick=\"y", ThemeRender.Text("b"))
+        );
+
+        _ = await Assert.That(html).Contains("forge-note--note").And.DoesNotContain("onclick");
+    }
+}

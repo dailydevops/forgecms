@@ -1,0 +1,24 @@
+@inherits PostCard
+@{
+    var href = ThemeAddress.Href(Model.Url);
+}
+<article class="forge-card">
+    <h2 class="forge-card-title">
+        @if (href is not null)
+        {
+            <a href="@href">@Model.Title</a>
+        }
+        else
+        {
+            @Model.Title
+        }
+    </h2>
+    @if (Model.Date is { } date)
+    {
+        <p class="forge-meta"><time datetime="@ThemeAddress.Day(date)">@ThemeAddress.Day(date)</time></p>
+    }
+    @if (!string.IsNullOrEmpty(Model.Summary))
+    {
+        <p>@Model.Summary</p>
+    }
+</article>

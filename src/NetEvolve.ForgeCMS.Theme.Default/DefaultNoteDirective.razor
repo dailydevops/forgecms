@@ -1,0 +1,15 @@
+@inherits NoteDirective
+@{
+    // Only known kinds become CSS classes; the kind comes from untrusted content.
+    var (kind, label) = Model.Kind switch
+    {
+        "tip" => ("tip", "Tip"),
+        "warning" => ("warning", "Warning"),
+        "danger" => ("danger", "Danger"),
+        _ => ("note", "Note"),
+    };
+}
+<aside class="forge-note forge-note--@kind" role="note">
+    <p class="forge-note-title">@label</p>
+    <div>@Model.Content</div>
+</aside>
