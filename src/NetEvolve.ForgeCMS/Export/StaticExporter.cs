@@ -1,45 +1,71 @@
 namespace NetEvolve.ForgeCMS.Export;
 
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Storage;
+using NetEvolve.ForgeCMS.Assets;
 using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Routing;
 
-/// <summary>Enumerates the published routes, renders them through <see cref="IPageRenderer"/> and writes the files.</summary>
+/// <summary>
+/// Enumerates the published routes, renders them through <see cref="IPageRenderer"/> and writes the files; copies the
+/// media and the page-local files that the site serves, read only through <see cref="IAssetStore"/>.
+/// </summary>
 internal sealed partial class StaticExporter(
     IContentStore store,
     IContentRouteIndex index,
+    IAssetStore assets,
     ISiteConfigurationProvider configuration,
     IPageRenderer renderer,
     ReservedPathPolicy reserved,
     IConfiguration hostConfiguration,
     IHostEnvironment environment,
+    IServiceProvider provider,
     ILogger<StaticExporter> logger
 )
 {
     /// <summary>The largest file that is written.</summary>
     internal const int MaxFileBytes = 16 * 1024 * 1024;
 
-    private readonly HashSet<string> _written = new(StringComparer.Ordinal);
+    private const int AssetPageSize = 100;
+
+    private HashSet<string> _written = new(OutputPaths.PathComparer);
+    private readonly HashSet<string> _dirs = new(OutputPaths.PathComparer);
+    private readonly List<(string Folder, string Address)> _pageFolders = [];
     private readonly List<string> _exported = [];
     private readonly List<string> _skipped = [];
     private readonly List<string> _failed = [];
     private string _root = string.Empty;
 
-    internal async Task<ExportResult> ExportAsync(string outputDirectory, bool overwrite, CancellationToken ct)
+    /// <summary>How written file paths are compared; the same rule as <see cref="OutputPaths"/> applies by default.</summary>
+    internal StringComparer FileComparer { get; set; } = OutputPaths.PathComparer;
+
+    internal async Task<ExportResult> ExportAsync(
+        string outputDirectory,
+        bool overwrite,
+        IEnumerable<EndpointDataSource> endpointSources,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
         _root = PrepareDirectory(outputDirectory, overwrite);
+        _written = new HashSet<string>(FileComparer);
         foreach (var collection in configuration.Current.Collections)
         {
             await ExportItemsAsync(collection, ct).ConfigureAwait(false);
             await ExportOverviewAsync(collection, ct).ConfigureAwait(false);
         }
 
+        await ExportMediaAsync(ct).ConfigureAwait(false);
+        await ExportPageFilesAsync(ct).ConfigureAwait(false);
+        await ExportThemeAssetsAsync(endpointSources, ct).ConfigureAwait(false);
         return new ExportResult([.. _exported], [.. _skipped], [.. _failed]);
     }
 
@@ -56,7 +82,7 @@ internal sealed partial class StaticExporter(
                 AppContext.BaseDirectory,
                 environment.ContentRootPath,
                 Path.GetFullPath(contentRoot, environment.ContentRootPath),
-            }
+            }.Concat(AnnouncedDirectories())
         )
         {
             var other = OutputPaths.RealPath(guarded);
@@ -74,6 +100,15 @@ internal sealed partial class StaticExporter(
             throw new ArgumentException("The output directory must not be a symbolic link.", nameof(outputDirectory));
         }
 
+        // Top level only (cheap): a directory that directly holds a site configuration is a content root.
+        if (File.Exists(Path.Combine(real, "forgecms.yaml")))
+        {
+            throw new ArgumentException(
+                "The output directory must not contain a forgecms.yaml; it looks like a content root.",
+                nameof(outputDirectory)
+            );
+        }
+
         if (Directory.Exists(full))
         {
             if (!overwrite && Directory.EnumerateFileSystemEntries(full).Any())
@@ -89,6 +124,72 @@ internal sealed partial class StaticExporter(
         }
 
         return full;
+    }
+
+    /// <summary>
+    /// The union of the directories the stores announce. Fails closed: no provider, a provider that throws, or an
+    /// entry that is null, empty or not absolute refuses the export. Messages never contain a path.
+    /// </summary>
+    private List<string> AnnouncedDirectories()
+    {
+        var result = new List<string>();
+        IProtectedDirectoryProvider[] providers;
+        try
+        {
+            providers = [.. provider.GetServices<IProtectedDirectoryProvider>()];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new InvalidOperationException(
+                $"The export is refused: a protected directory provider could not be created ({LogText.Clean(ex.GetType().Name)}).",
+                ex
+            );
+        }
+
+        if (providers.Length == 0)
+        {
+            throw new InvalidOperationException(
+                $"The export is refused: no protected directory provider is registered. Register an IProtectedDirectoryProvider (a store registers one; a store without protected directories returns none)."
+            );
+        }
+
+        foreach (var announcer in providers)
+        {
+            var name = LogText.Clean(announcer.GetType().Name);
+            IReadOnlyCollection<string>? directories;
+            try
+            {
+                directories = announcer.GetProtectedDirectories();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                throw new InvalidOperationException(
+                    $"The export is refused: protected directory provider '{name}' failed ({LogText.Clean(ex.GetType().Name)}).",
+                    ex
+                );
+            }
+
+            if (directories is null)
+            {
+                throw new InvalidOperationException(
+                    $"The export is refused: protected directory provider '{name}' returned no collection."
+                );
+            }
+
+            foreach (var directory in directories)
+            {
+                if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathRooted(directory))
+                {
+                    throw new InvalidOperationException(
+                        $"The export is refused: protected directory provider '{name}' returned an empty or relative directory."
+                    );
+                }
+
+                result.Add(directory);
+            }
+        }
+
+        return result;
     }
 
     private async Task ExportItemsAsync(CollectionDefinition collection, CancellationToken ct)
@@ -150,6 +251,12 @@ internal sealed partial class StaticExporter(
 
             await WriteAsync(address.Address, new ContentTarget(route, address.Address == "/"), ct)
                 .ConfigureAwait(false);
+            if (item.Path.Value.EndsWith("/index.md", StringComparison.Ordinal) || item.Path.Value == "index.md")
+            {
+                _pageFolders.Add(
+                    (item.Path.Value[..Math.Max(0, item.Path.Value.Length - "index.md".Length)], address.Address)
+                );
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -218,7 +325,7 @@ internal sealed partial class StaticExporter(
                 return;
             }
 
-            if (!_written.Add(file))
+            if (!TryClaim(file))
             {
                 Skip(name, "another page was already written to the same file");
                 return;
@@ -230,7 +337,8 @@ internal sealed partial class StaticExporter(
                 throw new IOException("The rendered page is larger than the allowed size.");
             }
 
-            WriteFile(file, OutputPaths.Segments(address)!, bytes);
+            using var content = new MemoryStream(bytes, false);
+            await WriteFileAsync(file, OutputPaths.Segments(address)!, content, ct).ConfigureAwait(false);
             _exported.Add(name);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -239,10 +347,44 @@ internal sealed partial class StaticExporter(
         }
     }
 
-    private void WriteFile(string file, string[] segments, byte[] bytes)
+    // A file may not take the place of a directory of an exported file, nor lie below an exported file.
+    private bool TryClaim(string file)
     {
+        if (_written.Contains(file) || _dirs.Contains(file))
+        {
+            return false;
+        }
+
+        for (
+            var d = Path.GetDirectoryName(file);
+            d is { Length: > 0 } && d.Length > _root.Length;
+            d = Path.GetDirectoryName(d)
+        )
+        {
+            if (_written.Contains(d))
+            {
+                return false;
+            }
+        }
+
+        _ = _written.Add(file);
+        for (
+            var d = Path.GetDirectoryName(file);
+            d is { Length: > 0 } && d.Length > _root.Length;
+            d = Path.GetDirectoryName(d)
+        )
+        {
+            _ = _dirs.Add(d);
+        }
+
+        return true;
+    }
+
+    private async Task WriteFileAsync(string file, string[] directories, Stream content, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
         var directory = _root;
-        foreach (var segment in segments)
+        foreach (var segment in directories)
         {
             directory = Path.Combine(directory, segment);
             CreateDirectory(directory);
@@ -256,7 +398,24 @@ internal sealed partial class StaticExporter(
         var temp = Path.Combine(directory, $".{Guid.NewGuid():N}.tmp");
         try
         {
-            File.WriteAllBytes(temp, bytes);
+            var target = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
+            await using (target.ConfigureAwait(false))
+            {
+                var buffer = new byte[81920];
+                long total = 0;
+                int read;
+                while ((read = await content.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                {
+                    total += read;
+                    if (total > MaxFileBytes)
+                    {
+                        throw new IOException("The file is larger than the allowed size.");
+                    }
+
+                    await target.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                }
+            }
+
             File.Move(temp, file, true);
         }
         finally
@@ -276,6 +435,144 @@ internal sealed partial class StaticExporter(
         if (!info.Exists)
         {
             info.Create();
+        }
+    }
+
+    private async Task ExportMediaAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            foreach (var info in await ListAsync("media/", ct).ConfigureAwait(false))
+            {
+                var address = "/" + info.Path.Value;
+                var name = LogText.Clean(address);
+                if (!AssetAddresses.TryParse(address, out var parsed) || parsed != info.Path)
+                {
+                    Skip(name, "it is not an address the site serves");
+                    continue;
+                }
+
+                await ExportAssetAsync(info.Path, address, name, ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Fail("media", ex);
+        }
+    }
+
+    private async Task ExportPageFilesAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        foreach (var (folder, pageAddress) in _pageFolders)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                foreach (var info in await ListAsync(folder, ct).ConfigureAwait(false))
+                {
+                    var rest = info.Path.Value[folder.Length..];
+                    // Only the files beside the page; Markdown is content, not a file.
+                    if (
+                        rest.Contains('/', StringComparison.Ordinal)
+                        || rest.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        continue;
+                    }
+
+                    var address = (pageAddress == "/" ? string.Empty : pageAddress) + "/" + rest;
+                    var name = LogText.Clean(info.Path.Value);
+                    if (
+                        reserved.IsReserved(address)
+                        || await index.ResolveAsync(address, ct).ConfigureAwait(false)
+                            is not PageAssetRoute { IsDraft: false } route
+                        || route.Path != info.Path
+                    )
+                    {
+                        Skip(name, "the site does not serve it at the address of its page");
+                        continue;
+                    }
+
+                    await ExportAssetAsync(info.Path, address, name, ct).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                Fail(LogText.Clean(folder), ex);
+            }
+        }
+    }
+
+    private async Task<List<AssetInfo>> ListAsync(string prefix, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var all = new List<AssetInfo>();
+        for (var page = 1; ; page++)
+        {
+            var result = await assets
+                .ListAsync(new AssetQuery(AssetPageSize, prefix, null, page), ct)
+                .ConfigureAwait(false);
+            all.AddRange(result.Items);
+            if ((long)page * AssetPageSize >= result.TotalCount || result.Items.Count == 0)
+            {
+                return all;
+            }
+        }
+    }
+
+    private async Task ExportAssetAsync(AssetPath path, string address, string name, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            if (OutputPaths.FilePath(_root, address, true) is not { } file)
+            {
+                Skip(name, "it is not a valid output address");
+                return;
+            }
+
+            if (!OutputPaths.IsPlainDataName(Path.GetFileName(file)))
+            {
+                Skip(name, "a static host would run it or read it as configuration");
+                return;
+            }
+
+            if (await assets.GetAsync(path, ct).ConfigureAwait(false) is not { } handle)
+            {
+                Skip(name, "the asset store does not have it");
+                return;
+            }
+
+            if (!AssetContentTypes.TryGetInline(handle.Info.ContentType, out _))
+            {
+                Skip(name, "the site does not show its media type inline");
+                return;
+            }
+
+            if (handle.Info.Length > MaxFileBytes)
+            {
+                throw new IOException("The asset is larger than the allowed size.");
+            }
+
+            if (!TryClaim(file))
+            {
+                Skip(name, "another exported file already uses this path");
+                return;
+            }
+
+            var stream = await handle.OpenReadAsync(ct).ConfigureAwait(false);
+            await using (stream.ConfigureAwait(false))
+            {
+                await WriteFileAsync(file, OutputPaths.Segments(address)![..^1], stream, ct).ConfigureAwait(false);
+            }
+
+            _exported.Add(LogText.Clean(address));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Fail(name, ex);
         }
     }
 

@@ -9,8 +9,10 @@ using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
+using NetEvolve.ForgeCMS.Tests.Contracts.Storage;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
 using NetEvolve.ForgeCMS.Theming;
@@ -52,7 +54,12 @@ internal sealed class ExportHost : IAsyncDisposable
             _ = await parts.Store.SaveAsync(item, null, cancellationToken);
         }
 
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
+        var work = Path.Combine(Path.GetTempPath(), "forgecms-export-" + Guid.NewGuid().ToString("N"));
+        var webRoot = Path.Combine(work, "wwwroot");
+        _ = Directory.CreateDirectory(webRoot);
+        var builder = WebApplication.CreateBuilder(
+            new WebApplicationOptions { EnvironmentName = environment, WebRootPath = webRoot }
+        );
         if (serve)
         {
             _ = builder.WebHost.UseTestServer();
@@ -70,12 +77,11 @@ internal sealed class ExportHost : IAsyncDisposable
             .AddSingleton<IAssetStore>(new InMemoryAssetStore())
             .AddSingleton<IContentRouteIndex>(parts.Index)
             .AddSingleton<ISiteConfigurationProvider>(parts.Configuration)
+            .AddSingleton<IProtectedDirectoryProvider>(new InMemoryProtectedDirectoryProvider())
             .AddSingleton(parts.Counter);
         _ = builder.Services.AddForgeCms().AddForgeCmsTheme<TestTheme>();
         configureServices?.Invoke(builder.Services, parts);
 
-        var work = Path.Combine(Path.GetTempPath(), "forgecms-export-" + Guid.NewGuid().ToString("N"));
-        _ = Directory.CreateDirectory(work);
         var app = builder.Build();
         if (serve)
         {
