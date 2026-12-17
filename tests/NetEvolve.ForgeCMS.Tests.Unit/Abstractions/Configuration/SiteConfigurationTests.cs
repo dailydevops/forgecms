@@ -149,4 +149,46 @@ public class SiteConfigurationTests
         _ = await Assert
             .That(new SiteConfiguration("T", new Uri("https://example.org"), []).Sections.Count)
             .IsEqualTo(0);
+
+    [Test]
+    public async Task Language_DefaultsToEn() =>
+        await Assert.That(new SiteConfiguration("T", new Uri("https://example.org"), []).Language).IsEqualTo("en");
+
+    [Test]
+    [Arguments("de")]
+    [Arguments("en-US")]
+    [Arguments("zh-Hant")]
+    [Arguments("zh-Hant-TW")]
+    [Arguments("es-419")]
+    [Arguments("fil")]
+    public async Task Language_ValidTag_IsKept(string tag) =>
+        await Assert
+            .That(new SiteConfiguration("T", new Uri("https://example.org"), [], null, tag).Language)
+            .IsEqualTo(tag);
+
+    [Test]
+    [Arguments("")]
+    [Arguments(" ")]
+    [Arguments("en_US")]
+    [Arguments("e")]
+    [Arguments("english")]
+    [Arguments("en-")]
+    [Arguments("en-US-")]
+    [Arguments(" en")]
+    [Arguments("en\n")]
+    [Arguments("en\"")]
+    [Arguments("en\" onload=\"x")]
+    [Arguments("<en>")]
+    [Arguments("en<US")]
+    [Arguments("e1")]
+    public async Task Language_InvalidTag_Throws(string tag) =>
+        await Assert
+            .That(() => new SiteConfiguration("T", new Uri("https://example.org"), [], null, tag))
+            .Throws<ArgumentException>();
+
+    [Test]
+    public async Task Language_Null_Throws() =>
+        await Assert
+            .That(() => new SiteConfiguration("T", new Uri("https://example.org"), [], null, null!))
+            .Throws<ArgumentException>();
 }

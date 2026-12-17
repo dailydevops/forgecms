@@ -61,4 +61,30 @@ public class RegistryConstraintTests
 
         _ = await Assert.That(errors).IsNotEmpty();
     }
+
+    [Test]
+    public async Task Use_SiteLayoutComponent_Compiles()
+    {
+        var errors = Compile(
+            """
+            public sealed class MyRoot : SiteLayout;
+            public static class P { public static void Run(IForgeTemplateRegistry r) => r.Use<SiteLayout, MyRoot>(); }
+            """
+        );
+
+        _ = await Assert.That(errors).IsEmpty();
+    }
+
+    [Test]
+    public async Task Use_PageLayoutComponentForSiteLayout_FailsWithCS0311()
+    {
+        var errors = Compile(
+            """
+            public sealed class MyPage : PageLayout;
+            public static class P { public static void Run(IForgeTemplateRegistry r) => r.Use<SiteLayout, MyPage>(); }
+            """
+        );
+
+        _ = await Assert.That(errors).IsEquivalentTo(["CS0311"]);
+    }
 }

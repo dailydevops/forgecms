@@ -1,13 +1,23 @@
 namespace NetEvolve.ForgeCMS.Abstractions.Configuration;
 
+using System.Text.RegularExpressions;
+
 /// <summary>The site configuration, typically loaded from <c>forgecms.yaml</c>.</summary>
-public sealed record SiteConfiguration
+public sealed partial record SiteConfiguration
 {
+    // Strict language[-script][-region] instead of CultureInfo: CultureInfo accepts arbitrary text on Linux (ICU),
+    // while the value ends up in <html lang>.
+    [GeneratedRegex("^[A-Za-z]{2,3}(-[A-Za-z]{4})?(-([A-Za-z]{2}|[0-9]{3}))?\\z", RegexOptions.CultureInvariant)]
+    private static partial Regex LanguageTag();
+
     /// <summary>Gets the site title.</summary>
     public string Title { get; }
 
     /// <summary>Gets the base URL of the site.</summary>
     public Uri BaseUrl { get; }
+
+    /// <summary>Gets the site language as a BCP 47 tag (<c>language[-script][-region]</c>), for example <c>de</c> or <c>en-US</c>.</summary>
+    public string Language { get; }
 
     /// <summary>Gets the collections; names are unique (ordinal, case-sensitive).</summary>
     public IReadOnlyList<CollectionDefinition> Collections { get; }
@@ -20,18 +30,25 @@ public sealed record SiteConfiguration
     /// <param name="baseUrl">The base URL.</param>
     /// <param name="collections">The collections.</param>
     /// <param name="sections">Unknown sections to preserve, or <see langword="null"/> for none.</param>
-    /// <exception cref="ArgumentException">The title is empty or a collection name occurs more than once.</exception>
+    /// <param name="language">The language tag; defaults to <c>en</c>.</param>
+    /// <exception cref="ArgumentException">The title is empty, the language is not a valid tag, or a collection name occurs more than once.</exception>
     /// <exception cref="ArgumentNullException">A required argument is <see langword="null"/>.</exception>
     public SiteConfiguration(
         string title,
         Uri baseUrl,
         IReadOnlyList<CollectionDefinition> collections,
-        IReadOnlyDictionary<string, object?>? sections = null
+        IReadOnlyDictionary<string, object?>? sections = null,
+        string language = "en"
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(baseUrl);
         ArgumentNullException.ThrowIfNull(collections);
+        ArgumentException.ThrowIfNullOrWhiteSpace(language);
+        if (!LanguageTag().IsMatch(language))
+        {
+            throw new ArgumentException($"'{language}' is not a valid language tag.", nameof(language));
+        }
 
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var collection in collections)
@@ -43,6 +60,7 @@ public sealed record SiteConfiguration
         }
 
         Title = title;
+        Language = language;
         BaseUrl = baseUrl;
         Collections = collections;
         Sections = sections ?? new Dictionary<string, object?>();
