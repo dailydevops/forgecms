@@ -1,0 +1,58 @@
+namespace NetEvolve.ForgeCMS.FlatFile.Content;
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Hosting;
+using NetEvolve.ForgeCMS.FlatFile.Configuration;
+
+/// <summary>Registration of the flat-file stores on the ForgeCMS builder.</summary>
+public static class FlatFileBuilderExtensions
+{
+    /// <summary>
+    /// Registers <see cref="FlatFileOptions"/> (bound from <c>ForgeCms</c>, validated at startup), the
+    /// <see cref="PathGuard"/> of the content root, <see cref="SiteConfigurationLoader"/> as
+    /// <see cref="ISiteConfigurationProvider"/> (loaded when first resolved; an invalid file fails the start) and
+    /// <see cref="FlatFileContentStore"/> as <see cref="IContentStore"/>.
+    /// </summary>
+    /// <param name="builder">The ForgeCMS builder.</param>
+    /// <param name="configure">Optional delegate that configures <see cref="FlatFileOptions"/>.</param>
+    /// <returns>The same <paramref name="builder"/>.</returns>
+    public static IForgeCmsBuilder AddFlatFileStore(
+        this IForgeCmsBuilder builder,
+        Action<FlatFileOptions>? configure = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        var services = builder.Services;
+        var options = services.AddOptions<FlatFileOptions>().BindConfiguration("ForgeCms").ValidateOnStart();
+        if (configure is not null)
+        {
+            _ = options.Configure(configure);
+        }
+
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IValidateOptions<FlatFileOptions>, FlatFileOptionsValidator>()
+        );
+        services.TryAddSingleton(sp => new PathGuard(
+            FlatFileOptionsValidator.ResolveRoot(sp.GetRequiredService<IOptions<FlatFileOptions>>().Value, sp)
+        ));
+        services.TryAddSingleton(sp =>
+        {
+            var loader = new SiteConfigurationLoader(
+                sp.GetRequiredService<PathGuard>().Root,
+                sp.GetRequiredService<ILogger<SiteConfigurationLoader>>()
+            );
+            loader.Load();
+            return loader;
+        });
+        services.TryAddSingleton<ISiteConfigurationProvider>(sp => sp.GetRequiredService<SiteConfigurationLoader>());
+        services.TryAddSingleton<FlatFileContentStore>();
+        services.TryAddSingleton<IContentStore>(sp => sp.GetRequiredService<FlatFileContentStore>());
+        return builder;
+    }
+}
