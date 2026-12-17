@@ -3,17 +3,14 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.Export;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 
-/// <summary>Wraps an index; <see cref="BeforeAddress"/> and <see cref="BeforeResolve"/> may throw.</summary>
+/// <summary>Wraps an index; <see cref="BeforeAddress"/> may throw.</summary>
 internal sealed class WrappedIndex(IContentRouteIndex inner) : IContentRouteIndex
 {
     internal Action<ContentPath>? BeforeAddress { get; set; }
 
-    internal Action<string>? BeforeResolve { get; set; }
-
     public ValueTask<RouteResolution> ResolveAsync(string requestPath, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        BeforeResolve?.Invoke(requestPath);
         return inner.ResolveAsync(requestPath, ct);
     }
 

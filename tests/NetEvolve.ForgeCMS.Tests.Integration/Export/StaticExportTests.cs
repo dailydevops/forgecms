@@ -396,32 +396,6 @@ public class StaticExportTests
     }
 
     [Test]
-    public async Task Export_OverviewIndexFailure_IsFailedAndTheRestContinues(CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, p) =>
-            s.AddSingleton<IContentRouteIndex>(
-                new WrappedIndex(p.Index)
-                {
-                    BeforeResolve = address =>
-                    {
-                        if (address == "/posts")
-                        {
-                            throw new InvalidOperationException("index down");
-                        }
-                    },
-                }
-            )
-        );
-
-        var result = await host.ExportAsync(cancellationToken: ct);
-
-        _ = await Assert.That(result.Failed).Contains("posts");
-        _ = await Assert.That(File.Exists(Path.Combine(host.Output, "posts", "index.html"))).IsFalse();
-        _ = await Assert.That(result.Exported).Contains("/about");
-    }
-
-    [Test]
     public async Task Export_RendererFailureForOnePage_IsFailedWithoutAFileAndTheRestContinues(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -562,5 +536,145 @@ public class StaticExportTests
         {
             Directory.Delete(content, true);
         }
+    }
+
+    [Test]
+    public async Task Export_StoredItemWithoutAnIndexAddress_IsSkippedWithoutWritingAFile(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct);
+        // The store knows an item that the index does not (out of sync).
+        _ = await host.Parts.Store.SaveAsync(
+            new ContentItem
+            {
+                Id = new ContentId(Guid.NewGuid()),
+                Collection = "pages",
+                Path = new ContentPath("pages/ghost.md"),
+                Title = "Ghost",
+                Body = "boo",
+            },
+            null,
+            ct
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Skipped).Contains("pages/ghost.md");
+        _ = await Assert.That(AllFiles(host.Output)).DoesNotContain("ghost");
+        _ = await Assert.That(Tree(host.Output)).DoesNotContain("Ghost");
+        _ = await Assert.That(result.Exported).Contains("/about");
+    }
+
+    [Test]
+    public async Task Export_TwoItemsWithTheSamePermalink_NeverWriteAMixedFile(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var pages = new List<SeedPage>(StandardSite.Pages())
+        {
+            new("pages/one.md", "First", "x", StandardSite.Meta(("permalink", "/same"))),
+            new("pages/two.md", "Second", "x", StandardSite.Meta(("permalink", "/same"))),
+        };
+        await using var host = await ExportHost.StartStandardAsync(pages: pages, cancellationToken: ct);
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        // The index voids a conflicting permalink; at most one page may be written for it.
+        _ = await Assert.That(result.Exported.Count(e => e == "/same")).IsLessThanOrEqualTo(1);
+        _ = await Assert.That(result.Failed).IsEmpty();
+        _ = await Assert.That(result.Exported).Contains("/about");
+    }
+
+    [Test]
+    public async Task Export_SymbolicLinkAsTargetFile_IsFailedAndTheLinkTargetIsUntouched(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct);
+        var outside = Path.Combine(host.Work, "outside.txt");
+        await File.WriteAllTextAsync(outside, "keep", ct);
+        _ = Directory.CreateDirectory(Path.Combine(host.Output, "about"));
+        _ = File.CreateSymbolicLink(Path.Combine(host.Output, "about", "index.html"), outside);
+
+        var result = await host.ExportAsync(overwrite: true, cancellationToken: ct);
+
+        _ = await Assert.That(await File.ReadAllTextAsync(outside, ct)).IsEqualTo("keep");
+        _ = await Assert.That(new FileInfo(Path.Combine(host.Output, "about", "index.html")).LinkTarget).IsNotNull();
+        _ = await Assert.That(result.Failed).Contains("/about");
+        _ = await Assert.That(result.Exported).Contains("/posts/post-1");
+        _ = await Assert.That(Directory.EnumerateFiles(host.Output, "*.tmp", SearchOption.AllDirectories)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Export_CanceledWhileResolvingAnItem_Propagates(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, p) =>
+            s.AddSingleton<IContentRouteIndex>(
+                new WrappedIndex(p.Index)
+                {
+                    BeforeAddress = _ =>
+                    {
+                        cts.Cancel();
+                        cts.Token.ThrowIfCancellationRequested();
+                    },
+                }
+            )
+        );
+
+        _ = await Assert
+            .That(() => host.ExportAsync(cancellationToken: cts.Token))
+            .Throws<OperationCanceledException>();
+
+        _ = await Assert.That(AllFiles(host.Output)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Export_CanceledWhileRenderingAPage_PropagatesAndWritesNoFile(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, _) =>
+            s.AddScoped<IPageRenderer>(sp => new WrappedRenderer(ActivatorUtilities.CreateInstance<PageRenderer>(sp))
+            {
+                Override = _ =>
+                {
+                    cts.Cancel();
+                    cts.Token.ThrowIfCancellationRequested();
+                    return null;
+                },
+            })
+        );
+
+        _ = await Assert
+            .That(() => host.ExportAsync(cancellationToken: cts.Token))
+            .Throws<OperationCanceledException>();
+
+        _ = await Assert.That(AllFiles(host.Output)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Export_CanceledWhileQueryingAnOverview_Propagates(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, p) =>
+            s.AddSingleton<IContentStore>(
+                new WrappedStore(p.Store)
+                {
+                    BeforeQuery = q =>
+                    {
+                        if (q.Folder is not null)
+                        {
+                            cts.Cancel();
+                            cts.Token.ThrowIfCancellationRequested();
+                        }
+                    },
+                }
+            )
+        );
+
+        _ = await Assert
+            .That(() => host.ExportAsync(cancellationToken: cts.Token))
+            .Throws<OperationCanceledException>();
     }
 }

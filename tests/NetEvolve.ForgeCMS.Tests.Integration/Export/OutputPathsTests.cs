@@ -29,6 +29,10 @@ public class OutputPathsTests
     [Arguments("/a ")]
     [Arguments("/a/b?x")]
     [Arguments("/a*b")]
+    [Arguments("/a\"b")]
+    [Arguments("/a<b")]
+    [Arguments("/a>b")]
+    [Arguments("/a|b")]
     public async Task FilePath_UnsafeAddress_IsRejected(string address) =>
         _ = await Assert.That(OutputPaths.FilePath(Root, address)).IsNull();
 
