@@ -10,7 +10,8 @@
       },
       Sort: {},
       DefaultSlot: PageLayout,
-      Listed: false
+      Listed: false,
+      PagingSegment: page
     },
     {
       Name: posts,
@@ -24,7 +25,8 @@
       },
       DefaultSlot: PostLayout,
       Listed: true,
-      PageSize: 10
+      PageSize: 10,
+      PagingSegment: page
     }
   ],
   Sections: {

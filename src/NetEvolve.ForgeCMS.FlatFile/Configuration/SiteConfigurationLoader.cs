@@ -19,6 +19,8 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
         "defaultSlot",
         "listed",
         "pageSize",
+        "paging",
+        "pagingSegment",
     ];
 
     private readonly string _filePath;
@@ -190,6 +192,28 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
                 : throw Fail(sizeNode.Value, "'pageSize' must be an integer.");
         }
 
+        var pagingStyle = PagingStyle.Path;
+        if (values.TryGetValue("paging", out var pagingNode))
+        {
+            pagingStyle = Scalar(pagingNode).ToUpperInvariant() switch
+            {
+                "PATH" => PagingStyle.Path,
+                "QUERY" => PagingStyle.Query,
+                _ => throw Fail(pagingNode.Value, "'paging' must be 'path' or 'query'."),
+            };
+        }
+
+        var pagingSegment = "page";
+        if (values.TryGetValue("pagingSegment", out var segmentNode))
+        {
+            if (pagingStyle == PagingStyle.Query)
+            {
+                throw Fail(segmentNode.Key, "'pagingSegment' has no effect together with 'paging: query'.");
+            }
+
+            pagingSegment = Scalar(segmentNode);
+        }
+
         if (!UrlPattern.TryCreate(pattern, out var urlPattern))
         {
             throw Fail(patternNode, $"'{pattern}' is not a valid URL pattern.");
@@ -197,7 +221,17 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
 
         try
         {
-            return new CollectionDefinition(name, folder, urlPattern, sort, slot, listed, pageSize);
+            return new CollectionDefinition(
+                name,
+                folder,
+                urlPattern,
+                sort,
+                slot,
+                listed,
+                pageSize,
+                pagingStyle,
+                pagingSegment
+            );
         }
         catch (ArgumentException ex)
         {
