@@ -22,7 +22,7 @@ public class PagingTests
         _ = await Assert.That(response.Body).Contains("Page 2 of 3");
         _ = await Assert.That(response.Body).Contains(">Post 3</a>").And.Contains(">Post 2</a>");
         _ = await Assert.That(response.Body).DoesNotContain(">Post 5</a>");
-        _ = await Assert.That(response.Body).Contains("rel=\"prev\" href=\"/posts\"");
+        _ = await Assert.That(response.Body).Contains("rel=\"prev\" href=\"/posts/\"");
         _ = await Assert.That(response.Body).Contains("rel=\"next\" href=\"/posts/page/3\"");
     }
 
@@ -32,7 +32,7 @@ public class PagingTests
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(PagingStyle.Path, ct: ct);
 
-        var first = await host.GetAsync("/posts", cancellationToken: ct);
+        var first = await host.GetAsync("/posts/", cancellationToken: ct);
         var last = await host.GetAsync("/posts/page/3", cancellationToken: ct);
 
         _ = await Assert.That(first.Body).DoesNotContain("rel=\"prev\"");
@@ -42,8 +42,8 @@ public class PagingTests
     }
 
     [Test]
-    [Arguments("", "/posts")]
-    [Arguments("?a=1&b=x%20y", "/posts?a=1&b=x%20y")]
+    [Arguments("", "/posts/")]
+    [Arguments("?a=1&b=x%20y", "/posts/?a=1&b=x%20y")]
     public async Task Path_ExplicitFirstPage_RedirectsToTheOverview(string query, string location, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -125,7 +125,7 @@ public class PagingTests
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(PagingStyle.Path, ct: ct);
 
-        var response = await host.GetAsync("/posts", "?page=2", cancellationToken: ct);
+        var response = await host.GetAsync("/posts/", "?page=2", cancellationToken: ct);
 
         _ = await Assert.That(response.Status).IsEqualTo(200);
         _ = await Assert.That(response.Body).Contains("Page 1 of 3");
@@ -137,18 +137,18 @@ public class PagingTests
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(PagingStyle.Query, ct: ct);
 
-        var response = await host.GetAsync("/posts", "?page=2", cancellationToken: ct);
+        var response = await host.GetAsync("/posts/", "?page=2", cancellationToken: ct);
 
         _ = await Assert.That(response.Status).IsEqualTo(200);
         _ = await Assert.That(response.Body).Contains("Page 2 of 3");
-        _ = await Assert.That(response.Body).Contains("rel=\"prev\" href=\"/posts\"");
-        _ = await Assert.That(response.Body).Contains("rel=\"next\" href=\"/posts?page=3\"");
+        _ = await Assert.That(response.Body).Contains("rel=\"prev\" href=\"/posts/\"");
+        _ = await Assert.That(response.Body).Contains("rel=\"next\" href=\"/posts/?page=3\"");
     }
 
     [Test]
-    [Arguments("?page=1", "/posts")]
-    [Arguments("?page=1&x=y%20z", "/posts?x=y%20z")]
-    [Arguments("?x=1&PAGE=1&y=2", "/posts?x=1&y=2")]
+    [Arguments("?page=1", "/posts/")]
+    [Arguments("?page=1&x=y%20z", "/posts/?x=y%20z")]
+    [Arguments("?x=1&PAGE=1&y=2", "/posts/?x=1&y=2")]
     public async Task Query_ExplicitFirstPage_RedirectsDroppingOnlyThePagingParameter(
         string query,
         string location,
@@ -159,7 +159,7 @@ public class PagingTests
         ArgumentNullException.ThrowIfNull(query);
         await using var host = await StartAsync(PagingStyle.Query, ct: ct);
 
-        var response = await host.GetAsync("/posts", query, cancellationToken: ct);
+        var response = await host.GetAsync("/posts/", query, cancellationToken: ct);
 
         _ = await Assert.That(response.Status).IsEqualTo(301);
         _ = await Assert.That(response.Header("Location")).IsEqualTo(location);
@@ -182,7 +182,7 @@ public class PagingTests
         await using var host = await StartAsync(PagingStyle.Query, ct: ct);
         var before = host.Parts.CountingStore.Queries;
 
-        var response = await host.GetAsync("/posts", query, cancellationToken: ct);
+        var response = await host.GetAsync("/posts/", query, cancellationToken: ct);
 
         _ = await Assert.That(response.Status).IsEqualTo(404);
         _ = await Assert.That(host.Parts.CountingStore.Queries).IsEqualTo(before);
@@ -194,7 +194,7 @@ public class PagingTests
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(PagingStyle.Query, ct: ct);
 
-        var response = await host.GetAsync("/posts", "?page=4", cancellationToken: ct);
+        var response = await host.GetAsync("/posts/", "?page=4", cancellationToken: ct);
 
         _ = await Assert.That(response.Status).IsEqualTo(404);
     }
@@ -223,7 +223,7 @@ public class PagingTests
             ct
         );
 
-        var response = await host.GetAsync("/posts", cancellationToken: ct);
+        var response = await host.GetAsync("/posts/", cancellationToken: ct);
         var second = await host.GetAsync("/posts/page/2", cancellationToken: ct);
 
         _ = await Assert.That(response.Body).Contains("Page 1 of 1");

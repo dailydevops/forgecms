@@ -52,7 +52,7 @@ public class FlatFileContentRouteIndexTests
         fixture.Write("docs/guide/sub/index.md", "---\ntitle: Sub\n---\n");
         fixture.Write("docs/other.md", "---\ntitle: O\n---\n");
 
-        var overview = (SectionOverviewRoute)await Index(fixture).ResolveAsync("/docs/guide", cancellationToken);
+        var overview = (SectionOverviewRoute)await Index(fixture).ResolveAsync("/docs/guide/", cancellationToken);
         var items = await fixture.Store.QueryAsync(
             new ContentQuery(overview.Collection, 10, Folder: overview.Folder),
             cancellationToken
@@ -195,7 +195,7 @@ public class FlatFileContentRouteIndexTests
         var index = Index(fixture);
 
         _ = await Assert.That(await index.ResolveAsync("/docs/broken", cancellationToken)).IsTypeOf<RouteNotFound>();
-        _ = await Assert.That(await index.ResolveAsync("/docs/ok", cancellationToken)).IsTypeOf<PageRoute>();
+        _ = await Assert.That(await index.ResolveAsync("/docs/ok/", cancellationToken)).IsTypeOf<PageRoute>();
         if (linked)
         {
             _ = await Assert

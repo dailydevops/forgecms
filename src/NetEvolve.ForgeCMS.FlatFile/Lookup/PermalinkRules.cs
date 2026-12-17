@@ -66,10 +66,11 @@ internal static class PermalinkRules
             return "it contains a percent-encoded sequence";
         }
 
-        var segments = s[1..].Split('/');
+        // One trailing slash is accepted and means the same as none; "//" and "/a//" keep an empty segment.
+        var segments = Normalize(s)[1..].Split('/');
         if (segments.Any(segment => segment.Length == 0))
         {
-            return "it has an empty segment or a trailing slash";
+            return "it has an empty segment or more than one trailing slash";
         }
 
         if (segments.Any(segment => segment is "." or ".."))
@@ -81,6 +82,12 @@ internal static class PermalinkRules
             ? "it lies below a reserved prefix"
             : null;
     }
+
+    /// <summary>The permalink without its one optional trailing slash; <c>/</c> stays. Call only for a value that passed <see cref="Check"/>.</summary>
+    /// <param name="permalink">A valid permalink.</param>
+    /// <returns>The normalized permalink.</returns>
+    internal static string Normalize(string permalink) =>
+        permalink.Length > 1 && permalink[^1] == '/' ? permalink[..^1] : permalink;
 
     /// <summary>Formats a value for a log message: control characters are escaped, long values are cut.</summary>
     /// <param name="value">The front matter value.</param>

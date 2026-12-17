@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
@@ -18,6 +19,9 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private readonly Dictionary<string, RouteResolution> _routes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ContentAddress> _addresses = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _overviews = new(StringComparer.Ordinal);
+    private readonly List<Claim> _claims = [];
+    private readonly List<(string Owner, string Address)> _movedFiles = [];
+    private readonly List<RouteSeedSource> _collections;
 
     /// <summary>Initializes a new instance of the <see cref="InMemoryContentRouteIndex"/> class.</summary>
     /// <param name="collections">The collections, in configuration order.</param>
@@ -28,13 +32,15 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         ArgumentNullException.ThrowIfNull(files);
 
         var all = files.ToList();
+        _collections = collections.ToList();
         var claims = new List<Claim>();
-        foreach (var collection in collections)
+        foreach (var collection in _collections)
         {
             claims.AddRange(Claims(collection, all));
             _overviews[collection.Name] = Fill(collection.Pattern, string.Empty);
         }
 
+        _claims.AddRange(claims);
         foreach (var group in claims.GroupBy(c => c.Route, StringComparer.Ordinal).Where(g => g.Count() == 1))
         {
             var claim = group.Single();
@@ -46,6 +52,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         }
 
         ApplyPermalinks(claims);
+        MakeFoldersEndWithASlash();
     }
 
     private sealed record Claim(string Route, RouteResolution Result, string File, string? Permalink = null);
@@ -67,6 +74,88 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         return ValueTask.FromResult(_overviews.GetValueOrDefault(collection));
     }
 
+    /// <inheritdoc/>
+    public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
+        ContentPath path,
+        string permalink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(permalink);
+
+        if (!IsValidPermalink(permalink))
+        {
+            return ValueTask.FromResult(
+                new PermalinkValidation(
+                    false,
+                    ContentDiagnosticCodes.InvalidPermalink,
+                    "The permalink is not a valid site-relative path."
+                )
+            );
+        }
+
+        var address = Normalize(permalink);
+        return ValueTask.FromResult(
+            _claims.Any(c => c.File != path.Value && (c.Route == address || c.Permalink == address))
+            || _movedFiles.Any(m => m.Owner != path.Value && m.Address == address)
+                ? new PermalinkValidation(
+                    false,
+                    ContentDiagnosticCodes.PermalinkCollision,
+                    "Another item already has this address."
+                )
+                : PermalinkValidation.Valid
+        );
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<string?> GetProspectiveAddressAsync(ContentPath path, string? permalink, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var collection = _collections.FirstOrDefault(c =>
+            path.Value.StartsWith(c.Folder + "/", StringComparison.Ordinal)
+        );
+        if (collection is null)
+        {
+            return ValueTask.FromResult<string?>(null);
+        }
+
+        var rel = path.Value[(collection.Folder.Length + 1)..];
+        if (DerivedRoute(collection, rel) is not { } route)
+        {
+            return ValueTask.FromResult<string?>(null);
+        }
+
+        var address = permalink is not null && IsValidPermalink(permalink) ? Normalize(permalink) : route;
+        return ValueTask.FromResult<string?>(Name(rel) == "index.md" && address != "/" ? address + "/" : address);
+    }
+
+    // The route a page file claims by its name alone, or null when the file is no page: not Markdown, ignored, a section file.
+    private static string? DerivedRoute(RouteSeedSource collection, string rel)
+    {
+        if (
+            !rel.EndsWith(".md", StringComparison.Ordinal)
+            || Name(rel) == "_index.md"
+            || rel.Split('/').Any(s => s.StartsWith('.', StringComparison.Ordinal))
+            || IsPrivate(Name(rel))
+        )
+        {
+            return null;
+        }
+
+        var slug = collection.Pattern.Contains("{slug}", StringComparison.Ordinal);
+        var name = Name(rel)[..^3];
+        var dir = Dir(rel);
+        return Fill(
+            collection.Pattern,
+            name == "index" ? (slug ? Name(dir) : dir)
+                : slug ? DatePrefix().Replace(name, string.Empty)
+                : dir.Length == 0 ? name
+                : dir + "/" + name
+        );
+    }
+
     private static string Fill(string pattern, string value) =>
         pattern
             .Replace("{path}", value, StringComparison.Ordinal)
@@ -75,6 +164,52 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             is { Length: > 0 } r
             ? r
             : "/";
+
+    // Everything is decided per URL without a trailing slash; only now folders get their slash and every address gets
+    // the other form as a redirect (to the target, when the address already redirects).
+    private void MakeFoldersEndWithASlash()
+    {
+        static string Slash(string address) => address == "/" ? address : address + "/";
+
+        var plain = new Dictionary<string, RouteResolution>(_routes, StringComparer.Ordinal);
+        string Form(string address) =>
+            plain.GetValueOrDefault(address) switch
+            {
+                PageRoute page when page.Path.Value.EndsWith("/index.md", StringComparison.Ordinal) => Slash(address),
+                SectionOverviewRoute => Slash(address),
+                _ => address,
+            };
+
+        _routes.Clear();
+        foreach (var (address, result) in plain)
+        {
+            var redirect = result as RouteRedirect;
+            var served = redirect is null ? result : new RouteRedirect(Form(redirect.Target), redirect.IsDraft);
+            var canonical = redirect is null ? Form(address) : address;
+            _routes[canonical] = served;
+            if (address != "/" && result is not PageAssetRoute)
+            {
+                _routes[canonical == address ? Slash(address) : address] = redirect is null
+                    ? new RouteRedirect(canonical, result is PageRoute { IsDraft: true })
+                    : served;
+            }
+        }
+
+        foreach (var (file, address) in _addresses.ToList())
+        {
+            _addresses[file] = file.EndsWith("/index.md", StringComparison.Ordinal)
+                ? address with
+                {
+                    Address = Slash(address.Address),
+                }
+                : address;
+        }
+
+        foreach (var (name, address) in _overviews.ToList())
+        {
+            _overviews[name] = Slash(address);
+        }
+    }
 
     // A permalink is decided against the table before any permalink moved a page; a contested address is not found.
     // The files of a moved page claim <permalink>/<file> like the permalink itself claims its address.
@@ -96,6 +231,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
 
         // A file name that cannot be part of a valid address is not moved.
         var fits = wanted.Where(w => IsValidPermalink(w.Target)).ToList();
+        _movedFiles.AddRange(fits.Select(w => (w.Page.File, w.Target)));
         var claimants = pages
             .Select(p => (Address: p.Permalink!, p.File, IsFile: false))
             .Concat(fits.Select(w => (Address: w.Target, w.File.File, IsFile: true)))
@@ -152,7 +288,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private static bool IsValidPermalink(object? value) =>
         value is string s
         && s.Length <= 2048
-        && (s == "/" || PermalinkShape().IsMatch(s))
+        && (s == "/" || PermalinkShape().IsMatch(Normalize(s)))
         && !s.Split('/').Skip(1).Any(seg => seg is "." or "..")
         && !PercentEscape().IsMatch(s)
         && !s.Any(c =>
@@ -161,6 +297,9 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format
         )
         && !Reserved.Contains(s.Split('/')[1], StringComparer.OrdinalIgnoreCase);
+
+    // One trailing slash means the same as none; the root stays.
+    private static string Normalize(string s) => s.Length > 1 && s[^1] == '/' ? s[..^1] : s;
 
     private static readonly string[] Reserved = ["media", "_framework", "_content", "_blazor"];
 
@@ -206,21 +345,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                 ? r
                 : "/";
 
-        string PageRoute(string rel)
-        {
-            var name = Name(rel)[..^3];
-            var dir = Dir(rel);
-            if (name == "index")
-            {
-                return Route(slug ? Name(dir) : dir);
-            }
-
-            return Route(
-                slug ? DatePrefix().Replace(name, string.Empty)
-                : dir.Length == 0 ? name
-                : dir + "/" + name
-            );
-        }
+        string PageRoute(string rel) => DerivedRoute(collection, rel)!;
 
         var pages = files.Where(f => f.Rel.EndsWith(".md", StringComparison.Ordinal) && Name(f.Rel) != "_index.md");
         var result = new List<Claim>();
@@ -254,7 +379,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                     ),
                     winner.File.Path,
                     winner.File.FrontMatter.TryGetValue("permalink", out var permalink) && IsValidPermalink(permalink)
-                        ? (string)permalink!
+                        ? Normalize((string)permalink!)
                         : null
                 )
             );

@@ -61,7 +61,8 @@ internal static class LinkTargets
         if (!absolute)
         {
             stack.AddRange(pageAddress!.Split('/', StringSplitOptions.RemoveEmptyEntries));
-            if (stack.Count > 0)
+            // The address of a folder page ends with a slash and is the base itself; otherwise the last segment is the file.
+            if (stack.Count > 0 && pageAddress[^1] != '/')
             {
                 stack.RemoveAt(stack.Count - 1);
             }

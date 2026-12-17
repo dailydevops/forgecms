@@ -26,11 +26,13 @@
     <PackageVersion Include="NetEvolve.Ids" Version="0.43.0" />
     <PackageVersion Include="NetEvolve.Pulse" Version="0.84.106" />
     <PackageVersion Include="NetEvolve.Pulse.SourceGeneration" Version="0.84.106" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <PackageVersion Include="YamlDotNet" Version="18.1.1" />
   </ItemGroup>
   <ItemGroup Label="Milestone 1 - hosting and tests">
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
     <PackageVersion Include="Aspire.Hosting.Testing" Version="17.0.2" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />

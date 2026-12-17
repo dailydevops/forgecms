@@ -213,7 +213,7 @@ public class RequestSecurityTests
     [Test]
     [Arguments("/about/", "", "/about")]
     [Arguments("/about//", "", "/about")]
-    [Arguments("/posts/", "", "/posts")]
+    [Arguments("/posts", "", "/posts/")]
     [Arguments("/about/", "?a=b%20c&d=%26&e", "/about?a=b%20c&d=%26&e=")]
     [Arguments("/posts/page/2/", "?x=1", "/posts/page/2?x=1")]
     public async Task TrailingSlash_RedirectsToTheSameSitePathKeepingTheQuery(
@@ -296,7 +296,7 @@ public class RequestSecurityTests
     [Arguments("/_framework/x")]
     [Arguments("/api/v1")]
     [Arguments("/old")]
-    [Arguments("/new/")]
+    [Arguments("/new//")]
     [Arguments("/a\u0001b")]
     public async Task Redirect_TargetNotValidOnTheSite_Answers404AndWarns(string target, CancellationToken ct)
     {
@@ -317,6 +317,22 @@ public class RequestSecurityTests
                 )
             )
             .IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Redirect_TargetOfAFolder_KeepsItsOneTrailingSlash(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync(ct: ct);
+        host.Parts.CountingIndex.Override("/old", new RouteRedirect("/new/", false));
+        host.Parts.CountingIndex.Override("/old/", new RouteRedirect("/new/", false));
+
+        var plain = await host.GetAsync("/old", "?a=1", cancellationToken: ct);
+        var slash = await host.GetAsync("/old/", cancellationToken: ct);
+
+        _ = await Assert.That(plain.Status).IsEqualTo(301);
+        _ = await Assert.That(plain.Header("Location")).IsEqualTo("/new/?a=1");
+        _ = await Assert.That(slash.Header("Location")).IsEqualTo("/new/");
     }
 
     [Test]

@@ -9,13 +9,24 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Request path: the already percent-decoded path as in <c>HttpRequest.Path</c>. It starts with <c>/</c>, has no
-/// trailing slash (except the root <c>/</c>) and no query or fragment. The index does not normalize anything:
-/// the string is compared ordinally and case-sensitively against the routes it serves. Every string that is not
-/// exactly such a route resolves to <see cref="RouteNotFound"/> without an exception. This includes empty
-/// strings, a missing leading slash, a trailing slash, empty segments, <c>.</c> and <c>..</c> segments,
-/// backslashes, encoded sequences (they are literal characters), control characters and very long input.
-/// Redirecting <c>/about/</c> to <c>/about</c> is the job of the caller.
+/// Request path: the already percent-decoded path as in <c>HttpRequest.Path</c>. It starts with <c>/</c> and has no
+/// query or fragment. The index does not normalize anything: the string is compared ordinally and case-sensitively
+/// against the routes it serves. Every string that is not exactly such a route resolves to
+/// <see cref="RouteNotFound"/> without an exception. This includes empty strings, a missing leading slash, several
+/// trailing slashes, empty segments, <c>.</c> and <c>..</c> segments, backslashes, encoded sequences (they are literal
+/// characters), control characters and very long input.
+/// </para>
+/// <para>
+/// Canonical form: everything that is a folder ends with exactly one slash: a page from an <c>index.md</c>
+/// (<c>/docs/guide/</c>) and every section overview or collection overview (<c>/docs/</c>, <c>/posts/</c>). A page
+/// from a single file and a page-local file have no trailing slash (<c>/about</c>, <c>/posts/release-1-0</c>,
+/// <c>/docs/guide/pic.png</c>). The root is <c>/</c>. The file decides the form, not the address: a permalink
+/// does not change it. The index owns this rule. It resolves the canonical form to the page or overview and the other
+/// form (<c>/docs/guide</c>, <c>/about/</c>) to a <see cref="RouteRedirect"/> that names the canonical form, so that
+/// following it is always the last step; for an address that itself redirects (a derived address of a moved page),
+/// both forms redirect to the same final target. A page-local file has no other form. Whether two files claim the
+/// same URL is decided without regard to the form, so a single-file page and a folder page of one URL are ranked as
+/// before. Paging addresses (<c>/posts/page/2</c>) are not routes of the index.
 /// </para>
 /// <para>
 /// An implementation never derives a file system or database access from the raw string; it only looks the
@@ -32,25 +43,28 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// <para>
 /// Addresses: every address this contract returns (<see cref="ContentAddress.Address"/>,
 /// <see cref="RouteRedirect.Target"/>, <see cref="GetOverviewAddressAsync"/>) is a site-relative request path in
-/// exactly the form <see cref="ResolveAsync"/> accepts: it starts with <c>/</c> and has no trailing slash (except
-/// the root <c>/</c>), no query, no fragment, no host.
+/// its canonical form (see above): it starts with <c>/</c>, ends with a slash exactly when it names a folder, and has
+/// no query, no fragment, no host.
 /// </para>
 /// <para>
 /// Permalinks: the front matter key <c>permalink</c> of a page (its own value; a value inherited through
 /// <c>cascade</c> does not count) moves the page to that address. A valid permalink is a string of at most 2048
-/// characters that starts with exactly one <c>/</c>, has no trailing slash (except the root), no empty segment, no
+/// characters that starts with exactly one <c>/</c>, has at most one trailing slash (<c>/start/</c> means the same
+/// as <c>/start</c>; the form of the page follows from its file, not from the permalink; <c>//</c> or
+/// <c>/start//</c> is invalid), no empty segment, no
 /// <c>.</c> or <c>..</c> segment, no <c>?</c>, <c>#</c> or backslash, no control, format or white-space character,
 /// no percent-encoded sequence (<c>%</c> followed by two hex digits, any case; write the character itself) and does
 /// not start with a reserved prefix (<c>/media</c>, <c>/_framework</c>, <c>/_content</c>, <c>/_blazor</c>, compared
 /// per segment and case-insensitively). Because of these rules a permalink cannot name a host or a path outside the
 /// site. An invalid permalink is ignored with a warning naming file and value; the page stays at its derived
-/// address. For a page with a valid permalink, the permalink resolves to its <see cref="PageRoute"/> and the
-/// address derived from the file path resolves to <see cref="RouteRedirect"/>.
+/// address. For a page with a valid permalink, the permalink resolves to its <see cref="PageRoute"/> in the
+/// canonical form of the page (a page from an <c>index.md</c> is at <c>&lt;permalink&gt;/</c>) and the address derived
+/// from the file path resolves to <see cref="RouteRedirect"/> in both forms.
 /// </para>
 /// <para>
 /// Page-local files follow the permalink: for a page with a valid permalink that is not voided by a collision, each
 /// page-local file is served as <see cref="PageAssetRoute"/> at <c>&lt;permalink&gt;/&lt;file&gt;</c> (a permalink of
-/// <c>/</c> places it at <c>/&lt;file&gt;</c>) with the draft flag of the page, and its derived address resolves to
+/// <c>/</c> places it at <c>/&lt;file&gt;</c>; this is where a browser resolves a relative reference on the page) with the draft flag of the page, and its derived address resolves to
 /// <see cref="RouteRedirect"/> to that address with the same draft flag. The moved address is built only from the
 /// validated permalink and the file name and must itself pass all permalink rules (no space, <c>?</c>, <c>#</c>,
 /// control or percent-encoded sequence, no reserved prefix, at most 2048 characters). A file whose moved address
@@ -93,10 +107,52 @@ public interface IContentRouteIndex
     /// <param name="collection">The name of the collection, compared ordinally and case-sensitively.</param>
     /// <param name="ct">The cancellation token.</param>
     /// <returns>
-    /// The address of the collection root, for example <c>/posts</c>, or <see langword="null"/> when no
-    /// collection has that name. The address is that of the collection whether or not content is currently
+    /// The address of the collection root in its canonical form, for example <c>/posts/</c> (<c>/</c> for the site
+    /// root), or <see langword="null"/> when no collection has that name. The address is that of the collection whether or not content is currently
     /// served there; for a <c>{path}</c> collection with a root <c>index.md</c> it is the address of that page.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="collection"/> is <see langword="null"/>.</exception>
     ValueTask<string?> GetOverviewAddressAsync(string collection, CancellationToken ct);
+
+    /// <summary>
+    /// Checks a permalink for a content item before it is saved, with the rules indexing applies: the form rules (see
+    /// the remarks of <see cref="IContentRouteIndex"/>) and the collision with the address of another item. Nothing
+    /// is changed and nothing is reported.
+    /// </summary>
+    /// <param name="path">The content path of the item that gets the permalink. An unknown path is a new item.</param>
+    /// <param name="permalink">The permalink as written in the front matter.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>
+    /// Valid, or the reason: <c>InvalidPermalink</c> for a form violation, <c>PermalinkCollision</c> when another
+    /// item has that address as derived address, permalink, overview, page-local file or moved page-local file (the
+    /// address <c>&lt;permalink&gt;/&lt;file&gt;</c> of a file of a page with a valid permalink). The current permalink or
+    /// derived address of the item itself and its own moved files are not a collision. A trailing slash is ignored as in indexing. The addresses the page-local files of the item itself would get under the new permalink are not compared. The answer
+    /// is relative to the index as it is now: an item that is created at the same moment is not known.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="permalink"/> is <see langword="null"/>.</exception>
+    ValueTask<PermalinkValidation> ValidatePermalinkAsync(ContentPath path, string permalink, CancellationToken ct);
+
+    /// <summary>
+    /// Computes the address an item would have after it is saved with the given permalink, with the rules of
+    /// indexing (collection pattern, date prefix of a <c>{slug}</c> collection, <c>index.md</c> folder page with a
+    /// trailing slash against a single-file page, the permalink when it is valid: the form follows the file). A pure
+    /// computation: nothing is stored or indexed and the file system is not read, so it works for a path that does not
+    /// exist yet. Path and permalink come from an editor form and are untrusted.
+    /// </summary>
+    /// <param name="path">The content path of the item, existing or new.</param>
+    /// <param name="permalink">
+    /// The permalink as it would be written in the front matter, or <see langword="null"/> for none. An invalid value
+    /// (see the remarks of <see cref="IContentRouteIndex"/>) is ignored, as in indexing: the derived address is
+    /// returned. A trailing slash is accepted. No exception is thrown for a malformed value.
+    /// </param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>
+    /// The address in its canonical form, or <see langword="null"/> when the path would not be served as a page: it
+    /// lies outside every collection (the first collection whose folder contains it counts), is not a Markdown file,
+    /// is ignored (a name or folder starting with <c>.</c>, a name starting with <c>_</c>) or is a section file
+    /// (<c>_index.md</c>). The address says where the item would be, not that it would be served: another item may
+    /// claim it too; <see cref="ValidatePermalinkAsync"/> tells. The index must compute the address for a path it
+    /// already knows from the given permalink too, not from the stored one.
+    /// </returns>
+    ValueTask<string?> GetProspectiveAddressAsync(ContentPath path, string? permalink, CancellationToken ct);
 }

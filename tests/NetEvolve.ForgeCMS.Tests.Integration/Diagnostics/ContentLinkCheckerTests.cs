@@ -38,6 +38,34 @@ public class ContentLinkCheckerTests
     }
 
     [Test]
+    public async Task RelativeReferences_OfAFolderPage_ResolveAgainstTheFolder_AndOfAFilePageAgainstItsParent(
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync(
+            [
+                new SeedPage("pages/docs/guide/index.md", "G", "![ok](pic.png) ![gone](gone.png) [up](../note)"),
+                new SeedPage("pages/docs/guide/pic.png", "pic"),
+                new SeedPage("pages/docs/note.md", "N", "[sibling](other) [folder](guide/) [gone](guide/gone)"),
+                new SeedPage("pages/docs/other.md", "O", "x"),
+            ],
+            ct: ct
+        );
+        await host.Services.GetRequiredService<ContentLinkChecker>().RunAsync(ct);
+        var diagnostics = host.Services.GetRequiredService<IContentDiagnostics>();
+
+        var guide = diagnostics.GetEntries("pages/docs/guide/index.md");
+        var note = diagnostics.GetEntries("pages/docs/note.md");
+
+        _ = await Assert.That(guide.Count).IsEqualTo(1);
+        _ = await Assert.That(guide[0].Code).IsEqualTo(ContentDiagnosticCodes.BrokenAssetReference);
+        _ = await Assert.That(guide[0].Message).Contains("gone.png");
+        _ = await Assert.That(note.Count).IsEqualTo(1);
+        _ = await Assert.That(note[0].Message).Contains("guide/gone");
+    }
+
+    [Test]
     public async Task LinkToAMissingPage_YieldsOneDiagnostic(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
