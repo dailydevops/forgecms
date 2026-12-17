@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Export;
 
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>Writes the published site as static files.</summary>
@@ -10,7 +11,8 @@ public static class ForgeCmsExportExtensions
     /// Renders every published page and every overview (with its follow-up pages in path style) and writes each as
     /// <c>&lt;address&gt;/index.html</c> below <paramref name="outputDirectory"/>. Media below <c>/media</c> and the page-local files of
     /// published pages are copied to the addresses the site serves them at, read only through the asset store; a file the site
-    /// would not show inline, or that a static host would run, is skipped with a warning. Drafts, redirects and error pages are
+    /// would not show inline, or that a static host would run, is skipped with a warning. Theme assets below <c>/_content</c> are
+    /// written at their plain and fingerprinted addresses from the endpoints of <c>MapStaticAssets()</c>; a host without them gets one warning. Drafts, redirects and error pages are
     /// never written. A broken page is reported as failed and does not stop the export.
     /// Nothing is ever deleted.
     /// </summary>
@@ -40,7 +42,7 @@ public static class ForgeCmsExportExtensions
         {
             return await scope
                 .ServiceProvider.GetRequiredService<StaticExporter>()
-                .ExportAsync(outputDirectory, overwrite, cancellationToken)
+                .ExportAsync(outputDirectory, overwrite, ((IEndpointRouteBuilder)app).DataSources, cancellationToken)
                 .ConfigureAwait(false);
         }
     }

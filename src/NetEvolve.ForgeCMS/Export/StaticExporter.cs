@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Export;
 
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -24,6 +25,7 @@ internal sealed partial class StaticExporter(
     ReservedPathPolicy reserved,
     IConfiguration hostConfiguration,
     IHostEnvironment environment,
+    IServiceProvider provider,
     ILogger<StaticExporter> logger
 )
 {
@@ -40,7 +42,12 @@ internal sealed partial class StaticExporter(
     private readonly List<string> _failed = [];
     private string _root = string.Empty;
 
-    internal async Task<ExportResult> ExportAsync(string outputDirectory, bool overwrite, CancellationToken ct)
+    internal async Task<ExportResult> ExportAsync(
+        string outputDirectory,
+        bool overwrite,
+        IEnumerable<EndpointDataSource> endpointSources,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
         _root = PrepareDirectory(outputDirectory, overwrite);
@@ -52,6 +59,7 @@ internal sealed partial class StaticExporter(
 
         await ExportMediaAsync(ct).ConfigureAwait(false);
         await ExportPageFilesAsync(ct).ConfigureAwait(false);
+        await ExportThemeAssetsAsync(endpointSources, ct).ConfigureAwait(false);
         return new ExportResult([.. _exported], [.. _skipped], [.. _failed]);
     }
 
