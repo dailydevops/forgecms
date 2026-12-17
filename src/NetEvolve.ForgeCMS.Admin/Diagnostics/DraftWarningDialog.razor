@@ -1,0 +1,31 @@
+@using NetEvolve.ForgeCMS.Admin.Content
+@inject IStringLocalizer<DiagnosticsResources> L
+
+<ModalDialog LabelledBy="draft-title" DescribedBy="draft-text" OnCancel="OnBack">
+    <h2 id="draft-title">@L["DraftWarningTitle"]</h2>
+    <p id="draft-text">@L["DraftWarningText"]</p>
+    <DraftCheckEntries Entries="Entries" />
+    <button type="button" @ref="_back" @onclick="OnBack">@L["DraftBack"]</button>
+    <button type="button" @onclick="OnConfirm">@L["DraftSaveAnyway"]</button>
+</ModalDialog>
+
+@code {
+    private ElementReference _back;
+
+    /// <summary>Gets or sets the warnings to show.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<ContentDiagnosticEntry> Entries { get; set; } = [];
+
+    /// <summary>Gets or sets the callback for "Back".</summary>
+    [Parameter] public EventCallback OnBack { get; set; }
+
+    /// <summary>Gets or sets the callback for "Save anyway".</summary>
+    [Parameter] public EventCallback OnConfirm { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await _back.FocusAsync();
+        }
+    }
+}
