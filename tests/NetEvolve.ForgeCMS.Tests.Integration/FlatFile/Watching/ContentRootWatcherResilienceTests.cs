@@ -210,6 +210,30 @@ public class ContentRootWatcherResilienceTests
     }
 
     [Test]
+    public async Task UnreadableKnownFile_PublishesNoEvent_NotWhileUnreadableNorWhenReadableAgain(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var h = new WatcherHarness();
+        h.Write("docs/a.md", Doc);
+        _ = await h.StartAsync(ct);
+
+        using (Permissions.Deny(Path.Combine(h.Fixture.Root, "docs/a.md")))
+        {
+            h.Trigger();
+            await h.WaitForLogAsync(LogLevel.Warning, "'docs/a.md' cannot be read");
+        }
+
+        h.Trigger();
+        h.Write("docs/after.md", Doc);
+        var events = await h.Content.WaitAsync(
+            e => e.Any(x => x.Path.Value == "docs/after.md"),
+            WatcherHarness.Timeout
+        );
+
+        _ = await Assert.That(events.Select(e => e.Path.Value).ToArray()).IsEquivalentTo(["docs/after.md"]);
+    }
+
+    [Test]
     public async Task UnreadableFile_FailsTheRebuild_IsWarnedAbout_AndIsReportedWhenReadable(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

@@ -154,7 +154,13 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
                 Collection = collection.Name,
                 Version = new ContentVersion(ContentIndex.VersionOf(bytes)),
             };
-            _index = _index.With(saved with { Body = string.Empty });
+            _index = _index.With(
+                saved with
+                {
+                    Body = string.Empty,
+                },
+                FrontMatterReader.Read(Encoding.UTF8.GetString(bytes))
+            );
             return saved;
         }
         finally
@@ -209,7 +215,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         _gate.Wait();
         try
         {
-            var next = ContentIndex.Build(_guard, _configuration.Current, _parallelism);
+            var next = ContentIndex.Build(_guard, _configuration.Current, _parallelism, _index);
             _index = next;
             foreach (var d in next.Diagnostics)
             {
