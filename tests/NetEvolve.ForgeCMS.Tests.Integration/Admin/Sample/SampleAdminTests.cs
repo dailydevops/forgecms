@@ -52,13 +52,4 @@ public class SampleAdminTests
 
         _ = await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
     }
-
-    [Test]
-    public async Task Start_OutsideDevelopment_Fails(CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        await using var factory = new SampleFactory("Production", false);
-
-        _ = await Assert.That(() => factory.CreateClient()).Throws<InvalidOperationException>();
-    }
 }

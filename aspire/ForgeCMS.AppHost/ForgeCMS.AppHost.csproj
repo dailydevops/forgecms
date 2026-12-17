@@ -5,5 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" />
+    <ProjectReference Include="..\..\samples\ForgeCMS.Sample\ForgeCMS.Sample.csproj" />
   </ItemGroup>
 </Project>

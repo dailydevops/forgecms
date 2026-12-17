@@ -15,6 +15,9 @@ internal sealed class DevelopmentAuthHandler(
     public const string SchemeName = "Development";
     public const string AdminRole = "cms-admin";
 
+    /// <summary>The configuration key that asks for this handler; outside <c>Development</c> it makes the start fail.</summary>
+    public const string EnabledKey = "Sample:DevelopmentAuth:Enabled";
+
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var identity = new ClaimsIdentity(
