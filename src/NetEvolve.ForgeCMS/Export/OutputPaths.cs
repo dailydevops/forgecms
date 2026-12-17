@@ -40,7 +40,11 @@ internal static class OutputPaths
         "LPT9",
     };
 
-    private static StringComparison Comparison =>
+    /// <summary>
+    /// How file paths are compared: ignoring case on Windows, exact elsewhere. Ordinal-ignore-case matches NTFS
+    /// (simple per-character case folding); it does not model normalization forms or locale rules, which is the limit.
+    /// </summary>
+    internal static StringComparison Comparison =>
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     /// <summary>The directory segments of an address (empty for <c>/</c>), or <see langword="null"/> when it is not allowed.</summary>

@@ -677,4 +677,38 @@ public class StaticExportTests
             .That(() => host.ExportAsync(cancellationToken: cts.Token))
             .Throws<OperationCanceledException>();
     }
+
+    [Test]
+    public async Task Export_AddressesDifferingOnlyInCase_WithCaseInsensitiveFiles_WriteOnceAndWarn(
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var pages = new List<SeedPage>(StandardSite.Pages())
+        {
+            new("pages/shout.md", "Shout", "x", StandardSite.Meta(("permalink", "/About"))),
+        };
+        await using var host = await ExportHost.StartStandardAsync(
+            pages: pages,
+            configureServices: (s, _) =>
+                s.AddScoped(sp =>
+                {
+                    var exporter = ActivatorUtilities.CreateInstance<StaticExporter>(sp);
+                    exporter.FileComparer = StringComparer.OrdinalIgnoreCase;
+                    return exporter;
+                }),
+            cancellationToken: ct
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        var skipped = result.Skipped.Single(a => string.Equals(a, "/About", StringComparison.OrdinalIgnoreCase));
+        _ = await Assert
+            .That(result.Exported.Concat(result.Skipped).Count(a => a is "/About" or "/about"))
+            .IsEqualTo(2);
+        _ = await Assert.That(result.Exported.Any(a => string.Equals(a, skipped, StringComparison.Ordinal))).IsFalse();
+        _ = await Assert.That(host.Warnings.Any(w => w.Contains("already written", StringComparison.Ordinal))).IsTrue();
+        var kept = await File.ReadAllTextAsync(Path.Combine(host.Output, "about", "index.html"), ct);
+        _ = await Assert.That(kept).Contains(skipped == "/About" ? "About us" : "Shout");
+    }
 }

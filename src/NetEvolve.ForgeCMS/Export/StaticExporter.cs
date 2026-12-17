@@ -24,16 +24,20 @@ internal sealed partial class StaticExporter(
     /// <summary>The largest file that is written.</summary>
     internal const int MaxFileBytes = 16 * 1024 * 1024;
 
-    private readonly HashSet<string> _written = new(StringComparer.Ordinal);
+    private HashSet<string> _written = [];
     private readonly List<string> _exported = [];
     private readonly List<string> _skipped = [];
     private readonly List<string> _failed = [];
     private string _root = string.Empty;
 
+    /// <summary>How written file paths are compared; the same rule as <see cref="OutputPaths"/> applies by default.</summary>
+    internal StringComparer FileComparer { get; set; } = StringComparer.FromComparison(OutputPaths.Comparison);
+
     internal async Task<ExportResult> ExportAsync(string outputDirectory, bool overwrite, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         _root = PrepareDirectory(outputDirectory, overwrite);
+        _written = new HashSet<string>(FileComparer);
         foreach (var collection in configuration.Current.Collections)
         {
             await ExportItemsAsync(collection, ct).ConfigureAwait(false);
