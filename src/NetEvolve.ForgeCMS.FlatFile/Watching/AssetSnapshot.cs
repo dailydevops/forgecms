@@ -53,9 +53,66 @@ internal sealed class AssetSnapshot(PathGuard guard)
             }
         }
 
+        KeepUnreadable(next, unreadable);
         var changes = Diff(_files, next);
         _files = next;
         return changes;
+    }
+
+    // A file missing from the scan is only deleted when its folder can be read; below a folder that cannot be
+    // read the previous state stays and the folder is reported once.
+    private void KeepUnreadable(Dictionary<string, AssetFileState> next, ICollection<string> unreadable)
+    {
+        var blocked = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var (path, old) in _files)
+        {
+            if (!next.ContainsKey(path) && UnreadableAncestor(path, blocked) is { } folder)
+            {
+                next[path] = old;
+                if (blocked[folder] is false)
+                {
+                    blocked[folder] = true;
+                    unreadable.Add(folder);
+                }
+            }
+        }
+    }
+
+    // The nearest existing folder above the path, if it cannot be listed; null when it can (or the path is invalid).
+    private string? UnreadableAncestor(string path, Dictionary<string, bool> blocked)
+    {
+        var folder = path;
+        while ((folder = folder[..Math.Max(folder.AsSpan().LastIndexOf((char)47), 0)]).Length > 0)
+        {
+            if (blocked.ContainsKey(folder))
+            {
+                return folder;
+            }
+
+            try
+            {
+                var full = guard.Resolve(folder);
+                if (!Directory.Exists(full))
+                {
+                    continue;
+                }
+
+                using var entries = Directory.EnumerateFileSystemEntries(full).GetEnumerator();
+                _ = entries.MoveNext();
+                return null;
+            }
+            catch (InvalidContentPathException)
+            {
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                blocked[folder] = false;
+                return folder;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Takes over the state of an asset (and its companion) the asset store just wrote or deleted.</summary>
@@ -188,17 +245,24 @@ internal sealed class AssetSnapshot(PathGuard guard)
         {
             // media/ is a symbolic link: nothing below it is watched.
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // media/ cannot be listed right now; the last state stays and the next pass tries again.
-        }
 
         return result;
     }
 
+    // A folder that cannot be listed adds nothing; Scan keeps the previous state of its files.
     private static void Walk(DirectoryInfo directory, string relative, List<string> result)
     {
-        foreach (var entry in directory.EnumerateFileSystemInfos())
+        IEnumerable<FileSystemInfo> entries;
+        try
+        {
+            entries = directory.EnumerateFileSystemInfos().ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        foreach (var entry in entries)
         {
             var path = relative + "/" + entry.Name;
             if (IsIgnored(entry.Name) || PathGuard.IsLink(entry))

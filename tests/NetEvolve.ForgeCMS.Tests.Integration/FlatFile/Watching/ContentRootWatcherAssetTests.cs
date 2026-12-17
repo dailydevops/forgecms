@@ -207,4 +207,30 @@ public class ContentRootWatcherAssetTests
             .That(h.Assets.Events.Select(e => e.Path.Value).Order().ToArray())
             .IsEquivalentTo(["media/zz8.png", "media/zz8b.png"]);
     }
+
+    [Test]
+    public async Task UnreadableMediaFolder_PublishesNoAssetEvent_NotWhileUnreadableNorWhenReadableAgain(
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var h = new WatcherHarness();
+        h.Write("media/a.png", "x");
+        _ = await h.StartAsync(ct);
+
+        using (Permissions.Deny(Path.Combine(h.Fixture.Root, "media")))
+        {
+            h.Trigger();
+            await h.WaitForLogAsync(
+                Microsoft.Extensions.Logging.LogLevel.Warning,
+                "failed. Keeping the last state and trying again"
+            );
+        }
+
+        h.Trigger();
+        h.Write("docs/after.md", "---\ntitle: T\n---\nx\n");
+        _ = await h.Content.WaitAsync(e => e.Any(x => x.Path.Value == "docs/after.md"), WatcherHarness.Timeout);
+
+        _ = await Assert.That(h.Assets.Events.Count).IsEqualTo(0);
+    }
 }

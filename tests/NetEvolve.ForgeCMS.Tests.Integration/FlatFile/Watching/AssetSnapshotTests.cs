@@ -164,20 +164,69 @@ public class AssetSnapshotTests
     }
 
     [Test]
-    public async Task MediaFolderThatCannotBeListed_DoesNotThrow_AndIsWatchedAgainWhenItCan(CancellationToken ct)
+    public async Task MediaFolderThatCannotBeListed_ReportsNothing_AndStillNothingWhenReadableAgain(
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
         using var fixture = new FlatFileFixture();
         fixture.Write("media/a.png", "x");
+        fixture.Write("media/sub/b.png", "y");
         var snapshot = new AssetSnapshot(new PathGuard(fixture.Root));
         snapshot.Baseline([]);
-        var media = Full(fixture, "media");
+        var unreadable = new List<string>();
 
-        using (Permissions.Deny(media))
+        using (Permissions.Deny(Full(fixture, "media")))
         {
-            _ = await Assert.That(snapshot.Scan([], [])).IsNotNull();
+            _ = await Assert.That(snapshot.Scan([], unreadable).Count).IsEqualTo(0);
         }
 
-        _ = await Assert.That(snapshot.Scan([], []).Single().Kind).IsEqualTo(ChangeKind.Created);
+        _ = await Assert.That(unreadable).IsEquivalentTo(["media"]);
+        _ = await Assert.That(snapshot.Scan([], []).Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task UnreadableSubfolder_KeepsItsFiles_WhileARealChangeNextToItIsReported(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("media/locked/x.png", "x");
+        fixture.Write("media/open/y.png", "y");
+        var snapshot = new AssetSnapshot(new PathGuard(fixture.Root));
+        snapshot.Baseline([]);
+        var unreadable = new List<string>();
+
+        IReadOnlyList<AssetChange> changes;
+        using (Permissions.Deny(Full(fixture, "media/locked")))
+        {
+            fixture.Write("media/open/y.png", "changed");
+            changes = snapshot.Scan([], unreadable);
+        }
+
+        _ = await Assert.That(changes.Single().Path).IsEqualTo("media/open/y.png");
+        _ = await Assert.That(changes.Single().Kind).IsEqualTo(ChangeKind.Updated);
+        _ = await Assert.That(unreadable).IsEquivalentTo(["media/locked"]);
+        _ = await Assert.That(snapshot.Scan([], []).Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task FolderThatIsReallyGone_ReportsItsFilesAsDeleted(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("media/gone/x.png", "x");
+        fixture.Write("media/gone/deep/y.png", "y");
+        var snapshot = new AssetSnapshot(new PathGuard(fixture.Root));
+        snapshot.Baseline([]);
+        var unreadable = new List<string>();
+
+        Directory.Delete(Full(fixture, "media/gone"), recursive: true);
+        var changes = snapshot.Scan([], unreadable);
+
+        _ = await Assert
+            .That(changes.Select(c => c.Path))
+            .IsEquivalentTo(["media/gone/deep/y.png", "media/gone/x.png"]);
+        _ = await Assert.That(changes.All(c => c.Kind == ChangeKind.Deleted)).IsTrue();
+        _ = await Assert.That(unreadable.Count).IsEqualTo(0);
     }
 }
