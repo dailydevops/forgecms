@@ -1,0 +1,43 @@
+﻿=== about/index.html
+<!DOCTYPE html><html lang="en-US"><head><title>About us</title></head><body><header><h1>Synthetic Site</h1><ul><li><a href="/posts">All posts</a></li></ul></header><aside><ul><li><a href="/posts">All posts</a></li></ul></aside><main><article class="page"><h1>About us</h1><div><p>Hello <strong>world</strong>.</p>
+<aside class="note" data-kind="warning"><p>Careful</p>
+</aside>
+</div></article></main><footer><small>Synthetic Site</small><ul><li><a href="/">Welcome</a></li></ul></footer></body></html>
+
+=== index.html
+<!DOCTYPE html><html lang="en-US"><head><title></title></head><body><header><h1>Synthetic Site</h1><ul><li><a href="/posts">All posts</a></li></ul></header><aside><ul><li><a href="/posts">All posts</a></li></ul></aside><main><article class="page"><h1>Welcome</h1><div><p>Start page body</p>
+</div></article></main><footer><small>Synthetic Site</small><ul><li><a href="/">Welcome</a></li></ul></footer></body></html>
+
+=== posts/index.html
+<!DOCTYPE html><html lang="en-US"><head><title>All posts</title></head><body><header><h1>Synthetic Site</h1><ul><li><a href="/posts">All posts</a></li></ul></header><aside><ul><li><a href="/posts">All posts</a></li></ul></aside><main><section class="list"><h1>All posts</h1><div class="intro"><p>Intro <strong>text</strong></p>
+</div><article class="card"><a href="/posts/post-5">Post 5</a><time>2026-03-06</time><p>Summary 5</p></article><article class="card"><a href="/posts/post-4">Post 4</a><time>2026-03-05</time><p>Summary 4</p></article><p class="page-info">Page 1 of 3</p><a rel="next" href="/posts/page/2">Next</a></section></main><footer><small>Synthetic Site</small><ul><li><a href="/">Welcome</a></li></ul></footer></body></html>
+
+=== posts/page/2/index.html
+<!DOCTYPE html><html lang="en-US"><head><title>All posts</title></head><body><header><h1>Synthetic Site</h1><ul><li><a href="/posts">All posts</a></li></ul></header><aside><ul><li><a href="/posts">All posts</a></li></ul></aside><main><section class="list"><h1>All posts</h1><div class="intro"><p>Intro <strong>text</strong></p>
+</div><article class="card"><a href="/posts/post-3">Post 3</a><time>2026-03-04</time><p>Summary 3</p></article><article class="card"><a href="/posts/post-2">Post 2</a><time>2026-03-03</time><p>Summary 2</p></article><p class="page-info">Page 2 of 3</p><a rel="prev" href="/posts">Previous</a><a rel="next" href="/posts/page/3">Next</a></section></main><footer><small>Synthetic Site</small><ul><li><a href="/">Welcome</a></li></ul></footer></body></html>
+
+=== posts/page/3/index.html
+<!DOCTYPE html><html lang="en-US"><head><title>All posts</title></head><body><header><h1>Synthetic Site</h1><ul><li><a href="/posts">All posts</a></li></ul></header><aside><ul><li><a href="/posts">All posts</a></li></ul></aside><main><section class="list"><h1>All posts</h1><div class="intro"><p>Intro <strong>text</strong></p>
+</div><article class="card"><a href="/posts/post-1">Post 1</a><time>2026-03-02</time><p>Summary 1</p></article><p class="page-info">Page 3 of 3</p><a rel="prev" href="/posts/page/2">Previous</a></section></main><footer><small>Synthetic Site</small><ul><li><a href="/">Welcome</a></li></ul></footer></body></html>
+
+=== posts/post-1/index.html
+<!DOCTYPE html><html lang="en-US"><head><title>Post 1</title></head><body><header><h1>Synthetic Site</h1><ul><li><a href="/posts">All posts</a></li></ul></header><aside><ul><li><a href="/posts">All posts</a></li></ul></aside><main><article class="post"><h1>Post 1</h1><time>2026-03-02</time><div><p>Body of post 1</p>
+</div></article></main><footer><small>Synthetic Site</small><ul><li><a href="/">Welcome</a></li></ul></footer></body></html>
+
+=== posts/post-2/index.html
+<!DOCTYPE html><html lang="en-US"><head><title>Post 2</title></head><body><header><h1>Synthetic Site</h1><ul><li><a href="/posts">All posts</a></li></ul></header><aside><ul><li><a href="/posts">All posts</a></li></ul></aside><main><article class="post"><h1>Post 2</h1><time>2026-03-03</time><div><p>Body of post 2</p>
+</div></article></main><footer><small>Synthetic Site</small><ul><li><a href="/">Welcome</a></li></ul></footer></body></html>
+
+=== posts/post-3/index.html
+<!DOCTYPE html><html lang="en-US"><head><title>Post 3</title></head><body><header><h1>Synthetic Site</h1><ul><li><a href="/posts">All posts</a></li></ul></header><aside><ul><li><a href="/posts">All posts</a></li></ul></aside><main><article class="post"><h1>Post 3</h1><time>2026-03-04</time><div><p>Body of post 3</p>
+</div></article></main><footer><small>Synthetic Site</small><ul><li><a href="/">Welcome</a></li></ul></footer></body></html>
+
+=== posts/post-4/index.html
+<!DOCTYPE html><html lang="en-US"><head><title>Post 4</title></head><body><header><h1>Synthetic Site</h1><ul><li><a href="/posts">All posts</a></li></ul></header><aside><ul><li><a href="/posts">All posts</a></li></ul></aside><main><article class="post"><h1>Post 4</h1><time>2026-03-05</time><div><p>Body of post 4</p>
+</div></article></main><footer><small>Synthetic Site</small><ul><li><a href="/">Welcome</a></li></ul></footer></body></html>
+
+=== posts/post-5/index.html
+<!DOCTYPE html><html lang="en-US"><head><title>Post 5</title></head><body><header><h1>Synthetic Site</h1><ul><li><a href="/posts">All posts</a></li></ul></header><aside><ul><li><a href="/posts">All posts</a></li></ul></aside><main><article class="post"><h1>Post 5</h1><time>2026-03-06</time><div><p>Body of post 5</p>
+</div></article></main><footer><small>Synthetic Site</small><ul><li><a href="/">Welcome</a></li></ul></footer></body></html>
+
+Exported: /, /about, /posts, /posts/page/2, /posts/page/3, /posts/post-1, /posts/post-2, /posts/post-3, /posts/post-4, /posts/post-5
