@@ -1,0 +1,29 @@
+@implements IDisposable
+
+<div role="alertdialog" aria-modal="true" aria-labelledby="@LabelledBy" aria-describedby="@DescribedBy" @onkeydown="OnKeyDown">
+    @ChildContent
+</div>
+
+@code {
+    /// <summary>Gets or sets the shared state that makes the rest of the page inert while open.</summary>
+    [CascadingParameter] public ModalState? State { get; set; }
+
+    /// <summary>Gets or sets the id of the element that names the dialog.</summary>
+    [Parameter, EditorRequired] public string LabelledBy { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the id of the element that describes the dialog.</summary>
+    [Parameter, EditorRequired] public string DescribedBy { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the callback for the Escape key.</summary>
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    /// <summary>Gets or sets the dialog content.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnInitialized() => State?.Opened();
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? OnCancel.InvokeAsync() : Task.CompletedTask;
+
+    /// <inheritdoc/>
+    public void Dispose() => State?.Closed();
+}
