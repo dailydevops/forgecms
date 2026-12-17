@@ -19,7 +19,7 @@ public sealed class FlatFileContentStoreContractTests : ContentStoreContractTest
             "site:\n  title: Contract\n  baseUrl: https://example.org\ncollections:\n"
                 + string.Concat(
                     collections.Select(c =>
-                        $"  - name: {c}\n    folder: {c}\n    urlPattern: /{c}/{{path}}\n    defaultSlot: PageLayout\n"
+                        $"  - name: {c}\n    folder: {c}\n    urlPattern: /{c}/{{{(c == "blog" ? "slug" : "path")}}}\n    defaultSlot: PageLayout\n"
                     )
                 )
         );

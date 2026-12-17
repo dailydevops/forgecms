@@ -92,13 +92,13 @@ public static partial class ContentIndexBuilder
                 .ToList();
             if (isSlug && ordered.Count > 1)
             {
-                // The route is claimed more than once: none of the files serves it.
-                var files = ordered.Select(f => f.RelativePath).Order(StringComparer.Ordinal).ToList();
+                // The route is claimed more than once: none of the claimants serves it.
+                var claimants = ordered.Select(f => f.RelativePath).Order(StringComparer.Ordinal).ToList();
                 warnings.Add(
                     new(
                         LookupWarning.DuplicateRoute,
-                        $"Route '{group.Key}' is claimed by several files and is not served: {string.Join(", ", files)}.",
-                        files[0]
+                        $"Route '{group.Key}' is claimed by several files and is not served: {string.Join(", ", claimants)}.",
+                        claimants[0]
                     )
                 );
                 continue;

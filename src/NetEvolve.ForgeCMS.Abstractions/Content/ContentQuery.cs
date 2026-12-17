@@ -1,6 +1,18 @@
 namespace NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>Query for <see cref="IContentStore.QueryAsync"/>.</summary>
+/// <remarks>
+/// <para>
+/// <see cref="Folder"/> restricts the result to the items listed by the section overview of that folder; the
+/// overview rules decide, not the file system alone. A folder-filtered query never returns section files
+/// (names starting with <c>_</c>, for example <c>_index.md</c>).
+/// </para>
+/// <list type="bullet">
+/// <item><description>Collections with a <c>{path}</c> URL pattern: the pages directly in the folder, plus the <c>index.md</c> page of each sub-folder one level below. A sub-folder without <c>index.md</c> contributes nothing; pages deeper down are not listed.</description></item>
+/// <item><description>Collections with a <c>{slug}</c> URL pattern: the collection root is the only overview and lists every page of the collection at any depth. The only valid folder is the collection folder itself; any other folder yields an empty result.</description></item>
+/// <item><description>A folder outside the collection yields an empty result.</description></item>
+/// </list>
+/// </remarks>
 public sealed record ContentQuery
 {
     /// <summary>Initializes a new instance of the <see cref="ContentQuery"/> class.</summary>
@@ -9,13 +21,17 @@ public sealed record ContentQuery
     /// <param name="IncludeDrafts">Whether drafts are included.</param>
     /// <param name="Sort">The sort order; defaults to <c>Order</c> ascending.</param>
     /// <param name="Page">The 1-based page number; defaults to 1.</param>
+    /// <param name="Folder">
+    /// The folder whose section overview is listed, or <see langword="null"/> for the whole collection.
+    /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="Page"/> or <paramref name="PageSize"/> is less than 1.</exception>
     public ContentQuery(
         string Collection,
         int PageSize,
         bool IncludeDrafts = false,
         ContentSort? Sort = null,
-        int Page = 1
+        int Page = 1,
+        ContentPath? Folder = null
     )
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(Page, 1);
@@ -26,6 +42,7 @@ public sealed record ContentQuery
         this.Sort = Sort ?? new ContentSort(ContentSortField.Order, SortDirection.Ascending);
         this.Page = Page;
         this.PageSize = PageSize;
+        this.Folder = Folder;
     }
 
     /// <summary>Gets the collection to query.</summary>
@@ -42,4 +59,9 @@ public sealed record ContentQuery
 
     /// <summary>Gets the page size.</summary>
     public int PageSize { get; }
+
+    /// <summary>
+    /// Gets the folder whose section overview is listed, or <see langword="null"/> for the whole collection.
+    /// </summary>
+    public ContentPath? Folder { get; }
 }

@@ -83,8 +83,18 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(query);
 
+        var definition = query.Folder is null
+            ? null
+            : _configuration.Current.Collections.FirstOrDefault(c => c.Name == query.Collection);
         var matches = _index
-            .Items.Values.Where(i => i.Collection == query.Collection && (query.IncludeDrafts || !i.Draft))
+            .Items.Values.Where(i =>
+                i.Collection == query.Collection
+                && (query.IncludeDrafts || !i.Draft)
+                && (
+                    query.Folder is not { } folder
+                    || (definition is not null && InFolder(i.Path.Value, folder.Value, definition))
+                )
+            )
             .ToList();
         var items = Sort(matches, query.Sort).Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToList();
         return ValueTask.FromResult(new PagedResult<ContentItem>(items, matches.Count, query.Page, query.PageSize));
@@ -248,6 +258,31 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         {
             throw new InvalidContentPathException(path, "Only .md files outside hidden folders are content.");
         }
+    }
+
+    // The overview rules of the page lookup: see ContentQuery. Section files (names starting with '_') never count.
+    private static bool InFolder(string path, string folder, CollectionDefinition collection)
+    {
+        var slash = path.LastIndexOf('/', StringComparison.Ordinal);
+        var name = path[(slash + 1)..];
+        if (name.StartsWith('_', StringComparison.Ordinal) || !name.EndsWith(".md", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (collection.UrlPattern.Value.Contains("{slug}", StringComparison.Ordinal))
+        {
+            return folder == collection.Folder;
+        }
+
+        var directory = path[..slash];
+        if (directory == folder)
+        {
+            return true;
+        }
+
+        var parent = directory.LastIndexOf('/', StringComparison.Ordinal);
+        return name == "index.md" && parent >= 0 && directory[..parent] == folder;
     }
 
     private CollectionDefinition? CollectionOf(string path) =>
