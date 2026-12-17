@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Assets;
+using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.Hosting;
 using NetEvolve.ForgeCMS.HotReload;
@@ -43,7 +44,8 @@ public static class ForgeCmsServiceCollectionExtensions
             .AddForgeMessaging()
             .AddForgeHotReload()
             .AddForgeExport()
-            .AddForgeSecurityHeaders();
+            .AddForgeSecurityHeaders()
+            .AddForgeDiagnostics();
 
         return new ForgeCmsBuilder(services);
     }

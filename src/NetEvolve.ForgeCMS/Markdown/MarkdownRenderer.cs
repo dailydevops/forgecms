@@ -8,9 +8,12 @@ using Markdig.Helpers;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
+using NetEvolve.ForgeCMS.Markdown.Directives;
 
 /// <summary>Renders Markdown with one reused Markdig pipeline and caches fragments per content version.</summary>
 internal sealed partial class MarkdownRenderer : IMarkdownRenderer
@@ -20,11 +23,15 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
     private readonly HybridCache _cache;
     private readonly bool _disableHtml;
     private readonly MarkdownPipeline _pipeline;
+    private readonly IContentDiagnosticsSink? _sink;
+    private readonly ILogger<MarkdownRenderer>? _logger;
 
     public MarkdownRenderer(
         HybridCache cache,
         IOptions<ForgeCmsOptions> options,
-        IEnumerable<IMarkdownPipelineConfigurator> configurators
+        IEnumerable<IMarkdownPipelineConfigurator> configurators,
+        IContentDiagnosticsSink? sink = null,
+        ILogger<MarkdownRenderer>? logger = null
     )
     {
         ArgumentNullException.ThrowIfNull(cache);
@@ -33,6 +40,8 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
 
         _cache = cache;
         _disableHtml = options.Value.DisableHtml;
+        _sink = sink;
+        _logger = logger;
 
         var builder = new MarkdownPipelineBuilder().UseAdvancedExtensions();
         if (_disableHtml)
@@ -56,7 +65,7 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
         // Without a version there is no stable key, so the fragment is rendered uncached.
         if (item.Version is not { } version)
         {
-            return RenderAsync(item.Body, cancellationToken);
+            return new ValueTask<string>(Render(item.Body, item.Path.Value));
         }
 
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(item.Id.ToString() + version.Value)));
@@ -64,8 +73,8 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
 
         return _cache.GetOrCreateAsync(
             key,
-            (Renderer: this, item.Body),
-            static (state, _) => new ValueTask<string>(state.Renderer.Render(state.Body)),
+            (Renderer: this, item.Body, Path: item.Path.Value),
+            static (state, _) => new ValueTask<string>(state.Renderer.Render(state.Body, state.Path)),
             tags: [$"forge:md:{item.Id}"],
             cancellationToken: cancellationToken
         );
@@ -78,7 +87,8 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
         return new ValueTask<string>(Render(markdown));
     }
 
-    private string Render(string markdown)
+    // With a path, the unknown directives of the document replace those of the last rendering of that file.
+    private string Render(string markdown, string? path = null)
     {
         var document = Markdown.Parse(markdown, _pipeline);
         foreach (var link in document.Descendants<LinkInline>())
@@ -119,8 +129,53 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
             }
         }
 
-        return document.ToHtml(_pipeline);
+        var html = document.ToHtml(_pipeline);
+        if (path is not null)
+        {
+            Report(path, document);
+        }
+
+        return html;
     }
+
+    private void Report(string path, MarkdownDocument document)
+    {
+        if (_sink is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _sink.ReplaceForSource(
+                "core.markdown",
+                path,
+                [
+                    .. DirectiveRenderer
+                        .UnknownOf(document)
+                        .Select(u => new ContentDiagnosticEntry(
+                            ContentDiagnosticSeverity.Warning,
+                            ContentDiagnosticCodes.UnknownDirective,
+                            path,
+                            null,
+                            null,
+                            $"The directive '{u.Name}' is unknown and rendered as plain text (line {u.Line + 1} of the content)."
+                        )),
+                ]
+            );
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Reporting must never fail the rendering.
+            if (_logger is not null)
+            {
+                LogReportFailed(_logger, ex);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The Markdown warnings could not be recorded.")]
+    private static partial void LogReportFailed(ILogger logger, Exception exception);
 
     private static string NeutralizePlaceholders(string html) =>
         html.Contains("forge-directive", StringComparison.OrdinalIgnoreCase)

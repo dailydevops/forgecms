@@ -3,7 +3,9 @@ namespace NetEvolve.ForgeCMS.Rendering;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Markdown.Directives;
 
 /// <summary>
@@ -12,7 +14,11 @@ using NetEvolve.ForgeCMS.Markdown.Directives;
 /// as text with one warning. Markup that still contains the placeholder tag after that is emitted as text as well, so
 /// a placeholder that was not written by the directive renderer has no effect.
 /// </summary>
-internal sealed partial class FragmentExpander(DirectiveRegistry registry, ILogger logger)
+internal sealed partial class FragmentExpander(
+    DirectiveRegistry registry,
+    ILogger logger,
+    RenderWarnings? warnings = null
+)
 {
     internal const int MaxDepth = 8;
     internal const int MaxDirectives = 256;
@@ -81,6 +87,10 @@ internal sealed partial class FragmentExpander(DirectiveRegistry registry, ILogg
         {
             _warned = true;
             LogLimit(logger, MaxDepth, MaxDirectives);
+            warnings?.Add(
+                ContentDiagnosticCodes.DirectiveLimit,
+                $"The page exceeds {MaxDepth} directive levels or {MaxDirectives} directives, or contains a directive placeholder that no directive wrote; the rest is rendered as text."
+            );
         }
     }
 

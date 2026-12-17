@@ -1,0 +1,50 @@
+namespace NetEvolve.ForgeCMS.Abstractions.Diagnostics;
+
+/// <summary>The fixed codes of <see cref="ContentDiagnosticEntry.Code"/>.</summary>
+public static class ContentDiagnosticCodes
+{
+    /// <summary>The front matter is invalid or a typed key has the wrong type; the file is skipped.</summary>
+    public const string InvalidFrontMatter = "InvalidFrontMatter";
+
+    /// <summary>A file lost against another file, or is not part of the lookup; it is not served.</summary>
+    public const string IgnoredFile = "IgnoredFile";
+
+    /// <summary>Several files claim the same address; none of them is served there.</summary>
+    public const string DuplicateRoute = "DuplicateRoute";
+
+    /// <summary>A <c>permalink</c> is invalid and ignored.</summary>
+    public const string InvalidPermalink = "InvalidPermalink";
+
+    /// <summary>A permalink or the address of a moved file collides with another address; it is not served.</summary>
+    public const string PermalinkCollision = "PermalinkCollision";
+
+    /// <summary>A page-local file cannot follow the permalink of its page and is not served.</summary>
+    public const string AssetNotMoved = "AssetNotMoved";
+
+    /// <summary>A symbolic link below the content root; it is ignored.</summary>
+    public const string SymbolicLink = "SymbolicLink";
+
+    /// <summary>A configured collection folder does not exist.</summary>
+    public const string MissingFolder = "MissingFolder";
+
+    /// <summary>A file cannot be read.</summary>
+    public const string Unreadable = "Unreadable";
+
+    /// <summary>A file name is not a valid content path.</summary>
+    public const string InvalidPath = "InvalidPath";
+
+    /// <summary>An internal link in Markdown does not resolve to a page.</summary>
+    public const string BrokenInternalLink = "BrokenInternalLink";
+
+    /// <summary>An image or a link to a file in Markdown does not resolve to an asset.</summary>
+    public const string BrokenAssetReference = "BrokenAssetReference";
+
+    /// <summary>A Markdown directive is not registered and is rendered as text.</summary>
+    public const string UnknownDirective = "UnknownDirective";
+
+    /// <summary>The <c>slot</c> of a page is not a known content slot; the default is used.</summary>
+    public const string UnknownSlot = "UnknownSlot";
+
+    /// <summary>A page exceeds the directive limits; the rest is rendered as text.</summary>
+    public const string DirectiveLimit = "DirectiveLimit";
+}

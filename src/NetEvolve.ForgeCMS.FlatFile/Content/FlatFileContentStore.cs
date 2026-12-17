@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 
 /// <summary>
 /// Stores content items as Markdown files with YAML front matter below the content root. The index holds the front
@@ -17,6 +18,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
     private readonly ISiteConfigurationProvider _configuration;
     private readonly int _parallelism;
     private readonly ILogger<FlatFileContentStore> _logger;
+    private readonly IContentDiagnosticsSink? _sink;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile ContentIndex _index = ContentIndex.Empty;
 
@@ -25,11 +27,13 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
     /// <param name="configuration">The site configuration that defines the collections.</param>
     /// <param name="options">The options.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="sink">The diagnostics sink, or <see langword="null"/> when none is registered; the store then only logs.</param>
     public FlatFileContentStore(
         PathGuard guard,
         ISiteConfigurationProvider configuration,
         IOptions<FlatFileOptions> options,
-        ILogger<FlatFileContentStore> logger
+        ILogger<FlatFileContentStore> logger,
+        IContentDiagnosticsSink? sink = null
     )
     {
         ArgumentNullException.ThrowIfNull(guard);
@@ -41,6 +45,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         _configuration = configuration;
         _parallelism = options.Value.MaxDegreeOfParallelism;
         _logger = logger;
+        _sink = sink;
         _ = Rebuild();
     }
 
@@ -73,6 +78,21 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         catch (FrontMatterException ex)
         {
             LogDiagnostic(_logger, ContentDiagnostic.InvalidFrontMatter, relative, ex.Line, ex.Column, ex.Message);
+            ContentDiagnosticReporter.ReportFile(
+                _sink,
+                _logger,
+                ContentDiagnosticReporter.ContentOwner,
+                relative,
+                [
+                    new(
+                        ContentDiagnostic.InvalidFrontMatter,
+                        $"'{relative}' is skipped: {ex.Message}",
+                        relative,
+                        ex.Line,
+                        ex.Column
+                    ),
+                ]
+            );
             return null;
         }
     }
@@ -161,6 +181,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
                 },
                 FrontMatterReader.Read(Encoding.UTF8.GetString(bytes))
             );
+            ContentDiagnosticReporter.ReportFile(_sink, _logger, ContentDiagnosticReporter.ContentOwner, relative, []);
             return saved;
         }
         finally
@@ -195,6 +216,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
 
             File.Delete(full);
             _index = _index.Without(relative);
+            ContentDiagnosticReporter.ReportFile(_sink, _logger, ContentDiagnosticReporter.ContentOwner, relative, []);
         }
         finally
         {
@@ -225,6 +247,13 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
                 LogDiagnostic(_logger, d.Code, d.Path, d.Line, d.Column, d.Message);
             }
 
+            ContentDiagnosticReporter.ReportAll(
+                _sink,
+                _logger,
+                ContentDiagnosticReporter.ContentOwner,
+                next.Diagnostics
+            );
+
             return true;
         }
         catch (Exception ex)
@@ -243,7 +272,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         Level = LogLevel.Warning,
         Message = "Content problem {Code} in '{Path}' (line {Line}, column {Column}): {Reason}"
     )]
-    private static partial void LogDiagnostic(
+    private static partial void LogDiagnosticCore(
         ILogger logger,
         string code,
         string path,
@@ -251,6 +280,24 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         int? column,
         string reason
     );
+
+    // Paths and messages come from file names and file content: plain data, cleaned and limited before they are logged.
+    private static void LogDiagnostic(
+        ILogger logger,
+        string code,
+        string path,
+        int? line,
+        int? column,
+        string reason
+    ) =>
+        LogDiagnosticCore(
+            logger,
+            ContentDiagnosticText.Clean(code),
+            ContentDiagnosticText.Clean(path),
+            line,
+            column,
+            ContentDiagnosticText.Clean(reason)
+        );
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Rebuilding the content index failed, keeping the old index.")]
     private static partial void LogRebuildFailed(ILogger logger, Exception exception);
