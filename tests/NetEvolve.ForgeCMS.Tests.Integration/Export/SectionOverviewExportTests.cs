@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
@@ -205,12 +206,12 @@ public partial class SectionOverviewExportTests
             Docs(),
             Site(),
             configureServices: (s, p) =>
-                s.AddSingleton<IContentStore>(
-                    new WrappedStore(p.Store)
+                s.AddSingleton<IContentRouteIndex>(
+                    new WrappedIndex(p.Index)
                     {
-                        BeforeQuery = q =>
+                        BeforeListed = folder =>
                         {
-                            if (q.Folder is { Value: "docs/guide" })
+                            if (folder is { Value: "docs/guide" })
                             {
                                 throw new IOException("section query failed");
                             }

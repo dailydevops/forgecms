@@ -378,12 +378,12 @@ public class StaticExportTests
     {
         ct.ThrowIfCancellationRequested();
         await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, p) =>
-            s.AddSingleton<IContentStore>(
-                new WrappedStore(p.Store)
+            s.AddSingleton<IContentRouteIndex>(
+                new WrappedIndex(p.Index)
                 {
-                    BeforeQuery = q =>
+                    BeforeListed = folder =>
                     {
-                        if (q.Folder is not null)
+                        if (folder is not null)
                         {
                             throw new IOException("overview query failed");
                         }
@@ -698,12 +698,12 @@ public class StaticExportTests
         ct.ThrowIfCancellationRequested();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, p) =>
-            s.AddSingleton<IContentStore>(
-                new WrappedStore(p.Store)
+            s.AddSingleton<IContentRouteIndex>(
+                new WrappedIndex(p.Index)
                 {
-                    BeforeQuery = q =>
+                    BeforeListed = folder =>
                     {
-                        if (q.Folder is not null)
+                        if (folder is not null)
                         {
                             cts.Cancel();
                             cts.Token.ThrowIfCancellationRequested();
