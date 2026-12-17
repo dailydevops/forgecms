@@ -54,8 +54,9 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// <c>/start//</c> is invalid), no empty segment, no
 /// <c>.</c> or <c>..</c> segment, no <c>?</c>, <c>#</c> or backslash, no control, format or white-space character,
 /// no percent-encoded sequence (<c>%</c> followed by two hex digits, any case; write the character itself) and does
-/// not start with a reserved prefix (<c>/media</c>, <c>/_framework</c>, <c>/_content</c>, <c>/_blazor</c>, compared
-/// per segment and case-insensitively). Because of these rules a permalink cannot name a host or a path outside the
+/// not start with a reserved prefix (<see cref="ReservedPrefixSet"/>: the fixed ones and the host's own, compared
+/// per segment and case-insensitively; an index resolves the set from the service provider and falls back to
+/// <see cref="ReservedPrefixSet.Default"/>). Because of these rules a permalink cannot name a host or a path outside the
 /// site. An invalid permalink is ignored with a warning naming file and value; the page stays at its derived
 /// address. For a page with a valid permalink, the permalink resolves to its <see cref="PageRoute"/> in the
 /// canonical form of the page (a page from an <c>index.md</c> is at <c>&lt;permalink&gt;/</c>) and the address derived
