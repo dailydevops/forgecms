@@ -11,7 +11,12 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 internal sealed class PageRenderer(PageModelBuilder builder, IServiceProvider services, ILoggerFactory loggers)
     : IPageRenderer
 {
-    public async ValueTask<byte[]> RenderAsync(RenderTarget target, CancellationToken ct)
+    public ValueTask<byte[]> RenderAsync(RenderTarget target, CancellationToken ct) => RenderAsync(target, true, ct);
+
+    public ValueTask<byte[]> RenderPlainAsync(RenderTarget target, CancellationToken ct) =>
+        RenderAsync(target, false, ct);
+
+    private async ValueTask<byte[]> RenderAsync(RenderTarget target, bool withProvider, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var model = await builder.BuildAsync(target, ct).ConfigureAwait(false);
@@ -23,7 +28,7 @@ internal sealed class PageRenderer(PageModelBuilder builder, IServiceProvider se
             }
         );
 
-        var root = services.GetService<IRootComponentProvider>()?.Root ?? typeof(ForgeTemplate);
+        var root = (withProvider ? services.GetService<IRootComponentProvider>()?.Root : null) ?? typeof(ForgeTemplate);
         var renderer = new HtmlRenderer(services, loggers);
         await using (renderer.ConfigureAwait(false))
         {
