@@ -8,10 +8,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <base href="@Nav.BaseUri" />
     <title>@L["Title"]</title>
+    <link rel="stylesheet" href="_content/NetEvolve.ForgeCMS.Admin/admin.css" />
     <HeadOutlet @rendermode="RenderMode.InteractiveServer" />
 </head>
 <body>
     <AdminRoutes @rendermode="RenderMode.InteractiveServer" />
+    @* Blazor's reconnect display: found by id, state set as a class (see admin.css). No script of our own; "Reload" is a plain link. *@
+    <div id="components-reconnect-modal" role="status" aria-live="polite">
+        <div class="reconnect-box">
+            <p data-state="show">Connection to the server lost. Reconnecting...</p>
+            <p data-state="retrying">Reconnecting failed. Attempt <span id="components-reconnect-current-attempt"></span> of <span id="components-reconnect-max-retries"></span>; next attempt in <span id="components-seconds-to-next-attempt"></span> seconds.</p>
+            <p data-state="paused">The session was paused by the server.</p>
+            <p data-state="failed" class="reconnect-failure">The connection could not be restored.</p>
+            <p data-state="rejected" class="reconnect-failure">The session is no longer available.</p>
+            <p data-state="paused failed rejected"><a href="./">Reload the admin</a></p>
+        </div>
+    </div>
     <script src="_framework/blazor.web.js"></script>
 </body>
 </html>

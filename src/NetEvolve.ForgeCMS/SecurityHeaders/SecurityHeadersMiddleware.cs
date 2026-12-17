@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Routing;
 
 /// <summary>
@@ -41,6 +42,8 @@ internal sealed partial class SecurityHeadersMiddleware
 
     public Task InvokeAsync(HttpContext context)
     {
+        // Before the next middleware: a later component (the admin) reads the mark while it prepares its own response.
+        context.Items[ForgeCmsHttpContextItems.SecurityHeadersApplied] = true;
         context.Response.OnStarting(ApplyAsync, context);
         return _next(context);
     }
