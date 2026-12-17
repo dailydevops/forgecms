@@ -57,6 +57,17 @@ public class ModelRecordTests
     }
 
     [Test]
+    public async Task SiteLayoutModel_KeepsValues()
+    {
+        var model = new SiteLayoutModel("Page", "Site", "de", Fragment);
+
+        _ = await Assert.That(model.PageTitle).IsEqualTo("Page");
+        _ = await Assert.That(model.SiteTitle).IsEqualTo("Site");
+        _ = await Assert.That(model.Language).IsEqualTo("de");
+        _ = await Assert.That(model.Content).IsEqualTo(Fragment);
+    }
+
+    [Test]
     public async Task PostCardModel_KeepsValues()
     {
         var model = new PostCardModel(Url, "Title", Date, "Summary");

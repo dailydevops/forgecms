@@ -9,7 +9,7 @@ using YamlDotNet.RepresentationModel;
 /// <summary>Loads and validates <c>forgecms.yaml</c> from the content root and keeps the last valid configuration.</summary>
 public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
 {
-    private static readonly string[] SiteKeys = ["title", "baseUrl"];
+    private static readonly string[] SiteKeys = ["title", "baseUrl", "language"];
     private static readonly string[] CollectionKeys =
     [
         "name",
@@ -134,6 +134,20 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
             throw Fail(baseUrlNode, $"'{baseUrlText}' is not an absolute URL.");
         }
 
+        var language = "en";
+        if (siteValues.TryGetValue("language", out var languageEntry))
+        {
+            language = Scalar(languageEntry);
+            try
+            {
+                _ = new SiteConfiguration(title, baseUrl, [], null, language);
+            }
+            catch (ArgumentException ex)
+            {
+                throw Fail(languageEntry.Value, $"'{language}' is not a valid language tag.", ex);
+            }
+        }
+
         var definitions = new List<CollectionDefinition>();
         var names = new HashSet<string>(StringComparer.Ordinal);
         var folders = new HashSet<string>(StringComparer.Ordinal);
@@ -153,7 +167,7 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
             definitions.Add(definition);
         }
 
-        return new SiteConfiguration(title, baseUrl, definitions, sections);
+        return new SiteConfiguration(title, baseUrl, definitions, sections, language);
     }
 
     private CollectionDefinition ParseCollection(YamlNode node)

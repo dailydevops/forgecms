@@ -99,6 +99,24 @@ public class SiteConfigurationLoaderTests
     }
 
     [Test]
+    public async Task Load_NoLanguage_DefaultsToEn()
+    {
+        var loader = Loader(Site);
+        loader.Load();
+
+        _ = await Assert.That(loader.Current.Language).IsEqualTo("en");
+    }
+
+    [Test]
+    public async Task Load_Language_IsRead()
+    {
+        var loader = Loader(Site + "  language: de-AT\n");
+        loader.Load();
+
+        _ = await Assert.That(loader.Current.Language).IsEqualTo("de-AT");
+    }
+
+    [Test]
     public async Task Load_UnknownSection_IsPreserved()
     {
         var loader = Loader(Valid);
@@ -126,6 +144,10 @@ public class SiteConfigurationLoaderTests
         yield return () => ("site:\n  title: T\n", 2); // baseUrl missing
         yield return () => ("site:\n  title: T\n  baseUrl: not a url\n", 3);
         yield return () => ("site:\n  title: T\n  baseUrl: https://example.org\n  extra: 1\n", 4); // unknown key
+        yield return () => (Site + "  language: en_US\n", 4);
+        yield return () => (Site + "  language: ''\n", 4);
+        yield return () => (Site + "  language: '\"><script>'\n", 4);
+        yield return () => (Site + "  language: [de]\n", 4);
         yield return () => ("site:\n  title: T\n  title: U\n  baseUrl: https://example.org\n", 3); // duplicate key
         yield return () => ("site:\n  title: [a]\n  baseUrl: https://example.org\n", 2); // not scalar
         yield return () => ("site:\n  title: ' '\n  baseUrl: https://example.org\n", 2); // blank title

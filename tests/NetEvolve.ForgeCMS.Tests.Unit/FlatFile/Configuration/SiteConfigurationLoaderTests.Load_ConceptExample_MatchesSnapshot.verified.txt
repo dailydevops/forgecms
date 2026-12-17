@@ -1,6 +1,7 @@
 ﻿{
   Title: Example Site,
   BaseUrl: https://example.org,
+  Language: en,
   Collections: [
     {
       Name: pages,

@@ -33,7 +33,8 @@ public class TemplateSlotEngineTests
             .Use<Footer, F>()
             .Use<NotFound, G>()
             .Use<ThemeToggle, H>()
-            .Use<NoteDirective, I>();
+            .Use<NoteDirective, I>()
+            .Use<SiteLayout, J>();
 
     private static ServiceProvider Provider(Action<IForgeCmsBuilder> configure)
     {
@@ -99,7 +100,8 @@ public class TemplateSlotEngineTests
 
         _ = await Assert
             .That(ex.Message)
-            .Contains(nameof(PageLayout))
+            .Contains(nameof(SiteLayout))
+            .And.Contains(nameof(PageLayout))
             .And.Contains(nameof(NoteDirective))
             .And.DoesNotContain(nameof(PostCard) + ",");
     }

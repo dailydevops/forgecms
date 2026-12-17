@@ -20,6 +20,7 @@ public sealed class TestTheme : IForgeTheme
             .Use<Footer, F>()
             .Use<NotFound, G>()
             .Use<ThemeToggle, H>()
-            .Use<NoteDirective, I>();
+            .Use<NoteDirective, I>()
+            .Use<SiteLayout, J>();
     }
 }
