@@ -1,0 +1,76 @@
+# Site configuration
+
+The site is described by one file, `forgecms.yaml`, at the top level of the content root. The flat-file store reads it when the application starts.
+
+- A missing, unreadable or invalid file stops the start with a `SiteConfigurationException` that names the file, the line and the column.
+- While the application runs, the file is watched. A valid change is applied. An invalid change is logged (`Invalid site configuration, keeping the last valid one`) and the last valid configuration stays in use.
+- Only this file can stop the start because of its content. Broken Markdown files never do; see [Content](content.md#broken-files).
+
+The content root itself comes from `ForgeCms:ContentRoot`; see [Host API and options](host-api.md#flatfileoptions). A content root that does not exist or is not readable also stops the start (`OptionsValidationException`).
+
+## Example
+
+```yaml
+site:
+  title: Example Site
+  baseUrl: https://example.com
+  language: en-US
+
+collections:
+  - name: pages
+    folder: pages
+    urlPattern: /{path}
+    sort: order
+    defaultSlot: PageLayout
+
+  - name: posts
+    folder: posts
+    urlPattern: /blog/{slug}
+    sort: date desc
+    defaultSlot: PostLayout
+    listed: [header, footer]
+    pageSize: 10
+    paging: path
+    pagingSegment: page
+```
+
+## Rules for the whole file
+
+- The root must be a mapping with the keys `site` (required) and `collections` (optional).
+- Any other top-level key is kept as an unknown section and exposed through `SiteConfiguration.Sections`. The core and the default theme do not read it.
+- Inside `site` and inside a collection, unknown keys are an error (`Unknown key 'x'.`), and so is a repeated key. Keys are case-sensitive.
+- Values must be scalars unless a key says otherwise.
+
+## `site`
+
+| Key | Required | Type | Default | Meaning and validation |
+| --- | --- | --- | --- | --- |
+| `title` | yes | text | none | The site title, shown in the page title and the header. Must not be empty. Errors: `The required key 'title' is missing.`, `'title' must not be empty.` |
+| `baseUrl` | yes | URL | none | The base URL of the site. It must be an absolute `http` or `https` URL with a host, without user info, query, fragment or control characters; a path is allowed (`https://example.com/base/`). Use `https://`. A relative value such as `/x` is an error. Errors: `'<value>' is not an absolute URL.` (the text does not parse as an absolute URL at all) and `'<value>' is not valid: The base URL must be an absolute http or https URL with a host, without user info, query or fragment. (Parameter 'baseUrl')` (any other violation). Like every configuration error, it stops the start; on a reload the last valid configuration stays. The Milestone 1 core only stores the value (`SiteConfiguration.BaseUrl`) and does not use it when rendering. |
+| `language` | no | text | `en` | The language of the site as a BCP 47 tag of the form `language[-script][-region]` (for example `de` or `en-US`). It becomes the `lang` attribute of the page. Error: `'<value>' is not a valid language tag.` |
+
+## `collections`
+
+`collections` is a list of mappings. Names are unique and folders are unique (compared ordinally, case-sensitive). A site without `collections` is valid.
+
+| Key | Required | Type | Default | Meaning and validation |
+| --- | --- | --- | --- | --- |
+| `name` | yes | text | none | The name of the collection. Must not be empty. Duplicate error: `Duplicate collection name '<name>'.` |
+| `folder` | yes | path | none | The folder of the collection, relative to the content root, with `/` as separator. No leading or trailing slash, no empty, `.` or `..` segment, no backslash. Errors: `'<value>' is not a valid content folder.`, `Duplicate collection folder '<folder>'.` |
+| `urlPattern` | yes | pattern | none | The address pattern. It starts with `/`, has no space, backslash, empty, `.` or `..` segment, and contains exactly one placeholder, either `{path}` or `{slug}`. Error: `'<value>' is not a valid URL pattern.` See [Content](content.md#page-lookup). |
+| `defaultSlot` | yes | text | none | The layout slot of the pages of the collection: `PageLayout` or `PostLayout`. The loader accepts any text. Another value is not an error at start: the page is rendered with `PageLayout` and the diagnostics report `UnknownSlot`. |
+| `sort` | no | `<field> [direction]` | `order asc` | The order of the overview. Field is `order`, `date` or `title`; direction is `asc` (default) or `desc`; both are case-insensitive. Items without a value for the field come last, then by path. Error: `'sort' must be '<order\|date\|title> [asc\|desc]'.` |
+| `listed` | no | text or list | `none` | Where the overview of the collection is linked: `none`, `header`, `footer`, `sidebar`, or a list of the last three. `none` cannot be combined with other values and an empty list is an error. The old values `true` and `false` are rejected. |
+| `pageSize` | no | integer | `20` | Items per overview page, from 1 to 100. Error: `'pageSize' must be an integer from 1 to 100.` |
+| `paging` | no | `path` or `query` | `path` | The address form of the follow-up pages: `/posts/page/2` (path) or `/posts/?page=2` (query). Error: `'paging' must be 'path' or 'query'.` |
+| `pagingSegment` | no | text | `page` | The path segment word of `paging: path`. One segment without white space, control characters or any of `/ \ ? # % < > " ' &`, and not `.` or `..`. Combined with `paging: query` it is an error: `'pagingSegment' has no effect together with 'paging: query'.` |
+
+Further rules that follow from the loader:
+
+- A key that must be a scalar but is a list or mapping gives `'<key>' must be a scalar value.`
+- `listed` entries are matched case-insensitively. Error for an unknown place: `'<value>' is not a valid listing place. ...`
+- `sort`, `paging` and `listed` are checked at load time; a wrong value stops the start.
+
+## Verification
+
+Every YAML example in these documents was loaded with the real `SiteConfigurationLoader` (the full example above parses and gives the collections `pages` and `posts` with the values shown). The error messages in the tables above were produced by feeding the loader one invalid file per message.
