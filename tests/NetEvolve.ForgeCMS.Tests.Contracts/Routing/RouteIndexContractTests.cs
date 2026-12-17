@@ -1543,6 +1543,262 @@ public abstract class RouteIndexContractTests
         _ = await Assert.That(await index.ResolveAsync("/about//", default)).IsEqualTo(RouteNotFound.Instance);
     }
 
+    // Permalink validation before saving (ValidatePermalinkAsync): same rules as indexing.
+
+    private static readonly string[] HostilePermalinks =
+    [
+        "",
+        "about",
+        "about/us",
+        "//evil.example",
+        "//evil.example/a",
+        "///a",
+        "/\\evil.example",
+        "\\evil.example",
+        "/\\/evil.example",
+        "/a\\b",
+        "http://evil.example/a",
+        "https://evil.example",
+        "javascript:alert(1)",
+        "/http://evil.example",
+        "/a//b",
+        "/a//",
+        "/a/b//",
+        "/a/./b",
+        "/a/../b",
+        "/.",
+        "/..",
+        "/./a",
+        "/../a",
+        "/a/..",
+        "/a?x=1",
+        "/a#top",
+        "/?x",
+        "/#x",
+        "/a b",
+        " /a",
+        "/a ",
+        "/a\tb",
+        "/a\nb",
+        "/a\r\nLocation: http://evil.example",
+        "/a\u0000b",
+        "/a\u007fb",
+        "/a\u0085b",
+        "/a\u2028b",
+        "/a\u202eb",
+        "/a\u200bb",
+        "/a%2fb",
+        "/a%2Fb",
+        "/a%5cb",
+        "/a%5Cb",
+        "/%2e%2e/a",
+        "/%2E/a",
+        "/a/%2e%2E",
+        "/a%00b",
+        "/a%0d%0aLocation:%20x",
+        "/a%09b",
+        "/a%7fb",
+        "/a%41",
+        "/media",
+        "/media/logo.png",
+        "/Media/logo.png",
+        "/_framework",
+        "/_framework/blazor.js",
+        "/_content/pkg/a.css",
+        "/_blazor",
+        "/_blazor/negotiate",
+        "/_BLAZOR/x",
+    ];
+
+    /// <summary>Gets the hostile permalinks the indexing tests use, one per test case.</summary>
+    /// <returns>The values.</returns>
+    public static IEnumerable<Func<string>> Hostile() => HostilePermalinks.Select(v => (Func<string>)(() => v));
+
+    [Test]
+    [MethodDataSource(nameof(Hostile))]
+    public async Task ValidatePermalink_Hostile_IsInvalid(string value)
+    {
+        var index = await Make([Pages], [F("pages/x.md"), F("pages/y.md")]);
+
+        var result = await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), value, default);
+
+        _ = await Assert.That(result.IsValid).IsFalse();
+        _ = await Assert.That(result.Code).IsEqualTo("InvalidPermalink");
+        _ = await Assert.That(result.Message).IsNotNull();
+    }
+
+    [Test]
+    [Arguments("/new")]
+    [Arguments("/new/")]
+    [Arguments("/a/b/c")]
+    [Arguments("/media2")]
+    [Arguments("/\u00fcber")]
+    public async Task ValidatePermalink_ValidValue_IsValid(string value)
+    {
+        var index = await Make([Pages], [F("pages/x.md")]);
+
+        var result = await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), value, default);
+
+        _ = await Assert.That(result).IsEqualTo(PermalinkValidation.Valid);
+    }
+
+    [Test]
+    public async Task ValidatePermalink_Root_IsValidWhenNothingElseHasIt_AndACollisionWithTheRootOverview()
+    {
+        var posts = await Make([Posts], [F("posts/x.md")]);
+        var pages = await Make([Pages], [F("pages/x.md")]);
+
+        _ = await Assert
+            .That(await posts.ValidatePermalinkAsync(new ContentPath("posts/x.md"), "/", default))
+            .IsEqualTo(PermalinkValidation.Valid);
+        _ = await Assert
+            .That((await pages.ValidatePermalinkAsync(new ContentPath("pages/x.md"), "/", default)).Code)
+            .IsEqualTo("PermalinkCollision");
+    }
+
+    [Test]
+    public async Task ValidatePermalink_AtMaximumLength_IsValidAndOneMoreIsNot()
+    {
+        var index = await Make([Pages], [F("pages/x.md")]);
+        var max = "/" + new string('a', 2047);
+
+        _ = await Assert
+            .That((await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), max, default)).IsValid)
+            .IsTrue();
+        _ = await Assert
+            .That((await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), max + "a", default)).IsValid)
+            .IsFalse();
+    }
+
+    [Test]
+    public async Task ValidatePermalink_Null_Throws()
+    {
+        var index = await Make([Pages], [F("pages/x.md")]);
+
+        _ = await Assert
+            .That(async () => await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), null!, default))
+            .Throws<ArgumentNullException>();
+    }
+
+    [Test]
+    public async Task ValidatePermalink_Cancelled_Throws()
+    {
+        var index = await Make([Pages], [F("pages/x.md")]);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        _ = await Assert
+            .That(async () => await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), "/a", cts.Token))
+            .Throws<OperationCanceledException>();
+    }
+
+    [Test]
+    [Arguments("/media")]
+    [Arguments("/Media/logo.png")]
+    [Arguments("/_framework/x")]
+    [Arguments("/_content/x")]
+    [Arguments("/_BLAZOR")]
+    public async Task ValidatePermalink_ReservedPrefix_IsInvalid(string value)
+    {
+        var index = await Make([Pages], [F("pages/x.md")]);
+
+        var result = await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), value, default);
+
+        _ = await Assert.That(result.Code).IsEqualTo("InvalidPermalink");
+    }
+
+    [Test]
+    public async Task ValidatePermalink_AddressOfAnotherPage_IsACollision_WithOrWithoutTrailingSlash()
+    {
+        var index = await Make([Pages], [F("pages/x.md"), F("pages/other.md"), F("pages/docs/guide/index.md")]);
+
+        foreach (var value in new[] { "/other", "/other/", "/docs/guide", "/docs/guide/" })
+        {
+            var result = await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), value, default);
+
+            _ = await Assert.That(result.IsValid).IsFalse();
+            _ = await Assert.That(result.Code).IsEqualTo("PermalinkCollision");
+            _ = await Assert.That(result.Message).IsNotNull();
+        }
+    }
+
+    [Test]
+    public async Task ValidatePermalink_PermalinkOfAnotherPage_IsACollision()
+    {
+        var index = await Make([Pages], [F("pages/x.md"), F("pages/other.md", ("permalink", "/taken"))]);
+
+        var result = await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), "/taken", default);
+
+        _ = await Assert.That(result.Code).IsEqualTo("PermalinkCollision");
+    }
+
+    [Test]
+    public async Task ValidatePermalink_OverviewOrAssetOfAnotherItem_IsACollision()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/x.md"), F("pages/docs/a.md"), F("pages/team/index.md"), F("pages/team/photo.png")]
+        );
+
+        foreach (var value in new[] { "/docs", "/team/photo.png" })
+        {
+            var result = await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), value, default);
+
+            _ = await Assert.That(result.Code).IsEqualTo("PermalinkCollision");
+        }
+    }
+
+    [Test]
+    public async Task ValidatePermalink_OwnDerivedAddressAndOwnPermalink_AreNoCollision()
+    {
+        var index = await Make([Pages], [F("pages/x.md", ("permalink", "/mine")), F("pages/y.md")]);
+
+        foreach (var value in new[] { "/x", "/mine", "/mine/" })
+        {
+            var result = await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), value, default);
+
+            _ = await Assert.That(result).IsEqualTo(PermalinkValidation.Valid);
+        }
+    }
+
+    [Test]
+    public async Task ValidatePermalink_NewItem_IsComparedWithEveryExistingAddress()
+    {
+        var index = await Make([Pages], [F("pages/other.md")]);
+
+        _ = await Assert
+            .That((await index.ValidatePermalinkAsync(new ContentPath("pages/new.md"), "/fresh", default)).IsValid)
+            .IsTrue();
+        _ = await Assert
+            .That((await index.ValidatePermalinkAsync(new ContentPath("pages/new.md"), "/other", default)).Code)
+            .IsEqualTo("PermalinkCollision");
+    }
+
+    [Test]
+    public async Task ValidatePermalink_ContestedAddress_StaysACollision_AndNothingChanges()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/x.md"), F("pages/a.md", ("permalink", "/same")), F("pages/b.md", ("permalink", "/same"))]
+        );
+
+        var result = await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), "/same", default);
+
+        _ = await Assert.That(result.Code).IsEqualTo("PermalinkCollision");
+        _ = await Expect<PageRoute>(index, "/x");
+        await ExpectAddress(index, "pages/x.md", "/x", false);
+    }
+
+    [Test]
+    public async Task ValidatePermalink_AddressOfADraft_IsACollision()
+    {
+        var index = await Make([Pages], [F("pages/x.md"), F("pages/wip.md", ("draft", true))]);
+
+        var result = await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), "/wip", default);
+
+        _ = await Assert.That(result.Code).IsEqualTo("PermalinkCollision");
+    }
+
     private ValueTask<IContentRouteIndex> Make(
         IReadOnlyList<RouteSeedSource> collections,
         IReadOnlyList<RouteSeedFile> files

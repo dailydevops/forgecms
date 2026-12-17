@@ -28,7 +28,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly IContentDiagnosticsSink? _sink;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
         new Dictionary<string, (FrontMatterDocument, string)>();
-    private volatile RouteTable _table = new([], [], []);
+    private volatile RouteTable _table = new([], [], [], []);
 
     /// <summary>Initializes a new instance of the <see cref="FlatFileContentRouteIndex"/> class and builds the route table.</summary>
     /// <param name="guard">The path guard of the content root.</param>
@@ -91,6 +91,40 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ArgumentNullException.ThrowIfNull(collection);
 
         return ValueTask.FromResult(_table.Overviews.GetValueOrDefault(collection));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
+        ContentPath path,
+        string permalink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(permalink);
+
+        if (PermalinkRules.Check(permalink) is { } reason)
+        {
+            return ValueTask.FromResult(
+                new PermalinkValidation(
+                    false,
+                    ContentDiagnosticCodes.InvalidPermalink,
+                    $"The permalink is invalid: {reason}."
+                )
+            );
+        }
+
+        var address = PermalinkRules.Normalize(permalink);
+        var taken = _table.Claimed.TryGetValue(address, out var files) && files.Any(f => f != path.Value);
+        return ValueTask.FromResult(
+            taken
+                ? new PermalinkValidation(
+                    false,
+                    ContentDiagnosticCodes.PermalinkCollision,
+                    "Another item already has this address."
+                )
+                : PermalinkValidation.Valid
+        );
     }
 
     /// <summary>
@@ -195,6 +229,21 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
 
         ApplyPermalinks(claims, routes, addresses, found);
 
+        // Every address a file claims before and through its permalink, whether or not it is served: what a new permalink may not take.
+        var claimed = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var claim in claims)
+        {
+            foreach (var address in claim.Entry.Permalink is { } p ? [claim.Route, p] : new[] { claim.Route })
+            {
+                if (!claimed.TryGetValue(address, out var files))
+                {
+                    claimed[address] = files = [];
+                }
+
+                files.Add(claim.File);
+            }
+        }
+
         return new(
             CanonicalForms.Routes(routes),
             addresses.ToDictionary(
@@ -206,7 +255,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 c => c.Name,
                 c => CanonicalForms.Slash(ContentIndexBuilder.RootRoute(c)),
                 StringComparer.Ordinal
-            )
+            ),
+            claimed
         );
     }
 
@@ -334,7 +384,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private sealed record RouteTable(
         Dictionary<string, RouteResolution> Routes,
         Dictionary<string, ContentAddress> Addresses,
-        Dictionary<string, string> Overviews
+        Dictionary<string, string> Overviews,
+        Dictionary<string, List<string>> Claimed
     );
 
     private List<Claim> Claims(

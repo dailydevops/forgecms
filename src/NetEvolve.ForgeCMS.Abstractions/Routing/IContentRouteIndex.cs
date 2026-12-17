@@ -113,4 +113,21 @@ public interface IContentRouteIndex
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="collection"/> is <see langword="null"/>.</exception>
     ValueTask<string?> GetOverviewAddressAsync(string collection, CancellationToken ct);
+
+    /// <summary>
+    /// Checks a permalink for a content item before it is saved, with the rules indexing applies: the form rules (see
+    /// the remarks of <see cref="IContentRouteIndex"/>) and the collision with the address of another item. Nothing
+    /// is changed and nothing is reported.
+    /// </summary>
+    /// <param name="path">The content path of the item that gets the permalink. An unknown path is a new item.</param>
+    /// <param name="permalink">The permalink as written in the front matter.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>
+    /// Valid, or the reason: <c>InvalidPermalink</c> for a form violation, <c>PermalinkCollision</c> when another
+    /// item has that address as derived address, permalink, overview or page-local file. The current permalink or
+    /// derived address of the item itself is not a collision. A trailing slash is ignored as in indexing. The answer
+    /// is relative to the index as it is now: an item that is created at the same moment is not known.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="permalink"/> is <see langword="null"/>.</exception>
+    ValueTask<PermalinkValidation> ValidatePermalinkAsync(ContentPath path, string permalink, CancellationToken ct);
 }

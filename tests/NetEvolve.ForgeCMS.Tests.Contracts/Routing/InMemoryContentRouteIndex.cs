@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
@@ -18,6 +19,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private readonly Dictionary<string, RouteResolution> _routes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ContentAddress> _addresses = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _overviews = new(StringComparer.Ordinal);
+    private readonly List<Claim> _claims = [];
 
     /// <summary>Initializes a new instance of the <see cref="InMemoryContentRouteIndex"/> class.</summary>
     /// <param name="collections">The collections, in configuration order.</param>
@@ -35,6 +37,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             _overviews[collection.Name] = Fill(collection.Pattern, string.Empty);
         }
 
+        _claims.AddRange(claims);
         foreach (var group in claims.GroupBy(c => c.Route, StringComparer.Ordinal).Where(g => g.Count() == 1))
         {
             var claim = group.Single();
@@ -66,6 +69,39 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         ArgumentNullException.ThrowIfNull(collection);
 
         return ValueTask.FromResult(_overviews.GetValueOrDefault(collection));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
+        ContentPath path,
+        string permalink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(permalink);
+
+        if (!IsValidPermalink(permalink))
+        {
+            return ValueTask.FromResult(
+                new PermalinkValidation(
+                    false,
+                    ContentDiagnosticCodes.InvalidPermalink,
+                    "The permalink is not a valid site-relative path."
+                )
+            );
+        }
+
+        var address = Normalize(permalink);
+        return ValueTask.FromResult(
+            _claims.Any(c => c.File != path.Value && (c.Route == address || c.Permalink == address))
+                ? new PermalinkValidation(
+                    false,
+                    ContentDiagnosticCodes.PermalinkCollision,
+                    "Another item already has this address."
+                )
+                : PermalinkValidation.Valid
+        );
     }
 
     private static string Fill(string pattern, string value) =>

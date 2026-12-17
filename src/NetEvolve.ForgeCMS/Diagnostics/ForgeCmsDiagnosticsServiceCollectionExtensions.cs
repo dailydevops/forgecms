@@ -12,6 +12,7 @@ internal static class ForgeCmsDiagnosticsServiceCollectionExtensions
         services.TryAddSingleton<IContentDiagnostics>(sp => sp.GetRequiredService<ContentDiagnosticsCollector>());
         services.TryAddSingleton<IContentDiagnosticsSink>(sp => sp.GetRequiredService<ContentDiagnosticsCollector>());
         services.TryAddSingleton<ContentLinkChecker>();
+        services.TryAddSingleton<IContentDraftCheck, ContentDraftCheck>();
         return services;
     }
 }

@@ -33,4 +33,14 @@ internal sealed class WrappedIndex(IContentRouteIndex inner) : IContentRouteInde
         ct.ThrowIfCancellationRequested();
         return inner.GetOverviewAddressAsync(collection, ct);
     }
+
+    public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
+        ContentPath path,
+        string permalink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        return inner.ValidatePermalinkAsync(path, permalink, ct);
+    }
 }
