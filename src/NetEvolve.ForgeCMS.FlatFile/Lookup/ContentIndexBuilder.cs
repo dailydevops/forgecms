@@ -37,15 +37,7 @@ public static partial class ContentIndexBuilder
         var warnings = new List<LookupWarning>();
         var entries = new List<LookupEntry>();
 
-        string Fill(string value) =>
-            pattern
-                .Replace("{path}", value, StringComparison.Ordinal)
-                .Replace("{slug}", value, StringComparison.Ordinal)
-                is { Length: > 1 } url
-                ? url.TrimEnd('/') is { Length: > 0 } trimmed
-                    ? trimmed
-                    : "/"
-                : "/";
+        string Fill(string value) => FillPattern(pattern, value);
 
         string UrlOf(string path)
         {
@@ -117,6 +109,25 @@ public static partial class ContentIndexBuilder
             );
 
             var meta = Cascade(winner, sections);
+            string? permalink = null;
+            if (winner.FrontMatter.TryGetValue("permalink", out var rawPermalink))
+            {
+                if (PermalinkRules.Check(rawPermalink) is { } reason)
+                {
+                    warnings.Add(
+                        new(
+                            LookupWarning.InvalidPermalink,
+                            $"Permalink {PermalinkRules.Show(rawPermalink)} of '{winner.RelativePath}' is ignored: {reason}.",
+                            winner.RelativePath
+                        )
+                    );
+                }
+                else
+                {
+                    permalink = (string)rawPermalink!;
+                }
+            }
+
             var name = NameOf(winner.RelativePath)[..^3];
             var dir = DirOf(winner.RelativePath);
             var isRoot = name == "index" && dir.Length == 0;
@@ -133,7 +144,8 @@ public static partial class ContentIndexBuilder
                     TitleOf(meta, fallback, isRoot),
                     IsDraft(meta),
                     meta,
-                    SectionFor(dir)
+                    SectionFor(dir),
+                    permalink
                 )
             );
 
@@ -206,6 +218,20 @@ public static partial class ContentIndexBuilder
         static string TitleOf(Dictionary<string, object?> meta, string fallback, bool isRoot) =>
             meta.TryGetValue("title", out var t) && t is string s ? s : DefaultTitle(fallback, isRoot);
     }
+
+    /// <summary>The route of the collection root, the address of its overview.</summary>
+    /// <param name="collection">The collection definition.</param>
+    /// <returns>The route without trailing slash; the root is <c>/</c>.</returns>
+    internal static string RootRoute(CollectionDefinition collection) =>
+        FillPattern(collection.UrlPattern.Value, string.Empty);
+
+    private static string FillPattern(string pattern, string value) =>
+        pattern.Replace("{path}", value, StringComparison.Ordinal).Replace("{slug}", value, StringComparison.Ordinal)
+            is { Length: > 1 } url
+            ? url.TrimEnd('/') is { Length: > 0 } trimmed
+                ? trimmed
+                : "/"
+            : "/";
 
     private static string DefaultTitle(string name, bool isRoot)
     {

@@ -23,7 +23,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly ISiteConfigurationProvider _configuration;
     private readonly int _parallelism;
     private readonly ILogger<FlatFileContentRouteIndex> _logger;
-    private volatile IReadOnlyDictionary<string, RouteResolution> _routes = new Dictionary<string, RouteResolution>();
+    private volatile RouteTable _table = new([], [], []);
 
     /// <summary>Initializes a new instance of the <see cref="FlatFileContentRouteIndex"/> class and builds the route table.</summary>
     /// <param name="guard">The path guard of the content root.</param>
@@ -55,7 +55,24 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(requestPath);
 
-        return ValueTask.FromResult(_routes.GetValueOrDefault(requestPath) ?? RouteNotFound.Instance);
+        return ValueTask.FromResult(_table.Routes.GetValueOrDefault(requestPath) ?? RouteNotFound.Instance);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<ContentAddress?> GetAddressAsync(ContentPath path, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(_table.Addresses.GetValueOrDefault(path.Value));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<string?> GetOverviewAddressAsync(string collection, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(collection);
+
+        return ValueTask.FromResult(_table.Overviews.GetValueOrDefault(collection));
     }
 
     /// <summary>
@@ -67,7 +84,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     {
         try
         {
-            _routes = Build();
+            _table = Build();
             return true;
         }
         catch (Exception ex)
@@ -84,26 +101,38 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     )]
     private static partial void LogCollision(ILogger logger, string route, string files);
 
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Permalink '{Route}' is claimed by several files or equals another address and is not served: {Files}."
+    )]
+    private static partial void LogPermalinkCollision(ILogger logger, string route, string files);
+
     [LoggerMessage(Level = LogLevel.Error, Message = "Rebuilding the route index failed, keeping the old index.")]
     private static partial void LogRebuildFailed(ILogger logger, Exception exception);
 
     private static string DirOf(string path) => path[..path.LastIndexOf('/', StringComparison.Ordinal)];
 
-    private Dictionary<string, RouteResolution> Build()
+    private RouteTable Build()
     {
         var configuration = _configuration.Current;
-        var claims = new List<(string Route, RouteResolution Result, string File)>();
+        var claims = new List<Claim>();
         foreach (var collection in configuration.Collections)
         {
             claims.AddRange(Claims(configuration, collection));
         }
 
         var routes = new Dictionary<string, RouteResolution>(StringComparer.Ordinal);
+        var addresses = new Dictionary<string, ContentAddress>(StringComparer.Ordinal);
         foreach (var group in claims.GroupBy(c => c.Route, StringComparer.Ordinal))
         {
             if (group.Count() == 1)
             {
-                routes[group.Key] = group.First().Result;
+                var claim = group.First();
+                routes[group.Key] = claim.Result;
+                if (claim.Result is PageRoute page)
+                {
+                    addresses[claim.File] = new(group.Key, page.IsDraft);
+                }
             }
             else
             {
@@ -115,13 +144,71 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             }
         }
 
-        return routes;
+        ApplyPermalinks(claims, routes, addresses);
+
+        return new(
+            routes,
+            addresses,
+            configuration.Collections.ToDictionary(c => c.Name, ContentIndexBuilder.RootRoute, StringComparer.Ordinal)
+        );
     }
 
-    private List<(string Route, RouteResolution Result, string File)> Claims(
-        SiteConfiguration configuration,
-        CollectionDefinition collection
+    // Collisions are decided on the table before any permalink is applied, so the outcome does not depend on order.
+    private void ApplyPermalinks(
+        List<Claim> claims,
+        Dictionary<string, RouteResolution> routes,
+        Dictionary<string, ContentAddress> addresses
     )
+    {
+        var movable = claims
+            .Where(c =>
+                c.Entry.Permalink is { } p
+                && p != c.Route
+                && routes.TryGetValue(c.Route, out var served)
+                && ReferenceEquals(served, c.Result)
+            )
+            .ToList();
+        var moves = new List<Claim>();
+        foreach (var group in movable.GroupBy(c => c.Entry.Permalink!, StringComparer.Ordinal))
+        {
+            var others = claims.Where(c => string.Equals(c.Route, group.Key, StringComparison.Ordinal)).ToList();
+            if (group.Count() == 1 && others.Count == 0)
+            {
+                moves.Add(group.First());
+                continue;
+            }
+
+            var files = group.Concat(others).Select(c => c.File).Distinct(StringComparer.Ordinal).ToList();
+            LogPermalinkCollision(_logger, group.Key, string.Join(", ", files.Order(StringComparer.Ordinal)));
+            _ = routes.Remove(group.Key);
+            foreach (var other in others)
+            {
+                _ = addresses.Remove(other.File);
+            }
+        }
+
+        foreach (var claim in moves)
+        {
+            var permalink = claim.Entry.Permalink!;
+            var page = (PageRoute)claim.Result;
+            routes[permalink] = page;
+            addresses[claim.File] = new(permalink, page.IsDraft);
+            if (routes.ContainsKey(claim.Route))
+            {
+                routes[claim.Route] = new RouteRedirect(permalink, page.IsDraft);
+            }
+        }
+    }
+
+    private sealed record Claim(string Route, RouteResolution Result, string File, LookupEntry Entry);
+
+    private sealed record RouteTable(
+        Dictionary<string, RouteResolution> Routes,
+        Dictionary<string, ContentAddress> Addresses,
+        Dictionary<string, string> Overviews
+    );
+
+    private List<Claim> Claims(SiteConfiguration configuration, CollectionDefinition collection)
     {
         string folder;
         try
@@ -177,7 +264,15 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             .Select(e => DirOf(e.Path.Value))
             .ToHashSet(StringComparer.Ordinal);
 
-        return [.. entries.Select(e => (e.Route, ToResolution(collection, e, parsed, draftFolders), e.Path.Value))];
+        return
+        [
+            .. entries.Select(e => new Claim(
+                e.Route,
+                ToResolution(collection, e, parsed, draftFolders),
+                e.Path.Value,
+                e
+            )),
+        ];
     }
 
     private static RouteResolution ToResolution(
