@@ -1,12 +1,14 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.ThemeDefault;
 
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Theme.Standard;
 using NetEvolve.ForgeCMS.Theming;
 
-public class ThemeBehaviorTests
+public partial class ThemeBehaviorTests
 {
     [Test]
     [Arguments(ColorModes.Light)]
@@ -83,6 +85,63 @@ public class ThemeBehaviorTests
             .IsLessThan(html.IndexOf("</head>", StringComparison.Ordinal));
         _ = await Assert.That(html).DoesNotContain("data-theme=");
     }
+
+    [Test]
+    public async Task SiteLayout_PreloadsCriticalCssBeforeTheStylesheet()
+    {
+        var html = await ThemeRender.SlotAsync(typeof(SiteLayout), ThemeRender.Layout());
+
+        const string preload =
+            "<link rel=\"preload\" as=\"style\" href=\"/_content/NetEvolve.ForgeCMS.Theme.Default/theme.css\" />";
+        _ = await Assert.That(html).Contains(preload);
+        _ = await Assert
+            .That(html.IndexOf(preload, StringComparison.Ordinal))
+            .IsLessThan(html.IndexOf("rel=\"stylesheet\"", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task SiteLayout_OnlyThemeScriptBlocks_OtherScriptsAreDeferred()
+    {
+        var html = await ThemeRender.SlotAsync(typeof(SiteLayout), ThemeRender.Layout());
+
+        var scripts = ScriptTag().Matches(html).Select(m => m.Value).ToList();
+
+        _ = await Assert.That(scripts.Count).IsEqualTo(2);
+        _ = await Assert.That(scripts.Where(s => !s.Contains(" defer", StringComparison.Ordinal)).Count()).IsEqualTo(1);
+        _ = await Assert
+            .That(scripts.Single(s => !s.Contains(" defer", StringComparison.Ordinal)))
+            .Contains("theme.js");
+    }
+
+    [Test]
+    public async Task SiteLayout_WithStaticAssetMapping_UsesTheFingerprintedAddresses()
+    {
+        var html = await ThemeRender.SlotAsync(typeof(SiteLayout), ThemeRender.Layout(), s =>
+            s.AddSingleton(
+                new ResourceAssetCollection([
+                    Mapped("theme.css", "theme.1a2b3c.css"),
+                    Mapped("theme.js", "theme.4d5e6f.js"),
+                    Mapped("code.js", "code.7a8b9c.js"),
+                ])
+            )
+        );
+
+        _ = await Assert
+            .That(html)
+            .Contains("href=\"/_content/NetEvolve.ForgeCMS.Theme.Default/theme.1a2b3c.css\"")
+            .And.Contains("src=\"/_content/NetEvolve.ForgeCMS.Theme.Default/theme.4d5e6f.js\"")
+            .And.Contains("src=\"/_content/NetEvolve.ForgeCMS.Theme.Default/code.7a8b9c.js\" defer")
+            .And.DoesNotContain("theme.css\"");
+    }
+
+    private static ResourceAsset Mapped(string name, string hashed) =>
+        new(
+            $"_content/NetEvolve.ForgeCMS.Theme.Default/{hashed}",
+            [new ResourceAssetProperty("label", $"_content/NetEvolve.ForgeCMS.Theme.Default/{name}")]
+        );
+
+    [GeneratedRegex("<script[^>]*>")]
+    private static partial Regex ScriptTag();
 
     [Test]
     [Arguments("About", "Sample Site", "<title>About &#x2013; Sample Site</title>")]

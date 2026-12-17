@@ -1,14 +1,18 @@
 @inherits SiteLayout
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider Services
 <!DOCTYPE html>
 <html lang="@Model.Language" data-theme="@Fixed">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@(string.IsNullOrWhiteSpace(Model.PageTitle) ? Model.SiteTitle : $"{Model.PageTitle} – {Model.SiteTitle}")</title>
-    <link rel="stylesheet" href="@(DefaultTheme.Assets)/theme.css">
+    <link rel="preload" as="style" href="@Asset("theme.css")">
+    <link rel="stylesheet" href="@Asset("theme.css")">
     @if (Fixed is null)
     {
-        <script src="@(DefaultTheme.Assets)/theme.js"></script>
+        @* The one blocking script: it sets the color mode before the first paint, so a visitor never sees the wrong mode flash. *@
+        <script src="@Asset("theme.js")"></script>
     }
 </head>
 <body class="forge-body">
@@ -19,13 +23,20 @@
         <ForgeTemplate Slot="typeof(Sidebar)" Model="Model.Sidebar" />
     </div>
     <ForgeTemplate Slot="typeof(Footer)" Model="Model.Footer" />
-    <script src="@(DefaultTheme.Assets)/code.js"></script>
+    <script src="@Asset("code.js")" defer></script>
 </body>
 </html>
 
 @code {
     /// <summary>Gets or sets the color modes the layout supports; defaults to the theme's modes.</summary>
     [Parameter] public ColorModes Modes { get; set; } = DefaultTheme.Modes;
+
+    // The platform's static asset mapping (MapStaticAssets) gives the fingerprinted address; without it the plain address is used.
+    private string Asset(string name)
+    {
+        var key = $"{DefaultTheme.Assets.TrimStart('/')}/{name}";
+        return "/" + (Services.GetService<ResourceAssetCollection>()?[key] ?? key).TrimStart('/');
+    }
 
     private string? Fixed => Modes switch
     {

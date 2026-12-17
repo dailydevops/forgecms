@@ -1,0 +1,47 @@
+namespace NetEvolve.ForgeCMS.Tests.Integration.Http;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.StaticAssets;
+using Microsoft.Extensions.DependencyInjection;
+
+public class StaticAssetMapTests
+{
+    private const string Key = "_content/Synthetic.Theme/theme.css";
+
+    private static void MapAsset(WebApplication app, string hashed) =>
+        _ = app.MapGet("/" + hashed, () => Results.Content("body{}", "text/css"))
+            .WithMetadata(
+                new StaticAssetDescriptor
+                {
+                    Route = hashed,
+                    AssetPath = "theme.css",
+                    Properties = [new StaticAssetProperty("label", Key)],
+                }
+            );
+
+    [Test]
+    [Arguments("_content/Synthetic.Theme/theme.aaaa1111.css")]
+    [Arguments("_content/Synthetic.Theme/theme.bbbb2222.css")]
+    public async Task Collection_MapsLabelToTheFingerprintedRoute(string hashed, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await HttpHost.StartAsync(a => MapAsset(a, hashed), ct);
+
+        var assets = host.Services.GetRequiredService<ResourceAssetCollection>();
+
+        _ = await Assert.That(assets[Key]).IsEqualTo(hashed);
+    }
+
+    [Test]
+    public async Task Collection_WithoutStaticAssets_ReturnsTheKeyUnchanged(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await HttpHost.StartAsync(cancellationToken: ct);
+
+        var assets = host.Services.GetRequiredService<ResourceAssetCollection>();
+
+        _ = await Assert.That(assets[Key]).IsEqualTo(Key);
+    }
+}
