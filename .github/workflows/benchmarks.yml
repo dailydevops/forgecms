@@ -1,0 +1,40 @@
+name: Benchmarks
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'src/**'
+      - 'benchmarks/**'
+      - '.github/workflows/benchmarks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  markdown:
+    if: github.run_id != 1
+    name: Markdown budgets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # --inprocess: BenchmarkDotNet 0.15.8 does not recognize net11.0 for its out-of-process toolchain.
+      - name: Run benchmarks
+        run: >
+          dotnet run -c Release --project benchmarks/NetEvolve.ForgeCMS.Benchmarks --
+          --filter '*MarkdownRendererBenchmarks*' --job default --inprocess --exporters json
+          --artifacts "$RUNNER_TEMP/bdn"
+
+      - name: Check budgets
+        run: >
+          benchmarks/NetEvolve.ForgeCMS.Benchmarks/Markdown/check-budgets.sh
+          benchmarks/NetEvolve.ForgeCMS.Benchmarks/Markdown/budgets.json
+          "$RUNNER_TEMP"/bdn/results/*MarkdownRendererBenchmarks-report-full*.json
