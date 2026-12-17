@@ -46,7 +46,7 @@ collections:
 | Key | Required | Type | Default | Meaning and validation |
 | --- | --- | --- | --- | --- |
 | `title` | yes | text | none | The site title, shown in the page title and the header. Must not be empty. Errors: `The required key 'title' is missing.`, `'title' must not be empty.` |
-| `baseUrl` | yes | URL | none | The base URL of the site. It must parse as an absolute URL; use an `https://` address. Error: `'<value>' is not an absolute URL.` The Milestone 1 core only stores the value (`SiteConfiguration.BaseUrl`) and does not use it when rendering. The loader accepts everything .NET parses as an absolute URI; on Linux and macOS a value such as `/x` parses as a `file:` URI and is not rejected. |
+| `baseUrl` | yes | URL | none | The base URL of the site. It must be an absolute `http` or `https` URL with a host, without user info, query, fragment or control characters; a path is allowed (`https://example.com/base/`). Use `https://`. A relative value such as `/x` is an error. Errors: `'<value>' is not an absolute URL.` (the text does not parse as an absolute URL at all) and `'<value>' is not valid: The base URL must be an absolute http or https URL with a host, without user info, query or fragment. (Parameter 'baseUrl')` (any other violation). Like every configuration error, it stops the start; on a reload the last valid configuration stays. The Milestone 1 core only stores the value (`SiteConfiguration.BaseUrl`) and does not use it when rendering. |
 | `language` | no | text | `en` | The language of the site as a BCP 47 tag of the form `language[-script][-region]` (for example `de` or `en-US`). It becomes the `lang` attribute of the page. Error: `'<value>' is not a valid language tag.` |
 
 ## `collections`

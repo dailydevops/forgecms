@@ -75,7 +75,7 @@ Passed to `AddForgeCms(o => ...)`. These options are **not** bound from configur
 | `PageCacheDuration` | `TimeSpan?` | `null` | How long a rendered page stays in the in-memory page cache. `null`: until a change invalidates it. A value that is not positive switches the page cache off. |
 | `ClientCacheMaxAge` | `TimeSpan` | `0` | `max-age` of rendered pages. At zero the header is `public, max-age=0, must-revalidate` and clients revalidate with the `ETag`. A negative value counts as zero. |
 | `AssetCacheMaxAge` | `TimeSpan` | `0` | `max-age` of delivered assets (`/media` and page-local files). Same default and rule. |
-| `ReservedPrefixes` | `IList<string>` | empty | Request path prefixes of your host (for example `/api`) that ForgeCMS never renders, in addition to the fixed ones. An entry starts with `/`, is not `/` and has no trailing slash; an invalid entry is ignored with a warning. Compared per segment, ignoring case. The admin prefix needs no entry. |
+| `ReservedPrefixes` | `IList<string>` | empty | Request path prefixes of your host (for example `/api`) that ForgeCMS never renders, in addition to the fixed ones. An entry starts with `/`, is not `/`, has no trailing slash and contains no `//`, `?` or `#`; at most 64 entries of at most 2048 characters are accepted, an invalid or surplus entry is ignored with a warning. Read once when the host starts; a later change has no effect. Compared per segment, ignoring case. A permalink at or below a reserved prefix is ignored like any invalid permalink, see [Content](content.md#permalinks). The admin prefix needs no entry. |
 | `EnableHotReload` | `bool?` | `null` | `null`: on in `Development`. `false`: off. Outside `Development` the feature does not exist; a value of `true` is ignored with a warning. |
 
 ## `FlatFileOptions`
@@ -171,6 +171,7 @@ These contracts are in `NetEvolve.ForgeCMS.Abstractions` and are documented with
 | `IContentDraftCheck` | Check a draft before it is saved. |
 | `IPreviewAuthorizer` | Decide who may see drafts. |
 | `IProtectedDirectoryProvider` | Announce directories that exports must never write to. |
+| `ReservedPrefixSet` | The fixed and the host's reserved prefixes, registered once by the core. A store author resolves it optionally from the service provider and applies `IsReserved` to every permalink and every address a page-local file would move to, so that such a permalink is treated like any invalid permalink (`ReservedPrefixSet.Default` holds only the fixed prefixes). A store that does not apply it stays safe, because the core refuses to serve the address, but the page is then unreachable. |
 
 ## The sample's services
 

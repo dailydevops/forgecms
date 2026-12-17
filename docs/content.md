@@ -75,7 +75,7 @@ The other form answers `301` with the canonical address: `/docs` redirects to `/
 
 ### Reserved addresses
 
-These prefixes are never rendered as pages: `/media`, `/_framework`, `/_content`, `/_blazor` and `/_forgecms`, plus the prefixes in `ForgeCmsOptions.ReservedPrefixes`. They are compared per segment and without regard to case. See [Host API and options](host-api.md#forgecmsoptions).
+These prefixes are never rendered as pages: `/media`, `/_framework`, `/_content`, `/_blazor` and `/_forgecms`, plus the prefixes in `ForgeCmsOptions.ReservedPrefixes`. They are compared per segment and without regard to case. The host's prefixes are read once when the host starts; a later change has no effect. A permalink at or below a reserved prefix is invalid, see [Permalinks](#permalinks). See [Host API and options](host-api.md#forgecmsoptions).
 
 A request path is only looked at when it starts with exactly one `/`, is at most 2048 characters long and has no control character and no backslash. Everything else answers `404`.
 
@@ -168,9 +168,9 @@ A valid permalink:
 - has no empty, `.` or `..` segment;
 - contains no `\`, `?`, `#`, and no control, format or white-space character;
 - contains no percent-encoded sequence (`%` followed by two hex digits; write the character itself);
-- does not start with `/media`, `/_framework`, `/_content`, `/_blazor` or `/_forgecms` (per segment, ignoring case).
+- is not at or below a reserved prefix (per segment, ignoring case): `/media`, `/_framework`, `/_content`, `/_blazor`, `/_forgecms` or a prefix from `ForgeCmsOptions.ReservedPrefixes`. With `/api` reserved, `/api` and `/api/x` are invalid and `/apix` is valid.
 
-An invalid permalink is ignored with a warning (`InvalidPermalink`); the page stays at its derived address.
+An invalid permalink, a reserved one included, is ignored with a warning (`InvalidPermalink`, visible in the diagnostics); the page stays at its derived address. The draft check of the admin reports it as an error and blocks saving.
 
 For a page with a valid permalink:
 
