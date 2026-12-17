@@ -85,6 +85,22 @@ public class ThemeBehaviorTests
     }
 
     [Test]
+    [Arguments("About", "Sample Site", "<title>About &#x2013; Sample Site</title>")]
+    [Arguments("", "Sample Site", "<title>Sample Site</title>")]
+    [Arguments("   ", "Sample Site", "<title>Sample Site</title>")]
+    [Arguments(
+        "<b>A&B</b>",
+        "<i>S&S</i>",
+        "<title>&lt;b&gt;A&amp;B&lt;/b&gt; &#x2013; &lt;i&gt;S&amp;S&lt;/i&gt;</title>"
+    )]
+    public async Task SiteLayout_ComposesDocumentTitle(string pageTitle, string siteTitle, string expected)
+    {
+        var html = await ThemeRender.SlotAsync(typeof(SiteLayout), ThemeRender.Layout(pageTitle, siteTitle));
+
+        _ = await Assert.That(html).Contains(expected);
+    }
+
+    [Test]
     [Arguments(ColorModes.Light, "light")]
     [Arguments(ColorModes.Dark, "dark")]
     public async Task SiteLayout_SingleMode_FixesModeAndSkipsThemeScript(ColorModes modes, string expected)
@@ -107,7 +123,7 @@ public class ThemeBehaviorTests
             .And.Contains("<html lang=\"en-US\"")
             .And.Contains("class=\"forge-skip-link\" href=\"#main\"")
             .And.Contains("<main id=\"main\"")
-            .And.Contains("<title>About - Sample Site</title>")
+            .And.Contains("<title>About &#x2013; Sample Site</title>")
             .And.Contains("<link rel=\"stylesheet\" href=\"/_content/NetEvolve.ForgeCMS.Theme.Default/theme.css\" />");
     }
 
