@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS.Tests.Unit.FlatFile.Configuration;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.FlatFile.Configuration;
 
@@ -99,6 +100,46 @@ public class SiteConfigurationLoaderTests
     }
 
     [Test]
+    public async Task Load_PagingOmitted_UsesDefaults()
+    {
+        var loader = Loader(Collection("listed: true"));
+        loader.Load();
+
+        _ = await Assert.That(loader.Current.Collections[0].PagingStyle).IsEqualTo(PagingStyle.Path);
+        _ = await Assert.That(loader.Current.Collections[0].PagingSegment).IsEqualTo("page");
+    }
+
+    [Test]
+    [Arguments("path", PagingStyle.Path)]
+    [Arguments("QUERY", PagingStyle.Query)]
+    [Arguments("Query", PagingStyle.Query)]
+    public async Task Load_Paging_IsParsed(string value, PagingStyle style)
+    {
+        var loader = Loader(Collection($"paging: {value}"));
+        loader.Load();
+
+        _ = await Assert.That(loader.Current.Collections[0].PagingStyle).IsEqualTo(style);
+    }
+
+    [Test]
+    public async Task Load_PagingSegment_IsParsed()
+    {
+        var loader = Loader(Collection("paging: Path\npagingSegment: seite"));
+        loader.Load();
+
+        _ = await Assert.That(loader.Current.Collections[0].PagingSegment).IsEqualTo("seite");
+    }
+
+    [Test]
+    public async Task Load_PagingSegmentWithoutPaging_IsParsed()
+    {
+        var loader = Loader(Collection("pagingSegment: seite"));
+        loader.Load();
+
+        _ = await Assert.That(loader.Current.Collections[0].PagingSegment).IsEqualTo("seite");
+    }
+
+    [Test]
     public async Task Load_UnknownSection_IsPreserved()
     {
         var loader = Loader(Valid);
@@ -138,6 +179,16 @@ public class SiteConfigurationLoaderTests
         yield return () => (Collection("sort: ''"), 9);
         yield return () => (Collection("sort: 7"), 9);
         yield return () => (Collection("listed: maybe"), 9);
+        yield return () => (Collection("paging: sideways"), 9);
+        yield return () => (Collection("paging: '1'"), 9);
+        yield return () => (Collection("paging: ''"), 9);
+        yield return () => (Collection("paging: [a]"), 9);
+        yield return () => (Collection("pagingSegment: a/b"), 5);
+        yield return () => (Collection("pagingSegment: ''"), 5);
+        yield return () => (Collection("pagingSegment: 'a b'"), 5);
+        yield return () => (Collection("pagingSegment: .."), 5);
+        yield return () => (Collection("pagingSegment: [a]"), 9);
+        yield return () => (Collection("paging: query\npagingSegment: seite"), 10); // no effect
         yield return () => (Collection("pageSize: many"), 9);
         yield return () => (Collection("pageSize: 0"), 5);
         yield return () => (Site + "collections:\n  - name: c\n    folder: f\n    defaultSlot: S\n", 5); // pattern missing

@@ -29,6 +29,15 @@ public sealed record CollectionDefinition
     /// <summary>Gets the page size, or <see langword="null"/> when unpaged. Otherwise greater than zero.</summary>
     public int? PageSize { get; }
 
+    /// <summary>Gets the URL form of the follow-up pages. Defaults to <see cref="PagingStyle.Path"/>.</summary>
+    public PagingStyle PagingStyle { get; }
+
+    /// <summary>
+    /// Gets the paging segment word, for example <c>page</c> in <c>/posts/page/2</c>. Exactly one URL path
+    /// segment that needs no escaping in a URL path or an HTML attribute. Used by <see cref="PagingStyle.Path"/>.
+    /// </summary>
+    public string PagingSegment { get; }
+
     /// <summary>Initializes a new instance of the <see cref="CollectionDefinition"/> class.</summary>
     /// <param name="name">The collection name.</param>
     /// <param name="folder">The relative content folder; same rules as <see cref="ContentPath"/>.</param>
@@ -37,6 +46,8 @@ public sealed record CollectionDefinition
     /// <param name="defaultSlot">The default slot name.</param>
     /// <param name="listed">Whether the collection is listed.</param>
     /// <param name="pageSize">The page size, or <see langword="null"/> for no paging.</param>
+    /// <param name="pagingStyle">The URL form of the follow-up pages.</param>
+    /// <param name="pagingSegment">The paging segment word; one URL path segment without characters that need escaping.</param>
     /// <exception cref="ArgumentException">An argument is invalid.</exception>
     public CollectionDefinition(
         string name,
@@ -45,7 +56,9 @@ public sealed record CollectionDefinition
         ContentSort? sort,
         string defaultSlot,
         bool listed = false,
-        int? pageSize = null
+        int? pageSize = null,
+        PagingStyle pagingStyle = PagingStyle.Path,
+        string pagingSegment = "page"
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -60,6 +73,16 @@ public sealed record CollectionDefinition
             throw new ArgumentOutOfRangeException(nameof(pageSize), pageSize, "Page size must be greater than zero.");
         }
 
+        if (!Enum.IsDefined(pagingStyle))
+        {
+            throw new ArgumentOutOfRangeException(nameof(pagingStyle), pagingStyle, "Unknown paging style.");
+        }
+
+        if (!IsValidSegment(pagingSegment))
+        {
+            throw new ArgumentException($"'{pagingSegment}' is not a valid paging segment.", nameof(pagingSegment));
+        }
+
         Name = name;
         Folder = folder;
         UrlPattern = urlPattern;
@@ -67,5 +90,14 @@ public sealed record CollectionDefinition
         DefaultSlot = defaultSlot;
         Listed = listed;
         PageSize = pageSize;
+        PagingStyle = pagingStyle;
+        PagingSegment = pagingSegment;
     }
+
+    private static bool IsValidSegment(string? segment) =>
+        !string.IsNullOrEmpty(segment)
+        && segment is not ("." or "..")
+        && !segment.Any(c =>
+            char.IsWhiteSpace(c) || char.IsControl(c) || "/\\?#%<>\"'&".Contains(c, StringComparison.Ordinal)
+        );
 }
