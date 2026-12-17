@@ -4,18 +4,33 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Assets;
+using NetEvolve.ForgeCMS.Audit;
+using NetEvolve.ForgeCMS.Authors;
+using NetEvolve.ForgeCMS.Consent;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Export;
+using NetEvolve.ForgeCMS.ExternalLinks;
+using NetEvolve.ForgeCMS.Feeds;
 using NetEvolve.ForgeCMS.Hosting;
 using NetEvolve.ForgeCMS.HotReload;
 using NetEvolve.ForgeCMS.Http;
+using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Markdown;
 using NetEvolve.ForgeCMS.Messaging;
+using NetEvolve.ForgeCMS.Metrics;
+using NetEvolve.ForgeCMS.Plugins;
 using NetEvolve.ForgeCMS.Preview;
+using NetEvolve.ForgeCMS.Publishing;
+using NetEvolve.ForgeCMS.ReadingAids;
+using NetEvolve.ForgeCMS.Redirects;
 using NetEvolve.ForgeCMS.Routing;
+using NetEvolve.ForgeCMS.Search;
 using NetEvolve.ForgeCMS.SecurityHeaders;
+using NetEvolve.ForgeCMS.StaticOnDemand;
+using NetEvolve.ForgeCMS.Taxonomy;
 using NetEvolve.ForgeCMS.Templates;
 using NetEvolve.ForgeCMS.Theming;
+using NetEvolve.ForgeCMS.Uploads;
 
 /// <summary>Composition root of the ForgeCMS core.</summary>
 public static class ForgeCmsServiceCollectionExtensions
@@ -49,7 +64,22 @@ public static class ForgeCmsServiceCollectionExtensions
             .AddForgeHotReload()
             .AddForgeExport()
             .AddForgeSecurityHeaders()
-            .AddForgeDiagnostics();
+            .AddForgeDiagnostics()
+            .AddForgePlugins()
+            .AddForgeUploads()
+            .AddForgePublishing()
+            .AddForgeAudit()
+            .AddForgeTaxonomy()
+            .AddForgeFeeds()
+            .AddForgeSearch()
+            .AddForgeLocalization()
+            .AddForgeRedirects()
+            .AddForgeStaticOnDemand()
+            .AddForgeAuthors()
+            .AddForgeReadingAids()
+            .AddForgeConsent()
+            .AddForgeMetrics()
+            .AddForgeExternalLinks();
 
         return new ForgeCmsBuilder(services);
     }

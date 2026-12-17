@@ -3,10 +3,20 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Aspire.Hosting.Testing" />
     <PackageReference Include="Verify.TUnit" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="TUnit.Playwright" />
+    <PackageReference Include="Deque.AxeCore.Playwright" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="System.ServiceModel.Syndication" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS\NetEvolve.ForgeCMS.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.FlatFile\NetEvolve.ForgeCMS.FlatFile.csproj" />
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Tests.Contracts\NetEvolve.ForgeCMS.Tests.Contracts.csproj" />
     <ProjectReference Include="..\..\samples\ForgeCMS.Sample\ForgeCMS.Sample.csproj" />
     <ProjectReference Include="..\..\aspire\ForgeCMS.AppHost\ForgeCMS.AppHost.csproj" Aliases="AppHost" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.GitHub\NetEvolve.ForgeCMS.Plugins.GitHub.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.NuGet\NetEvolve.ForgeCMS.Plugins.NuGet.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Dashboard\NetEvolve.ForgeCMS.Plugins.Dashboard.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Seo\NetEvolve.ForgeCMS.Plugins.Seo.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Comments.Giscus\NetEvolve.ForgeCMS.Plugins.Comments.Giscus.csproj" />
   </ItemGroup>
 </Project>
