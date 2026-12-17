@@ -1,9 +1,18 @@
 namespace NetEvolve.ForgeCMS.Routing;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using NetEvolve.ForgeCMS.Caching;
+using NetEvolve.ForgeCMS.Rendering;
 
 internal static class ForgeCmsRoutingServiceCollectionExtensions
 {
-    // Stub, filled by the issue that owns this feature folder.
-    internal static IServiceCollection AddForgeRouting(this IServiceCollection services) => services;
+    // Also registers the rendering and caching services this feature owns.
+    internal static IServiceCollection AddForgeRouting(this IServiceCollection services)
+    {
+        services.TryAddSingleton<ReservedPathPolicy>();
+        services.TryAddScoped<RouteResolver>();
+        services.TryAddScoped<ForgeCmsEndpoint>();
+        return services.AddForgeRendering().AddForgeCaching();
+    }
 }

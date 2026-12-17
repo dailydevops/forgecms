@@ -1,0 +1,69 @@
+namespace NetEvolve.ForgeCMS.Caching;
+
+using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.Pulse.Extensibility;
+
+/// <summary>
+/// Clears the page cache by tag when content, assets or configuration change. Changed content clears its page, the
+/// overviews and menus of its collection and the pages its section files cascade into; changed configuration and assets
+/// clear everything.
+/// </summary>
+internal sealed partial class ForgeCacheInvalidator(
+    HybridCache cache,
+    IServiceProvider services,
+    ILogger<ForgeCacheInvalidator> logger
+) : IEventHandler<ContentChanged>, IEventHandler<AssetChanged>, IEventHandler<SiteConfigurationChanged>
+{
+    public Task HandleAsync(ContentChanged message, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var path = message.Path.Value;
+        string[] tags;
+        using (var scope = services.CreateScope())
+        {
+            var site = scope.ServiceProvider.GetRequiredService<ISiteConfigurationProvider>().Current;
+            var collection = site
+                .Collections.Where(c => path == c.Folder || path.StartsWith(c.Folder + "/", StringComparison.Ordinal))
+                .OrderByDescending(c => c.Folder.Length)
+                .FirstOrDefault();
+            // Content outside every collection is not expected; clearing everything is the safe answer.
+            tags =
+            [
+                PageCacheKeys.Content(message.ContentId),
+                PageCacheKeys.Section(path),
+                collection is null ? PageCacheKeys.All : PageCacheKeys.Collection(collection.Name),
+            ];
+        }
+
+        return RemoveAsync(tags, cancellationToken);
+    }
+
+    public Task HandleAsync(AssetChanged message, CancellationToken cancellationToken) =>
+        RemoveAsync([PageCacheKeys.All], cancellationToken);
+
+    public Task HandleAsync(SiteConfigurationChanged message, CancellationToken cancellationToken) =>
+        RemoveAsync([PageCacheKeys.All], cancellationToken);
+
+    private async Task RemoveAsync(string[] tags, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            await cache.RemoveByTagAsync(tags, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Publishing a change must not fail because the cache is down; the entries expire on their own.
+            LogInvalidationFailure(logger, ex);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The page cache could not be invalidated.")]
+    private static partial void LogInvalidationFailure(ILogger logger, Exception exception);
+}

@@ -1,0 +1,109 @@
+namespace NetEvolve.ForgeCMS.Tests.Integration.Routing;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Routing;
+using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
+using NetEvolve.ForgeCMS.Tests.Contracts.Content;
+using NetEvolve.ForgeCMS.Tests.Contracts.Routing;
+using NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
+using NetEvolve.ForgeCMS.Theming;
+
+/// <summary>A test host: ForgeCMS on a test server with the in-memory stores and the test theme.</summary>
+internal sealed class RoutingHost : IAsyncDisposable
+{
+    private readonly WebApplication _app;
+
+    private RoutingHost(WebApplication app, RoutingHostParts parts)
+    {
+        _app = app;
+        Parts = parts;
+    }
+
+    internal RoutingHostParts Parts { get; }
+
+    internal IServiceProvider Services => _app.Services;
+
+    internal static async Task<RoutingHost> StartAsync(
+        IReadOnlyList<CollectionDefinition> collections,
+        IReadOnlyList<SeedPage> pages,
+        Action<ForgeCmsOptions>? options = null,
+        Action<IServiceCollection>? services = null,
+        Action<WebApplication>? endpoints = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var parts = new RoutingHostParts(collections, pages);
+        foreach (var item in parts.Items)
+        {
+            _ = await parts.Store.SaveAsync(item, null, cancellationToken);
+        }
+
+        var builder = WebApplication.CreateBuilder();
+        _ = builder.WebHost.UseTestServer();
+        _ = builder.Logging.ClearProviders();
+        _ = builder.Logging.AddProvider(parts.Logs).SetMinimumLevel(LogLevel.Trace);
+        _ = builder
+            .Services.AddSingleton<IContentStore>(parts.CountingStore)
+            .AddSingleton<IAssetStore>(new InMemoryAssetStore())
+            .AddSingleton<IContentRouteIndex>(parts.CountingIndex)
+            .AddSingleton<ISiteConfigurationProvider>(parts.Configuration)
+            .AddSingleton(parts.Counter);
+        _ = builder.Services.AddForgeCms(options).AddForgeCmsTheme<TestTheme>();
+        services?.Invoke(builder.Services);
+
+        var app = builder.Build();
+        endpoints?.Invoke(app);
+        _ = app.MapForgeCms();
+        await app.StartAsync(cancellationToken);
+        return new RoutingHost(app, parts);
+    }
+
+    /// <summary>Sends a raw request; the path is set as given, without any URI normalization.</summary>
+    internal async Task<RoutingResponse> SendAsync(
+        string method,
+        string path,
+        string query = "",
+        Action<IHeaderDictionary>? headers = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var context = await _app.GetTestServer()
+            .SendAsync(
+                c =>
+                {
+                    c.Request.Method = method;
+                    c.Request.Path = new PathString(path);
+                    c.Request.QueryString = new QueryString(query);
+                    headers?.Invoke(c.Request.Headers);
+                },
+                cancellationToken
+            );
+        using var reader = new StreamReader(context.Response.Body);
+        var body = await reader.ReadToEndAsync(cancellationToken);
+        return new RoutingResponse(context.Response.StatusCode, context.Response.Headers, body);
+    }
+
+    internal Task<RoutingResponse> GetAsync(
+        string path,
+        string query = "",
+        Action<IHeaderDictionary>? headers = null,
+        CancellationToken cancellationToken = default
+    ) => SendAsync("GET", path, query, headers, cancellationToken);
+
+    public async ValueTask DisposeAsync()
+    {
+        await _app.StopAsync();
+        await _app.DisposeAsync();
+    }
+}

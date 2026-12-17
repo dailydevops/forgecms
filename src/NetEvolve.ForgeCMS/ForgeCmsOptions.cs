@@ -5,4 +5,25 @@ public sealed class ForgeCmsOptions
 {
     /// <summary>Gets or sets a value indicating whether raw HTML in Markdown is escaped instead of rendered. The default is <see langword="false"/>.</summary>
     public bool DisableHtml { get; set; }
+
+    /// <summary>
+    /// Gets or sets how long a rendered page stays in the page cache, or <see langword="null"/> (the default) to keep it
+    /// until a change event invalidates it. A value that is not positive disables the page cache.
+    /// </summary>
+    public TimeSpan? PageCacheDuration { get; set; }
+
+    /// <summary>
+    /// Gets or sets the <c>max-age</c> of the <c>Cache-Control</c> header of rendered pages. The default is zero:
+    /// <c>public, max-age=0, must-revalidate</c> together with an <c>ETag</c>, so clients revalidate on every request.
+    /// A negative value counts as zero.
+    /// </summary>
+    public TimeSpan ClientCacheMaxAge { get; set; }
+
+    /// <summary>
+    /// Gets the request path prefixes of the host (for example <c>/api</c>) that ForgeCMS never renders, in addition to the
+    /// fixed <c>/media</c>, <c>/_framework</c>, <c>/_content</c> and <c>/_blazor</c>. An entry starts with <c>/</c>, has no
+    /// trailing slash and is not the root; an invalid entry is ignored with a warning. Prefixes are compared per segment and
+    /// case-insensitively. The admin area needs no entry.
+    /// </summary>
+    public IList<string> ReservedPrefixes { get; } = [];
 }
