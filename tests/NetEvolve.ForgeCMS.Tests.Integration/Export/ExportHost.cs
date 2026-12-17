@@ -52,7 +52,12 @@ internal sealed class ExportHost : IAsyncDisposable
             _ = await parts.Store.SaveAsync(item, null, cancellationToken);
         }
 
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
+        var work = Path.Combine(Path.GetTempPath(), "forgecms-export-" + Guid.NewGuid().ToString("N"));
+        var webRoot = Path.Combine(work, "wwwroot");
+        _ = Directory.CreateDirectory(webRoot);
+        var builder = WebApplication.CreateBuilder(
+            new WebApplicationOptions { EnvironmentName = environment, WebRootPath = webRoot }
+        );
         if (serve)
         {
             _ = builder.WebHost.UseTestServer();
@@ -74,8 +79,6 @@ internal sealed class ExportHost : IAsyncDisposable
         _ = builder.Services.AddForgeCms().AddForgeCmsTheme<TestTheme>();
         configureServices?.Invoke(builder.Services, parts);
 
-        var work = Path.Combine(Path.GetTempPath(), "forgecms-export-" + Guid.NewGuid().ToString("N"));
-        _ = Directory.CreateDirectory(work);
         var app = builder.Build();
         if (serve)
         {
