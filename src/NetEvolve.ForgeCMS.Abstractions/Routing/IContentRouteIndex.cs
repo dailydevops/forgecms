@@ -45,8 +45,17 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// per segment and case-insensitively). Because of these rules a permalink cannot name a host or a path outside the
 /// site. An invalid permalink is ignored with a warning naming file and value; the page stays at its derived
 /// address. For a page with a valid permalink, the permalink resolves to its <see cref="PageRoute"/> and the
-/// address derived from the file path resolves to <see cref="RouteRedirect"/>. A permalink changes only the
-/// address of the page; its page-local assets keep their derived addresses.
+/// address derived from the file path resolves to <see cref="RouteRedirect"/>.
+/// </para>
+/// <para>
+/// Page-local files follow the permalink: for a page with a valid permalink that is not voided by a collision, each
+/// page-local file is served as <see cref="PageAssetRoute"/> at <c>&lt;permalink&gt;/&lt;file&gt;</c> (a permalink of
+/// <c>/</c> places it at <c>/&lt;file&gt;</c>) with the draft flag of the page, and its derived address resolves to
+/// <see cref="RouteRedirect"/> to that address with the same draft flag. The moved address is built only from the
+/// validated permalink and the file name and must itself pass all permalink rules (no space, <c>?</c>, <c>#</c>,
+/// control or percent-encoded sequence, no reserved prefix, at most 2048 characters). A file whose moved address
+/// would violate a rule is not moved and not served at its derived address either; a warning names the file. A page
+/// whose permalink is ignored or collided moves nothing.
 /// </para>
 /// <para>
 /// Permalink collisions: when a permalink is also the permalink of another page, or equals the address of another
@@ -54,7 +63,10 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// the files claiming it is served there (the same rule as for duplicate routes). One warning names every file. The
 /// pages whose permalink collided are not moved: they stay at their derived addresses and the derived addresses do
 /// not redirect. A draft keeps its flag and its permalink takes part in collision detection, so that publishing it
-/// later cannot silently change another page. The collision check compares against the derived addresses, not
+/// later cannot silently change another page. The address of a moved page-local file takes part in the same way: when
+/// it equals the address of another page, overview, file or permalink, that address resolves to
+/// <see cref="RouteNotFound"/>, one warning names every file, and a file that lost is not served at its derived
+/// address either; a page that claims the contested address with its permalink is not moved. The collision check compares against the derived addresses, not
 /// against the addresses other pages reach through their own permalinks.
 /// </para>
 /// </remarks>

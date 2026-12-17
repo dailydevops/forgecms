@@ -123,6 +123,44 @@ public class FlatFileContentRouteIndexTests
     }
 
     [Test]
+    public async Task PermalinkFiles_Collision_WarnsOnceNamingEveryFile(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/team/index.md", "---\npermalink: /crew\n---\n");
+        fixture.Write("docs/team/photo.png", "x");
+        fixture.Write("docs/note.md", "---\npermalink: /crew/photo.png\n---\n");
+
+        var index = Index(fixture);
+
+        _ = await Assert.That(await index.ResolveAsync("/crew/photo.png", cancellationToken)).IsTypeOf<RouteNotFound>();
+        var warnings = fixture.Warnings.Where(w => w.Contains("'/crew/photo.png'", StringComparison.Ordinal)).ToList();
+        _ = await Assert.That(warnings.Count).IsEqualTo(1);
+        _ = await Assert.That(warnings[0]).Contains("docs/team/photo.png").And.Contains("docs/note.md");
+    }
+
+    [Test]
+    public async Task PermalinkFiles_UnmovableFile_WarnsOnceNamingTheFile(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/team/index.md", "---\npermalink: /crew\n---\n");
+        fixture.Write("docs/team/my photo.png", "x");
+
+        var index = Index(fixture);
+
+        _ = await Assert
+            .That(await index.ResolveAsync("/crew/my photo.png", cancellationToken))
+            .IsTypeOf<RouteNotFound>();
+        _ = await Assert
+            .That(await index.ResolveAsync("/docs/team/my photo.png", cancellationToken))
+            .IsTypeOf<RouteNotFound>();
+        var warnings = fixture.Warnings.Where(w => w.Contains("does not follow", StringComparison.Ordinal)).ToList();
+        _ = await Assert.That(warnings.Count).IsEqualTo(1);
+        _ = await Assert.That(warnings[0]).Contains("docs/team/my photo.png").And.Contains("'/crew'");
+    }
+
+    [Test]
     public async Task Permalink_Invalid_WarnsOnceWithFileAndValue(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
