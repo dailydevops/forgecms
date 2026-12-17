@@ -1,0 +1,9 @@
+namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+
+using Microsoft.AspNetCore.Components;
+
+/// <summary>Model of <see cref="PostLayout"/>.</summary>
+/// <param name="Title">The post title.</param>
+/// <param name="Date">The publication date.</param>
+/// <param name="Content">The rendered post content.</param>
+public sealed record PostModel(string Title, DateTimeOffset Date, RenderFragment Content) : ForgeModel;

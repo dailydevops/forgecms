@@ -18,11 +18,12 @@
     <GlobalPackageReference Include="Roslynator.Refactorings" Version="5.1.0" />
   </ItemGroup>
   <ItemGroup Label="Milestone 1 - runtime">
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
     <PackageVersion Include="Markdig" Version="1.6.0" />
     <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="11.1.0" />
-    <PackageVersion Include="NetEvolve.Ids" Version="0.41.0" />
+    <PackageVersion Include="NetEvolve.Ids" Version="0.43.0" />
     <PackageVersion Include="NetEvolve.Pulse" Version="0.84.106" />
     <PackageVersion Include="NetEvolve.Pulse.SourceGeneration" Version="0.84.106" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
