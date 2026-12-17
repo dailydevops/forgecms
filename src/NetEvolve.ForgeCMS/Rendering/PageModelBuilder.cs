@@ -1,0 +1,260 @@
+namespace NetEvolve.ForgeCMS.Rendering;
+
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Markdown;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Markdown.Directives;
+using NetEvolve.ForgeCMS.Routing;
+
+/// <summary>
+/// Builds the slot model tree of a page: <see cref="SiteLayoutModel"/> with the page, list or not-found slot as its content
+/// and the menus of the places collections are listed in. Everything shown comes from content, front matter or
+/// configuration and is rendered as encoded text; only the sanitized Markdown fragment is markup.
+/// </summary>
+internal sealed partial class PageModelBuilder(
+    IContentStore store,
+    IContentRouteIndex index,
+    ISiteConfigurationProvider configuration,
+    IMarkdownRenderer markdown,
+    DirectiveRegistry directives,
+    ILogger<PageModelBuilder> logger
+)
+{
+    private static readonly Dictionary<string, Type> ContentSlots = new(StringComparer.Ordinal)
+    {
+        [nameof(PageLayout)] = typeof(PageLayout),
+        [nameof(PostLayout)] = typeof(PostLayout),
+    };
+
+    internal async ValueTask<SiteLayoutModel> BuildAsync(RenderTarget target, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var site = configuration.Current;
+        var expander = new FragmentExpander(directives, logger);
+        var (title, isStart, content) = target switch
+        {
+            ContentTarget c => await ContentAsync(c, site, expander, ct).ConfigureAwait(false),
+            OverviewTarget o => await OverviewAsync(o, site, expander, ct).ConfigureAwait(false),
+            NotFoundTarget n => (null, false, Slot(typeof(NotFound), new NotFoundModel(n.RequestedPath))),
+            _ => throw new ArgumentException("Unknown render target.", nameof(target)),
+        };
+
+        var (header, footer, sidebar) = await MenusAsync(site, ct).ConfigureAwait(false);
+        return new SiteLayoutModel(
+            PageTitles.Plain(title, isStart),
+            site.Title,
+            site.Language,
+            content,
+            new HeaderModel(site.Title, header),
+            new SidebarModel(sidebar),
+            new FooterModel(site.Title, footer)
+        );
+    }
+
+    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> ContentAsync(
+        ContentTarget target,
+        SiteConfiguration site,
+        FragmentExpander expander,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var route = target.Route;
+        var item = await store.GetAsync(route.Path, ct).ConfigureAwait(false);
+        if (item is null || item.Draft)
+        {
+            throw new ContentNotFoundException("The content item is not available.");
+        }
+
+        var body = expander.Expand(await markdown.RenderAsync(item, ct).ConfigureAwait(false));
+        var slot = ContentSlot(route, site.Collections.FirstOrDefault(c => c.Name == route.Collection));
+        ForgeModel model =
+            slot == typeof(PostLayout) ? new PostModel(item.Title, item.Date, body) : new PageModel(item.Title, body);
+        return (item.Title, target.IsStart, Slot(slot, model));
+    }
+
+    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> OverviewAsync(
+        OverviewTarget target,
+        SiteConfiguration site,
+        FragmentExpander expander,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var route = target.Route;
+        var collection = site.Collections.FirstOrDefault(c => c.Name == route.Collection);
+        var pageSize = collection?.PageSize ?? CollectionDefinition.DefaultPageSize;
+        var result = await store
+            .QueryAsync(
+                new ContentQuery(route.Collection, pageSize, false, collection?.Sort, target.Page, route.Folder),
+                ct
+            )
+            .ConfigureAwait(false);
+        var pageCount = Math.Max(1, (int)Math.Ceiling(result.TotalCount / (double)pageSize));
+        if (target.Page > pageCount)
+        {
+            throw new ContentNotFoundException("The page is beyond the last page.");
+        }
+
+        var cards = new List<PostCardModel>(result.Items.Count);
+        foreach (var item in result.Items)
+        {
+            var address = await index.GetAddressAsync(item.Path, ct).ConfigureAwait(false);
+            if (address is null || address.IsDraft)
+            {
+                LogUnlinked(logger, LogText.Clean(item.Path.Value));
+                continue;
+            }
+
+            cards.Add(
+                new PostCardModel(
+                    new Uri(AddressEncoder.Path(address.Address), UriKind.Relative),
+                    item.Title,
+                    item.Date,
+                    item.Metadata.TryGetValue("summary", out var summary) && summary is string text
+                        ? text
+                        : string.Empty
+                )
+            );
+        }
+
+        RenderFragment? intro = null;
+        if (route.Section is { Body: var introBody } && !string.IsNullOrWhiteSpace(introBody))
+        {
+            intro = expander.Expand(await markdown.RenderAsync(introBody, ct).ConfigureAwait(false));
+        }
+
+        var style = collection?.PagingStyle ?? PagingStyle.Path;
+        var segment = collection?.PagingSegment ?? "page";
+        var model = new PostListModel(
+            route.Title,
+            cards,
+            target.Page,
+            pageCount,
+            target.Page > 1 ? Relative(PagingAddresses.Page(style, segment, target.Address, target.Page - 1)) : null,
+            target.Page < pageCount
+                ? Relative(PagingAddresses.Page(style, segment, target.Address, target.Page + 1))
+                : null,
+            intro
+        );
+        return (route.Title, target.IsStart, Slot(typeof(PostList), model));
+    }
+
+    private async ValueTask<(NavigationModel Header, NavigationModel Footer, NavigationModel Sidebar)> MenusAsync(
+        SiteConfiguration site,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        List<NavigationItem> header = [];
+        List<NavigationItem> footer = [];
+        List<NavigationItem> sidebar = [];
+        foreach (var collection in site.Collections.Where(c => c.Listed != ListingPlaces.None))
+        {
+            var entry = await EntryAsync(collection, ct).ConfigureAwait(false);
+            if (entry is null)
+            {
+                continue;
+            }
+
+            if (collection.Listed.HasFlag(ListingPlaces.Header))
+            {
+                header.Add(entry);
+            }
+
+            if (collection.Listed.HasFlag(ListingPlaces.Footer))
+            {
+                footer.Add(entry);
+            }
+
+            if (collection.Listed.HasFlag(ListingPlaces.Sidebar))
+            {
+                sidebar.Add(entry);
+            }
+        }
+
+        return (new NavigationModel(header), new NavigationModel(footer), new NavigationModel(sidebar));
+    }
+
+    // The entry links the overview of the collection and carries the overview title. A collection that currently
+    // serves nothing at its overview address gets no entry, so the menu never links a dead address.
+    private async ValueTask<NavigationItem?> EntryAsync(CollectionDefinition collection, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var address = await index.GetOverviewAddressAsync(collection.Name, ct).ConfigureAwait(false);
+        var title = address is null
+            ? null
+            : await index.ResolveAsync(address, ct).ConfigureAwait(false) switch
+            {
+                SectionOverviewRoute overview => overview.Title,
+                PageRoute { IsDraft: false } page => (await store.GetAsync(page.Path, ct).ConfigureAwait(false))?.Title,
+                _ => null,
+            };
+        if (address is null || title is null)
+        {
+            LogNoMenuEntry(logger, LogText.Clean(collection.Name));
+            return null;
+        }
+
+        return new NavigationItem(
+            string.IsNullOrWhiteSpace(title) ? collection.Name : title,
+            Relative(AddressEncoder.Path(address))
+        );
+    }
+
+    // Closed list: the slot comes from a fixed name table, never from a type lookup by name.
+    private Type ContentSlot(PageRoute route, CollectionDefinition? collection)
+    {
+        if (route.Metadata.TryGetValue("slot", out var value))
+        {
+            if (value is string name && ContentSlots.TryGetValue(name, out var slot))
+            {
+                return slot;
+            }
+
+            LogUnknownSlot(logger, LogText.Clean(value?.ToString()), LogText.Clean(route.Path.Value));
+            return typeof(PageLayout);
+        }
+
+        if (collection is not null && ContentSlots.TryGetValue(collection.DefaultSlot, out var fallback))
+        {
+            return fallback;
+        }
+
+        LogUnknownSlot(logger, LogText.Clean(collection?.DefaultSlot), LogText.Clean(route.Path.Value));
+        return typeof(PageLayout);
+    }
+
+    private static Uri Relative(string address) => new(address, UriKind.Relative);
+
+    private static RenderFragment Slot(Type slot, ForgeModel model) =>
+        builder =>
+        {
+            builder.OpenComponent<ForgeTemplate>(0);
+            builder.AddAttribute(1, nameof(ForgeTemplate.Slot), slot);
+            builder.AddAttribute(2, nameof(ForgeTemplate.Model), model);
+            builder.CloseComponent();
+        };
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "The slot '{Slot}' of '{Path}' is not one of PageLayout and PostLayout; PageLayout is used."
+    )]
+    private static partial void LogUnknownSlot(ILogger logger, string? slot, string path);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "The collection '{Collection}' serves nothing at its overview address and gets no menu entry."
+    )]
+    private static partial void LogNoMenuEntry(ILogger logger, string collection);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "'{Path}' has no public address and is left out of the overview."
+    )]
+    private static partial void LogUnlinked(ILogger logger, string path);
+}

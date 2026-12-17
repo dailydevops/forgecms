@@ -1,0 +1,74 @@
+namespace NetEvolve.ForgeCMS.Caching;
+
+using System.Security.Cryptography;
+using System.Text;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Rendering;
+
+/// <summary>
+/// Cache keys and tags of rendered pages. The key is built only from the route the index confirmed and the validated page
+/// number; it never contains the raw URL, the query or a header.
+/// </summary>
+internal static class PageCacheKeys
+{
+    /// <summary>The tag of every page: changed configuration and assets clear everything.</summary>
+    internal const string All = "forge:all";
+
+    internal static string Content(ContentId id) => $"forge:content:{id}";
+
+    internal static string Collection(string name) => $"forge:collection:{Uri.EscapeDataString(name)}";
+
+    internal static string Section(string contentPath) => $"forge:section:{Uri.EscapeDataString(contentPath)}";
+
+    /// <summary>Gets the key of a target, or <see langword="null"/> when the target is never cached.</summary>
+    internal static string? KeyOf(RenderTarget target)
+    {
+        var identity = target switch
+        {
+            ContentTarget c => $"content\0{c.Route.Path.Value}",
+            OverviewTarget o => $"overview\0{o.Route.Collection}\0{o.Route.Folder.Value}\0{o.Page}",
+            _ => null,
+        };
+        return identity is null
+            ? null
+            : "forge:page:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+    }
+
+    /// <summary>
+    /// Gets the tags of a target: the page itself, the collections it shows in its menus, its own collection (overviews)
+    /// and the section files whose front matter cascades into it.
+    /// </summary>
+    internal static IReadOnlyList<string> TagsOf(RenderTarget target, SiteConfiguration site)
+    {
+        var tags = new List<string> { All };
+        tags.AddRange(site.Collections.Where(c => c.Listed != ListingPlaces.None).Select(c => Collection(c.Name)));
+        switch (target)
+        {
+            case ContentTarget c:
+                tags.Add(Content(c.Route.Id));
+                tags.AddRange(SectionFiles(c.Route.Path.Value).Select(Section));
+                break;
+            case OverviewTarget o:
+                tags.Add(Collection(o.Route.Collection));
+                break;
+            default:
+                break;
+        }
+
+        return [.. tags.Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>Gets the paths of every <c>_index.md</c> that can cascade into a file, from its own folder up to the root.</summary>
+    internal static IEnumerable<string> SectionFiles(string contentPath)
+    {
+        var end = contentPath.LastIndexOf('/', StringComparison.Ordinal);
+        while (end > 0)
+        {
+            yield return contentPath[..end] + "/_index.md";
+            end = contentPath.LastIndexOf('/', end - 1, StringComparison.Ordinal);
+        }
+
+        yield return "_index.md";
+    }
+}

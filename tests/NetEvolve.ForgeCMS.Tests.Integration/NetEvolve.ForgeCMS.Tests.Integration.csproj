@@ -2,6 +2,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Aspire.Hosting.Testing" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS\NetEvolve.ForgeCMS.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.FlatFile\NetEvolve.ForgeCMS.FlatFile.csproj" />
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Tests.Contracts\NetEvolve.ForgeCMS.Tests.Contracts.csproj" />
     <ProjectReference Include="..\..\samples\ForgeCMS.Sample\ForgeCMS.Sample.csproj" />

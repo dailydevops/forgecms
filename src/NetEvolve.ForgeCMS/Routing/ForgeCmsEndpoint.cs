@@ -1,0 +1,146 @@
+namespace NetEvolve.ForgeCMS.Routing;
+
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Headers;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Caching;
+using NetEvolve.ForgeCMS.Rendering;
+
+/// <summary>The public request path: resolves, renders through the cache and writes the response.</summary>
+internal sealed partial class ForgeCmsEndpoint(
+    RouteResolver resolver,
+    IPageRenderer renderer,
+    PageCache cache,
+    ISiteConfigurationProvider configuration,
+    IOptions<ForgeCmsOptions> options,
+    ILogger<ForgeCmsEndpoint> logger
+)
+{
+    private const string NoStore = "no-store";
+
+    internal async Task HandleAsync(HttpContext context, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var request = context.Request;
+        var response = context.Response;
+        var isHead = HttpMethods.IsHead(request.Method);
+        if (!isHead && !HttpMethods.IsGet(request.Method))
+        {
+            response.StatusCode = StatusCodes.Status405MethodNotAllowed;
+            response.Headers.Allow = "GET, HEAD";
+            response.Headers.CacheControl = NoStore;
+            return;
+        }
+
+        var path = request.Path.Value ?? "/";
+        try
+        {
+            switch (await resolver.ResolveAsync(path, request.Query, ct).ConfigureAwait(false))
+            {
+                case Moved moved:
+                    response.StatusCode = StatusCodes.Status301MovedPermanently;
+                    response.Headers.Location = moved.Location;
+                    break;
+                case Serve serve:
+                    await ServeAsync(context, serve.Target, path, isHead, ct).ConfigureAwait(false);
+                    break;
+                case Missing:
+                    await NotFoundAsync(response, path, isHead, ct).ConfigureAwait(false);
+                    break;
+                default:
+                    Bare404(response);
+                    break;
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            LogRenderFailure(logger, ex, LogText.Clean(path));
+            if (!response.HasStarted)
+            {
+                response.Clear();
+                response.StatusCode = StatusCodes.Status500InternalServerError;
+                response.Headers.CacheControl = NoStore;
+            }
+        }
+    }
+
+    private async Task ServeAsync(
+        HttpContext context,
+        RenderTarget target,
+        string path,
+        bool isHead,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        byte[] body;
+        try
+        {
+            body = await cache
+                .GetOrRenderAsync(target, configuration.Current, c => renderer.RenderAsync(target, c), ct)
+                .ConfigureAwait(false);
+        }
+        catch (ContentNotFoundException)
+        {
+            await NotFoundAsync(context.Response, path, isHead, ct).ConfigureAwait(false);
+            return;
+        }
+
+        var response = context.Response;
+        var etag = new EntityTagHeaderValue($"\"{Convert.ToHexString(SHA256.HashData(body).AsSpan(0, 16))}\"");
+        var maxAge = (long)Math.Max(0, options.Value.ClientCacheMaxAge.TotalSeconds);
+        response.Headers.CacheControl = $"public, max-age={maxAge}, must-revalidate";
+        response.Headers.ETag = etag.ToString();
+        if (
+            new RequestHeaders(context.Request.Headers).IfNoneMatch is { Count: > 0 } candidates
+            && candidates.Any(c => c.Equals(EntityTagHeaderValue.Any) || c.Compare(etag, useStrongComparison: false))
+        )
+        {
+            response.StatusCode = StatusCodes.Status304NotModified;
+            return;
+        }
+
+        await WriteHtmlAsync(response, StatusCodes.Status200OK, body, isHead, ct).ConfigureAwait(false);
+    }
+
+    private async Task NotFoundAsync(HttpResponse response, string path, bool isHead, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var body = await renderer.RenderAsync(new NotFoundTarget(path), ct).ConfigureAwait(false);
+        response.Headers.CacheControl = NoStore;
+        await WriteHtmlAsync(response, StatusCodes.Status404NotFound, body, isHead, ct).ConfigureAwait(false);
+    }
+
+    private static void Bare404(HttpResponse response)
+    {
+        response.StatusCode = StatusCodes.Status404NotFound;
+        response.Headers.CacheControl = NoStore;
+    }
+
+    private static async Task WriteHtmlAsync(
+        HttpResponse response,
+        int status,
+        byte[] body,
+        bool isHead,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        response.StatusCode = status;
+        response.ContentType = "text/html; charset=utf-8";
+        response.ContentLength = body.Length;
+        if (!isHead)
+        {
+            await response.Body.WriteAsync(body, ct).ConfigureAwait(false);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Rendering '{Path}' failed; answering 500.")]
+    private static partial void LogRenderFailure(ILogger logger, Exception exception, string path);
+}
