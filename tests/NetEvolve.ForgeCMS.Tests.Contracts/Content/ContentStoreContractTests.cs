@@ -12,6 +12,7 @@ public abstract class ContentStoreContractTests
 {
     private const string Docs = "docs";
     private const string Blog = "blog";
+    private static readonly DateTimeOffset Day = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>Creates a fresh, empty store for one test.</summary>
     /// <returns>The store under test.</returns>
@@ -198,6 +199,145 @@ public abstract class ContentStoreContractTests
     }
 
     [Test]
+    public async Task Query_EqualSortValues_FallBackToPathOrdinalAscending()
+    {
+        var store = CreateStore();
+        _ = await store.SaveAsync(Item(Docs, "c.md", "Same", order: 1, date: Day), null, default);
+        _ = await store.SaveAsync(Item(Docs, "a.md", "same", order: 1, date: Day), null, default);
+        _ = await store.SaveAsync(Item(Docs, "B.md", "SAME", order: 1, date: Day), null, default);
+
+        foreach (var field in Enum.GetValues<ContentSortField>())
+        {
+            foreach (var direction in Enum.GetValues<SortDirection>())
+            {
+                var result = await store.QueryAsync(Sorted(field, direction), default);
+
+                _ = await Assert
+                    .That(Paths(result))
+                    .IsEquivalentTo(["docs/B.md", "docs/a.md", "docs/c.md"], CollectionOrdering.Matching);
+            }
+        }
+    }
+
+    [Test]
+    public async Task Query_MissingSortValue_ComesLastInBothDirectionsOrderedByPath()
+    {
+        var store = CreateStore();
+        _ = await store.SaveAsync(Item(Docs, "z.md", "Z", order: 1, date: Day), null, default);
+        _ = await store.SaveAsync(Item(Docs, "y.md", "Y", order: 2, date: Day.AddDays(1)), null, default);
+        _ = await store.SaveAsync(Item(Docs, "n2.md", "N2"), null, default);
+        _ = await store.SaveAsync(Item(Docs, "n1.md", "N1"), null, default);
+
+        foreach (var field in new[] { ContentSortField.Order, ContentSortField.Date })
+        {
+            var ascending = await store.QueryAsync(Sorted(field, SortDirection.Ascending), default);
+            var descending = await store.QueryAsync(Sorted(field, SortDirection.Descending), default);
+
+            _ = await Assert
+                .That(Paths(ascending))
+                .IsEquivalentTo(["docs/z.md", "docs/y.md", "docs/n1.md", "docs/n2.md"], CollectionOrdering.Matching);
+            _ = await Assert
+                .That(Paths(descending))
+                .IsEquivalentTo(["docs/y.md", "docs/z.md", "docs/n1.md", "docs/n2.md"], CollectionOrdering.Matching);
+        }
+    }
+
+    [Test]
+    public async Task Query_PageBeyondEnd_ReturnsEmptyItemsWithRealTotalCount()
+    {
+        var store = CreateStore();
+        _ = await store.SaveAsync(Item(Docs, "a.md", "A", order: 1), null, default);
+        _ = await store.SaveAsync(Item(Docs, "b.md", "B", order: 2), null, default);
+        _ = await store.SaveAsync(Item(Docs, "c.md", "C", order: 3), null, default);
+
+        var result = await store.QueryAsync(new ContentQuery(Docs, 2, Page: 5), default);
+
+        _ = await Assert.That(result.Items).IsEmpty();
+        _ = await Assert.That(result.TotalCount).IsEqualTo(3);
+        _ = await Assert.That(result.Page).IsEqualTo(5);
+        _ = await Assert.That(result.PageSize).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Query_SortByTitle_IgnoresCase()
+    {
+        var store = CreateStore();
+        _ = await store.SaveAsync(Item(Docs, "1.md", "charlie"), null, default);
+        _ = await store.SaveAsync(Item(Docs, "2.md", "Bravo"), null, default);
+        _ = await store.SaveAsync(Item(Docs, "3.md", "alpha"), null, default);
+
+        var ascending = await store.QueryAsync(Sorted(ContentSortField.Title, SortDirection.Ascending), default);
+        var descending = await store.QueryAsync(Sorted(ContentSortField.Title, SortDirection.Descending), default);
+
+        _ = await Assert
+            .That(Titles(ascending))
+            .IsEquivalentTo(["alpha", "Bravo", "charlie"], CollectionOrdering.Matching);
+        _ = await Assert
+            .That(Titles(descending))
+            .IsEquivalentTo(["charlie", "Bravo", "alpha"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Save_NullExpectedVersionOnExistingPath_ThrowsConflictAndKeepsStoredItem()
+    {
+        var store = CreateStore();
+        var first = await store.SaveAsync(Item(Docs, "a.md", "A"), null, default);
+
+        var ex = await Assert
+            .That(async () => await store.SaveAsync(Item(Docs, "a.md", "Other"), null, default))
+            .Throws<ContentConflictException>();
+
+        _ = await Assert.That(ex!.Path).IsEqualTo(first.Path);
+        var stored = await store.GetAsync(first.Path, default);
+        _ = await Assert.That(stored!.Title).IsEqualTo("A");
+        _ = await Assert.That(stored.Version).IsEqualTo(first.Version);
+    }
+
+    [Test]
+    public async Task Save_ItemVersionDiffersFromExpectedVersion_ThrowsArgumentExceptionBeforeAnyOtherCheck()
+    {
+        var store = CreateStore();
+        var first = await store.SaveAsync(Item(Docs, "a.md", "A"), null, default);
+        var other = new ContentVersion("other");
+
+        // Existing item, stale expected version: the argument check wins over the conflict check.
+        _ = await Assert
+            .That(async () => await store.SaveAsync(first with { Version = other }, first.Version, default))
+            .Throws<ArgumentException>();
+        _ = await Assert
+            .That(async () => await store.SaveAsync(first with { Version = null }, first.Version, default))
+            .Throws<ArgumentException>();
+        _ = await Assert
+            .That(async () => await store.SaveAsync(first with { Version = first.Version }, null, default))
+            .Throws<ArgumentException>();
+
+        // Missing item: the argument check wins over the not-found check.
+        _ = await Assert
+            .That(async () => await store.SaveAsync(Item(Docs, "new.md", "N") with { Version = other }, null, default))
+            .Throws<ArgumentException>();
+        _ = await Assert
+            .That(async () => await store.SaveAsync(Item(Docs, "new.md", "N"), new ContentVersion("v1"), default))
+            .Throws<ArgumentException>();
+
+        var stored = await store.GetAsync(first.Path, default);
+        _ = await Assert.That(stored!.Version).IsEqualTo(first.Version);
+        _ = await Assert.That(await store.GetAsync(new ContentPath("docs/new.md"), default)).IsNull();
+    }
+
+    [Test]
+    public async Task Save_CollectionDiffersFromFirstPathSegment_IsAccepted()
+    {
+        var store = CreateStore();
+        var item = Item(Docs, "a.md", "A", order: 1) with { Path = new ContentPath("blog/a.md") };
+
+        var saved = await store.SaveAsync(item, null, default);
+
+        _ = await Assert.That((await store.GetAsync(new ContentPath("blog/a.md"), default))!.Id).IsEqualTo(saved.Id);
+        _ = await Assert.That((await store.QueryAsync(new ContentQuery(Docs, 10), default)).TotalCount).IsEqualTo(1);
+        _ = await Assert.That((await store.QueryAsync(new ContentQuery(Blog, 10), default)).TotalCount).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task Save_New_AssignsVersion()
     {
         var store = CreateStore();
@@ -245,7 +385,16 @@ public abstract class ContentStoreContractTests
         var store = CreateStore();
 
         var ex = await Assert
-            .That(async () => await store.SaveAsync(Item(Docs, "a.md", "A"), new ContentVersion("v1"), default))
+            .That(async () =>
+                await store.SaveAsync(
+                    Item(Docs, "a.md", "A") with
+                    {
+                        Version = new ContentVersion("v1"),
+                    },
+                    new ContentVersion("v1"),
+                    default
+                )
+            )
             .Throws<ContentNotFoundException>();
 
         _ = await Assert.That(ex!.Path).IsEqualTo(new ContentPath("docs/a.md"));
@@ -313,6 +462,8 @@ public abstract class ContentStoreContractTests
 
     private static ContentQuery Sorted(ContentSortField field, SortDirection direction) =>
         new(Docs, 10, Sort: new ContentSort(field, direction));
+
+    private static string[] Paths(PagedResult<ContentItem> result) => [.. result.Items.Select(i => i.Path.Value)];
 
     private static string[] Titles(PagedResult<ContentItem> result) => [.. result.Items.Select(i => i.Title)];
 

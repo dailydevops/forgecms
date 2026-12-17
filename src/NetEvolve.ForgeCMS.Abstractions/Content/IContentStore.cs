@@ -1,6 +1,18 @@
 namespace NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>Reads and writes content items.</summary>
+/// <remarks>
+/// Every implementation must follow these rules:
+/// <list type="bullet">
+/// <item><description>Sort ties: items with an equal sort value are ordered by <see cref="ContentItem.Path"/>, ordinal ascending, in both sort directions.</description></item>
+/// <item><description>Missing sort value: items whose sort field (<c>Order</c> or <c>Date</c>) is <see langword="null"/> come last in ascending and descending order, ordered among themselves by path, ordinal ascending.</description></item>
+/// <item><description>Title sort: titles are compared ordinally, ignoring case (<see cref="StringComparison.OrdinalIgnoreCase"/>).</description></item>
+/// <item><description>Page beyond the end: <see cref="QueryAsync"/> returns empty <c>Items</c> with the real <c>TotalCount</c> and the requested <c>Page</c> and <c>PageSize</c>.</description></item>
+/// <item><description>Save without expected version: <see cref="SaveAsync"/> with a <see langword="null"/> <c>expectedVersion</c> on an existing path throws <see cref="ContentConflictException"/>.</description></item>
+/// <item><description><see cref="ContentItem.Version"/> on save: <c>item.Version</c> and <c>expectedVersion</c> must be equal (both <see langword="null"/> for a new item); otherwise <see cref="SaveAsync"/> throws <see cref="ArgumentException"/>. This check comes before the existence and conflict checks.</description></item>
+/// <item><description>Collection and path: the contract does not constrain the relation between <see cref="ContentItem.Collection"/> and the first path segment; a store does not check it.</description></item>
+/// </list>
+/// </remarks>
 public interface IContentStore
 {
     /// <summary>Gets an item.</summary>
@@ -20,7 +32,8 @@ public interface IContentStore
     /// <param name="expectedVersion">The version the caller last read, or <see langword="null"/> for a new item.</param>
     /// <param name="ct">The cancellation token.</param>
     /// <returns>The saved item with its new version.</returns>
-    /// <exception cref="ContentConflictException">The stored version differs from <paramref name="expectedVersion"/>.</exception>
+    /// <exception cref="ArgumentException"><c>item.Version</c> differs from <paramref name="expectedVersion"/>.</exception>
+    /// <exception cref="ContentConflictException">The stored version differs from <paramref name="expectedVersion"/>, or the path exists and <paramref name="expectedVersion"/> is <see langword="null"/>.</exception>
     /// <exception cref="ContentNotFoundException">The item to update does not exist.</exception>
     ValueTask<ContentItem> SaveAsync(ContentItem item, ContentVersion? expectedVersion, CancellationToken ct);
 
