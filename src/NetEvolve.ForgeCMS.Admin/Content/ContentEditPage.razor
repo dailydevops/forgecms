@@ -15,7 +15,28 @@
 }
 else
 {
-    <h1>@L[IsNew ? "NewTitle" : "EditTitle", _definition.Name]</h1>
+    @if (_conflict)
+    {
+        <ConflictDialog AllowOverwrite="_conflictAllowsOverwrite" OnReload="ReloadAsync" OnOverwrite="OverwriteAsync" />
+    }
+    @if (_pendingUrl is not null)
+    {
+        <ModalDialog LabelledBy="discard-text" DescribedBy="discard-text" OnCancel="Stay">
+            <p id="discard-text">@L["DiscardText"]</p>
+            <button type="button" @ref="_stay" @onclick="Stay">@L["Stay"]</button>
+            <button type="button" @onclick="Discard">@L["Discard"]</button>
+        </ModalDialog>
+    }
+    @if (_confirmDelete)
+    {
+        <ModalDialog LabelledBy="delete-text" DescribedBy="delete-text" OnCancel="CancelDelete">
+            <p id="delete-text">@L["DeleteText"]</p>
+            <button type="button" @ref="_cancelDelete" @onclick="CancelDelete">@L["Cancel"]</button>
+            <button type="button" @onclick="DeleteAsync">@L["DeleteNow"]</button>
+        </ModalDialog>
+    }
+    <div inert="@AnyDialog">
+    <h1 @ref="_heading" tabindex="-1">@L[IsNew ? "NewTitle" : "EditTitle", _definition.Name]</h1>
     @if (_error is not null)
     {
         <p role="alert">@L[_error]</p>
@@ -23,18 +44,6 @@ else
     @if (_status is not null)
     {
         <p role="status">@L[_status]</p>
-    }
-    @if (_conflict)
-    {
-        <ConflictDialog AllowOverwrite="_conflictAllowsOverwrite" OnReload="ReloadAsync" OnOverwrite="OverwriteAsync" />
-    }
-    @if (_pendingUrl is not null)
-    {
-        <div role="alertdialog" aria-modal="true" aria-labelledby="discard-text">
-            <p id="discard-text">@L["DiscardText"]</p>
-            <button type="button" @ref="_stay" @onclick="Stay">@L["Stay"]</button>
-            <button type="button" @onclick="Discard">@L["Discard"]</button>
-        </div>
     }
     <form @onsubmit="SaveAsync">
         <div>
@@ -68,22 +77,15 @@ else
             <label for="body">@L["Body"]</label>
             <textarea id="body" rows="20" @oninput="OnBody">@_body</textarea>
         </div>
-        <button type="submit">@L["Save"]</button>
+        <button type="submit" @ref="_save">@L["Save"]</button>
         @if (!IsNew)
         {
-            <button type="button" @onclick="AskDelete">@L["Delete"]</button>
+            <button type="button" @ref="_delete" @onclick="AskDelete">@L["Delete"]</button>
         }
     </form>
-    @if (_confirmDelete)
-    {
-        <div role="alertdialog" aria-modal="true" aria-labelledby="delete-text">
-            <p id="delete-text">@L["DeleteText"]</p>
-            <button type="button" @ref="_cancelDelete" @onclick="CancelDelete">@L["Cancel"]</button>
-            <button type="button" @onclick="DeleteAsync">@L["DeleteNow"]</button>
-        </div>
-    }
     <h2 id="preview-title">@L["Preview"]</h2>
     <iframe sandbox title="@L["Preview"]" aria-labelledby="preview-title" srcdoc="@_previewHtml"></iframe>
+    </div>
 }
 
 @code {
@@ -105,10 +107,13 @@ else
     private bool _conflictAllowsOverwrite = true;
     private bool _confirmDelete;
     private string? _pendingUrl;
-    private bool _focusStay;
-    private bool _focusCancel;
+    private Func<ElementReference>? _focus;
+    private Func<ElementReference>? _conflictOpener;
     private ElementReference _stay;
     private ElementReference _cancelDelete;
+    private ElementReference _heading;
+    private ElementReference _save;
+    private ElementReference _delete;
     private CancellationTokenSource? _previewCts;
     private string? _loadedKey;
 
@@ -124,6 +129,8 @@ else
     private bool IsNew => Path is null;
 
     private (string, string, DateTime?, bool, string, string) Current => (_title, _slug, _date, _draft, _permalink, _body);
+
+    private bool AnyDialog => _conflict || _confirmDelete || _pendingUrl is not null;
 
     private bool IsDirty => Current != _snapshot;
 
@@ -283,6 +290,7 @@ else
         {
             _conflictAllowsOverwrite = true;
             _conflict = true;
+            _conflictOpener = () => _save;
         }
         catch (ContentNotFoundException)
         {
@@ -315,7 +323,7 @@ else
         var item = Build(_loaded, _loaded!.Path) with { Version = expected };
         _loaded = await Mediator.SendAsync<SaveContent, ContentItem>(new SaveContent(item, expected), default);
         _snapshot = Current;
-        _conflict = false;
+        CloseConflict();
         _status = "Saved";
     }
 
@@ -339,7 +347,16 @@ else
 
         Populate(stored);
         _previewHtml = await Renderer.RenderAsync(_body, default);
-        _conflict = false;
+        CloseConflict();
+    }
+
+    private void CloseConflict()
+    {
+        if (_conflict)
+        {
+            _conflict = false;
+            _focus = _conflictOpener;
+        }
     }
 
     private async Task OverwriteAsync()
@@ -369,14 +386,19 @@ else
     private void AskDelete()
     {
         _confirmDelete = true;
-        _focusCancel = true;
+        _focus = () => _cancelDelete;
     }
 
-    private void CancelDelete() => _confirmDelete = false;
+    private void CancelDelete()
+    {
+        _confirmDelete = false;
+        _focus = () => _delete;
+    }
 
     private async Task DeleteAsync()
     {
         _confirmDelete = false;
+        _focus = null;
         try
         {
             await Mediator.SendAsync(new DeleteContent(_loaded!.Path, _loaded.Version!.Value), default);
@@ -387,6 +409,7 @@ else
         {
             _conflictAllowsOverwrite = false;
             _conflict = true;
+            _conflictOpener = () => _delete;
         }
         catch (ContentNotFoundException)
         {
@@ -400,13 +423,18 @@ else
         {
             context.PreventNavigation();
             _pendingUrl = context.TargetLocation;
-            _focusStay = true;
+            _focus = () => _stay;
         }
 
         return Task.CompletedTask;
     }
 
-    private void Stay() => _pendingUrl = null;
+    // ponytail: the control that triggered the navigation is unknown without script; focus moves to the page heading.
+    private void Stay()
+    {
+        _pendingUrl = null;
+        _focus = () => _heading;
+    }
 
     private void Discard()
     {
@@ -418,16 +446,10 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_focusStay)
+        if (_focus is { } target)
         {
-            _focusStay = false;
-            await _stay.FocusAsync();
-        }
-
-        if (_focusCancel)
-        {
-            _focusCancel = false;
-            await _cancelDelete.FocusAsync();
+            _focus = null;
+            await target().FocusAsync();
         }
     }
 

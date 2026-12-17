@@ -1,6 +1,6 @@
 @inject IStringLocalizer<ContentResources> L
 
-<div role="alertdialog" aria-modal="true" aria-labelledby="conflict-title" aria-describedby="conflict-text">
+<ModalDialog LabelledBy="conflict-title" DescribedBy="conflict-text" OnCancel="Cancel">
     <h2 id="conflict-title">@L["ConflictTitle"]</h2>
     <p id="conflict-text">@L[_confirming ? "ConflictOverwriteConfirm" : "ConflictText"]</p>
     @if (_confirming)
@@ -16,7 +16,7 @@
             <button type="button" @onclick="Confirm">@L["ConflictOverwrite"]</button>
         }
     }
-</div>
+</ModalDialog>
 
 @code {
     private ElementReference _first;
@@ -36,6 +36,14 @@
     {
         _confirming = true;
         _focus = true;
+    }
+
+    private void Cancel()
+    {
+        if (_confirming)
+        {
+            Back();
+        }
     }
 
     private void Back()
