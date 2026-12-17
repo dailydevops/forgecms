@@ -309,21 +309,28 @@ public class ContentIndexBuilderTests
     }
 
     [Test]
-    public async Task Slug_Collision_ThrowsNamingBothFiles()
+    public async Task Slug_Collision_LeavesRouteOutAndWarnsNamingBothFiles()
     {
-        var ex = Assert.Throws<ContentIndexException>(() =>
-            Build(Posts, F("2027/2027-01-15-same.md"), F("2028/same.md"))
-        );
+        var r = Build(Posts, F("2027/2027-01-15-same.md"), F("2028/same.md"), F("other.md"));
 
-        _ = await Assert.That(ex.Files).IsEquivalentTo(["2027/2027-01-15-same.md", "2028/same.md"]);
-        _ = await Assert.That(ex.Message).Contains("2027/2027-01-15-same.md").And.Contains("2028/same.md");
+        _ = await Assert.That(Routes(r)).IsEquivalentTo(["/posts", "/posts/other"]);
+        var warning = await Assert.That(r.Warnings).HasSingleItem();
+        _ = await Assert.That(warning!.Code).IsEqualTo(LookupWarning.DuplicateRoute);
+        _ = await Assert
+            .That(warning.Message)
+            .Contains("/posts/same")
+            .And.Contains("2027/2027-01-15-same.md")
+            .And.Contains("2028/same.md");
+        _ = await Assert.That(warning.Path).IsEqualTo("2027/2027-01-15-same.md");
     }
 
     [Test]
-    public async Task Slug_IndexMdAndPlainMdCollide_Throws()
+    public async Task Slug_IndexMdAndPlainMdCollide_LeavesRouteOutAndKeepsAssetsOut()
     {
-        _ = Assert.Throws<ContentIndexException>(() => Build(Posts, F("a/index.md"), F("a.md")));
-        await Task.CompletedTask;
+        var r = Build(Posts, F("a/index.md"), F("a.md"), new LookupFile("a/x.png"));
+
+        _ = await Assert.That(Routes(r)).IsEmpty();
+        _ = await Assert.That(r.Warnings.Single().Code).IsEqualTo(LookupWarning.DuplicateRoute);
     }
 
     [Test]
@@ -382,15 +389,5 @@ public class ContentIndexBuilderTests
         _ = Assert.Throws<ArgumentNullException>(() => ContentIndexBuilder.Build(null!, []));
         _ = Assert.Throws<ArgumentNullException>(() => ContentIndexBuilder.Build(Pages(), null!));
         await Task.CompletedTask;
-    }
-
-    [Test]
-    public async Task Exception_StandardConstructors()
-    {
-        _ = await Assert.That(new ContentIndexException().Files).IsEmpty();
-        _ = await Assert.That(new ContentIndexException("m").Message).IsEqualTo("m");
-        _ = await Assert
-            .That(new ContentIndexException("m", new InvalidOperationException()).InnerException)
-            .IsNotNull();
     }
 }

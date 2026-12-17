@@ -235,7 +235,7 @@ internal sealed class ContentIndex
         }
     }
 
-    // Files without a title get the default title of the page lookup; its warnings are reported too.
+    // Files without a title get the default title of the page lookup; its warnings (collisions included) are reported too.
     private static Dictionary<string, string> DefaultTitles(
         CollectionDefinition collection,
         ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)> parsed,
@@ -243,25 +243,17 @@ internal sealed class ContentIndex
     )
     {
         var prefix = collection.Folder + "/";
-        try
+        var result = ContentIndexBuilder.Build(
+            collection,
+            parsed.Select(p => new LookupFile(p.Key[prefix.Length..], p.Value.Document.Values))
+        );
+        foreach (var warning in result.Warnings)
         {
-            var result = ContentIndexBuilder.Build(
-                collection,
-                parsed.Select(p => new LookupFile(p.Key[prefix.Length..], p.Value.Document.Values))
-            );
-            foreach (var warning in result.Warnings)
-            {
-                diagnostics.Add(new(warning.Code, warning.Message, prefix + warning.Path));
-            }
+            diagnostics.Add(new(warning.Code, warning.Message, prefix + warning.Path));
+        }
 
-            return result
-                .Entries.Where(e => e.Kind != LookupEntryKind.PageAsset)
-                .ToDictionary(e => e.Path.Value, e => e.Title, StringComparer.Ordinal);
-        }
-        catch (ContentIndexException ex)
-        {
-            diagnostics.Add(new(ContentDiagnostic.DuplicateRoute, ex.Message, prefix + ex.Files[0]));
-            return [];
-        }
+        return result
+            .Entries.Where(e => e.Kind != LookupEntryKind.PageAsset)
+            .ToDictionary(e => e.Path.Value, e => e.Title, StringComparer.Ordinal);
     }
 }

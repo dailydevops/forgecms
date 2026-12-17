@@ -20,10 +20,10 @@ public static partial class ContentIndexBuilder
     /// <summary>Builds the route table of a collection.</summary>
     /// <param name="collection">The collection definition.</param>
     /// <param name="files">The files below the collection folder, with already parsed front matter.</param>
-    /// <returns>The route table and the warnings for ignored files.</returns>
-    /// <exception cref="ContentIndexException">
-    /// Two pages of a <c>{slug}</c> collection resolve to the same URL; the exception names both files.
-    /// </exception>
+    /// <returns>
+    /// The route table and the warnings for ignored files. A URL that several pages of a <c>{slug}</c> collection
+    /// claim is left out of the table and reported as <see cref="LookupWarning.DuplicateRoute"/>.
+    /// </returns>
     public static ContentIndexResult Build(CollectionDefinition collection, IEnumerable<LookupFile> files)
     {
         ArgumentNullException.ThrowIfNull(collection);
@@ -92,10 +92,16 @@ public static partial class ContentIndexBuilder
                 .ToList();
             if (isSlug && ordered.Count > 1)
             {
-                throw new ContentIndexException(
-                    group.Key,
-                    [.. ordered.Select(f => f.RelativePath).Order(StringComparer.Ordinal)]
+                // The route is claimed more than once: none of the files serves it.
+                var files = ordered.Select(f => f.RelativePath).Order(StringComparer.Ordinal).ToList();
+                warnings.Add(
+                    new(
+                        LookupWarning.DuplicateRoute,
+                        $"Route '{group.Key}' is claimed by several files and is not served: {string.Join(", ", files)}.",
+                        files[0]
+                    )
                 );
+                continue;
             }
 
             var winner = ordered[0];
