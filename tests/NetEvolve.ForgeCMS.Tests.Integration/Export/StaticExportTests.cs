@@ -1,7 +1,12 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Export;
 
 using System.Text;
+using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Export;
+using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
 public class StaticExportTests
@@ -222,5 +227,340 @@ public class StaticExportTests
         _ = await Assert
             .That(() => host.ExportAsync(cancellationToken: canceled.Token))
             .Throws<OperationCanceledException>();
+    }
+
+    private static string AllFiles(string root) =>
+        string.Join('\n', Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
+
+    [Test]
+    public async Task Export_PageLargerThanTheLimit_IsFailedNotWrittenAndTheRestContinues(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, _) =>
+            s.AddScoped<IPageRenderer>(sp => new WrappedRenderer(ActivatorUtilities.CreateInstance<PageRenderer>(sp))
+            {
+                Override = t =>
+                    t is ContentTarget { Route.Path.Value: "pages/about.md" }
+                        ? new byte[StaticExporter.MaxFileBytes + 1]
+                        : null,
+            })
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Failed).Contains("/about");
+        _ = await Assert.That(result.Exported).DoesNotContain("/about");
+        _ = await Assert.That(File.Exists(Path.Combine(host.Output, "about", "index.html"))).IsFalse();
+        _ = await Assert.That(Directory.EnumerateFiles(host.Output, "*.tmp", SearchOption.AllDirectories)).IsEmpty();
+        _ = await Assert.That(result.Exported).Contains("/posts/post-1");
+    }
+
+    [Test]
+    public async Task Export_PageAtTheLimit_IsWritten(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, _) =>
+            s.AddScoped<IPageRenderer>(sp => new WrappedRenderer(ActivatorUtilities.CreateInstance<PageRenderer>(sp))
+            {
+                Override = t =>
+                    t is ContentTarget { Route.Path.Value: "pages/about.md" }
+                        ? new byte[StaticExporter.MaxFileBytes]
+                        : null,
+            })
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Exported).Contains("/about");
+        _ = await Assert
+            .That(new FileInfo(Path.Combine(host.Output, "about", "index.html")).Length)
+            .IsEqualTo(StaticExporter.MaxFileBytes);
+    }
+
+    [Test]
+    public async Task Export_ItemOwningAPagingAddress_WinsAndTheOverviewPageIsSkipped(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var pages = new List<SeedPage>(StandardSite.Pages())
+        {
+            new("pages/owner.md", "Owner of page two", "x", StandardSite.Meta(("permalink", "/posts/page/2"))),
+        };
+        await using var host = await ExportHost.StartStandardAsync(pages: pages, cancellationToken: ct);
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Skipped).Contains("/posts/page/2");
+        _ = await Assert.That(result.Exported.Count(e => e == "/posts/page/2")).IsEqualTo(1);
+        _ = await Assert
+            .That(await File.ReadAllTextAsync(Path.Combine(host.Output, "posts", "page", "2", "index.html"), ct))
+            .Contains("Owner of page two");
+        _ = await Assert.That(result.Exported).Contains("/posts/page/3");
+        _ = await Assert.That(result.Failed).IsEmpty();
+        _ = await Assert
+            .That(host.Warnings.Any(w => w.Contains("a content item owns this address", StringComparison.Ordinal)))
+            .IsTrue();
+    }
+
+    [Test]
+    public async Task Export_StoreFailureForOneCollection_IsFailedAndTheOtherCollectionContinues(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, p) =>
+            s.AddSingleton<IContentStore>(
+                new WrappedStore(p.Store)
+                {
+                    BeforeQuery = q =>
+                    {
+                        if (q.Collection == "posts" && q.Folder is null)
+                        {
+                            throw new InvalidOperationException("store down");
+                        }
+                    },
+                }
+            )
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Failed).Contains("posts");
+        _ = await Assert.That(result.Exported).Contains("/about");
+        _ = await Assert.That(result.Exported).DoesNotContain("/posts/post-1");
+        _ = await Assert.That(Directory.Exists(Path.Combine(host.Output, "posts", "post-1"))).IsFalse();
+        // The overview of the failed collection is still attempted.
+        _ = await Assert.That(result.Exported).Contains("/posts");
+        _ = await Assert
+            .That(host.Warnings.Any(w => w.Contains("Export of 'posts' failed", StringComparison.Ordinal)))
+            .IsTrue();
+    }
+
+    [Test]
+    public async Task Export_StoreFailureInTheOverviewQuery_IsFailedAndNothingIsWrittenForIt(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, p) =>
+            s.AddSingleton<IContentStore>(
+                new WrappedStore(p.Store)
+                {
+                    BeforeQuery = q =>
+                    {
+                        if (q.Folder is not null)
+                        {
+                            throw new IOException("overview query failed");
+                        }
+                    },
+                }
+            )
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Failed).Contains("posts");
+        _ = await Assert.That(File.Exists(Path.Combine(host.Output, "posts", "index.html"))).IsFalse();
+        _ = await Assert.That(result.Exported).Contains("/posts/post-1");
+    }
+
+    [Test]
+    public async Task Export_IndexFailureForOneItem_IsFailedWithASanitizedNameAndTheRestContinues(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var evil = "pages/evil\r\nFORGED\u001b[31m.md";
+        var pages = new List<SeedPage>(StandardSite.Pages()) { new(evil, "Evil", "x") };
+        await using var host = await ExportHost.StartStandardAsync(
+            pages: pages,
+            cancellationToken: ct,
+            configureServices: (s, p) =>
+                s.AddSingleton<IContentRouteIndex>(
+                    new WrappedIndex(p.Index)
+                    {
+                        BeforeAddress = path =>
+                        {
+                            if (path.Value.StartsWith("pages/evil", StringComparison.Ordinal))
+                            {
+                                throw new InvalidOperationException("index down");
+                            }
+                        },
+                    }
+                )
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Failed).HasSingleItem();
+        var name = result.Failed[0];
+        _ = await Assert.That(name.Any(char.IsControl)).IsFalse();
+        _ = await Assert.That(name).Contains("pages/evil");
+        _ = await Assert.That(result.Exported).Contains("/about");
+        var warnings = host.Warnings.Where(w => w.Contains("evil", StringComparison.Ordinal)).ToList();
+        _ = await Assert.That(warnings).IsNotEmpty();
+        _ = await Assert.That(warnings.Any(w => w.Any(char.IsControl))).IsFalse();
+    }
+
+    [Test]
+    public async Task Export_OverviewIndexFailure_IsFailedAndTheRestContinues(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, p) =>
+            s.AddSingleton<IContentRouteIndex>(
+                new WrappedIndex(p.Index)
+                {
+                    BeforeResolve = address =>
+                    {
+                        if (address == "/posts")
+                        {
+                            throw new InvalidOperationException("index down");
+                        }
+                    },
+                }
+            )
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Failed).Contains("posts");
+        _ = await Assert.That(File.Exists(Path.Combine(host.Output, "posts", "index.html"))).IsFalse();
+        _ = await Assert.That(result.Exported).Contains("/about");
+    }
+
+    [Test]
+    public async Task Export_RendererFailureForOnePage_IsFailedWithoutAFileAndTheRestContinues(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, _) =>
+            s.AddScoped<IPageRenderer>(sp => new WrappedRenderer(ActivatorUtilities.CreateInstance<PageRenderer>(sp))
+            {
+                Override = t =>
+                    t is ContentTarget { Route.Path.Value: "pages/about.md" }
+                        ? throw new ContentNotFoundException(new ContentPath("pages/about.md"))
+                        : null,
+            })
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Failed).Contains("/about");
+        _ = await Assert.That(File.Exists(Path.Combine(host.Output, "about", "index.html"))).IsFalse();
+        _ = await Assert.That(result.Exported).Contains("/posts/post-1");
+    }
+
+    [Test]
+    public async Task Export_OperationCanceledWithoutACanceledToken_IsFailedNotPropagated(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, p) =>
+            s.AddSingleton<IContentStore>(
+                new WrappedStore(p.Store)
+                {
+                    BeforeQuery = q =>
+                    {
+                        if (q.Collection == "posts" && q.Folder is null)
+                        {
+                            throw new OperationCanceledException("a timeout of the store, not of the caller");
+                        }
+                    },
+                }
+            )
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Failed).Contains("posts");
+        _ = await Assert.That(result.Exported).Contains("/about");
+    }
+
+    [Test]
+    public async Task Export_CanceledWhileRunning_StopsAndPropagates(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, p) =>
+            s.AddSingleton<IContentStore>(
+                new WrappedStore(p.Store)
+                {
+                    BeforeQuery = q =>
+                    {
+                        if (q.Collection == "posts")
+                        {
+                            cts.Cancel();
+                            cts.Token.ThrowIfCancellationRequested();
+                        }
+                    },
+                }
+            )
+        );
+
+        _ = await Assert
+            .That(() => host.ExportAsync(cancellationToken: cts.Token))
+            .Throws<OperationCanceledException>();
+
+        _ = await Assert.That(AllFiles(host.Output)).DoesNotContain("posts");
+    }
+
+    [Test]
+    public async Task Export_StoreWithMoreThanOnePageOfItems_ReadsEveryPageAndStopsOnAnEmptyOne(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var seen = new List<int>();
+        await using var host = await ExportHost.StartStandardAsync(cancellationToken: ct, configureServices: (s, p) =>
+            s.AddSingleton<IContentStore>(
+                new WrappedStore(p.Store)
+                {
+                    OnQuery = (q, r) =>
+                    {
+                        if (q.Collection != "pages" || q.Folder is not null)
+                        {
+                            return null;
+                        }
+
+                        seen.Add(q.Page);
+                        // Claims far more items than exist; page 2 has none.
+                        return new PagedResult<ContentItem>(
+                            q.Page == 1 ? r.Items : [],
+                            CollectionDefinition.MaxPageSize * 3,
+                            q.Page,
+                            q.PageSize
+                        );
+                    },
+                }
+            )
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(seen).IsEquivalentTo([1, 2]);
+        _ = await Assert.That(result.Exported.Count(e => e == "/about")).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Export_ContentRootBehindASymbolicLinkedAncestor_IsRefusedAndNothingIsWritten(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var content = Path.Combine(Path.GetTempPath(), "forgecms-export-content-" + Guid.NewGuid().ToString("N"));
+        _ = Directory.CreateDirectory(content);
+        try
+        {
+            await using var host = await ExportHost.StartStandardAsync(
+                configuration: new Dictionary<string, string?> { ["ForgeCms:ContentRoot"] = content },
+                cancellationToken: ct
+            );
+            var link = Path.Combine(host.Work, "link");
+            _ = Directory.CreateSymbolicLink(link, content);
+
+            // The output lies inside the content root only through the linked ancestor.
+            _ = await Assert
+                .That(() =>
+                    host.ExportAsync(overwrite: true, directory: Path.Combine(link, "site"), cancellationToken: ct)
+                )
+                .Throws<ArgumentException>();
+            // The content root itself, reached through the link, is refused as well.
+            _ = await Assert
+                .That(() => host.ExportAsync(overwrite: true, directory: link, cancellationToken: ct))
+                .Throws<ArgumentException>();
+
+            _ = await Assert.That(Directory.GetFileSystemEntries(content)).IsEmpty();
+        }
+        finally
+        {
+            Directory.Delete(content, true);
+        }
     }
 }

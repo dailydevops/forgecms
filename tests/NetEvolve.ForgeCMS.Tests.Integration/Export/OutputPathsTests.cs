@@ -50,4 +50,30 @@ public class OutputPathsTests
             .IsEqualTo(Path.Combine(Root, "posts", "page", "2", "index.html"));
         _ = await Assert.That(OutputPaths.FilePath(Root, "/connect")).IsNotNull();
     }
+
+    [Test]
+    public async Task RealPath_SymbolicLinkedAncestor_IsReplacedByItsTarget()
+    {
+        var work = Path.Combine(Path.GetTempPath(), "forgecms-realpath-" + Guid.NewGuid().ToString("N"));
+        var real = Path.Combine(work, "real");
+        _ = Directory.CreateDirectory(real);
+        try
+        {
+            var link = Path.Combine(work, "link");
+            _ = Directory.CreateSymbolicLink(link, real);
+            var below = Path.Combine(link, "not", "yet", "there");
+
+            var resolved = OutputPaths.RealPath(below);
+
+            _ = await Assert.That(resolved).IsEqualTo(Path.Combine(OutputPaths.RealPath(real), "not", "yet", "there"));
+            _ = await Assert.That(OutputPaths.IsSameOrBelow(resolved, OutputPaths.RealPath(real))).IsTrue();
+            _ = await Assert
+                .That(OutputPaths.RealPath(Path.Combine(work, "real")))
+                .IsEqualTo(OutputPaths.RealPath(real));
+        }
+        finally
+        {
+            Directory.Delete(work, true);
+        }
+    }
 }

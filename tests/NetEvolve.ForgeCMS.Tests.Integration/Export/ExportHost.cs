@@ -37,6 +37,7 @@ internal sealed class ExportHost : IAsyncDisposable
         IReadOnlyList<CollectionDefinition> collections,
         IReadOnlyList<SeedPage> pages,
         IReadOnlyDictionary<string, string?>? configuration = null,
+        Action<IServiceCollection, RoutingHostParts>? configureServices = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -62,6 +63,7 @@ internal sealed class ExportHost : IAsyncDisposable
             .AddSingleton<ISiteConfigurationProvider>(parts.Configuration)
             .AddSingleton(parts.Counter);
         _ = builder.Services.AddForgeCms().AddForgeCmsTheme<TestTheme>();
+        configureServices?.Invoke(builder.Services, parts);
 
         var work = Path.Combine(Path.GetTempPath(), "forgecms-export-" + Guid.NewGuid().ToString("N"));
         _ = Directory.CreateDirectory(work);
@@ -72,8 +74,16 @@ internal sealed class ExportHost : IAsyncDisposable
         PagingStyle style = PagingStyle.Path,
         IReadOnlyList<SeedPage>? pages = null,
         IReadOnlyDictionary<string, string?>? configuration = null,
+        Action<IServiceCollection, RoutingHostParts>? configureServices = null,
         CancellationToken cancellationToken = default
-    ) => StartAsync(StandardSite.Collections(style), pages ?? StandardSite.Pages(), configuration, cancellationToken);
+    ) =>
+        StartAsync(
+            StandardSite.Collections(style),
+            pages ?? StandardSite.Pages(),
+            configuration,
+            configureServices,
+            cancellationToken
+        );
 
     internal async Task<NetEvolve.ForgeCMS.Export.ExportResult> ExportAsync(
         bool overwrite = false,
