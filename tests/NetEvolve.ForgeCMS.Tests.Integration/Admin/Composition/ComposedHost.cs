@@ -18,17 +18,6 @@ using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
 using NetEvolve.ForgeCMS.Theming;
 
-/// <summary>The call orders a host author can write for <c>UseRouting</c>, <c>MapForgeCms</c> and <c>MapForgeCmsAdmin</c>.</summary>
-public enum CompositionOrder
-{
-    AdminThenCms,
-    CmsThenAdmin,
-    UseRoutingAdminCms,
-    UseRoutingCmsAdmin,
-    AdminUseRoutingCms,
-    CmsUseRoutingAdmin,
-}
-
 /// <summary>One host with the CMS fallback route and the admin, composed in the given order.</summary>
 internal static class ComposedHost
 {
