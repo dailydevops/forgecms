@@ -19,7 +19,7 @@ Edit this file while the sample runs and the browser reloads.
 
 - The name has letters, digits and `-` only. Attributes are written like generic attributes: `{kind="tip"}`.
 - Containers can be nested. A page may use at most 8 nesting levels and 256 directives. Beyond that the rest is rendered as text and the diagnostics report `DirectiveLimit`.
-- A directive name that is not registered is rendered as plain text (the opening and closing fence are shown) and reported once per page as `UnknownDirective`. Nothing else on the page is affected.
+- A directive name that is not registered in the host is not an error at start: it is rendered as plain text (the opening and closing fence are shown) and reported once per page as `UnknownDirective`. Nothing else on the page is affected.
 - The markup the renderer uses internally (`<forge-directive>`) is reserved. Text that looks like it, written by hand, has no effect and is shown as text.
 
 ## Built-in directive: `note`
@@ -65,7 +65,15 @@ builder
     .ReplaceTemplate<AlertDirective, AlertComponent>();
 ```
 
-The slot needs a component. A directive whose slot has no registered component fails when a page that uses it is rendered: the page answers `500`. (The startup check for missing components covers only the slots that ForgeCMS defines itself.)
+Every registered directive needs a component for its slot. The order of the calls does not matter: `ReplaceTemplate` may come before `AddDirective`, and a later `ReplaceTemplate` for the same slot replaces an earlier one.
+
+If a directive has no component, the host does not start. The check runs when the host starts and covers every registered directive, not only the slots ForgeCMS defines itself. One message lists all affected directives with their slots (the example is the output of a host that registered `alert` and `stamp` without components):
+
+```text
+Microsoft.Extensions.Options.OptionsValidationException: No component is registered for the slot of the directives: 'alert' (slot AlertDirective), 'stamp' (slot StampDirective). A directive type passed to AddDirective must be a slot class deriving from ForgeDirective<TModel>, and a component inheriting it must be registered with ReplaceTemplate<TSlot, TComponent>().
+```
+
+The same happens when the type passed to `AddDirective` is a component and not a slot class. When slots of the theme are missing as well, the message has a second sentence for them (`No component is registered for the slots: ...`); both are reported together.
 
 Rules for the registration:
 

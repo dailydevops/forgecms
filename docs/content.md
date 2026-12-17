@@ -86,7 +86,7 @@ An overview lists the pages of a folder. Overviews are generated; you do not nee
 - For a `{path}` collection, every folder that contains a published page has an overview at its address, up to the collection root. It lists the pages directly in the folder plus the `index.md` page of each folder one level below.
 - For a `{slug}` collection, the root is the only overview and lists every page of the collection.
 - An `_index.md` in the folder gives the overview its title (front matter `title`) and an introduction (its Markdown body, shown above the list). Without it the title is derived from the folder name (`getting-started` becomes `Getting started`; for the collection root the collection name is used as written).
-- Draft pages are not listed and do not create an overview. A page that has no public address (for example because of a [conflict](#conflicts)) is left out of the list but still takes a place in the page count, so a list page can be shorter than `pageSize`.
+- Only publicly listed items are listed: a page that is not a draft and has a public address. Draft pages (their own `draft` flag or a `cascade` from a section above; a page that sets `draft: false` itself is listed) and pages without a public address (for example because of a [conflict](#conflicts)) are left out and do not create an overview. A section file (`_index.md`) is never an item. A page with a permalink is listed.
 - The overview is rendered with the `PostList` slot and each entry with the `PostCard` slot. The card shows the title, the date and the `summary` front matter value.
 
 ### `listed`: links to overviews
@@ -97,12 +97,16 @@ An overview lists the pages of a folder. Overviews are generated; you do not nee
 
 Overviews are always paged. The page size is `pageSize` (default 20, maximum 100) and the order is `sort` (default `order asc`).
 
+Only publicly listed items count (see [Sections and overviews](#sections-and-overviews)). Items that are hidden, by a draft flag, a cascade or a conflict, take no place on a page and are not part of the page count: every page except the last shows `pageSize` entries, there is no empty page, and the page count and the pager links do not reveal that hidden items exist. The [static export](static-export.md) writes exactly the overview pages the site serves.
+
+The route index decides what is listed, not the core: it returns the paths of the listed items of one page and the number of listed items over all pages (`IContentRouteIndex.GetListedItemsAsync`). The core loads only the items of the requested page. After a concurrent change (an item deleted or hidden while the index has not caught up) a page can be shorter than `pageSize` until the next index build; the total is the one the index gave.
+
 | `paging` | Page 2 of `/posts/` | Notes |
 | --- | --- | --- |
 | `path` (default) | `/posts/page/2` | The word `page` is `pagingSegment`. |
 | `query` | `/posts/?page=2` | Only the parameter name `page`. |
 
-Page 1 is the overview address itself; `/posts/page/1` and `?page=1` answer `301` to it. A page number that is zero, has a leading zero or sign, is not a number, or lies beyond the last page answers `404`. The pager links use `rel="prev"` and `rel="next"`.
+Page 1 is the overview address itself; `/posts/page/1` and `?page=1` answer `301` to it. A page number that is zero, has a leading zero or sign, is not a number, or lies beyond the last page (counted over the listed items only) answers `404`. The pager links use `rel="prev"` and `rel="next"`.
 
 ## Front matter
 

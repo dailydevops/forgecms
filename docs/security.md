@@ -37,7 +37,7 @@ Anyone who the preview authorizer permits can read unpublished content. If you r
 - The policy has no nonce and no `'unsafe-inline'`. The default theme needs neither: its stylesheet and scripts are files of the site.
 - A host can only **add** sources through `SecurityHeaderOptions`; it cannot replace the policy. `DefaultSources`, `ScriptSources`, `StyleSources`, `ImageSources` and `FormActionSources` extend the directives of the same name. `FontSources`, `ConnectSources`, `MediaSources` and `FrameSources` create their directive (`'self'` plus your sources) only when you add an entry.
 - A source that is empty or contains white space, a control character, `;` or `,` is ignored with a warning, so a value never adds a directive. A source such as `'unsafe-inline'` is a legal source and is accepted: that is your decision.
-- A header that is already on the response is kept and a warning is logged. The admin pages of Blazor already carry `Content-Security-Policy: frame-ancestors 'self'`, so the admin pages are served with that value and not with the policy above.
+- A header that is already on the response is kept and a warning is logged. This is the rule for a header your host sets. The admin does not set one with the middleware present: it disables Blazor's own `frame-ancestors 'self'` header, so the policy above applies to the admin responses as well. Call `UseForgeCmsSecurityHeaders()` in every host that maps the admin; without it the admin sends only `Content-Security-Policy: frame-ancestors 'none'`, see [Admin](admin.md#response-headers-of-the-admin-pages).
 
 ## Raw HTML in Markdown
 

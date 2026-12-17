@@ -100,7 +100,7 @@ app.MapForgeCms();
 app.Run();
 ```
 
-Replace the placeholder cookie scheme with a real sign-in before any editor uses the host. The sample's development sign-in is not a template for production; see [Security](docs/security.md).
+Keep `UseForgeCmsSecurityHeaders()` in every host that maps the admin: it gives the admin responses the full Content Security Policy (see [Admin](docs/admin.md#response-headers-of-the-admin-pages)). Replace the placeholder cookie scheme with a real sign-in before any editor uses the host. The sample's development sign-in is not a template for production; see [Security](docs/security.md).
 
 Both host examples were compiled against the current code; see [Host API and options](docs/host-api.md) for every option, the order of the middleware and the other registration methods.
 

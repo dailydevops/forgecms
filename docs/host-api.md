@@ -45,7 +45,7 @@ app.Run();
 
 The order matters in these places:
 
-- `UseForgeCmsSecurityHeaders()` first, so every response carries the headers.
+- `UseForgeCmsSecurityHeaders()` first, so every response carries the headers. A host that maps the admin should always call it, see [Admin](admin.md#response-headers-of-the-admin-pages).
 - `UseAuthentication()` before `MapForgeCms()`: the core never authenticates, challenges or writes cookies, and the draft preview reads the signed-in user from `HttpContext.User`.
 - `UseForgeCmsCompression()` after authentication and before `MapForgeCms()`.
 - `MapStaticAssets()` serves the fingerprinted files of the theme. Without it the pages still render, with plain (unfingerprinted) asset addresses.
@@ -163,7 +163,7 @@ These contracts are in `NetEvolve.ForgeCMS.Abstractions` and are documented with
 | --- | --- |
 | `IContentStore` | Read, query, save and delete content items. |
 | `IAssetStore` | Read, list, save and delete assets. |
-| `IContentRouteIndex` | Resolve an address to content and back. |
+| `IContentRouteIndex` | Resolve an address to content and back, and list the publicly listed items of an overview page. An implementation (a store of your own) must implement `GetListedItemsAsync(collection, folder, sort, page, pageSize, ct)`: it returns the paths of one page in the requested order and the number of listed items over all pages. It owns the visibility rules (a draft, a duplicate route or a page without a public address is not listed). `pageSize` is 1 to 100; `folder` follows `ContentQuery.Folder` and `null` lists the whole collection; the order follows the sort rules of `IContentStore`. The exact rules are in the XML comments of the method. The core builds page count, paging links and the static export from the total it returns. |
 | `ISiteConfigurationProvider` | The current `SiteConfiguration`. |
 | `IMarkdownRenderer` | Render Markdown to HTML. |
 | `IMarkdownPipelineConfigurator` | Extend the one Markdig pipeline. |

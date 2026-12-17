@@ -64,7 +64,7 @@ A theme is a class that implements `IForgeTheme` and registers one component per
 
 - `AddForgeCmsTheme<TTheme>()` needs a public parameterless constructor (`new()`).
 - Exactly one theme must be registered. The start fails for none (`There is no theme registered; call AddForgeCmsTheme<TTheme>().`) and for more than one.
-- The start also fails when a slot defined by ForgeCMS has no component (`No component is registered for the slots: ...`). A theme must cover all twelve slots above. Themes and plugins compile against `NetEvolve.ForgeCMS.Abstractions` only.
+- The start also fails when a slot defined by ForgeCMS has no component (`No component is registered for the slots: ...`). A theme must cover all twelve slots above. The start fails likewise for a registered directive whose slot has no component, see [Directives](directives.md#your-own-directive). Themes and plugins compile against `NetEvolve.ForgeCMS.Abstractions` only.
 - Static files of a theme (a Razor class library) are served below `/_content/<assembly name>/` through `MapStaticAssets()`, with fingerprinted addresses.
 
 ### The default theme

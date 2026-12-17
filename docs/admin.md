@@ -45,4 +45,10 @@ The admin sets the antiforgery cookie of ASP.NET Core (`.AspNetCore.Antiforgery.
 
 ### Response headers of the admin pages
 
-Blazor already sets `Content-Security-Policy: frame-ancestors 'self'` on the admin pages. ForgeCMS keeps a header that is already present and logs a warning, so the admin pages carry that header and not the default policy of the public site. Admin pages also send `Cache-Control: no-cache, no-store, max-age=0`.
+**Call `UseForgeCmsSecurityHeaders()` in every host that maps the admin.** The admin switches off the `frame-ancestors 'self'` header that Blazor would add to its pages, so the full default policy of [Security](security.md#content-security-policy) applies to the admin responses (pages, `401`, `403`, `404`, framework files), including `frame-ancestors 'none'`. Admin pages also send `Cache-Control: no-cache, no-store, max-age=0`.
+
+Without `UseForgeCmsSecurityHeaders()` the admin sends only `Content-Security-Policy: frame-ancestors 'none'`. That keeps the admin from being framed, but there is no `script-src`, `style-src`, `object-src` or `base-uri` restriction and none of the other headers (`X-Content-Type-Options`, `Referrer-Policy`, `Strict-Transport-Security`). The admin does this only when the response has no `Content-Security-Policy` header yet. A header your host sets is kept as it is.
+
+`ForgeCmsHttpContextItems.SecurityHeadersApplied` (in `NetEvolve.ForgeCMS.Abstractions.Hosting`) is how the admin knows that the middleware is present. The middleware sets it on every request it handles. Do not set it in your host: if you do without the middleware, the admin sends no header at all and the framing protection is gone.
+
+The admin does not use Blazor's default reconnect display, because that one injects an inline style, which `style-src 'self'` blocks. It has its own display, styled by `admin.css`, a stylesheet of the admin package served below the admin prefix (`<prefix>/_content/NetEvolve.ForgeCMS.Admin/admin.css`). The stylesheet is public: like the other files in the static web asset manifest, it is served without sign-in, because the shell needs it before the sign-in. The display shows the state while the connection is lost or being restored. When the server paused the session, or reconnecting failed or was rejected, it offers a link to reload the admin. There is no retry button.

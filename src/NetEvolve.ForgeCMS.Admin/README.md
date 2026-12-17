@@ -39,6 +39,8 @@ app.MapForgeCms();
 app.Run();
 ```
 
+Call `UseForgeCmsSecurityHeaders()` in every host that maps the admin. With it the admin responses carry the full Content Security Policy; without it the admin sends only `Content-Security-Policy: frame-ancestors 'none'` (no framing, but no script or style restriction), see [Admin](https://github.com/dailydevops/forgecms/blob/main/docs/admin.md#response-headers-of-the-admin-pages).
+
 Replace the cookie scheme with the real sign-in of your host before an editor uses it, and keep its cookie path at `/` so the draft preview works on the public addresses. The sample's development sign-in, which signs in every request, is not for production.
 
 ## Documentation
