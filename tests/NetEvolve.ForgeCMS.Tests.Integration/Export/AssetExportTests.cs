@@ -157,7 +157,10 @@ public class AssetExportTests
 
         var result = await host.ExportAsync(cancellationToken: ct);
 
-        _ = await Assert.That(result.Skipped).HasSingleItem();
+        // The host has no MapStaticAssets(); its one warning entry is not about this file.
+        _ = await Assert
+            .That(result.Skipped.Where(s => !s.StartsWith("/_content", StringComparison.Ordinal)))
+            .HasSingleItem();
         _ = await Assert.That(result.Failed).IsEmpty();
         _ = await Assert
             .That(Directory.EnumerateFiles(Path.Combine(host.Output, "media"), "*", SearchOption.AllDirectories))
