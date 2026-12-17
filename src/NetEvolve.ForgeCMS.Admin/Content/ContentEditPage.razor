@@ -45,16 +45,28 @@ else
     {
         <p role="status">@L[_status]</p>
     }
-    <form @onsubmit="SaveAsync">
+    <p id="required-note">@L["RequiredNote"]</p>
+    <form @onsubmit="SaveAsync" novalidate>
         <div>
-            <label for="title">@L["FieldTitle"]</label>
-            <input id="title" type="text" value="@_title" @oninput="OnTitle" />
+            <label for="title">@L["FieldTitle"] <span>@L["Required"]</span></label>
+            <input id="title" type="text" @ref="_titleInput" value="@_title" @oninput="OnTitle" required aria-required="true"
+                   aria-invalid="@Invalid("title")" aria-describedby="@(IsInvalid("title") ? "title-error" : null)" />
+            @if (IsInvalid("title"))
+            {
+                <p id="title-error">@L[_error!]</p>
+            }
         </div>
         @if (IsNew)
         {
             <div>
-                <label for="slug">@L["Slug"]</label>
-                <input id="slug" type="text" value="@_slug" @oninput="OnSlug" />
+                <label for="slug">@L["Slug"] <span>@L["Required"]</span></label>
+                <input id="slug" type="text" @ref="_slugInput" value="@_slug" @oninput="OnSlug" required aria-required="true"
+                       aria-invalid="@Invalid("slug")" aria-describedby="@(IsInvalid("slug") ? "slug-hint slug-error" : "slug-hint")" />
+                <p id="slug-hint">@L["SlugHint"]</p>
+                @if (IsInvalid("slug"))
+                {
+                    <p id="slug-error">@L[_error!]</p>
+                }
             </div>
         }
         else
@@ -71,7 +83,8 @@ else
         </div>
         <div>
             <label for="permalink">@L["Permalink"]</label>
-            <input id="permalink" type="text" value="@_permalink" @oninput="OnPermalink" />
+            <input id="permalink" type="text" value="@_permalink" @oninput="OnPermalink" aria-describedby="permalink-hint" />
+            <p id="permalink-hint">@L["PermalinkHint"]</p>
         </div>
         <div>
             <label for="body">@L["Body"]</label>
@@ -102,6 +115,9 @@ else
     private string _previewHtml = string.Empty;
     private (string, string, DateTime?, bool, string, string) _snapshot;
     private string? _error;
+    private string? _errorField;
+    private ElementReference _titleInput;
+    private ElementReference _slugInput;
     private string? _status;
     private bool _conflict;
     private bool _conflictAllowsOverwrite = true;
@@ -126,6 +142,17 @@ else
     /// <summary>Gets or sets the delay before the preview re-renders.</summary>
     [Parameter] public TimeSpan PreviewDebounce { get; set; } = TimeSpan.FromMilliseconds(300);
 
+    private bool IsInvalid(string field) => _error is not null && _errorField == field;
+
+    private string? Invalid(string field) => IsInvalid(field) ? "true" : null;
+
+    private void Fail(string error, string field)
+    {
+        _error = error;
+        _errorField = field;
+        _focus = () => field == "title" ? _titleInput : _slugInput;
+    }
+
     private bool IsNew => Path is null;
 
     private (string, string, DateTime?, bool, string, string) Current => (_title, _slug, _date, _draft, _permalink, _body);
@@ -143,7 +170,7 @@ else
         }
 
         _loadedKey = key;
-        _error = _status = _pendingUrl = null;
+        _error = _errorField = _status = _pendingUrl = null;
         _conflict = _confirmDelete = _notFound = false;
         _loaded = null;
         _definition = Site.Current.Collections.FirstOrDefault(c => string.Equals(c.Name, Collection, StringComparison.Ordinal));
@@ -264,10 +291,10 @@ else
 
     private async Task SaveAsync()
     {
-        _error = _status = null;
+        _error = _errorField = _status = null;
         if (string.IsNullOrWhiteSpace(_title))
         {
-            _error = "TitleRequired";
+            Fail("TitleRequired", "title");
             return;
         }
 
@@ -284,7 +311,7 @@ else
         }
         catch (ContentConflictException) when (IsNew)
         {
-            _error = "PathExists";
+            Fail("PathExists", "slug");
         }
         catch (ContentConflictException)
         {
@@ -302,14 +329,14 @@ else
     {
         if (!ContentSlug.IsValid(_slug))
         {
-            _error = "SlugInvalid";
+            Fail("SlugInvalid", "slug");
             return;
         }
 
         var path = new ContentPath($"{_definition!.Folder}/{_slug}.md");
         if (await Store.GetAsync(path, default) is not null)
         {
-            _error = "PathExists";
+            Fail("PathExists", "slug");
             return;
         }
 
