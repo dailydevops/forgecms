@@ -16,7 +16,7 @@ else
     <p><a href="@($"{Nav.BaseUri}content/{Uri.EscapeDataString(_definition.Name)}/new")">@L["New"]</a></p>
     <div role="search">
         <label for="filter">@L["Filter"]</label>
-        <input id="filter" type="search" value="@_filter" @oninput="OnFilter" />
+        <input id="filter" type="search" value="@_filter" @oninput="OnFilter" @ref="_filterInput" />
         <label for="drafts-only">@L["DraftsOnly"]</label>
         <input id="drafts-only" type="checkbox" checked="@_draftsOnly" @onchange="OnDraftsOnly" />
     </div>
@@ -39,12 +39,12 @@ else
             <tbody>
                 @foreach (var item in _pageItems)
                 {
-                    <tr>
+                    <tr @key="item.Path.Value">
                         <td><a href="@EditUrl(item)">@item.Title</a></td>
                         <td>@item.Path</td>
                         <td>@(item.Draft ? L["Draft"] : L["Published"])</td>
                         <td>
-                            <button type="button" @onclick="() => ToggleDraftAsync(item)">@(item.Draft ? L["Publish"] : L["Unpublish"])</button>
+                            <button type="button" @onclick="() => ToggleDraftAsync(item)" @ref="_buttons[item.Path.Value]">@(item.Draft ? L["Publish"] : L["Unpublish"])</button>
                         </td>
                     </tr>
                 }
@@ -71,6 +71,9 @@ else
     private string? _status;
     private string _announcement = string.Empty;
     private string? _loadedCollection;
+    private ElementReference _filterInput;
+    private readonly Dictionary<string, ElementReference> _buttons = [];
+    private Func<ElementReference?>? _focus;
 
     /// <summary>Gets or sets the collection name from the route.</summary>
     [Parameter] public string Collection { get; set; } = string.Empty;
@@ -145,7 +148,7 @@ else
     private void AnnounceCount()
     {
         _status = null;
-        _announcement = L["ResultCount", _visible.Count];
+        _announcement = _visible.Count == 1 ? L["ResultCountOne"] : L["ResultCount", _visible.Count];
     }
 
     private void Previous()
@@ -172,6 +175,7 @@ else
     private async Task ToggleDraftAsync(ContentItem item)
     {
         _status = null;
+        var index = _pageItems.ToList().FindIndex(i => i.Path == item.Path);
         try
         {
             _ = await Mediator.SendAsync<SaveContent, ContentItem>(
@@ -188,5 +192,29 @@ else
         }
 
         await LoadAsync();
+        if (!_visible.Any(i => i.Path == item.Path))
+        {
+            // The row is gone: focus the row that took its place, else the last row, else the filter input.
+            _focus = () =>
+            {
+                var rows = _pageItems.ToList();
+                return rows.Count == 0
+                    ? _filterInput
+                    : _buttons.TryGetValue(rows[Math.Min(index, rows.Count - 1)].Path.Value, out var button) ? button : _filterInput;
+            };
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus is { } target)
+        {
+            _focus = null;
+            if (target() is { } element)
+            {
+                await element.FocusAsync();
+            }
+        }
     }
 }
