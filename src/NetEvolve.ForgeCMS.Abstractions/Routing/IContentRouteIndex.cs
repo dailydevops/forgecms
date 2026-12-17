@@ -113,4 +113,46 @@ public interface IContentRouteIndex
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="collection"/> is <see langword="null"/>.</exception>
     ValueTask<string?> GetOverviewAddressAsync(string collection, CancellationToken ct);
+
+    /// <summary>
+    /// Checks a permalink for a content item before it is saved, with the rules indexing applies: the form rules (see
+    /// the remarks of <see cref="IContentRouteIndex"/>) and the collision with the address of another item. Nothing
+    /// is changed and nothing is reported.
+    /// </summary>
+    /// <param name="path">The content path of the item that gets the permalink. An unknown path is a new item.</param>
+    /// <param name="permalink">The permalink as written in the front matter.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>
+    /// Valid, or the reason: <c>InvalidPermalink</c> for a form violation, <c>PermalinkCollision</c> when another
+    /// item has that address as derived address, permalink, overview, page-local file or moved page-local file (the
+    /// address <c>&lt;permalink&gt;/&lt;file&gt;</c> of a file of a page with a valid permalink). The current permalink or
+    /// derived address of the item itself and its own moved files are not a collision. A trailing slash is ignored as in indexing. The addresses the page-local files of the item itself would get under the new permalink are not compared. The answer
+    /// is relative to the index as it is now: an item that is created at the same moment is not known.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="permalink"/> is <see langword="null"/>.</exception>
+    ValueTask<PermalinkValidation> ValidatePermalinkAsync(ContentPath path, string permalink, CancellationToken ct);
+
+    /// <summary>
+    /// Computes the address an item would have after it is saved with the given permalink, with the rules of
+    /// indexing (collection pattern, date prefix of a <c>{slug}</c> collection, <c>index.md</c> folder page with a
+    /// trailing slash against a single-file page, the permalink when it is valid: the form follows the file). A pure
+    /// computation: nothing is stored or indexed and the file system is not read, so it works for a path that does not
+    /// exist yet. Path and permalink come from an editor form and are untrusted.
+    /// </summary>
+    /// <param name="path">The content path of the item, existing or new.</param>
+    /// <param name="permalink">
+    /// The permalink as it would be written in the front matter, or <see langword="null"/> for none. An invalid value
+    /// (see the remarks of <see cref="IContentRouteIndex"/>) is ignored, as in indexing: the derived address is
+    /// returned. A trailing slash is accepted. No exception is thrown for a malformed value.
+    /// </param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>
+    /// The address in its canonical form, or <see langword="null"/> when the path would not be served as a page: it
+    /// lies outside every collection (the first collection whose folder contains it counts), is not a Markdown file,
+    /// is ignored (a name or folder starting with <c>.</c>, a name starting with <c>_</c>) or is a section file
+    /// (<c>_index.md</c>). The address says where the item would be, not that it would be served: another item may
+    /// claim it too; <see cref="ValidatePermalinkAsync"/> tells. The index must compute the address for a path it
+    /// already knows from the given permalink too, not from the stored one.
+    /// </returns>
+    ValueTask<string?> GetProspectiveAddressAsync(ContentPath path, string? permalink, CancellationToken ct);
 }

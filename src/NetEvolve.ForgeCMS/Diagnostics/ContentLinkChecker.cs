@@ -1,8 +1,5 @@
 namespace NetEvolve.ForgeCMS.Diagnostics;
 
-using Markdig;
-using Markdig.Syntax;
-using Markdig.Syntax.Inlines;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
@@ -30,10 +27,6 @@ internal sealed partial class ContentLinkChecker(
     internal const int MaxCachedTargets = 10_000;
 
     private const int QueryPageSize = 200;
-    private const string MediaPrefix = "/media/";
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
-        .UsePreciseSourceLocation()
-        .Build();
 
     private readonly CancellationTokenSource _stop = new();
     private volatile bool _stopped;
@@ -73,7 +66,9 @@ internal sealed partial class ContentLinkChecker(
             return;
         }
 
-        var pass = new Pass(index, services.GetService<IAssetStore>(), services.GetService<ReservedPathPolicy>());
+        var pass = new Pass(
+            new LinkResolver(index, services.GetService<IAssetStore>(), services.GetService<ReservedPathPolicy>())
+        );
         foreach (var collection in configuration.Current.Collections)
         {
             for (var page = 1; ; page++)
@@ -151,70 +146,14 @@ internal sealed partial class ContentLinkChecker(
                 return;
             }
 
-            var body = item.Body.Length > MaxBodyLength ? item.Body[..MaxBodyLength] : item.Body;
-            string? address = null;
-            var addressKnown = false;
-            var inPage = 0;
-            foreach (var link in Markdown.Parse(body, Pipeline).Descendants<LinkInline>())
-            {
-                if (++inPage > MaxLinksPerPage)
-                {
-                    break;
-                }
-
-                var target = LinkTargets.Classify(link.Url, null);
-                if (target.Kind == LinkTargetKind.Ignore && link.Url is [not ('#' or '?'), ..])
-                {
-                    // A relative target needs the address of the page; it is only asked for when one occurs.
-                    if (!addressKnown)
-                    {
-                        address = (await pass.Index.GetAddressAsync(path, ct).ConfigureAwait(false))?.Address;
-                        addressKnown = true;
-                    }
-
-                    target = LinkTargets.Classify(link.Url, address);
-                }
-
-                if (target.Kind is LinkTargetKind.Ignore or LinkTargetKind.External)
-                {
-                    continue;
-                }
-
-                if (
-                    target.Kind == LinkTargetKind.Internal
-                    && await pass.ExistsAsync(target.Path!, ct).ConfigureAwait(false)
-                )
-                {
-                    continue;
-                }
-
-                pass.Add(path.Value, Entry(path.Value, link, target));
-            }
+            await DocumentLinkWalk
+                .RunAsync(pass.Resolver, path, item.Body, entry => pass.Add(path.Value, entry), ct)
+                .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LogPageFailed(logger, ContentDiagnosticText.Clean(path.Value), ex);
         }
-    }
-
-    private static ContentDiagnosticEntry Entry(string path, LinkInline link, LinkTarget target)
-    {
-        var asset = link.IsImage || target.Path?.StartsWith(MediaPrefix, StringComparison.Ordinal) == true;
-        var shown = ContentDiagnosticText.Clean(link.Url?.Length > 100 ? link.Url[..100] : link.Url);
-        var what = link.IsImage ? "Image" : "Link";
-        var reason =
-            target.Kind == LinkTargetKind.Invalid
-                ? "is not a valid internal target"
-                : $"does not resolve to {(asset ? "an asset" : "a page")}";
-        var position = link.Line >= 0 ? $" (line {link.Line + 1} of the content)" : string.Empty;
-        return new(
-            ContentDiagnosticSeverity.Warning,
-            asset ? ContentDiagnosticCodes.BrokenAssetReference : ContentDiagnosticCodes.BrokenInternalLink,
-            path,
-            null,
-            null,
-            $"{what} target '{shown}' {reason}{position}."
-        );
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The link check failed; the previous link diagnostics stay.")]
@@ -223,13 +162,12 @@ internal sealed partial class ContentLinkChecker(
     [LoggerMessage(Level = LogLevel.Warning, Message = "The links of '{Path}' could not be checked.")]
     private static partial void LogPageFailed(ILogger logger, string path, Exception exception);
 
-    // Per run: the collected entries (bounded) and the cache of resolved targets (bounded).
-    private sealed class Pass(IContentRouteIndex index, IAssetStore? assets, ReservedPathPolicy? reserved)
+    // Per run: the collected entries (bounded); the resolver keeps its own bounded cache of resolved targets.
+    private sealed class Pass(LinkResolver resolver)
     {
-        private readonly Dictionary<string, bool> _cache = new(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _perPath = new(StringComparer.Ordinal);
 
-        public IContentRouteIndex Index { get; } = index;
+        public LinkResolver Resolver { get; } = resolver;
 
         public List<ContentDiagnosticEntry> Found { get; } = [];
 
@@ -249,44 +187,6 @@ internal sealed partial class ContentLinkChecker(
 
             _perPath[path] = count + 1;
             Found.Add(entry);
-        }
-
-        public async ValueTask<bool> ExistsAsync(string path, CancellationToken ct)
-        {
-            ct.ThrowIfCancellationRequested();
-            if (_cache.TryGetValue(path, out var known))
-            {
-                return known;
-            }
-
-            var exists = await ResolveAsync(path, ct).ConfigureAwait(false);
-            if (_cache.Count < MaxCachedTargets)
-            {
-                _cache[path] = exists;
-            }
-
-            return exists;
-        }
-
-        private async ValueTask<bool> ResolveAsync(string path, CancellationToken ct)
-        {
-            ct.ThrowIfCancellationRequested();
-            var media = path.StartsWith(MediaPrefix, StringComparison.OrdinalIgnoreCase);
-            // Platform paths (_framework, _content, host prefixes) are served by something else; they are not checked.
-            if (!media && reserved?.IsReserved(path) == true)
-            {
-                return true;
-            }
-
-            if (await Index.ResolveAsync(path, ct).ConfigureAwait(false) is not RouteNotFound)
-            {
-                return true;
-            }
-
-            return media
-                && assets is not null
-                && AssetPath.TryCreate(path[1..], out var asset)
-                && await assets.GetAsync(asset, ct).ConfigureAwait(false) is not null;
         }
     }
 }

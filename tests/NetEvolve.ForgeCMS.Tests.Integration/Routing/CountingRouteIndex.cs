@@ -36,4 +36,20 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
         _ = Interlocked.Increment(ref _calls);
         return inner.GetOverviewAddressAsync(collection, ct);
     }
+
+    public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
+        ContentPath path,
+        string permalink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        return inner.ValidatePermalinkAsync(path, permalink, ct);
+    }
+
+    public ValueTask<string?> GetProspectiveAddressAsync(ContentPath path, string? permalink, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return inner.GetProspectiveAddressAsync(path, permalink, ct);
+    }
 }
