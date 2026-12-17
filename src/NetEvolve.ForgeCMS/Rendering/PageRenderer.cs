@@ -17,7 +17,12 @@ internal sealed partial class PageRenderer(
     IContentDiagnosticsSink? sink = null
 ) : IPageRenderer
 {
-    public async ValueTask<byte[]> RenderAsync(RenderTarget target, CancellationToken ct)
+    public ValueTask<byte[]> RenderAsync(RenderTarget target, CancellationToken ct) => RenderAsync(target, true, ct);
+
+    public ValueTask<byte[]> RenderPlainAsync(RenderTarget target, CancellationToken ct) =>
+        RenderAsync(target, false, ct);
+
+    private async ValueTask<byte[]> RenderAsync(RenderTarget target, bool withProvider, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var warnings = target is ContentTarget content ? new RenderWarnings(content.Route.Path.Value) : null;
@@ -30,7 +35,7 @@ internal sealed partial class PageRenderer(
             }
         );
 
-        var root = services.GetService<IRootComponentProvider>()?.Root ?? typeof(ForgeTemplate);
+        var root = (withProvider ? services.GetService<IRootComponentProvider>()?.Root : null) ?? typeof(ForgeTemplate);
         var renderer = new HtmlRenderer(services, loggers);
         await using (renderer.ConfigureAwait(false))
         {
