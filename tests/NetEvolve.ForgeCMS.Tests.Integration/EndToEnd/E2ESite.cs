@@ -1,0 +1,228 @@
+namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
+
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Text;
+using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Dotnet;
+using Aspire.Hosting.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+/// <summary>
+/// The sample site started through the AppHost with <c>Aspire.Hosting.Testing</c>: its own temporary content root, its own
+/// random port and the environment chosen by the test. Disposing stops the process and deletes the content root.
+/// </summary>
+internal sealed class E2ESite : IAsyncDisposable
+{
+    private const string Resource = "sample";
+
+    // The sample is built on start; two builds of the same project at once corrupt each other, so starts are serialized.
+    private static readonly SemaphoreSlim StartGate = new(1, 1);
+
+    private static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(3);
+
+    private readonly ConcurrentQueue<string> _logLines = new();
+    private readonly SocketsHttpHandler _handler;
+    private readonly string _environment;
+    private readonly Action<string>? _seed;
+    private DistributedApplication? _app;
+
+    /// <summary>Creates the site description. <paramref name="environment"/> is <c>Development</c> (a dev user is signed in) or <c>Production</c>.</summary>
+    internal E2ESite(string environment, Action<string>? seed = null)
+    {
+        _environment = environment;
+        _seed = seed;
+        _handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            AutomaticDecompression = DecompressionMethods.None,
+        };
+        Client = new HttpClient(_handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
+        Base = Path.Combine(Path.GetTempPath(), "forgecms-e2e-" + Guid.NewGuid().ToString("N"));
+        Root = Path.Combine(Base, "content");
+    }
+
+    /// <summary>The temporary directory of this site; the content root is its <c>content</c> folder, so a file beside it lies outside the root.</summary>
+    internal string Base { get; }
+
+    /// <summary>The temporary content root of this site.</summary>
+    internal string Root { get; }
+
+    /// <summary>The base address of the running site.</summary>
+    internal Uri Address { get; private set; } = new("http://localhost/");
+
+    /// <summary>A client that follows no redirect and decompresses nothing.</summary>
+    internal HttpClient Client { get; }
+
+    /// <summary>Starts the site and waits until it answers.</summary>
+    internal async Task StartAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        SiteContent.WriteDefault(Root);
+        _seed?.Invoke(Root);
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(StartTimeout);
+        var token = timeout.Token;
+        await StartGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            var entryPoint = Assembly.Load("ForgeCMS.AppHost").EntryPoint!.DeclaringType!;
+            var builder = await DistributedApplicationTestingBuilder
+                .CreateAsync(entryPoint, token)
+                .ConfigureAwait(false);
+
+            _ = builder.Services.AddLogging(l => l.AddProvider(new LineCapture(_logLines)));
+
+            // The AppHost declares no endpoint, so the sample would listen on a fixed default port. The test adds a
+            // proxied endpoint with a free port and hands the target port to Kestrel. Later WithEnvironment calls win.
+            _ = builder
+                .CreateResourceBuilder<DotnetProjectResource>(Resource)
+                .WithHttpEndpoint(env: "ASPNETCORE_HTTP_PORTS")
+                .WithEnvironment("ASPNETCORE_ENVIRONMENT", _environment)
+                .WithEnvironment("ForgeCms__ContentRoot", Root);
+
+            _app = await builder.BuildAsync(token).ConfigureAwait(false);
+            await _app.StartAsync(token).ConfigureAwait(false);
+            Address = new Uri(_app.GetEndpoint(Resource, "http").ToString());
+            Client.BaseAddress = Address;
+            await WaitUntilServingAsync(token).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = StartGate.Release();
+        }
+    }
+
+    private async Task WaitUntilServingAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                using var response = await Client
+                    .GetAsync(new Uri("/", UriKind.Relative), cancellationToken)
+                    .ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.OK)
+                {
+                    return;
+                }
+            }
+            catch (HttpRequestException)
+            {
+                // not listening yet
+            }
+
+            await Task.Delay(250, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>GET with the given headers; the response is read completely.</summary>
+    internal async Task<HttpResponseMessage> GetAsync(
+        string path,
+        CancellationToken cancellationToken,
+        params (string Name, string Value)[] headers
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(path, UriKind.Relative));
+        foreach (var (name, value) in headers)
+        {
+            _ = request.Headers.TryAddWithoutValidation(name, value);
+        }
+
+        return await Client
+            .SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Sends <paramref name="rawTarget"/> unchanged as the request target (HttpClient would normalize it).</summary>
+    internal async Task<RawResponse> RawGetAsync(string rawTarget, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(Address.Host, Address.Port, cancellationToken).ConfigureAwait(false);
+        var stream = tcp.GetStream();
+        var request = $"GET {rawTarget} HTTP/1.1\r\nHost: {Address.Authority}\r\nConnection: close\r\n\r\n";
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(request), cancellationToken).ConfigureAwait(false);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+        var text = Encoding.UTF8.GetString(buffer.ToArray());
+        var split = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+        var head = split < 0 ? text : text[..split];
+        var body = split < 0 ? string.Empty : text[(split + 4)..];
+        var lines = head.Split("\r\n");
+        var status =
+            lines[0].Length >= 12
+                ? int.Parse(lines[0].AsSpan(9, 3), System.Globalization.CultureInfo.InvariantCulture)
+                : 0;
+        return new RawResponse(status, string.Join("\r\n", lines.Skip(1)), body);
+    }
+
+    /// <summary>Polls <paramref name="condition"/> until it holds; fails when it does not within <paramref name="timeout"/>.</summary>
+    internal static async Task<bool> EventuallyAsync(
+        Func<Task<bool>> condition,
+        TimeSpan timeout,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(timeout);
+        try
+        {
+            while (true)
+            {
+                limit.Token.ThrowIfCancellationRequested();
+                if (await condition().ConfigureAwait(false))
+                {
+                    return true;
+                }
+
+                await Task.Delay(200, limit.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Waits until the site has logged a line containing <paramref name="text"/>.</summary>
+    internal Task<bool> WaitForLogAsync(string text, TimeSpan timeout, CancellationToken cancellationToken) =>
+        EventuallyAsync(
+            () => Task.FromResult(_logLines.Any(l => l.Contains(text, StringComparison.Ordinal))),
+            timeout,
+            cancellationToken
+        );
+
+    private static void DeleteRoot(string root)
+    {
+        try
+        {
+            Directory.Delete(root, recursive: true);
+        }
+        catch (IOException)
+        {
+            // best effort: a temp directory left behind is harmless
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Client.Dispose();
+        _handler.Dispose();
+        if (_app is not null)
+        {
+            await _app.DisposeAsync().ConfigureAwait(false);
+        }
+
+        DeleteRoot(Base);
+    }
+}
