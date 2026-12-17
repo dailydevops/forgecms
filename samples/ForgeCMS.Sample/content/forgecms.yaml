@@ -1,0 +1,16 @@
+site:
+  title: ForgeCMS Sample
+  baseUrl: https://sample.example.org
+collections:
+  - name: pages
+    folder: pages
+    urlPattern: /{path}
+    sort: order
+    defaultSlot: PageLayout
+  - name: posts
+    folder: posts
+    urlPattern: /posts/{slug}
+    sort: date desc
+    defaultSlot: PostLayout
+    listed: header
+    pageSize: 10
