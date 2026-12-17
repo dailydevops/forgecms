@@ -35,6 +35,7 @@ internal sealed partial class PageModelBuilder(
         ct.ThrowIfCancellationRequested();
         var site = configuration.Current;
         var expander = new FragmentExpander(directives, logger);
+        var preview = target is ContentTarget { IsPreview: true };
         var (title, isStart, content) = target switch
         {
             ContentTarget c => await ContentAsync(c, site, expander, ct).ConfigureAwait(false),
@@ -52,7 +53,10 @@ internal sealed partial class PageModelBuilder(
             new HeaderModel(site.Title, header),
             new SidebarModel(sidebar),
             new FooterModel(site.Title, footer)
-        );
+        )
+        {
+            IsPreview = preview,
+        };
     }
 
     private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> ContentAsync(
@@ -65,7 +69,7 @@ internal sealed partial class PageModelBuilder(
         ct.ThrowIfCancellationRequested();
         var route = target.Route;
         var item = await store.GetAsync(route.Path, ct).ConfigureAwait(false);
-        if (item is null || item.Draft)
+        if (item is null || (item.Draft && !target.IsPreview))
         {
             throw new ContentNotFoundException("The content item is not available.");
         }
