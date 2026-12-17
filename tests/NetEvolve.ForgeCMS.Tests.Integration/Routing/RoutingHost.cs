@@ -16,6 +16,8 @@ using NetEvolve.ForgeCMS.Tests.Contracts.Content;
 using NetEvolve.ForgeCMS.Tests.Contracts.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
 using NetEvolve.ForgeCMS.Theming;
+using NetEvolve.Pulse;
+using NetEvolve.Pulse.Extensibility;
 
 /// <summary>A test host: ForgeCMS on a test server with the in-memory stores and the test theme.</summary>
 internal sealed class RoutingHost : IAsyncDisposable
@@ -100,6 +102,23 @@ internal sealed class RoutingHost : IAsyncDisposable
         Action<IHeaderDictionary>? headers = null,
         CancellationToken cancellationToken = default
     ) => SendAsync("GET", path, query, headers, cancellationToken);
+
+    /// <summary>Publishes a change event the way the save handlers do.</summary>
+    internal async Task PublishAsync<TEvent>(TEvent message, CancellationToken cancellationToken)
+        where TEvent : IEvent
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var scope = _app.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IMediator>().PublishAsync(message, cancellationToken);
+    }
+
+    /// <summary>Saves a new body for a seeded item and returns the item, without publishing a change event.</summary>
+    internal async Task<ContentItem> UpdateBodyAsync(string path, string body, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var current = (await Parts.Store.GetAsync(new ContentPath(path), cancellationToken))!;
+        return await Parts.Store.SaveAsync(current with { Body = body }, current.Version, cancellationToken);
+    }
 
     public async ValueTask DisposeAsync()
     {

@@ -7,6 +7,11 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 /// <summary>Test theme component for <see cref="NotFound"/>.</summary>
 public sealed class TestNotFound : NotFound
 {
+    [Inject]
+    private RenderCounter Counter { get; set; } = default!;
+
+    protected override void OnInitialized() => Counter.Count();
+
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

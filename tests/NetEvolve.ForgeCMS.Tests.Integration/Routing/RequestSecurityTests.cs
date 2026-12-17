@@ -399,6 +399,7 @@ public class RequestSecurityTests
         int StoreReads
     )> Probe(RoutingHost host, string path, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var index = host.Parts.CountingIndex.Calls;
         var store = host.Parts.CountingStore.Reads;
         var response = await host.GetAsync(path, cancellationToken: ct);

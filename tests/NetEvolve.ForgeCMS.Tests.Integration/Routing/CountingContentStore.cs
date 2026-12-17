@@ -8,6 +8,9 @@ internal sealed class CountingContentStore(IContentStore inner) : IContentStore
     private int _gets;
     private int _queries;
 
+    /// <summary>Gets or sets a function that returns an exception to throw for a path, or <see langword="null"/>.</summary>
+    internal Func<ContentPath, Exception?>? Fault { get; set; }
+
     internal int Gets => Volatile.Read(ref _gets);
 
     internal int Queries => Volatile.Read(ref _queries);
@@ -18,6 +21,11 @@ internal sealed class CountingContentStore(IContentStore inner) : IContentStore
     {
         ct.ThrowIfCancellationRequested();
         _ = Interlocked.Increment(ref _gets);
+        if (Fault?.Invoke(path) is { } fault)
+        {
+            throw fault;
+        }
+
         return inner.GetAsync(path, ct);
     }
 
