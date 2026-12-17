@@ -1,3 +1,4 @@
+using ForgeCMS.Sample;
 using ForgeCMS.Sample.Authentication;
 using ForgeCMS.ServiceDefaults;
 using Microsoft.AspNetCore.Authentication;
@@ -12,8 +13,25 @@ using NetEvolve.ForgeCMS.SecurityHeaders;
 using NetEvolve.ForgeCMS.Theme.Standard;
 using NetEvolve.ForgeCMS.Theming;
 
-var builder = WebApplication.CreateBuilder(args);
+// --export <directory> [--overwrite] runs the static export instead of listening. The flags are removed before the host
+// builder reads the arguments, so they never become configuration keys.
+var export = ExportCommand.Parse(args, out var hostArgs, out var argumentError);
+if (argumentError is not null)
+{
+    await Console
+        .Error.WriteLineAsync($"Invalid arguments: {argumentError} Usage: --export <directory> [--overwrite]")
+        .ConfigureAwait(false);
+    return ExportCommand.InvalidArguments;
+}
+
+var builder = WebApplication.CreateBuilder(hostArgs);
 builder.AddServiceDefaults();
+if (export is not null)
+{
+    // Framework information lines (such as the physical paths of static files) do not belong in the export summary.
+    builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
+}
+
 
 // The content root comes from ForgeCms:ContentRoot (environment variable ForgeCms__ContentRoot) and defaults to ./content.
 builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>();
@@ -74,4 +92,12 @@ app.UseForgeCmsCompression();
 app.MapStaticAssets();
 app.MapDefaultEndpoints();
 app.MapForgeCms();
-app.Run();
+
+if (export is not null)
+{
+    // Built, not started: no port is opened and no hosted service runs.
+    return await export.RunAsync(app, Console.Out, Console.Error, CancellationToken.None).ConfigureAwait(false);
+}
+
+await app.RunAsync().ConfigureAwait(false);
+return 0;

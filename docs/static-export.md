@@ -36,6 +36,25 @@ When the directory exists and has entries, the export refuses with an `InvalidOp
 
 The export fails closed: if no `IProtectedDirectoryProvider` is registered (the flat-file store registers one) or one throws, it refuses to write.
 
+## Run the export from the sample
+
+The sample host (`samples/ForgeCMS.Sample`) shows how a host offers the export. It is a pattern a host may copy, not a library feature.
+
+```bash
+dotnet run --project samples/ForgeCMS.Sample -- --export <directory> [--overwrite]
+```
+
+With `--export` the host is built but not started: no port is opened and no hosted service (file watcher, hot reload, link checks) runs. It exports, prints `Export finished: <n> exported, <n> skipped, <n> failed.` followed by one `skipped:` or `failed:` line per entry (addresses, not machine paths), and ends. Warnings are logged on their own lines. `--overwrite` is the `overwrite` parameter. The environment is the one the process runs in; drafts are never exported, also in `Development`. The target rules above are the only ones that apply; the sample adds none.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The export finished without failures |
+| 2 | Invalid arguments (missing, empty or flag-like directory, a second `--export`, `--overwrite` without `--export`); nothing was written |
+| 3 | The export refused the target; the message is on stderr and nothing was written |
+| 4 | The export ran, but at least one page failed |
+
+An unexpected error is not turned into a code: the process ends with the runtime's non-zero crash code.
+
 ## Verification
 
 The rules above were read from the code. The example, the refusal of a non-empty directory, the refusal of a directory below the content root, and the exported file set (including the skipped `.svg` and `.js` files of `media/` and the written theme assets) were checked by running a host with the compiled templates and directive registration from [Templates](templates.md) and [Directives](directives.md).
