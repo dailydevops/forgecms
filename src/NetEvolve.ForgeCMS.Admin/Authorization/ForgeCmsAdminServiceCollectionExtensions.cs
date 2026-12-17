@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Preview;
 
 /// <summary>Registration of the ForgeCMS admin.</summary>
 public static class ForgeCmsAdminServiceCollectionExtensions
@@ -31,6 +32,7 @@ public static class ForgeCmsAdminServiceCollectionExtensions
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IValidateOptions<ForgeCmsAdminOptions>, ForgeCmsAdminOptionsValidator>()
         );
+        services.TryAddSingleton<IPreviewAuthorizer, AdminPreviewAuthorizer>();
         return services;
     }
 }

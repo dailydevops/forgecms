@@ -81,6 +81,19 @@ public class ModelRecordTests
     }
 
     [Test]
+    public async Task SiteLayoutModel_IsPreview_DefaultsToFalseAndKeepsSetValue()
+    {
+        var header = new HeaderModel("Site", new NavigationModel([]));
+        var sidebar = new SidebarModel(new NavigationModel([]));
+        var footer = new FooterModel("Site", new NavigationModel([]));
+        var plain = new SiteLayoutModel("Page", "Site", "de", Fragment, header, sidebar, footer);
+        var preview = new SiteLayoutModel("Page", "Site", "de", Fragment, header, sidebar, footer) { IsPreview = true };
+
+        _ = await Assert.That(plain.IsPreview).IsFalse();
+        _ = await Assert.That(preview.IsPreview).IsTrue();
+    }
+
+    [Test]
     public async Task SiteLayoutModel_KeepsValues()
     {
         var model = new SiteLayoutModel(
