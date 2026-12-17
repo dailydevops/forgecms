@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 
 /// <summary>A synthetic content root in a temporary directory plus the store registered through <c>AddFlatFileStore</c>.</summary>
@@ -36,6 +37,9 @@ internal sealed class FlatFileFixture : IDisposable
     }
 
     public string Root { get; }
+
+    /// <summary>The reserved prefixes the core would register after validating the host's options; <see langword="null"/> registers none.</summary>
+    public ReservedPrefixSet? Reserved { get; set; }
 
     public IEnumerable<string> Warnings => _logs.Entries.Where(e => e.Level == LogLevel.Warning).Select(e => e.Message);
 
@@ -86,7 +90,13 @@ internal sealed class FlatFileFixture : IDisposable
         var services = new ServiceCollection();
         _ = services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         _ = services.AddLogging(b => b.AddProvider(_logs));
-        _ = services.AddForgeCms().AddFlatFileStore(o => o.ContentRoot = Root);
+        var builder = services.AddForgeCms();
+        if (Reserved is not null)
+        {
+            _ = services.AddSingleton(Reserved);
+        }
+
+        _ = builder.AddFlatFileStore(o => o.ContentRoot = Root);
         return services.BuildServiceProvider();
     }
 }

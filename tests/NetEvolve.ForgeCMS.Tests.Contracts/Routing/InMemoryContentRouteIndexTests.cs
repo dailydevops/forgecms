@@ -12,6 +12,7 @@ public sealed class InMemoryContentRouteIndexTests : RouteIndexContractTests
     protected override ValueTask<IContentRouteIndex> CreateAsync(
         IReadOnlyList<RouteSeedSource> collections,
         IReadOnlyList<RouteSeedFile> files,
+        ReservedPrefixSet reserved,
         CancellationToken ct
-    ) => ValueTask.FromResult<IContentRouteIndex>(new InMemoryContentRouteIndex(collections, files));
+    ) => ValueTask.FromResult<IContentRouteIndex>(new InMemoryContentRouteIndex(collections, files, reserved));
 }

@@ -18,11 +18,13 @@ public abstract class RouteIndexContractTests
     /// <summary>Creates an index over the given collections and files.</summary>
     /// <param name="collections">The collections, in configuration order.</param>
     /// <param name="files">The files below the content root.</param>
+    /// <param name="reserved">The reserved prefixes the host hands to the index (the fixed ones and its own).</param>
     /// <param name="ct">The cancellation token.</param>
     /// <returns>The index under test.</returns>
     protected abstract ValueTask<IContentRouteIndex> CreateAsync(
         IReadOnlyList<RouteSeedSource> collections,
         IReadOnlyList<RouteSeedFile> files,
+        ReservedPrefixSet reserved,
         CancellationToken ct
     );
 
@@ -2543,10 +2545,119 @@ public abstract class RouteIndexContractTests
             .Throws<OperationCanceledException>();
     }
 
+    // Host-reserved prefixes (ForgeCmsOptions.ReservedPrefixes): a permalink below one is invalid like any other.
+
+    private static readonly ReservedPrefixSet HostApi = new(["/api", "/files/private"]);
+
+    [Test]
+    [Arguments("/api")]
+    [Arguments("/api/landing")]
+    [Arguments("/api/landing/")]
+    [Arguments("/API/Landing")]
+    [Arguments("/files/private/x")]
+    public async Task HostReserved_Permalink_IsIgnoredAndPageStaysAtDerivedAddress(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        var index = await Make([Pages], [F("pages/about.md", ("permalink", value)), F("pages/y.md")], HostApi);
+
+        _ = await Assert.That((await Expect<PageRoute>(index, "/about")).Path.Value).IsEqualTo("pages/about.md");
+        await ExpectAddress(index, "pages/about.md", "/about", false);
+        await ExpectNoRedirectAnywhere(index);
+        _ = await Assert.That(await index.ResolveAsync(Normalize(value), default)).IsNotTypeOf<PageRoute>();
+    }
+
+    private static string Normalize(string value) => value.Length > 1 && value[^1] == '/' ? value[..^1] : value;
+
+    [Test]
+    [Arguments("/apix")]
+    [Arguments("/files/privat")]
+    [Arguments("/files/private-x")]
+    [Arguments("/files")]
+    [Arguments("/x/api")]
+    public async Task HostReserved_PrefixIsSegmentExact_SimilarPermalinkIsValid(string value)
+    {
+        var index = await Make([Pages], [F("pages/about.md", ("permalink", value))], HostApi);
+
+        _ = await Assert.That((await Expect<PageRoute>(index, value)).Path.Value).IsEqualTo("pages/about.md");
+        await ExpectAddress(index, "pages/about.md", value, false);
+        var result = await index.ValidatePermalinkAsync(new ContentPath("pages/about.md"), value, default);
+        _ = await Assert.That(result.IsValid).IsTrue();
+    }
+
+    [Test]
+    [Arguments("/api")]
+    [Arguments("/api/x")]
+    [Arguments("/API/x/")]
+    [Arguments("/files/private")]
+    public async Task HostReserved_ValidatePermalink_IsInvalid(string value)
+    {
+        var index = await Make([Pages], [F("pages/x.md")], HostApi);
+
+        var result = await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), value, default);
+
+        _ = await Assert.That(result.IsValid).IsFalse();
+        _ = await Assert.That(result.Code).IsEqualTo("InvalidPermalink");
+    }
+
+    [Test]
+    public async Task HostReserved_NotGiven_TheSameAddressIsValid()
+    {
+        var index = await Make([Pages], [F("pages/x.md")]);
+
+        var result = await index.ValidatePermalinkAsync(new ContentPath("pages/x.md"), "/api/x", default);
+
+        _ = await Assert.That(result.IsValid).IsTrue();
+    }
+
+    [Test]
+    public async Task HostReserved_Prospective_FallsBackAndMovesNothing()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/a/index.md"), F("pages/a/pic.png"), F("pages/other.md"), F("pages/n.md")],
+            HostApi
+        );
+
+        _ = await Assert.That(await Prospective(index, "pages/n.md", "/api/new")).IsEqualTo("/n");
+        _ = await Assert.That(await Prospective(index, "pages/a/index.md", "/api/new")).IsEqualTo("/a/");
+        _ = await Assert.That(await Collisions(index, "pages/a/index.md", "/api/new")).IsEmpty();
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/api/new")).IsEmpty();
+        _ = await Assert.That(await Prospective(index, "pages/n.md", "/apix")).IsEqualTo("/apix");
+    }
+
+    [Test]
+    public async Task HostReserved_PermalinkPage_MovesNothing()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/team/index.md", ("permalink", "/api/team")), F("pages/team/a.png")],
+            HostApi
+        );
+
+        _ = await Assert.That(await index.ResolveAsync("/api/team/a.png", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Expect<PageRoute>(index, "/team/");
+        _ = await Expect<PageAssetRoute>(index, "/team/a.png");
+    }
+
+    [Test]
+    public async Task HostReserved_MovedFileBelowAPrefix_IsNotMoved()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/a/index.md", ("permalink", "/files")), F("pages/a/private"), F("pages/a/pic.png")],
+            HostApi
+        );
+
+        _ = await Expect<PageAssetRoute>(index, "/files/pic.png");
+        _ = await Assert.That(await index.ResolveAsync("/files/private", default)).IsEqualTo(RouteNotFound.Instance);
+        _ = await Assert.That(await Unmoved(index, "pages/a/index.md", "/files")).IsEquivalentTo(["private"]);
+    }
+
     private ValueTask<IContentRouteIndex> Make(
         IReadOnlyList<RouteSeedSource> collections,
-        IReadOnlyList<RouteSeedFile> files
-    ) => CreateAsync(collections, files, default);
+        IReadOnlyList<RouteSeedFile> files,
+        ReservedPrefixSet? reserved = null
+    ) => CreateAsync(collections, files, reserved ?? ReservedPrefixSet.Default, default);
 
     private static async Task<T> Expect<T>(IContentRouteIndex index, string path)
         where T : RouteResolution

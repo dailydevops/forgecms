@@ -58,7 +58,9 @@ public class PermalinkTests
     }
 
     [Test]
-    public async Task Permalink_BelowAHostReservedPrefix_IsRejectedByTheCore(CancellationToken ct)
+    public async Task Permalink_BelowAHostReservedPrefix_IsRejectedByTheCore_WhenTheIndexIgnoresThePrefixes(
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(

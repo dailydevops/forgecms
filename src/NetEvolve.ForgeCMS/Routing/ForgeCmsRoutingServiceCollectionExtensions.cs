@@ -11,6 +11,7 @@ internal static class ForgeCmsRoutingServiceCollectionExtensions
     internal static IServiceCollection AddForgeRouting(this IServiceCollection services)
     {
         services.TryAddSingleton<ReservedPathPolicy>();
+        services.TryAddSingleton(sp => sp.GetRequiredService<ReservedPathPolicy>().Set);
         services.TryAddScoped<RouteResolver>();
         services.TryAddScoped<ForgeCmsEndpoint>();
         return services.AddForgeRendering().AddForgeCaching();

@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <!-- NetEvolve.Defaults sets these after Directory.Build.props and the project file, so only a .targets file wins. Only src/ projects ship. -->
+    <IsPackable>false</IsPackable>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+  </PropertyGroup>
+</Project>
