@@ -59,12 +59,23 @@ public class ModelRecordTests
     [Test]
     public async Task SiteLayoutModel_KeepsValues()
     {
-        var model = new SiteLayoutModel("Page", "Site", "de", Fragment);
+        var model = new SiteLayoutModel(
+            "Page",
+            "Site",
+            "de",
+            Fragment,
+            new HeaderModel("Site"),
+            new NavigationModel([]),
+            new FooterModel("Site")
+        );
 
         _ = await Assert.That(model.PageTitle).IsEqualTo("Page");
         _ = await Assert.That(model.SiteTitle).IsEqualTo("Site");
         _ = await Assert.That(model.Language).IsEqualTo("de");
         _ = await Assert.That(model.Content).IsEqualTo(Fragment);
+        _ = await Assert.That(model.Header.SiteTitle).IsEqualTo("Site");
+        _ = await Assert.That(model.Navigation.Items).IsEmpty();
+        _ = await Assert.That(model.Footer.SiteTitle).IsEqualTo("Site");
     }
 
     [Test]

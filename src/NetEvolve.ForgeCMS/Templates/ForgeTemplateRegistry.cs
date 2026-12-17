@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Components;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>Maps slot types to component types. The last registration wins; after <see cref="Freeze"/> it is read-only.</summary>
-public sealed class ForgeTemplateRegistry : IForgeTemplateRegistry
+public sealed class ForgeTemplateRegistry : IForgeTemplateRegistry, IForgeTemplateResolver
 {
     private static readonly Type[] AllSlots =
     [
@@ -46,9 +46,7 @@ public sealed class ForgeTemplateRegistry : IForgeTemplateRegistry
     /// <summary>Makes the registry read-only.</summary>
     public void Freeze() => _frozen = true;
 
-    /// <summary>Gets the component registered for a slot.</summary>
-    /// <param name="slot">The slot type.</param>
-    /// <returns>The component type, or <see langword="null"/> when none is registered.</returns>
+    /// <inheritdoc />
     public Type? Resolve(Type slot) => _map.GetValueOrDefault(slot);
 
     /// <summary>Gets the slot types of the contracts that have no component.</summary>
