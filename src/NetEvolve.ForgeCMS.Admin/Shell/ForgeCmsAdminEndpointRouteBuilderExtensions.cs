@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
+using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Admin.Authorization;
 
 /// <summary>Mapping of the ForgeCMS admin.</summary>
@@ -65,6 +67,14 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
 
         _ = app.Map(path, branch =>
         {
+            // Response.OnStarting callbacks run last-in-first-out: this one runs before the callbacks of the host's middleware in front of the branch.
+            _ = branch.Use(
+                static (context, next) =>
+                {
+                    context.Response.OnStarting(FrameAncestorsFallbackAsync, context);
+                    return next(context);
+                }
+            );
             // The host's own routing may already have run and matched another endpoint (for example the ForgeCMS fallback);
             // UseRouting skips matching when an endpoint is set, so drop it with its route values and match again inside the branch.
             _ = branch.Use(
@@ -94,7 +104,8 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
 
                 _ = endpoints
                     .MapRazorComponents<AdminApp>()
-                    .AddInteractiveServerRenderMode()
+                    // Blazor would add its own 'frame-ancestors 'self'' header; the full ForgeCMS policy (or the fallback above) applies instead.
+                    .AddInteractiveServerRenderMode(static o => o.ContentSecurityFrameAncestorsPolicy = null)
                     .RequireAuthorization(policy);
                 _ = endpoints.MapPost("/sign-out", (Delegate)SignOutAsync).RequireAuthorization(policy);
             });
@@ -106,6 +117,25 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
     private sealed class PublicAssetMarker
     {
         internal static readonly PublicAssetMarker Instance = new();
+    }
+
+    /// <summary>
+    /// Without the ForgeCMS security-headers middleware and without a host header, the admin forbids framing itself. With the middleware
+    /// (it marks every request before the admin runs) the admin sets nothing: this callback runs before the middleware's, so a header set
+    /// here would stop the middleware from sending the full policy.
+    /// </summary>
+    private static Task FrameAncestorsFallbackAsync(object state)
+    {
+        var context = (HttpContext)state;
+        if (
+            !context.Items.ContainsKey(ForgeCmsHttpContextItems.SecurityHeadersApplied)
+            && !context.Response.Headers.ContainsKey(HeaderNames.ContentSecurityPolicy)
+        )
+        {
+            context.Response.Headers[HeaderNames.ContentSecurityPolicy] = "frame-ancestors 'none'";
+        }
+
+        return Task.CompletedTask;
     }
 
     private static async Task EnforcePolicyAsync(HttpContext context, RequestDelegate next, AuthorizationPolicy policy)

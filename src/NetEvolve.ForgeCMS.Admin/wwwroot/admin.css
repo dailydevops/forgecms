@@ -1,0 +1,69 @@
+/*
+ * Reconnect display of the admin. Blazor (blazor.web.js, .NET 11) finds the element with the id "components-reconnect-modal",
+ * sets one of the state classes below on it and never touches its style; without such an element it injects an inline <style>,
+ * which the default Content-Security-Policy (style-src 'self') blocks.
+ */
+#components-reconnect-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background-color: rgba(0, 0, 0, 0.6);
+}
+
+#components-reconnect-modal.components-reconnect-show,
+#components-reconnect-modal.components-reconnect-retrying,
+#components-reconnect-modal.components-reconnect-paused,
+#components-reconnect-modal.components-reconnect-failed,
+#components-reconnect-modal.components-reconnect-resume-failed,
+#components-reconnect-modal.components-reconnect-rejected {
+  display: block;
+}
+
+#components-reconnect-modal.components-reconnect-hide {
+  display: none;
+}
+
+/* Contrast on white: text #1f2933 14.8:1, link #0b5cad 6.7:1, failure text #9b1c1c 8.2:1 (all above 4.5:1). */
+#components-reconnect-modal .reconnect-box {
+  box-sizing: border-box;
+  width: min(24rem, calc(100% - 2rem));
+  margin: 20vh auto 0;
+  padding: 1.5rem;
+  border-radius: 0.5rem;
+  background-color: #ffffff;
+  color: #1f2933;
+  font-family: system-ui, sans-serif;
+  text-align: center;
+}
+
+#components-reconnect-modal p {
+  margin: 0 0 0.75rem;
+}
+
+#components-reconnect-modal a {
+  color: #0b5cad;
+}
+
+#components-reconnect-modal .reconnect-failure {
+  color: #9b1c1c;
+}
+
+/* Every message and the reload link stay hidden until their state class is set. */
+#components-reconnect-modal [data-state] {
+  display: none;
+}
+
+#components-reconnect-modal.components-reconnect-show [data-state~="show"],
+#components-reconnect-modal.components-reconnect-retrying [data-state~="retrying"],
+#components-reconnect-modal.components-reconnect-paused [data-state~="paused"],
+#components-reconnect-modal.components-reconnect-failed [data-state~="failed"],
+#components-reconnect-modal.components-reconnect-resume-failed [data-state~="failed"],
+#components-reconnect-modal.components-reconnect-rejected [data-state~="rejected"] {
+  display: block;
+}
+
+/* Retrying keeps the show class: the plain message gives way to the one with the counters. */
+#components-reconnect-modal.components-reconnect-retrying [data-state~="show"] {
+  display: none;
+}
