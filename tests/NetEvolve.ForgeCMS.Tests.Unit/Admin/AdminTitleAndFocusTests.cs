@@ -73,4 +73,53 @@ public class AdminTitleAndFocusTests
         var cut = host.Context.Render<AdminRoutes>();
         _ = await Assert.That(cut.FindComponent<FocusOnNavigate>().Instance.Selector).IsEqualTo("h1");
     }
+
+    [Test]
+    public async Task List_UnknownCollection_TitleIsNotFound()
+    {
+        using var host = new ContentTestHost();
+        var markup = RenderTitle<ContentListPage>(host, p => p.Add(c => c.Collection, "nope"));
+        _ = await Assert.That(markup).Contains("<title>Collection not found. - ForgeCMS Admin</title>");
+    }
+
+    [Test]
+    public async Task Edit_UnknownCollection_TitleIsNotFound()
+    {
+        using var host = new ContentTestHost();
+        var markup = RenderTitle<ContentEditPage>(host, p => p.Add(c => c.Collection, "nope"));
+        _ = await Assert.That(markup).Contains("<title>Collection not found. - ForgeCMS Admin</title>");
+    }
+
+    [Test]
+    public async Task Edit_UnknownItem_TitleIsNotFound()
+    {
+        using var host = new ContentTestHost();
+        var markup = RenderTitle<ContentEditPage>(host, p =>
+            p.Add(c => c.Collection, "blog").Add(c => c.Path, "blog/missing.md")
+        );
+        _ = await Assert.That(markup).Contains("<title>Content item not found. - ForgeCMS Admin</title>");
+    }
+
+    [Test]
+    public async Task Edit_Heading_StaysFocusable()
+    {
+        using var host = new ContentTestHost();
+        _ = await host.SeedAsync("a", "Alpha");
+        var cut = host.Context.Render<ContentEditPage>(p =>
+            p.Add(c => c.Collection, "blog").Add(c => c.Path, "blog/a.md")
+        );
+        _ = await Assert.That(cut.Find("h1").GetAttribute("tabindex")).IsEqualTo("-1");
+    }
+
+    [Test]
+    public async Task Router_UnknownRoute_HasTitleAndFocusableHeading()
+    {
+        using var host = new ContentTestHost();
+        _ = host.Context.AddAuthorization();
+        host.Context.Services.GetRequiredService<NavigationManager>().NavigateTo("/no-such-page");
+        var head = host.Context.Render<HeadOutlet>();
+        var cut = host.Context.Render<AdminRoutes>();
+        _ = await Assert.That(head.Markup).Contains("<title>Page not found - ForgeCMS Admin</title>");
+        _ = await Assert.That(cut.Find("h1").GetAttribute("tabindex")).IsEqualTo("-1");
+    }
 }
