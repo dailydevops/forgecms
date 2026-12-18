@@ -1,21 +1,32 @@
 namespace NetEvolve.ForgeCMS.Messaging;
 
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.Pulse.Extensibility;
 using NetEvolve.Pulse.Extensibility.Attributes;
 
 [PulseHandler]
-internal sealed class SaveContentHandler(IContentStore store, IMediator mediator)
-    : ICommandHandler<SaveContent, ContentItem>
+internal sealed class SaveContentHandler(
+    IContentStore store,
+    IMediator mediator,
+    ICmsAuthorizer? authorizer = null,
+    ICurrentActorService? actors = null
+) : ICommandHandler<SaveContent, ContentItem>
 {
+    // Front matter keys that decide visibility, addresses and ownership; only an actor who may edit all content sets them.
+    private static readonly string[] ReservedKeys = ["cascade", "slot", "permalink", "owner", "author", "authors"];
+
     public async Task<ContentItem> HandleAsync(SaveContent command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
         cancellationToken.ThrowIfCancellationRequested();
 
+        var access = await CommandAccess.ResolveAsync(authorizer, actors, cancellationToken).ConfigureAwait(false);
+        var owner = await AuthorizeAsync(command, access, cancellationToken).ConfigureAwait(false);
+
         var saved = await store
-            .SaveAsync(command.Item, command.ExpectedVersion, cancellationToken)
+            .SaveAsync(command.Item with { OwnerId = owner }, command.ExpectedVersion, cancellationToken)
             .ConfigureAwait(false);
         await mediator
             .PublishAsync(
@@ -25,10 +36,89 @@ internal sealed class SaveContentHandler(IContentStore store, IMediator mediator
                     Path = saved.Path,
                     Kind = command.ExpectedVersion is null ? ChangeKind.Created : ChangeKind.Updated,
                     Version = saved.Version,
+                    SubjectId = access.Actor.SubjectId,
                 },
                 cancellationToken
             )
             .ConfigureAwait(false);
         return saved;
+    }
+
+    // Returns the owner the server stores: the actor on create, the stored owner on update. A value of the client is never used.
+    private async ValueTask<string?> AuthorizeAsync(SaveContent command, CommandAccess access, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var item = command.Item;
+        var update = command.ExpectedVersion is not null;
+        var editAny = await access.HasAsync(CmsRight.EditAny, ct).ConfigureAwait(false);
+        if (!update)
+        {
+            await access.RequireAsync(CmsRight.CreateDraft, ct).ConfigureAwait(false);
+        }
+        else if (!editAny)
+        {
+            await access.RequireAsync(CmsRight.EditOwn, ct).ConfigureAwait(false);
+        }
+
+        if (!editAny)
+        {
+            RefuseSectionFile(item.Path);
+            RefuseReservedKeys(item.Metadata);
+        }
+
+        // The exact-path lookup decides. On a case-insensitive file system another spelling can hit an existing file
+        // that this lookup does not find; such an update never reaches the store.
+        var existing = update || !editAny ? await store.GetAsync(item.Path, ct).ConfigureAwait(false) : null;
+        if (!update)
+        {
+            if (existing is not null)
+            {
+                throw CommandAccess.Denied();
+            }
+
+            if (!item.Draft)
+            {
+                await access.RequireAsync(CmsRight.Publish, ct).ConfigureAwait(false);
+            }
+
+            return access.Actor.SubjectId;
+        }
+
+        if (existing is null)
+        {
+            throw editAny ? new ContentNotFoundException(item.Path) : CommandAccess.Denied();
+        }
+
+        if (!editAny && !(existing.Draft && existing.OwnerId == access.Actor.SubjectId))
+        {
+            throw CommandAccess.Denied(CmsRight.EditAny);
+        }
+
+        if (!item.Draft && existing.Draft)
+        {
+            await access.RequireAsync(CmsRight.Publish, ct).ConfigureAwait(false);
+        }
+
+        return existing.OwnerId;
+    }
+
+    private static void RefuseSectionFile(ContentPath path)
+    {
+        var name = path.Value[(path.Value.LastIndexOf('/', StringComparison.Ordinal) + 1)..];
+        if (string.Equals(name, "_index.md", StringComparison.OrdinalIgnoreCase))
+        {
+            throw CommandAccess.Denied(CmsRight.EditAny);
+        }
+    }
+
+    private static void RefuseReservedKeys(IReadOnlyDictionary<string, object?> metadata)
+    {
+        foreach (var key in metadata.Keys)
+        {
+            if (ReservedKeys.Contains(key, StringComparer.OrdinalIgnoreCase))
+            {
+                throw CommandAccess.Denied(CmsRight.EditAny);
+            }
+        }
     }
 }
