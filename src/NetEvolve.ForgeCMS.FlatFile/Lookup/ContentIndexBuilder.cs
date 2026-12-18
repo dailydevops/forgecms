@@ -195,6 +195,25 @@ public static partial class ContentIndexBuilder
                 }
             }
 
+            if (
+                !draft
+                && winner.FrontMatter.TryGetValue("status", out var rawStatus)
+                && rawStatus is string status
+                && status.Equals("review", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                warnings.Add(
+                    new(
+                        LookupWarning.ReviewStatusContradiction,
+                        $"The page '{winner.RelativePath}' has status: review but draft: false; it is published and the status is ignored.",
+                        winner.RelativePath
+                    )
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(("file", winner.RelativePath)),
+                    }
+                );
+            }
+
             var hidden = draft || invalidPublishAt || (publishAt is { } due && (at is not { } now || due > now));
             if (hidden)
             {

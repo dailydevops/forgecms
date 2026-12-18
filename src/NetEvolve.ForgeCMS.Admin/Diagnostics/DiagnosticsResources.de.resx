@@ -75,6 +75,7 @@
   <data name="Diag.AssetNotMoved.draft" xml:space="preserve"><value>Die seitenlokale Datei „{file}“ folgt dem Permalink „{permalink}“ nicht und würde nicht ausgeliefert: {reason}.</value></data>
   <data name="Diag.SymbolicLink.ignored" xml:space="preserve"><value>„{file}“ ist ein symbolischer Link und wird ignoriert.</value></data>
   <data name="Diag.SymbolicLink.blocked" xml:space="preserve"><value>„{file}“ wird nicht gelesen: {detail}</value></data>
+  <data name="Diag.ReviewStatusContradiction" xml:space="preserve"><value>Die Seite „{file}“ hat status: review, aber draft: false; sie ist veröffentlicht und der Status wird ignoriert.</value></data>
   <data name="Diag.MissingFolder" xml:space="preserve"><value>Der Sammlungsordner „{file}“ existiert nicht.</value></data>
   <data name="Diag.Unreadable" xml:space="preserve"><value>„{file}“ kann nicht gelesen werden: {detail}</value></data>
   <data name="Diag.InvalidPath" xml:space="preserve"><value>„{file}“ ist kein gültiger Inhaltspfad.</value></data>

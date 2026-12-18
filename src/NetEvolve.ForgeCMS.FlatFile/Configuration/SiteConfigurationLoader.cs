@@ -12,6 +12,7 @@ using YamlDotNet.RepresentationModel;
 public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
 {
     private static readonly string[] SiteKeys = ["title", "baseUrl", "language", "languages", "missingTranslation"];
+    private static readonly string[] PublishingKeys = ["review"];
     private static readonly string[] LanguageKeys = ["code", "name"];
     private static readonly string[] CollectionKeys =
     [
@@ -114,6 +115,7 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
         YamlMappingNode? site = null;
         YamlSequenceNode? collections = null;
         var sections = new Dictionary<string, object?>(StringComparer.Ordinal);
+        var reviewRequired = false;
         foreach (var (key, value) in root.Children)
         {
             switch (Key(key))
@@ -123,6 +125,9 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
                     break;
                 case "collections":
                     collections = value as YamlSequenceNode ?? throw Fail(value, "'collections' must be a list.");
+                    break;
+                case "publishing":
+                    reviewRequired = ParsePublishing(value);
                     break;
                 default:
                     sections[Key(key)] = ToObject(value);
@@ -201,7 +206,26 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
             definitions.Add(definition);
         }
 
-        return new SiteConfiguration(title, baseUrl, definitions, sections, language, languages, missingTranslation);
+        return new SiteConfiguration(title, baseUrl, definitions, sections, language, languages, missingTranslation, reviewRequired);
+    }
+
+    private bool ParsePublishing(YamlNode node)
+    {
+        if (node is not YamlMappingNode map)
+        {
+            throw Fail(node, "'publishing' must be a mapping.");
+        }
+
+        var values = Values(map, PublishingKeys);
+        if (!values.TryGetValue("review", out var entry))
+        {
+            return false;
+        }
+
+        // Only the two YAML booleans of the file are accepted, not 'yes', '1' or a quoted text.
+        return entry.Value is YamlScalarNode { Style: ScalarStyle.Plain, Value: "true" or "false" and var text }
+            ? text == "true"
+            : throw Fail(entry.Value, "'publishing.review' must be true or false.");
     }
 
     private List<SiteLanguage> ParseLanguages(
