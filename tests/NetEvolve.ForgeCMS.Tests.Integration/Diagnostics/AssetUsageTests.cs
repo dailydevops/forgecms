@@ -238,7 +238,7 @@ public class AssetUsageTests
         // Every pass waits in the store until released, so the one that evaluates the change cannot finish before the assertion, whatever the scheduling.
         store.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
         checker.Request();
-       
+
         _ = await Assert.That((await usage.FindAsync(logo, 5, ct)).Status).IsEqualTo(AssetUsageStatus.Stale);
         store.Hold.SetResult();
 
