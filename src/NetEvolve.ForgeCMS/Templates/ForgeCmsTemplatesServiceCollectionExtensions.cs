@@ -31,7 +31,7 @@ internal static class ForgeCmsTemplatesServiceCollectionExtensions
     /// <summary>Applies the layers in order: core defaults, theme, plugins by name, host. The later layer wins.</summary>
     internal static ForgeTemplateRegistry Build(
         ForgeTemplateOptions options,
-        IEnumerable<ForgePluginRegistration> plugins
+        IEnumerable<ForgePluginRegistration>? plugins = null
     )
     {
         var registry = new ForgeTemplateRegistry();
@@ -40,7 +40,7 @@ internal static class ForgeCmsTemplatesServiceCollectionExtensions
             registration(registry);
         }
 
-        foreach (var plugin in ForgePluginSet.Ordered(plugins))
+        foreach (var plugin in ForgePluginSet.Ordered(plugins ?? []))
         {
             foreach (var template in plugin.Templates)
             {
