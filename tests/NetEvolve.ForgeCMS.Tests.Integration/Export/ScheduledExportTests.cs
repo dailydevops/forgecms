@@ -13,7 +13,13 @@ public class ScheduledExportTests
         ct.ThrowIfCancellationRequested();
         var pages = new List<SeedPage>(StandardSite.Pages())
         {
-            new("posts/soon.md", "Soon", "x", StandardSite.Meta(("publishAt", "2099-03-01T09:00:00Z")), StandardSite.Day),
+            new(
+                "posts/soon.md",
+                "Soon",
+                "x",
+                StandardSite.Meta(("publishAt", "2099-03-01T09:00:00Z")),
+                StandardSite.Day
+            ),
         };
         await using var host = await ExportHost.StartStandardAsync(pages: pages, serve: true, cancellationToken: ct);
 

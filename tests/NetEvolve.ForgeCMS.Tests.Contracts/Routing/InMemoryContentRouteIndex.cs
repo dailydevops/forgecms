@@ -1152,6 +1152,14 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
 
     private ReEvaluation Evaluate(DateTimeOffset at)
     {
+        // The state is rebuilt in place, which is not safe against concurrent reads: nothing that is not scheduled and
+        // nothing at an instant that was already evaluated is rebuilt.
+        if (_scheduled.Count == 0 || _at == at)
+        {
+            _at = at;
+            return new ReEvaluation([], _nextDue);
+        }
+
         Build(at);
         var changed = _scheduled
             .Where(p => _announced.TryGetValue(p.Key, out var before) && before.IsDraft != p.Value.IsDraft)
