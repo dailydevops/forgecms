@@ -10,11 +10,13 @@ public sealed class ForgeTemplateRegistry : IForgeTemplateRegistry, IForgeTempla
     [
         .. typeof(IForgeTemplateRegistry)
             .Assembly.GetExportedTypes()
-            .Where(t => t is { IsAbstract: true, IsGenericType: false } && IsSlot(t)),
+            .Where(t => t is { IsAbstract: true, IsGenericType: false } && IsSlot(t) && !IsOptional(t)),
     ];
 
     private readonly Dictionary<Type, Type> _map = [];
     private bool _frozen;
+
+    private static bool IsOptional(Type type) => type.IsDefined(typeof(OptionalSlotAttribute), inherit: false);
 
     private static bool IsSlot(Type type)
     {
