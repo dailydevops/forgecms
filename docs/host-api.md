@@ -27,7 +27,10 @@ builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>
 builder.Services.AddAuthentication("Cookies").AddCookie();
 builder.Services.AddAuthorization();
 builder.Services.AddForgeCmsAdmin(o =>
-    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin"))
+    {
+    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin"));
+    o.MapRoles("role", "cms-admin", AdminRole.Admin);
+}
 );
 
 var app = builder.Build();
@@ -127,12 +130,15 @@ builder.Services.Configure<SecurityHeaderOptions>(o =>
 
 `RequirePolicy(Action<AuthorizationPolicyBuilder>)` sets the one policy that guards the admin. See [Admin](admin.md).
 
+`MapRoles(string claimType, string claimValue, params AdminRole[] roles)` maps a claim to the roles `Author`, `Editor` and `Admin`. At least one call is required; the start fails without one. A signed-in user without a mapped role gets `403`. See [Admin: Roles](admin.md#roles).
+
 `SupportedCultures` (`IList<string>`, default `en` and `de`) lists the languages the admin offers; it matches them against the browser's `Accept-Language` header and falls back to English. Add the name of a language for which you ship texts as satellite assemblies. The list is validated at startup: valid culture names only, at most 32 entries, and `en` is always included; an invalid value stops the start. See [Admin: Language](admin.md#language).
 
 ```csharp
 builder.Services.AddForgeCmsAdmin(o =>
 {
     o.RequirePolicy(p => p.RequireClaim("role", "cms-admin"));
+    o.MapRoles("role", "cms-admin", AdminRole.Admin);
     o.SupportedCultures.Add("fr");
 });
 ```
@@ -141,7 +147,7 @@ builder.Services.AddForgeCmsAdmin(o =>
 
 The core asks `IPreviewAuthorizer.MayPreviewAsync(HttpContext, ContentItem, CancellationToken)` only when a request hits a draft. The decision is per item, and an implementation must implement it (there is no default): a draft page is decided through its own item, a file beside a draft page and a redirect of a draft through the page they belong to. Where the core cannot determine that item, it does not ask and answers "not found". The member without item remains on the interface; the core no longer calls it. It fails closed: no registered authorizer, an answer of `false` and every exception all mean "not found". The answer is never cached.
 
-`AddForgeCmsAdmin` registers an authorizer that allows exactly the requests that satisfy the admin policy. A host without the admin, or with its own rule, registers its own:
+`AddForgeCmsAdmin` registers an authorizer that allows a request only when it satisfies the admin policy and the user holds a mapped role. An Editor and an Admin may preview every draft; an Author only drafts the Author owns (the item's owner equals the subject identifier of the sign-in). The member without item answers yes only for roles that may see all drafts. A host without the admin, or with its own rule, registers its own:
 
 ```csharp
 public sealed class EditorsMayPreview : IPreviewAuthorizer
@@ -162,7 +168,7 @@ The sign-in cookie of the host must be sent to the public addresses of the site,
 
 ## Permissions for commands
 
-The commands `SaveContent`, `DeleteContent`, `SaveAsset` and `DeleteAsset` are refused unless two services are registered: an `ICmsAuthorizer` (does the actor hold this `CmsRight`?) and a scoped `ICurrentActorService` (who is the current actor?). `AddForgeCmsAdmin` registers a built-in pair for the admin, which grants everything to a user who passes the admin policy. A host without the admin, or a host that sends commands from its own code, registers its own pair. Without them every writing command throws `PermissionDeniedException`; there is no setting that turns this off.
+The commands `SaveContent`, `DeleteContent`, `SaveAsset` and `DeleteAsset` are refused unless two services are registered: an `ICmsAuthorizer` (does the actor hold this `CmsRight`?) and a scoped `ICurrentActorService` (who is the current actor?). `AddForgeCmsAdmin` registers a built-in pair for the admin: the actor is the user who passes the admin policy, holds a mapped role and carries a subject identifier; the authorizer maps the roles (see [Admin: Roles](admin.md#roles)) to `CmsRight`. A host without the admin, or a host that sends commands from its own code, registers its own pair. Without them every writing command throws `PermissionDeniedException`; there is no setting that turns this off.
 
 ```csharp
 public sealed class SignedInEditors : ICmsAuthorizer

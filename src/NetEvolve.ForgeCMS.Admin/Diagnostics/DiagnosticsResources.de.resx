@@ -34,4 +34,5 @@
   <data name="DraftBack" xml:space="preserve"><value>Zurück</value></data>
   <data name="DraftCheckFailed" xml:space="preserve"><value>Die Prüfung konnte nicht abgeschlossen werden. Es wurde nichts gespeichert, Ihre Eingaben bleiben erhalten. Versuchen Sie es erneut.</value></data>
   <data name="DraftNotChecked" xml:space="preserve"><value>Links und der Permalink werden in dieser Installation nicht geprüft.</value></data>
+  <data name="NotPermitted" xml:space="preserve"><value>Diese Seite ist für Ihre Rolle nicht erlaubt.</value></data>
 </root>

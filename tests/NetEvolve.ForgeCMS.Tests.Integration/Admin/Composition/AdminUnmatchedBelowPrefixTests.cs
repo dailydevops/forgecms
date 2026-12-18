@@ -218,7 +218,11 @@ public class AdminUnmatchedBelowPrefixTests
     {
         ct.ThrowIfCancellationRequested();
         await using var app = await AdminHost.StartAsync(
-            o => o.RequirePolicy(p => p.RequireClaim("role", "alt")),
+            o =>
+            {
+                o.RequirePolicy(p => p.RequireClaim("role", "alt"));
+                o.MapRoles("role", "alt", NetEvolve.ForgeCMS.Admin.Roles.AdminRole.Admin);
+            },
             "/admin",
             ct
         );
