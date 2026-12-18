@@ -9,6 +9,7 @@
     <nav aria-label="@L["NavMain"]">
         <a href="@Nav.BaseUri">@L["NavDashboard"]</a>
         <NetEvolve.ForgeCMS.Admin.Content.ContentNav />
+        <NetEvolve.ForgeCMS.Admin.Assets.AssetsNav />
         <NetEvolve.ForgeCMS.Admin.Diagnostics.DiagnosticsNav />
         @* Plugin entries: the title is plain text, encoded by Razor; the path was checked at registration. *@
         @foreach (var item in PluginNavigation)

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NavAssets" xml:space="preserve"><value>Dateien</value></data>
+  <data name="AssetsTitle" xml:space="preserve"><value>Dateien</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} – ForgeCMS-Administration</value></data>
+  <data name="Upload" xml:space="preserve"><value>Datei hochladen (PNG, JPEG, GIF, WebP, AVIF oder PDF)</value></data>
+  <data name="Replace" xml:space="preserve"><value>{0} ersetzen</value></data>
+  <data name="Preview" xml:space="preserve"><value>Vorschau</value></data>
+  <data name="Path" xml:space="preserve"><value>Pfad</value></data>
+  <data name="Type" xml:space="preserve"><value>Typ</value></data>
+  <data name="Size" xml:space="preserve"><value>Größe</value></data>
+  <data name="SizeBytes" xml:space="preserve"><value>{0:N0} Byte</value></data>
+  <data name="Actions" xml:space="preserve"><value>Aktionen</value></data>
+  <data name="Empty" xml:space="preserve"><value>Keine Dateien.</value></data>
+  <data name="Pages" xml:space="preserve"><value>Seiten</value></data>
+  <data name="Previous" xml:space="preserve"><value>Zurück</value></data>
+  <data name="Next" xml:space="preserve"><value>Weiter</value></data>
+  <data name="PageOf" xml:space="preserve"><value>Seite {0} von {1}</value></data>
+  <data name="Uploaded" xml:space="preserve"><value>Hochgeladen als {0}.</value></data>
+  <data name="Replaced" xml:space="preserve"><value>{0} ersetzt.</value></data>
+  <data name="NotPermitted" xml:space="preserve"><value>Diese Aktion ist für Ihre Rolle nicht erlaubt.</value></data>
+  <data name="ReplaceConflict" xml:space="preserve"><value>Die Datei wurde zwischenzeitlich geändert. Laden Sie die Seite neu und versuchen Sie es erneut.</value></data>
+  <data name="ReplaceGone" xml:space="preserve"><value>Die Datei existiert nicht mehr.</value></data>
+  <data name="NameTaken" xml:space="preserve"><value>Es wurde kein freier Dateiname gefunden. Benennen Sie die Datei um und versuchen Sie es erneut.</value></data>
+  <data name="UploadsUnavailable" xml:space="preserve"><value>Uploads sind nicht verfügbar, weil keine Größengrenze eingestellt ist.</value></data>
+  <data name="UploadFailed" xml:space="preserve"><value>Der Upload ist fehlgeschlagen. Es wurde nichts gespeichert.</value></data>
+  <data name="OneFileOnly" xml:space="preserve"><value>Wählen Sie genau eine Datei.</value></data>
+  <data name="LoadFailed" xml:space="preserve"><value>Die Dateien konnten nicht geladen werden.</value></data>
+  <data name="RejectedPathNotAllowed" xml:space="preserve"><value>Dateien können nur unterhalb von media/ gespeichert werden.</value></data>
+  <data name="RejectedTooLarge" xml:space="preserve"><value>Die Datei ist größer als erlaubt.</value></data>
+  <data name="RejectedUnsupportedType" xml:space="preserve"><value>Dieser Dateityp ist nicht erlaubt. Erlaubt sind PNG, JPEG, GIF, WebP, AVIF und PDF.</value></data>
+  <data name="RejectedSignatureMismatch" xml:space="preserve"><value>Der Inhalt der Datei stimmt nicht mit ihrem Dateityp überein.</value></data>
+  <data name="RejectedScannerRejected" xml:space="preserve"><value>Die Datei wurde von der Sicherheitsprüfung abgelehnt.</value></data>
+  <data name="RejectedScannerUnavailable" xml:space="preserve"><value>Die Sicherheitsprüfung ist nicht verfügbar. Die Datei wurde nicht gespeichert.</value></data>
+</root>
