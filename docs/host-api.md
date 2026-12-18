@@ -127,6 +127,16 @@ builder.Services.Configure<SecurityHeaderOptions>(o =>
 
 `RequirePolicy(Action<AuthorizationPolicyBuilder>)` sets the one policy that guards the admin. See [Admin](admin.md).
 
+`SupportedCultures` (`IList<string>`, default `en` and `de`) lists the languages the admin offers; it matches them against the browser's `Accept-Language` header and falls back to English. Add the name of a language for which you ship texts as satellite assemblies. The list is validated at startup: valid culture names only, at most 32 entries, and `en` is always included; an invalid value stops the start. See [Admin: Language](admin.md#language).
+
+```csharp
+builder.Services.AddForgeCmsAdmin(o =>
+{
+    o.RequirePolicy(p => p.RequireClaim("role", "cms-admin"));
+    o.SupportedCultures.Add("fr");
+});
+```
+
 ## Draft preview: `IPreviewAuthorizer`
 
 The core asks `IPreviewAuthorizer.MayPreviewAsync(HttpContext, CancellationToken)` only when a request hits a draft. It fails closed: no registered authorizer, an answer of `false` and every exception all mean "not found". The answer is never cached.

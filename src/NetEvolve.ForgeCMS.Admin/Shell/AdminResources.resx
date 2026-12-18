@@ -12,4 +12,10 @@
   <data name="Welcome" xml:space="preserve"><value>Welcome to the ForgeCMS admin.</value></data>
   <data name="NotFound" xml:space="preserve"><value>Page not found</value></data>
   <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
+  <data name="ReconnectShow" xml:space="preserve"><value>Connection to the server lost. Reconnecting...</value></data>
+  <data name="ReconnectRetrying" xml:space="preserve"><value>Reconnecting failed. Attempt {0} of {1}; next attempt in {2} seconds.</value></data>
+  <data name="ReconnectPaused" xml:space="preserve"><value>The session was paused by the server.</value></data>
+  <data name="ReconnectFailed" xml:space="preserve"><value>The connection could not be restored.</value></data>
+  <data name="ReconnectRejected" xml:space="preserve"><value>The session is no longer available.</value></data>
+  <data name="ReconnectReload" xml:space="preserve"><value>Reload the admin</value></data>
 </root>

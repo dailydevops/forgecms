@@ -9,6 +9,17 @@ public sealed class ForgeCmsAdminOptions
     public AuthorizationPolicy? Policy { get; private set; }
 
     /// <summary>
+    /// Gets the cultures the admin offers, matched against the browser's <c>Accept-Language</c> header. The default is <c>en</c> and <c>de</c>.
+    /// Add the name of a culture to offer a language for which the host ships texts as satellite assemblies of the admin's resources.
+    /// English is always offered, even when it is removed here, and is the fallback for every other language. Names must be valid culture
+    /// names; at most <see cref="MaxSupportedCultures"/> entries are allowed. An invalid list stops the start.
+    /// </summary>
+    public IList<string> SupportedCultures { get; } = ["en", "de"];
+
+    /// <summary>The largest number of entries <see cref="SupportedCultures"/> may have.</summary>
+    public const int MaxSupportedCultures = 32;
+
+    /// <summary>
     /// Sets the policy every admin request must satisfy. An authenticated user is always required in addition to what
     /// <paramref name="configure"/> adds.
     /// </summary>

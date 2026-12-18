@@ -1,10 +1,12 @@
 namespace NetEvolve.ForgeCMS.Admin.Shell;
 
+using System.Globalization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -55,7 +57,9 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
         }
 
         // Reading Value runs the validators: no policy means no mapping.
-        var policy = app.Services.GetRequiredService<IOptions<ForgeCmsAdminOptions>>().Value.Policy!;
+        var adminOptions = app.Services.GetRequiredService<IOptions<ForgeCmsAdminOptions>>().Value;
+        var policy = adminOptions.Policy!;
+        var localization = CreateLocalizationOptions(adminOptions.SupportedCultures);
 
         // MapStaticAssets throws without a manifest; its documented default location is
         // {ApplicationName}.staticwebassets.endpoints.json in AppContext.BaseDirectory. Passing that exact path keeps check and mapping in step.
@@ -85,6 +89,8 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
                     return next(context);
                 }
             );
+            // The admin's language: only the Accept-Language header decides, and only inside this branch (host and public site are untouched).
+            _ = branch.UseRequestLocalization(localization);
             _ = branch.UseRouting();
             _ = branch.UseAuthentication();
             _ = branch.UseAuthorization();
@@ -111,6 +117,24 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
             });
         });
         return app;
+    }
+
+    private static RequestLocalizationOptions CreateLocalizationOptions(IEnumerable<string> supportedCultures)
+    {
+        // "en" is the language of the neutral resources and the fallback; it is always offered.
+        var cultures = supportedCultures
+            .Append("en")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(static c => CultureInfo.GetCultureInfo(c))
+            .ToList();
+        return new RequestLocalizationOptions
+        {
+            DefaultRequestCulture = new RequestCulture("en"),
+            SupportedCultures = cultures,
+            SupportedUICultures = cultures,
+            // ponytail: Accept-Language only; the cookie and query string providers of the default list are dropped on purpose.
+            RequestCultureProviders = [new AcceptLanguageHeaderRequestCultureProvider()],
+        };
     }
 
     /// <summary>Marks the endpoints of the static asset manifest as public.</summary>
