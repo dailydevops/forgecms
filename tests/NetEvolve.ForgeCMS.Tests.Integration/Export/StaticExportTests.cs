@@ -425,8 +425,10 @@ public class StaticExportTests
 
         var result = await host.ExportAsync(cancellationToken: ct);
 
-        _ = await Assert.That(result.Failed).HasSingleItem();
-        var name = result.Failed[0];
+        // The sitemap lists every item through the same index, so it fails with the page; the feeds never reach the page.
+        _ = await Assert.That(result.Failed).Count().IsEqualTo(2);
+        _ = await Assert.That(result.Failed).Contains("/sitemap.xml");
+        var name = result.Failed.Single(f => f.Contains("evil", StringComparison.Ordinal));
         _ = await Assert.That(name.Any(char.IsControl)).IsFalse();
         _ = await Assert.That(name).Contains("pages/evil");
         _ = await Assert.That(result.Exported).Contains("/about");
