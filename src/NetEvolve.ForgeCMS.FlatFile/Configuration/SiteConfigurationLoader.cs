@@ -206,7 +206,16 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
             definitions.Add(definition);
         }
 
-        return new SiteConfiguration(title, baseUrl, definitions, sections, language, languages, missingTranslation, reviewRequired);
+        return new SiteConfiguration(
+            title,
+            baseUrl,
+            definitions,
+            sections,
+            language,
+            languages,
+            missingTranslation,
+            reviewRequired
+        );
     }
 
     private bool ParsePublishing(YamlNode node)
@@ -223,9 +232,12 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
         }
 
         // Only the two YAML booleans of the file are accepted, not 'yes', '1' or a quoted text.
-        return entry.Value is YamlScalarNode { Style: ScalarStyle.Plain, Value: "true" or "false" and var text }
-            ? text == "true"
-            : throw Fail(entry.Value, "'publishing.review' must be true or false.");
+        return entry.Value switch
+        {
+            YamlScalarNode { Style: ScalarStyle.Plain, Value: "true" } => true,
+            YamlScalarNode { Style: ScalarStyle.Plain, Value: "false" } => false,
+            _ => throw Fail(entry.Value, "'publishing.review' must be true or false."),
+        };
     }
 
     private List<SiteLanguage> ParseLanguages(

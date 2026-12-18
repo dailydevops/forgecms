@@ -7,11 +7,8 @@ using NetEvolve.Pulse.Extensibility;
 /// <param name="Path">The path of the item.</param>
 /// <param name="ExpectedVersion">The version the caller last saw.</param>
 /// <param name="PublishAt">The instant to publish, or <see langword="null"/> to publish at once. An instant that is not in the future publishes at once; an invalid value is refused with <see cref="ArgumentException"/>.</param>
-public sealed record ApproveContent(
-    ContentPath Path,
-    ContentVersion ExpectedVersion,
-    DateTimeOffset? PublishAt = null
-) : ICommand<ContentItem>
+public sealed record ApproveContent(ContentPath Path, ContentVersion ExpectedVersion, DateTimeOffset? PublishAt = null)
+    : ICommand<ContentItem>
 {
     /// <inheritdoc/>
     public string? CorrelationId { get; set; }
