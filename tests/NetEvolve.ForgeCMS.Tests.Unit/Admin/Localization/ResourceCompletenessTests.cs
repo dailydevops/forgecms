@@ -109,14 +109,17 @@ public partial class ResourceCompletenessTests
     }
 
     [Test]
-    public async Task German_DuplicatedKeysOfContentAndDiagnostics_AreIdentical()
+    public async Task German_KeysWithTheSameEnglishTextInContentAndDiagnostics_AreIdentical()
     {
         var admin = AdminDirectory();
-        var content = Read(Path.Combine(admin, "Content", "ContentResources.de.resx"));
-        var diagnostics = Read(Path.Combine(admin, "Diagnostics", "DiagnosticsResources.de.resx"));
+        var enContent = Read(Path.Combine(admin, "Content", "ContentResources.resx"));
+        var enDiagnostics = Read(Path.Combine(admin, "Diagnostics", "DiagnosticsResources.resx"));
+        var deContent = Read(Path.Combine(admin, "Content", "ContentResources.de.resx"));
+        var deDiagnostics = Read(Path.Combine(admin, "Diagnostics", "DiagnosticsResources.de.resx"));
 
-        var shared = content.Keys.Intersect(diagnostics.Keys).ToArray();
-        var different = shared.Where(k => content[k] != diagnostics[k]).ToArray();
+        // Same key and same English text (Actions, Pages, Previous, Next, PageOf, PageTitle) must read the same in German.
+        var shared = enContent.Keys.Intersect(enDiagnostics.Keys).Where(k => enContent[k] == enDiagnostics[k]).ToArray();
+        var different = shared.Where(k => deContent[k] != deDiagnostics[k]).ToArray();
 
         _ = await Assert.That(shared).IsNotEmpty();
         _ = await Assert.That(different).IsEmpty();
