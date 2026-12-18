@@ -45,7 +45,7 @@ else
                     <td>@entry.Code</td>
                     <td>@entry.SourcePath</td>
                     <td>@Position(entry)</td>
-                    <td>@entry.Message</td>
+                    <td>@DiagnosticTexts.Of(L, entry)</td>
                     <td>
                         @if (_links.TryGetValue(entry, out var url))
                         {

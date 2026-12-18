@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.ExternalLinks;
 
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -281,32 +282,67 @@ internal sealed partial class ExternalLinkCheckService : BackgroundService, IExt
     {
         var shown = LinkUrlRules.Display(uri);
         var position = link.Line > 0 ? $" (line {link.Line} of the content)" : string.Empty;
-        var (code, text) = (reason, known?.Probe) switch
+        var (code, text, kind, extra) = (reason, known?.Probe) switch
         {
-            ({ } r, _) => (ContentDiagnosticCodes.BlockedExternalLink, $"is not checked: {BlockReasonText.Of(r)}"),
+            ({ } r, _) => (
+                ContentDiagnosticCodes.BlockedExternalLink,
+                $"is not checked: {BlockReasonText.Of(r)}",
+                "blocked",
+                ("reason", BlockReasonText.KeyOf(r))
+            ),
             (_, { Kind: ProbeKind.Blocked } p) => (
                 ContentDiagnosticCodes.BlockedExternalLink,
-                $"is not checked: {BlockReasonText.Of(p.Reason)}"
+                $"is not checked: {BlockReasonText.Of(p.Reason)}",
+                "blocked",
+                ("reason", BlockReasonText.KeyOf(p.Reason))
             ),
-            (_, { Kind: ProbeKind.Broken } p) => (ContentDiagnosticCodes.BrokenExternalLink, $"answers {p.Status}"),
+            (_, { Kind: ProbeKind.Broken } p) => (
+                ContentDiagnosticCodes.BrokenExternalLink,
+                $"answers {p.Status}",
+                "broken",
+                ("status", p.Status.ToString(CultureInfo.InvariantCulture))
+            ),
             (_, { Kind: ProbeKind.Failed } p) when known!.Failures >= 2 => (
                 ContentDiagnosticCodes.UnreachableExternalLink,
                 p.Status > 0
                     ? $"was not reachable in the last checks (status {p.Status})"
-                    : "was not reachable in the last checks"
+                    : "was not reachable in the last checks",
+                p.Status > 0 ? "status" : "plain",
+                ("status", p.Status.ToString(CultureInfo.InvariantCulture))
             ),
-            _ => (null, string.Empty),
+            _ => (null, string.Empty, string.Empty, default((string, string))),
         };
-        return code is null
-            ? null
-            : new(
-                ContentDiagnosticSeverity.Warning,
-                code,
-                link.SourcePath,
-                null,
-                null,
-                $"External link '{shown}' {text}{position}."
-            );
+        if (code is null)
+        {
+            return null;
+        }
+
+        var arguments = new List<(string Name, string Value)> { ("link", shown), extra };
+        if (code == ContentDiagnosticCodes.UnreachableExternalLink)
+        {
+            arguments.Insert(0, ("kind", kind));
+            if (kind == "plain")
+            {
+                _ = arguments.Remove(extra);
+            }
+        }
+
+        if (link.Line > 0)
+        {
+            arguments.Add(("line", link.Line.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        return new(
+            ContentDiagnosticSeverity.Warning,
+            code,
+            link.SourcePath,
+            null,
+            null,
+            $"External link '{shown}' {text}{position}."
+        )
+        {
+            Arguments = ContentDiagnosticArguments.Of([.. arguments]),
+        };
     }
 
     [LoggerMessage(

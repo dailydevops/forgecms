@@ -18,21 +18,45 @@ internal static class PermalinkRules
     /// <param name="value">The front matter value.</param>
     /// <param name="reserved">The reserved prefixes (fixed and host); <see langword="null"/> means only the fixed ones.</param>
     /// <returns>The reason why the value is invalid, or <see langword="null"/> when it is valid.</returns>
-    internal static string? Check(object? value, ReservedPrefixSet? reserved = null)
+    internal static string? Check(object? value, ReservedPrefixSet? reserved = null) =>
+        CheckKey(value, reserved) is { } key ? ReasonText(key) : null;
+
+    /// <summary>The English text of a reason key returned by <see cref="CheckKey"/>.</summary>
+    /// <param name="key">The reason key.</param>
+    /// <returns>The text.</returns>
+    internal static string ReasonText(string key) =>
+        key switch
+        {
+            "notString" => "the value is not a string",
+            "tooLong" => $"it is longer than {MaxLength} characters",
+            "noLeadingSlash" => "it does not start with '/'",
+            "invalidUnicode" => "it is not valid Unicode",
+            "forbiddenCharacter" => "it contains a backslash, '?', '#', a control, format or white-space character",
+            "percentEscape" => "it contains a percent-encoded sequence",
+            "emptySegment" => "it has an empty segment or more than one trailing slash",
+            "dotSegment" => "it has a dot segment",
+            _ => "it lies below a reserved prefix",
+        };
+
+    /// <summary>Checks a permalink value and returns the key of the reason.</summary>
+    /// <param name="value">The front matter value.</param>
+    /// <param name="reserved">The reserved prefixes (fixed and host); <see langword="null"/> means only the fixed ones.</param>
+    /// <returns>The stable key of the reason why the value is invalid (see <see cref="ReasonText"/>), or <see langword="null"/> when it is valid.</returns>
+    internal static string? CheckKey(object? value, ReservedPrefixSet? reserved = null)
     {
         if (value is not string s)
         {
-            return "the value is not a string";
+            return "notString";
         }
 
         if (s.Length > MaxLength)
         {
-            return $"it is longer than {MaxLength} characters";
+            return "tooLong";
         }
 
         if (s.Length == 0 || s[0] != '/')
         {
-            return "it does not start with '/'";
+            return "noLeadingSlash";
         }
 
         if (s == "/")
@@ -42,7 +66,7 @@ internal static class PermalinkRules
 
         if (!Utf16.IsValid(s))
         {
-            return "it is not valid Unicode";
+            return "invalidUnicode";
         }
 
         foreach (var rune in s.EnumerateRunes())
@@ -57,30 +81,28 @@ internal static class PermalinkRules
                         or UnicodeCategory.SpaceSeparator
             )
             {
-                return "it contains a backslash, '?', '#', a control, format or white-space character";
+                return "forbiddenCharacter";
             }
         }
 
         if (HasPercentEscape(s))
         {
-            return "it contains a percent-encoded sequence";
+            return "percentEscape";
         }
 
         // One trailing slash is accepted and means the same as none; "//" and "/a//" keep an empty segment.
         var segments = Normalize(s)[1..].Split('/');
         if (segments.Any(segment => segment.Length == 0))
         {
-            return "it has an empty segment or more than one trailing slash";
+            return "emptySegment";
         }
 
         if (segments.Any(segment => segment is "." or ".."))
         {
-            return "it has a dot segment";
+            return "dotSegment";
         }
 
-        return (reserved ?? ReservedPrefixSet.Default).IsReserved(Normalize(s))
-            ? "it lies below a reserved prefix"
-            : null;
+        return (reserved ?? ReservedPrefixSet.Default).IsReserved(Normalize(s)) ? "reserved" : null;
     }
 
     /// <summary>The permalink without its one optional trailing slash; <c>/</c> stays. Call only for a value that passed <see cref="Check"/>.</summary>

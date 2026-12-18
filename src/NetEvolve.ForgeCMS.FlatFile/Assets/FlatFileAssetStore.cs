@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.FlatFile.Assets;
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -80,7 +81,16 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         }
         catch (InvalidContentPathException ex)
         {
-            Log(new(ContentDiagnostic.SymbolicLink, ex.Message, relative));
+            Log(
+                new(ContentDiagnostic.SymbolicLink, ex.Message, relative)
+                {
+                    Arguments = ContentDiagnosticArguments.Of(
+                        ("kind", "blocked"),
+                        ("file", relative),
+                        ("detail", ex.Message)
+                    ),
+                }
+            );
             return null;
         }
 
@@ -123,7 +133,16 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
             }
             catch (InvalidContentPathException ex)
             {
-                Log(new(ContentDiagnostic.SymbolicLink, ex.Message, relative));
+                Log(
+                    new(ContentDiagnostic.SymbolicLink, ex.Message, relative)
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(
+                            ("kind", "blocked"),
+                            ("file", relative),
+                            ("detail", ex.Message)
+                        ),
+                    }
+                );
                 continue;
             }
 
@@ -318,7 +337,12 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
             }
             catch (Exception ex) when (ex is InvalidContentPathException or IOException or UnauthorizedAccessException)
             {
-                Log(new(ContentDiagnostic.Unreadable, ex.Message, collection.Folder));
+                Log(
+                    new(ContentDiagnostic.Unreadable, ex.Message, collection.Folder)
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(("file", collection.Folder), ("detail", ex.Message)),
+                    }
+                );
             }
         }
 
@@ -442,7 +466,12 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         var path = relative + AssetNames.CompanionSuffix;
         if (PathGuard.IsLink(companion))
         {
-            Log(new(ContentDiagnostic.SymbolicLink, $"'{path}' is a symbolic link and is ignored.", path));
+            Log(
+                new(ContentDiagnostic.SymbolicLink, $"'{path}' is a symbolic link and is ignored.", path)
+                {
+                    Arguments = ContentDiagnosticArguments.Of(("kind", "ignored"), ("file", path)),
+                }
+            );
             return null;
         }
 
@@ -450,6 +479,13 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         {
             Log(
                 new(AssetDiagnosticCodes.InvalidCompanion, $"'{path}' is larger than {MaxCompanionBytes} bytes.", path)
+                {
+                    Arguments = ContentDiagnosticArguments.Of(
+                        ("kind", "tooLarge"),
+                        ("file", path),
+                        ("limit", MaxCompanionBytes.ToString(CultureInfo.InvariantCulture))
+                    ),
+                }
             );
             return null;
         }
@@ -467,13 +503,27 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            Log(new(AssetDiagnosticCodes.InvalidCompanion, $"'{path}' cannot be read: {ex.Message}", path));
+            Log(
+                new(AssetDiagnosticCodes.InvalidCompanion, $"'{path}' cannot be read: {ex.Message}", path)
+                {
+                    Arguments = ContentDiagnosticArguments.Of(
+                        ("kind", "unreadable"),
+                        ("file", path),
+                        ("detail", ex.Message)
+                    ),
+                }
+            );
             return null;
         }
 
         if (declared is null)
         {
-            Log(new(AssetDiagnosticCodes.InvalidCompanion, $"'{path}' has no 'contentType' string.", path));
+            Log(
+                new(AssetDiagnosticCodes.InvalidCompanion, $"'{path}' has no 'contentType' string.", path)
+                {
+                    Arguments = ContentDiagnosticArguments.Of(("kind", "noContentType"), ("file", path)),
+                }
+            );
             return null;
         }
 
@@ -485,6 +535,9 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
                     $"'{path}' names the media type '{declared}', which is not allowed.",
                     path
                 )
+                {
+                    Arguments = ContentDiagnosticArguments.Of(("file", path), ("mediaType", declared)),
+                }
             );
             return null;
         }
@@ -503,7 +556,16 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         }
         catch (InvalidContentPathException ex)
         {
-            Log(new(ContentDiagnostic.SymbolicLink, ex.Message, MediaFolder));
+            Log(
+                new(ContentDiagnostic.SymbolicLink, ex.Message, MediaFolder)
+                {
+                    Arguments = ContentDiagnosticArguments.Of(
+                        ("kind", "blocked"),
+                        ("file", MediaFolder),
+                        ("detail", ex.Message)
+                    ),
+                }
+            );
             return result;
         }
 
@@ -527,7 +589,12 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
 
             if (PathGuard.IsLink(entry))
             {
-                Log(new(ContentDiagnostic.SymbolicLink, $"'{path}' is a symbolic link and is ignored.", path));
+                Log(
+                    new(ContentDiagnostic.SymbolicLink, $"'{path}' is a symbolic link and is ignored.", path)
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(("kind", "ignored"), ("file", path)),
+                    }
+                );
             }
             else if (entry is DirectoryInfo child)
             {

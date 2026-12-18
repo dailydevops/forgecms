@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.FlatFile.Routing;
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
@@ -192,14 +193,17 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(permalink);
 
-        if (PermalinkRules.Check(permalink, _reserved) is { } reason)
+        if (PermalinkRules.CheckKey(permalink, _reserved) is { } reason)
         {
             return ValueTask.FromResult(
                 new PermalinkValidation(
                     false,
                     ContentDiagnosticCodes.InvalidPermalink,
-                    $"The permalink is invalid: {reason}."
+                    $"The permalink is invalid: {PermalinkRules.ReasonText(reason)}."
                 )
+                {
+                    Arguments = ContentDiagnosticArguments.Of(("kind", "draft"), ("reason", reason)),
+                }
             );
         }
 
@@ -210,6 +214,12 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                     ContentDiagnosticCodes.PermalinkCollision,
                     "Another item already has this address."
                 )
+                {
+                    Arguments = ContentDiagnosticArguments.Of(
+                        ("kind", "draft"),
+                        ("address", PermalinkRules.Normalize(permalink))
+                    ),
+                }
                 : PermalinkValidation.Valid
         );
     }
@@ -246,6 +256,9 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                         ContentDiagnosticCodes.DuplicateRoute,
                         "Another item already has the address of this page; it would not be served."
                     )
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(("kind", "draft"), ("address", page.Route)),
+                    }
                 );
             }
 
@@ -263,6 +276,13 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                                 ContentDiagnosticCodes.PermalinkCollision,
                                 $"The page-local file '{name}' would get the address '{address}', which another item already has; it would not be served."
                             )
+                            {
+                                Arguments = ContentDiagnosticArguments.Of(
+                                    ("kind", "draftFile"),
+                                    ("file", name),
+                                    ("address", address)
+                                ),
+                            }
                         );
                     }
                 }
@@ -287,9 +307,9 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             // The same rule as indexing: a moved address that fails the permalink check is not moved.
             foreach (var name in names)
             {
-                if (PermalinkRules.Check(PermalinkRules.MovedAddress(moved, name), _reserved) is { } reason)
+                if (PermalinkRules.CheckKey(PermalinkRules.MovedAddress(moved, name), _reserved) is { } reason)
                 {
-                    unmoved.Add(new(name, reason));
+                    unmoved.Add(new(name, PermalinkRules.ReasonText(reason)) { ReasonCode = reason });
                 }
             }
         }
@@ -412,11 +432,17 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private static string Clean(string? value) => ContentDiagnosticText.Clean(value);
 
     // One entry for every file involved, so that each file shows the problem.
-    private static void Report(List<ContentDiagnostic> found, string code, string message, IEnumerable<string> files)
+    private static void Report(
+        List<ContentDiagnostic> found,
+        string code,
+        string message,
+        IEnumerable<string> files,
+        ContentDiagnosticArguments arguments
+    )
     {
         foreach (var file in files)
         {
-            found.Add(new(code, message, file));
+            found.Add(new(code, message, file) { Arguments = arguments });
         }
     }
 
@@ -452,7 +478,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                     found,
                     ContentDiagnosticCodes.DuplicateRoute,
                     $"Route '{group.Key}' is claimed by several collections and is not served: {files}.",
-                    group.Select(c => c.File)
+                    group.Select(c => c.File),
+                    ContentDiagnosticArguments.Of(("kind", "collections"), ("route", group.Key), ("files", files))
                 );
             }
         }
@@ -559,7 +586,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         foreach (var warning in terms.Warnings)
         {
             LogTermWarning(_logger, warning.Code, Clean(warning.Message), Clean(warning.File));
-            found.Add(new(warning.Code, warning.Message, warning.File));
+            found.Add(new(warning.Code, warning.Message, warning.File) { Arguments = warning.Arguments });
         }
 
         foreach (var kind in new[] { TermKind.Tag, TermKind.Category })
@@ -618,7 +645,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             found,
             ContentDiagnosticCodes.TermAddressCollision,
             message,
-            files.Count == 0 ? [address] : files.Distinct()
+            files.Count == 0 ? [address] : files.Distinct(),
+            ContentDiagnosticArguments.Of(("address", address))
         );
         return true;
     }
@@ -653,7 +681,17 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 var message =
                     $"{aliases.Count - cut} alias(es) of '{claim.File}' are ignored: only {AliasRules.MaxTotal} aliases are used in total.";
                 LogAliasIgnored(_logger, Clean(claim.File));
-                found.Add(new(ContentDiagnosticCodes.InvalidAlias, message, claim.File));
+                found.Add(
+                    new(ContentDiagnosticCodes.InvalidAlias, message, claim.File)
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(
+                            ("kind", "total"),
+                            ("file", claim.File),
+                            ("count", (aliases.Count - cut).ToString(CultureInfo.InvariantCulture)),
+                            ("limit", AliasRules.MaxTotal.ToString(CultureInfo.InvariantCulture))
+                        ),
+                    }
+                );
             }
         }
 
@@ -680,6 +718,13 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                             $"Alias '{group.Key}' of '{file}' is dropped: it equals an existing address, which keeps working.",
                             file
                         )
+                        {
+                            Arguments = ContentDiagnosticArguments.Of(
+                                ("kind", "existing"),
+                                ("alias", group.Key),
+                                ("file", file)
+                            ),
+                        }
                     );
                 }
             }
@@ -691,7 +736,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                     found,
                     ContentDiagnosticCodes.AliasCollision,
                     $"Alias '{group.Key}' is claimed by several pages and is not served: {list}.",
-                    files
+                    files,
+                    ContentDiagnosticArguments.Of(("kind", "several"), ("alias", group.Key), ("files", list))
                 );
             }
             else
@@ -727,7 +773,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             foreach (var file in filesByFolder[DirOf(page.File)])
             {
                 var target = PermalinkRules.MovedAddress(permalink, file.Entry.Title);
-                if (PermalinkRules.Check(target, _reserved) is { } reason)
+                if (PermalinkRules.CheckKey(target, _reserved) is { } reason)
                 {
                     unmovable.Add((page, file, reason));
                 }
@@ -769,7 +815,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 found,
                 ContentDiagnosticCodes.PermalinkCollision,
                 $"Address '{group.Key}' is claimed by several files or equals another address and is not served: {list}.",
-                files
+                files,
+                ContentDiagnosticArguments.Of(("kind", "stored"), ("address", group.Key), ("files", list))
             );
 
             _ = routes.Remove(group.Key);
@@ -795,13 +842,22 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         // A file that cannot follow its moved page is not served at its old address either.
         foreach (var (page, file, reason) in unmovable.Where(m => !voided.Contains(m.Page.File)))
         {
-            LogAssetNotMoved(_logger, Clean(file.File), Clean(page.Entry.Permalink), Clean(reason));
+            var reasonText = PermalinkRules.ReasonText(reason);
+            LogAssetNotMoved(_logger, Clean(file.File), Clean(page.Entry.Permalink), Clean(reasonText));
             found.Add(
                 new(
                     ContentDiagnosticCodes.AssetNotMoved,
-                    $"'{file.File}' does not follow the permalink '{page.Entry.Permalink}' of its page and is not served: {reason}.",
+                    $"'{file.File}' does not follow the permalink '{page.Entry.Permalink}' of its page and is not served: {reasonText}.",
                     file.File
                 )
+                {
+                    Arguments = ContentDiagnosticArguments.Of(
+                        ("kind", "stored"),
+                        ("file", file.File),
+                        ("permalink", page.Entry.Permalink!),
+                        ("reason", reason)
+                    ),
+                }
             );
             _ = routes.Remove(file.Route);
         }

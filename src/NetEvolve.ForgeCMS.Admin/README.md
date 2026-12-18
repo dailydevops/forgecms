@@ -6,7 +6,7 @@ The administration UI of ForgeCMS, an interactive Blazor Server application moun
 - A draft check runs before saving: an invalid or colliding permalink blocks the save, broken links and asset references are warnings.
 - A diagnostics screen lists the content problems with the code, file and position.
 - There is no asset upload screen.
-- English and German, chosen from the browser's `Accept-Language` header; `ForgeCmsAdminOptions.SupportedCultures` (default `en`, `de`) lets a host add languages shipped as satellite assemblies. Messages the core produces (diagnostics, draft check) stay English for now.
+- English and German, chosen from the browser's `Accept-Language` header; `ForgeCmsAdminOptions.SupportedCultures` (default `en`, `de`) lets a host add languages shipped as satellite assemblies. Diagnostics and draft-check messages are built in the page language from the code and the named arguments of each entry; an unknown code, kind or missing value shows the English message.
 - It also lets the signed-in admin preview drafts on the public site.
 
 ## Authentication is yours

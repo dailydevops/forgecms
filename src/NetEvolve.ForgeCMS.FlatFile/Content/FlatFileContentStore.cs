@@ -96,7 +96,10 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
                         relative,
                         ex.Line,
                         ex.Column
-                    ),
+                    )
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(("file", relative), ("detail", ex.Message)),
+                    },
                 ]
             );
             return null;

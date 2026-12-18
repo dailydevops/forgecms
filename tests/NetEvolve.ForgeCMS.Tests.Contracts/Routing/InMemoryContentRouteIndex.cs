@@ -371,6 +371,9 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                     ContentDiagnosticCodes.InvalidPermalink,
                     "The permalink is not a valid site-relative path."
                 )
+                {
+                    Arguments = ContentDiagnosticArguments.Of(("kind", "draft"), ("reason", ReasonOf(permalink))),
+                }
             );
         }
 
@@ -381,6 +384,9 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                     ContentDiagnosticCodes.PermalinkCollision,
                     "Another item already has this address."
                 )
+                {
+                    Arguments = ContentDiagnosticArguments.Of(("kind", "draft"), ("address", Normalize(permalink))),
+                }
                 : PermalinkValidation.Valid
         );
     }
@@ -417,6 +423,9 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                         ContentDiagnosticCodes.DuplicateRoute,
                         "Another item already has the address of this page; it would not be served."
                     )
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(("kind", "draft"), ("address", derived)),
+                    }
                 );
             }
 
@@ -441,6 +450,13 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                                 ContentDiagnosticCodes.PermalinkCollision,
                                 $"The page-local file '{name}' would get the address '{address}', which another item already has; it would not be served."
                             )
+                            {
+                                Arguments = ContentDiagnosticArguments.Of(
+                                    ("kind", "draftFile"),
+                                    ("file", name),
+                                    ("address", address)
+                                ),
+                            }
                         );
                     }
                 }
@@ -482,7 +498,10 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                     .Order(StringComparer.Ordinal)
                     .Take(256)
                     .Where(name => !IsValidPermalink(prefix + "/" + name))
-                    .Select(name => new UnmovedFile(name, "its moved address is not a valid address"))
+                    .Select(name => new UnmovedFile(name, "its moved address is not a valid address")
+                    {
+                        ReasonCode = ReasonOf(prefix + "/" + name),
+                    })
             );
         }
 
@@ -688,6 +707,18 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format
         )
         && !_reserved.IsReserved(Normalize(s));
+
+    // The stable reason key (see the reason keys of the diagnostics documentation) of an invalid permalink, found
+    // independently of the flat-file rules; only used for the arguments of the draft check.
+    private string ReasonOf(string s) =>
+        s.Length > 2048 ? "tooLong"
+        : s.Length == 0 || s[0] != '/' ? "noLeadingSlash"
+        : s.Any(c => c is '\\' or '?' or '#' || char.IsControl(c) || char.IsWhiteSpace(c)) ? "forbiddenCharacter"
+        : PercentEscape().IsMatch(s) ? "percentEscape"
+        : s.Split('/').Skip(1).Any(seg => seg is "." or "..") ? "dotSegment"
+        : s.Length > 1 && Normalize(s)[1..].Split('/').Any(seg => seg.Length == 0) ? "emptySegment"
+        : _reserved.IsReserved(Normalize(s)) ? "reserved"
+        : "forbiddenCharacter";
 
     // One trailing slash means the same as none; the root stays.
     private static string Normalize(string s) => s.Length > 1 && s[^1] == '/' ? s[..^1] : s;

@@ -14,13 +14,18 @@ internal sealed class RenderWarnings(string path)
 
     internal string Path { get; } = path;
 
-    internal void Add(string code, string message)
+    internal void Add(string code, string message, ContentDiagnosticArguments? arguments = null)
     {
         lock (_gate)
         {
             if (_entries.Count < ContentDiagnosticsCollector.MaxPerSource)
             {
-                _entries.Add(new(ContentDiagnosticSeverity.Warning, code, Path, null, null, message));
+                _entries.Add(
+                    new(ContentDiagnosticSeverity.Warning, code, Path, null, null, message)
+                    {
+                        Arguments = arguments ?? ContentDiagnosticArguments.Empty,
+                    }
+                );
             }
         }
     }
