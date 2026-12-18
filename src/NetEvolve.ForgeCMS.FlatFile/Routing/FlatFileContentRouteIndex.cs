@@ -1090,4 +1090,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 return new SectionOverviewRoute(collection.Name, new ContentPath(folder), entry.Title, section);
         }
     }
+
+    /// <inheritdoc/>
+    public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken) =>
+        throw new NotImplementedException();
 }

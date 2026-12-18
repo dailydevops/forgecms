@@ -1129,4 +1129,8 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
 
         return meta;
     }
+
+    /// <inheritdoc/>
+    public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken) =>
+        throw new NotImplementedException();
 }

@@ -152,6 +152,40 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
         return entries;
     }
 
+    public ValueTask<IReadOnlyList<ContentDiagnosticEntry>> CheckPublishAtAsync(
+        ContentPath path,
+        string? publishAt,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (publishAt is null || PublishAtRules.TryParse(publishAt, out _))
+        {
+            return ValueTask.FromResult<IReadOnlyList<ContentDiagnosticEntry>>([]);
+        }
+
+        var value = ContentDiagnosticText.Clean(publishAt);
+        return ValueTask.FromResult<IReadOnlyList<ContentDiagnosticEntry>>([
+            Clean(
+                new(
+                    ContentDiagnosticSeverity.Warning,
+                    ContentDiagnosticCodes.InvalidPublishAt,
+                    path.Value,
+                    null,
+                    null,
+                    $"The publishAt value '{value}' is not a valid ISO 8601 date or time; the page stays hidden like a draft."
+                )
+                {
+                    Arguments = ContentDiagnosticArguments.Of(
+                        ("kind", "draft"),
+                        ("file", path.Value),
+                        ("value", value)
+                    ),
+                }
+            ),
+        ]);
+    }
+
     private static ContentDiagnosticEntry Clean(ContentDiagnosticEntry entry) =>
         entry with
         {
