@@ -123,5 +123,11 @@ public class DraftPreviewEdgeTests
             ct.ThrowIfCancellationRequested();
             return true;
         }
+
+        public ValueTask<bool> MayPreviewAsync(
+            HttpContext context,
+            Abstractions.Content.ContentItem item,
+            CancellationToken ct
+        ) => MayPreviewAsync(context, ct);
     }
 }

@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.FlatFile.Content;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
@@ -115,6 +116,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
             .Items.Values.Where(i =>
                 i.Collection == query.Collection
                 && (query.IncludeDrafts || !i.Draft)
+                && (query.OwnerId is null || string.Equals(i.OwnerId, query.OwnerId, StringComparison.Ordinal))
                 && (
                     query.Folder is not { } folder
                     || (definition is not null && InFolder(i.Path.Value, folder.Value, definition))
@@ -138,6 +140,11 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         if (item.Version != expectedVersion)
         {
             throw new ArgumentException("item.Version must equal expectedVersion.", nameof(item));
+        }
+
+        if (item.OwnerId is not null && !CmsActor.IsValidSubjectId(item.OwnerId))
+        {
+            throw new ArgumentException("item.OwnerId is not a valid subject identifier.", nameof(item));
         }
 
         var relative = item.Path.Value;
@@ -377,8 +384,16 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
             values["draft"] = true;
         }
 
+        // The owner is written only from OwnerId; a metadata entry of that name is dropped.
+        if (item.OwnerId is not null)
+        {
+            values[ContentIndex.OwnerKey] = item.OwnerId;
+        }
+
         var metadata = item
-            .Metadata.Where(p => p.Key is not ("id" or "title" or "date" or "order" or "draft"))
+            .Metadata.Where(p =>
+                p.Key is not ("id" or "title" or "date" or "order" or "draft" or ContentIndex.OwnerKey)
+            )
             .ToList();
         foreach (var (key, value) in metadata)
         {

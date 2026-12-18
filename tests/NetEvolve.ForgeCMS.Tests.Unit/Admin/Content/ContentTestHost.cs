@@ -2,9 +2,11 @@ namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Content;
 
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
+using NetEvolve.ForgeCMS.Tests.Contracts.Authorization;
 using NetEvolve.ForgeCMS.Tests.Contracts.Content;
 
 internal sealed class ContentTestHost : IDisposable
@@ -15,6 +17,9 @@ internal sealed class ContentTestHost : IDisposable
         _ = Context
             .Services.AddLogging()
             .AddLocalization()
+            // Test setup: the commands the pages send run for a permissive actor.
+            .AddSingleton<ICmsAuthorizer>(FixedRightsAuthorizer.AllowAll)
+            .AddSingleton<ICurrentActorService>(new FixedActorService())
             .AddSingleton<IContentStore>(Store)
             .AddSingleton<ISiteConfigurationProvider, FakeSiteConfigurationProvider>()
             .AddSingleton<IMarkdownRenderer, EchoMarkdownRenderer>();

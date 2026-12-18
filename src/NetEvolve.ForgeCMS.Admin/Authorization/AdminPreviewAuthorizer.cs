@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Preview;
 
 /// <summary>Allows a preview exactly when the request satisfies the admin policy; every other outcome is "no".</summary>
@@ -45,6 +46,10 @@ internal sealed partial class AdminPreviewAuthorizer(
             return false;
         }
     }
+
+    // The admin policy does not depend on the item: everyone the policy lets in may see every draft.
+    public ValueTask<bool> MayPreviewAsync(HttpContext context, ContentItem item, CancellationToken ct) =>
+        item is null ? ValueTask.FromResult(false) : MayPreviewAsync(context, ct);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The preview authorization failed; the request is not permitted.")]
     private static partial void LogFailure(ILogger logger, Exception exception);
