@@ -1,6 +1,5 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.SecurityHeaders;
 
-using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -9,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.SecurityHeaders;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
 using NetEvolve.ForgeCMS.Theming;

@@ -1,6 +1,5 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Diagnostics;
 
-using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -11,6 +10,7 @@ using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
 public class ContentLinkCheckerTests

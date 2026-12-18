@@ -1,6 +1,5 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Content;
 
-using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -9,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Content;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 
 /// <summary>A synthetic content root in a temporary directory plus the store registered through <c>AddFlatFileStore</c>.</summary>
 internal sealed class FlatFileFixture : IDisposable

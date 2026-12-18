@@ -1,6 +1,5 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins;
 
-using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
@@ -9,6 +8,7 @@ using NetEvolve.ForgeCMS.Markdown.Directives;
 using NetEvolve.ForgeCMS.Plugins;
 using NetEvolve.ForgeCMS.SecurityHeaders;
 using NetEvolve.ForgeCMS.Templates;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using NetEvolve.ForgeCMS.Tests.Unit.Theming;
 
 public class PluginRegistrationTests

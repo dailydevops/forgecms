@@ -12,7 +12,10 @@ public class MarkdownRendererBenchmarks
 {
     private const int TargetSize = 10 * 1024;
 
-    private readonly string _auditDirectory = Path.Combine(Path.GetTempPath(), "forgecms-audit-" + Guid.NewGuid().ToString("N"));
+    private readonly string _auditDirectory = Path.Combine(
+        Path.GetTempPath(),
+        "forgecms-audit-" + Guid.NewGuid().ToString("N")
+    );
     private ServiceProvider _provider = null!;
     private IMarkdownRenderer _renderer = null!;
     private ContentItem _item = null!;

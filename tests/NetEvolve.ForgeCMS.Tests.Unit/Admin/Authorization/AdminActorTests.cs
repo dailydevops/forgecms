@@ -1,6 +1,5 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Authorization;
 
-using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using System.Security.Claims;
 using Bunit;
 using Microsoft.AspNetCore.Authorization;
@@ -13,6 +12,7 @@ using NetEvolve.ForgeCMS.Admin.Authorization;
 using NetEvolve.ForgeCMS.Admin.Content;
 using NetEvolve.ForgeCMS.Tests.Contracts.Content;
 using NetEvolve.ForgeCMS.Tests.Unit.Admin.Content;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using NetEvolve.Pulse.Extensibility;
 
 /// <summary>The built-in admin actor and authorizer with the real command handlers, no test authorizer involved.</summary>
@@ -32,7 +32,8 @@ public class AdminActorTests
                 FakeSiteConfigurationProvider
             >()
             .AddSingleton<NetEvolve.ForgeCMS.Abstractions.Markdown.IMarkdownRenderer, EchoMarkdownRenderer>()
-            .AddForgeCms().UseTempAuditDirectory();
+            .AddForgeCms()
+            .UseTempAuditDirectory();
         if (full)
         {
             _ = context.Services.AddForgeCmsAdmin(o =>

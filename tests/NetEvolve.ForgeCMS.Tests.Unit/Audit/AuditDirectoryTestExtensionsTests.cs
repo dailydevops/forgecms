@@ -12,12 +12,16 @@ public class AuditDirectoryTestExtensionsTests
     [Test]
     public async Task UseTempAuditDirectory_SetsDirectory_AndRemovesItOnDispose()
     {
-        var provider = new ServiceCollection().AddLogging().AddForgeCms().UseTempAuditDirectory().Services.BuildServiceProvider();
+        var provider = new ServiceCollection()
+            .AddLogging()
+            .AddForgeCms()
+            .UseTempAuditDirectory()
+            .Services.BuildServiceProvider();
         var path = provider.GetRequiredService<IOptions<ForgeCmsOptions>>().Value.Audit.DataDirectory;
         _ = await Assert.That(path).IsNotNullOrWhiteSpace();
         _ = Directory.CreateDirectory(path!);
 
-        provider.Dispose();
+        await provider.DisposeAsync();
 
         _ = await Assert.That(Directory.Exists(path)).IsFalse();
     }

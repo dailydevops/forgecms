@@ -1,6 +1,5 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.Composition;
 
-using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -15,6 +14,7 @@ using NetEvolve.ForgeCMS.Admin.Shell;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 using NetEvolve.ForgeCMS.Tests.Integration.Admin.Authorization;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
 using NetEvolve.ForgeCMS.Theming;

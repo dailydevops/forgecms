@@ -1,9 +1,9 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit;
 
-using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 
 public class AddForgeCmsTests
 {
@@ -19,7 +19,9 @@ public class AddForgeCmsTests
 
     [Test]
     public async Task AddForgeCms_NullServices_Throws() =>
-        _ = await Assert.That(() => ((IServiceCollection)null!).AddForgeCms().UseTempAuditDirectory()).Throws<ArgumentNullException>();
+        _ = await Assert
+            .That(() => ((IServiceCollection)null!).AddForgeCms().UseTempAuditDirectory())
+            .Throws<ArgumentNullException>();
 
     [Test]
     public async Task AddForgeCms_WithoutDelegate_ResolvesDefaultOptions()

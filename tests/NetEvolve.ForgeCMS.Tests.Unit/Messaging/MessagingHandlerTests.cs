@@ -1,6 +1,5 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Messaging;
 
-using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
@@ -9,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 using NetEvolve.ForgeCMS.Tests.Contracts.Authorization;
 using NetEvolve.ForgeCMS.Tests.Contracts.Content;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using NetEvolve.Pulse;
 using NetEvolve.Pulse.Extensibility;
 
@@ -32,7 +32,8 @@ public class MessagingHandlerTests
             .AddSingleton<IAssetStore>(_assets)
             .AddSingleton<IEventHandler<ContentChanged>>(_contentEvents)
             .AddSingleton<IEventHandler<AssetChanged>>(_assetEvents)
-            .AddForgeCms().UseTempAuditDirectory();
+            .AddForgeCms()
+            .UseTempAuditDirectory();
         _provider = services.BuildServiceProvider();
     }
 

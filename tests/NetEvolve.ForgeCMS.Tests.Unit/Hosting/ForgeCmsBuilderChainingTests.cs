@@ -1,7 +1,7 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Hosting;
 
-using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 
 public class ForgeCmsBuilderChainingTests
 {

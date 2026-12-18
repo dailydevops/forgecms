@@ -1,11 +1,11 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Export;
 
-using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.FlatFile.Content;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Content;
 
 public class ProtectedDirectoryExportTests
@@ -173,7 +173,8 @@ public class ProtectedDirectoryExportTests
         ct.ThrowIfCancellationRequested();
         using var fixture = new FlatFileFixture();
         await using var host = await ExportHost.StartStandardAsync(
-            configureServices: (s, _) => s.AddForgeCms().UseTempAuditDirectory().AddFlatFileStore(o => o.ContentRoot = fixture.Root),
+            configureServices: (s, _) =>
+                s.AddForgeCms().UseTempAuditDirectory().AddFlatFileStore(o => o.ContentRoot = fixture.Root),
             cancellationToken: ct
         );
 
@@ -207,7 +208,8 @@ public class ProtectedDirectoryExportTests
         ct.ThrowIfCancellationRequested();
         var missing = Path.Combine(Path.GetTempPath(), "forgecms-missing-" + Guid.NewGuid().ToString("N"));
         await using var host = await ExportHost.StartStandardAsync(
-            configureServices: (s, _) => s.AddForgeCms().UseTempAuditDirectory().AddFlatFileStore(o => o.ContentRoot = missing),
+            configureServices: (s, _) =>
+                s.AddForgeCms().UseTempAuditDirectory().AddFlatFileStore(o => o.ContentRoot = missing),
             cancellationToken: ct
         );
 

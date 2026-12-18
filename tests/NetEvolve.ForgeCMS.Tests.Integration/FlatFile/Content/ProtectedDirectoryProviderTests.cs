@@ -1,6 +1,5 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Content;
 
-using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
@@ -10,6 +9,7 @@ using NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.Tests.Contracts.Storage;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 
 public class ProtectedDirectoryProviderTests
 {

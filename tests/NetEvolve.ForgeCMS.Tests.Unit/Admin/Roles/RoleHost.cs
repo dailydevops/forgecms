@@ -1,6 +1,5 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Roles;
 
-using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using System.Security.Claims;
 using Bunit;
 using Microsoft.AspNetCore.Authorization;
@@ -16,6 +15,7 @@ using NetEvolve.ForgeCMS.Admin.Roles;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 using NetEvolve.ForgeCMS.Tests.Contracts.Content;
 using NetEvolve.ForgeCMS.Tests.Unit.Admin.Content;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 
 /// <summary>
 /// The admin as registered by <c>AddForgeCmsAdmin</c> (the role authorizer, the actor service, the entry policy) with the
@@ -42,7 +42,8 @@ internal sealed class RoleHost : IDisposable
             .AddSingleton<IAssetStore>(Assets)
             .AddSingleton<ISiteConfigurationProvider, FakeSiteConfigurationProvider>()
             .AddSingleton<IMarkdownRenderer, EchoMarkdownRenderer>()
-            .AddForgeCms().UseTempAuditDirectory();
+            .AddForgeCms()
+            .UseTempAuditDirectory();
         _ = Context
             .Services.AddLocalization()
             .AddOptions<ForgeCmsAdminOptions>()

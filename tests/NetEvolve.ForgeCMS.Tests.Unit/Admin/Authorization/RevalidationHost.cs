@@ -1,6 +1,5 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Authorization;
 
-using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using System.Security.Claims;
 using Bunit;
 using Microsoft.AspNetCore.Authorization;
@@ -18,6 +17,7 @@ using NetEvolve.ForgeCMS.Admin.Roles;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 using NetEvolve.ForgeCMS.Tests.Contracts.Content;
 using NetEvolve.ForgeCMS.Tests.Unit.Admin.Content;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 
 /// <summary>
 /// The admin services of the real registration for one circuit scope, the real command handlers, a controllable clock and a
@@ -50,7 +50,8 @@ internal sealed class RevalidationHost : IDisposable
             .AddSingleton<IAssetStore>(Assets)
             .AddSingleton<ISiteConfigurationProvider, FakeSiteConfigurationProvider>()
             .AddSingleton<IMarkdownRenderer, EchoMarkdownRenderer>()
-            .AddForgeCms().UseTempAuditDirectory();
+            .AddForgeCms()
+            .UseTempAuditDirectory();
         _ = Context
             .Services.AddLocalization()
             .AddOptions<ForgeCmsAdminOptions>()

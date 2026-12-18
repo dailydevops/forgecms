@@ -15,7 +15,10 @@ internal static class AuditDirectoryTestExtensions
 
     private sealed class TempAuditDirectory : IConfigureOptions<ForgeCmsOptions>, IDisposable
     {
-        private readonly string _path = Path.Combine(Path.GetTempPath(), "forgecms-audit-" + Guid.NewGuid().ToString("N"));
+        private readonly string _path = Path.Combine(
+            Path.GetTempPath(),
+            "forgecms-audit-" + Guid.NewGuid().ToString("N")
+        );
 
         public void Configure(ForgeCmsOptions options) => options.Audit.DataDirectory ??= _path;
 
