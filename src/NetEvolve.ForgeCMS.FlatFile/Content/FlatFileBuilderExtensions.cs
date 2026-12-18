@@ -13,6 +13,7 @@ using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.FlatFile.Assets;
 using NetEvolve.ForgeCMS.FlatFile.Configuration;
+using NetEvolve.ForgeCMS.FlatFile.Localization;
 using NetEvolve.ForgeCMS.FlatFile.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Watching;
 
@@ -77,6 +78,7 @@ public static class FlatFileBuilderExtensions
         ));
         services.TryAddSingleton<IContentRouteIndex>(sp => sp.GetRequiredService<FlatFileContentRouteIndex>());
         ContentRootWatcherRegistration.AddContentRootWatcher(services, configure);
+        _ = services.AddForgeFlatFileLocalization();
         return builder;
     }
 }

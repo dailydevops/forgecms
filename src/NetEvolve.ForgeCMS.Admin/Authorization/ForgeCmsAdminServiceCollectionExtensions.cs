@@ -5,6 +5,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Preview;
+using NetEvolve.ForgeCMS.Admin.Assets;
+using NetEvolve.ForgeCMS.Admin.Audit;
+using NetEvolve.ForgeCMS.Admin.Roles;
+using NetEvolve.ForgeCMS.Admin.Workflow;
 
 /// <summary>Registration of the ForgeCMS admin.</summary>
 public static class ForgeCmsAdminServiceCollectionExtensions
@@ -33,6 +37,7 @@ public static class ForgeCmsAdminServiceCollectionExtensions
             ServiceDescriptor.Singleton<IValidateOptions<ForgeCmsAdminOptions>, ForgeCmsAdminOptionsValidator>()
         );
         services.TryAddSingleton<IPreviewAuthorizer, AdminPreviewAuthorizer>();
+        _ = services.AddForgeAdminRoles().AddForgeAdminAssets().AddForgeAdminWorkflow().AddForgeAdminAudit();
         return services;
     }
 }
