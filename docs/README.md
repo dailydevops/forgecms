@@ -12,6 +12,7 @@ Documentation for Milestone 1. The quick start is in the [repository README](../
 | [Admin](admin.md) | What the admin does, authentication and policy |
 | [Diagnostics](diagnostics.md) | Diagnostic codes, where to read them, the draft check |
 | [Static export](static-export.md) | Writing the published site as static files |
+| [Static on demand](static-on-demand.md) | Storing rendered pages as files, the directory rules, what is never written |
 | [Data flow](data-flow.md) | What is stored, what is sent, cookies and browser storage |
 | [Security](security.md) | Guidance for operators |
 
