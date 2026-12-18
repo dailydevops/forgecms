@@ -24,6 +24,9 @@ public partial class AdminShellAssetsTests
     [GeneratedRegex("""<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>""")]
     private static partial Regex StylesheetLink();
 
+    [GeneratedRegex("""<script[^>]*type="module"[^>]*src="([^"]+)"[^>]*>""")]
+    private static partial Regex ModuleScript();
+
     [GeneratedRegex("""<base href="([^"]+)"[^>]*>""")]
     private static partial Regex BaseHref();
 
@@ -98,5 +101,60 @@ public partial class AdminShellAssetsTests
         _ = await Assert.That(html).Contains("id=\"components-reconnect-current-attempt\"");
         _ = await Assert.That(html).Contains("id=\"components-reconnect-max-retries\"");
         _ = await Assert.That(html).Contains("id=\"components-seconds-to-next-attempt\"");
+    }
+
+    // The editor bundle is built by npm; without Node the build skips it and the admin shows the plain textarea.
+    private static bool BundleWasBuilt() =>
+        File.ReadAllText(
+                Path.Combine(AppContext.BaseDirectory, "NetEvolve.ForgeCMS.Admin.staticwebassets.runtime.json")
+            )
+            .Contains("\"editor.js\"", StringComparison.Ordinal);
+
+    [Test]
+    public async Task Shell_LoadsEditorScriptAndStylesFromTheSameOrigin(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var factory = new SampleFactory("Development", true);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.RoleHeader, AdminHost.RequiredRole);
+
+        var html = await PageAsync(client, "/cms/content/posts/new", cancellationToken);
+
+        var baseUri = new Uri(Origin, BaseHref().Match(html).Groups[1].Value);
+        var script = new Uri(baseUri, ModuleScript().Match(html).Groups[1].Value);
+        var styles = StylesheetLink().Matches(html).Select(m => new Uri(baseUri, m.Groups[1].Value)).ToArray();
+        _ = await Assert.That(script.AbsolutePath).IsEqualTo("/cms/_content/NetEvolve.ForgeCMS.Admin/editor.js");
+        _ = await Assert
+            .That(styles.Select(u => u.AbsolutePath))
+            .Contains("/cms/_content/NetEvolve.ForgeCMS.Admin/editor.css");
+        _ = await Assert.That(styles[0].AbsolutePath).IsEqualTo("/cms/_content/NetEvolve.ForgeCMS.Admin/admin.css");
+    }
+
+    [Test]
+    [Arguments("editor.js", "text/javascript")]
+    [Arguments("editor.css", "text/css")]
+    public async Task EditorBundle_IsServedPublicly_WhenItWasBuilt(
+        string file,
+        string mediaType,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!BundleWasBuilt())
+        {
+            Skip.Test("The editor bundle was not built (npm not found).");
+        }
+
+        await using var factory = new SampleFactory("Development", true);
+        using var anonymous = factory.CreateClient();
+
+        using var response = await anonymous.GetAsync(
+            Rel($"/cms/_content/NetEvolve.ForgeCMS.Admin/{file}"),
+            cancellationToken
+        );
+
+        _ = await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        _ = await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo(mediaType);
+        _ = await Assert.That((await response.Content.ReadAsStringAsync(cancellationToken)).Length).IsGreaterThan(1000);
     }
 }

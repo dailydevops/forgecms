@@ -23,6 +23,7 @@ Allowed types include `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore
 ## Development workflow
 
 - The `global.json` file pins test runner and in some cases the required SDK version; see README.md for the required .NET SDK version and any additional prerequisites.
+- Node.js with npm builds the admin's Markdown editor (`src/NetEvolve.ForgeCMS.Admin/Editor/`). Without `npm` a local build skips the editor with a message and the admin shows a plain textarea; CI and `dotnet pack` require it (`ForgeCmsRequireEditorBundle`, see [docs/admin.md](docs/admin.md#markdown-editor)).
 - Restore, build, and test from the solution root before opening a pull request: `dotnet restore`, `dotnet build`, `dotnet test`.
 - Execute code formatting using `csharpier format .` from the solution root.
 - Keep code and documentation clear and concise; prefer small, focused pull requests.

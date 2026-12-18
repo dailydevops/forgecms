@@ -37,6 +37,15 @@
   <data name="DateUtc" xml:space="preserve"><value>Date (UTC)</value></data>
   <data name="Permalink" xml:space="preserve"><value>Permalink</value></data>
   <data name="Body" xml:space="preserve"><value>Markdown</value></data>
+  <data name="EditorToolbar" xml:space="preserve"><value>Formatting</value></data>
+  <data name="EditorBold" xml:space="preserve"><value>Bold</value></data>
+  <data name="EditorItalic" xml:space="preserve"><value>Italic</value></data>
+  <data name="EditorHeading" xml:space="preserve"><value>Heading</value></data>
+  <data name="EditorLink" xml:space="preserve"><value>Link</value></data>
+  <data name="EditorQuote" xml:space="preserve"><value>Quote</value></data>
+  <data name="EditorCode" xml:space="preserve"><value>Code</value></data>
+  <data name="EditorBullet" xml:space="preserve"><value>Bulleted list</value></data>
+  <data name="EditorNumbered" xml:space="preserve"><value>Numbered list</value></data>
   <data name="Save" xml:space="preserve"><value>Save</value></data>
   <data name="Saved" xml:space="preserve"><value>Saved.</value></data>
   <data name="Delete" xml:space="preserve"><value>Delete</value></data>

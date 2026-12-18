@@ -40,6 +40,13 @@ Anyone who the preview authorizer permits can read unpublished content. If you r
 - A [plugin](plugins.md#content-security-policy-sources) may add sources too, but only to `ImageSources`, `FontSources`, `MediaSources`, `ConnectSources` and `FrameSources`, and only as an exact origin `https://host` or `https://host:port`. Anything else is rejected when the plugin is registered, so a plugin can never add a script or style source, a keyword such as `'unsafe-inline'`, a wildcard, `http:`, `data:`, a path or an IP address. Check what a plugin adds before you install it; it is listed in the plugin's README together with the data it sends.
 - A header that is already on the response is kept and a warning is logged. This is the rule for a header your host sets. The admin does not set one with the middleware present: it disables Blazor's own `frame-ancestors 'self'` header, so the policy above applies to the admin responses as well. Call `UseForgeCmsSecurityHeaders()` in every host that maps the admin; without it the admin sends only `Content-Security-Policy: frame-ancestors 'none'`, see [Admin](admin.md#response-headers-of-the-admin-pages).
 
+### The admin editor under this policy
+
+The Markdown editor of the admin is a script and a stylesheet of the admin package, loaded from the same origin (`<prefix>/_content/NetEvolve.ForgeCMS.Admin/editor.js` and `editor.css`). The policy above stays as it is: no nonce, no `'unsafe-inline'`.
+
+- CodeMirror normally injects its style rules as a `<style>` element, which `style-src 'self'` blocks. The build therefore patches the style library (`style-mod`) inside the bundle so that it injects nothing, collects all rules by running the bundle once in Node, and writes them to `editor.css`. The editor sets only CSSOM properties (`element.style.cssText`), no `style` attributes in markup, no `eval`, no inline script or handler. The page itself has no inline script, style or handler either (tests assert this).
+- Supply chain: the editor packages are pinned to exact versions in `package.json`, with integrity hashes in `package-lock.json`, installed with `npm ci --ignore-scripts` (no install scripts run), and bundled at build time. `node_modules` and the bundle are not committed. Renovate groups `@codemirror/*`, `@lezer/*` and `esbuild` into one pull request that is never merged automatically.
+
 ## Raw HTML in Markdown
 
 Markdown may contain HTML, and by default ForgeCMS renders it as written: `<script>`, event handler attributes (`onclick`), inline `style` attributes, and links with any scheme in raw `<a href>` tags all end up in the page. ForgeCMS does not sanitize them.
