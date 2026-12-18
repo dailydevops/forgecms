@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 using Microsoft.AspNetCore.Components;
+using NetEvolve.ForgeCMS.Abstractions.Search;
 
 /// <summary>Model of <see cref="SiteLayout"/>.</summary>
 /// <param name="PageTitle">The title of the current page.</param>
@@ -31,4 +32,10 @@ public sealed record SiteLayoutModel(
 
     /// <summary>Gets the language switcher, or <see langword="null"/> when the site has one language. The default is <see langword="null"/>.</summary>
     public LanguageSwitcherModel? LanguageSwitcher { get; init; }
+
+    /// <summary>
+    /// Gets the model of the <see cref="SearchForm"/> slot, or <see langword="null"/> when the site has no search page
+    /// (the search is switched off, shadowed by content, or the page belongs to a static export). The default is <see langword="null"/>.
+    /// </summary>
+    public SearchFormModel? Search { get; init; }
 }
