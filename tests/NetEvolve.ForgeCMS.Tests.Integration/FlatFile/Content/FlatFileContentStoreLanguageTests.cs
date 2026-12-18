@@ -36,6 +36,7 @@ public class FlatFileContentStoreLanguageTests
     [Arguments("PT-br/pages/contact.md", "pt-BR")]
     public async Task Get_DerivesTheLanguageOfTheFile(string path, string language, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var fixture = Site();
 
         var item = await fixture.Store.GetAsync(new ContentPath(path), ct);
@@ -46,6 +47,7 @@ public class FlatFileContentStoreLanguageTests
     [Test]
     public async Task Query_WithoutLanguage_ReturnsEveryLanguage(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var fixture = Site();
 
         var result = await fixture.Store.QueryAsync(new ContentQuery("pages", 50), ct);
@@ -56,6 +58,7 @@ public class FlatFileContentStoreLanguageTests
     [Test]
     public async Task Query_WithLanguage_ReturnsThatLanguageOnly(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var fixture = Site();
 
         var german = await fixture.Store.QueryAsync(new ContentQuery("pages", 50, Language: "de"), ct);
@@ -70,6 +73,7 @@ public class FlatFileContentStoreLanguageTests
     [Test]
     public async Task Save_IgnoresTheGivenLanguage_AndDerivesItFromThePath(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var fixture = Site();
         var item = new ContentItem
         {
@@ -89,6 +93,7 @@ public class FlatFileContentStoreLanguageTests
     [Test]
     public async Task SingleLanguageSite_HasNoLanguageOnItems(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var fixture = new FlatFileFixture();
         fixture.Write("docs/a.de.md", Doc("A"));
 
