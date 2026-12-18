@@ -1,7 +1,10 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Documents;
 
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Documents;
+using NetEvolve.ForgeCMS.Tests.Integration.Export;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
 public class DocumentShadowingTests
@@ -153,5 +156,34 @@ public class DocumentShadowingTests
 
         _ = await Assert.That(response.Status).IsEqualTo(200);
         _ = await Assert.That(ShadowWarnings(host)).IsEmpty();
+    }
+
+    [Test]
+    public async Task DraftAlias_WhoseTargetIsRejected_LooksUnknown_TheDocumentIsServed(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        // A draft alias that points at its own address is rejected and stays plainly not found.
+        await using var host = await DocumentHost.StartAsync(
+            StandardSite.Pages(),
+            new TestDocumentState(),
+            [DocumentHost.Xml("/map.xml")],
+            services: s =>
+            {
+                var original = (IContentRouteIndex)
+                    s.Single(d => d.ServiceType == typeof(IContentRouteIndex)).ImplementationInstance!;
+                _ = s.AddSingleton<IContentRouteIndex>(
+                    new WrappedIndex(original)
+                    {
+                        OverrideResolve = a => a == "/map.xml" ? new RouteRedirect("/map.xml", true) : null,
+                    }
+                );
+            },
+            ct: ct
+        );
+
+        var response = await host.GetAsync("/map.xml", cancellationToken: ct);
+
+        _ = await Assert.That(response.Status).IsEqualTo(200);
+        _ = await Assert.That(response.Header("Content-Type")).StartsWith("application/xml");
     }
 }

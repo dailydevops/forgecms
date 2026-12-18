@@ -4,6 +4,8 @@ using System.Text;
 using System.Xml.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Documents;
+using NetEvolve.ForgeCMS.Export;
+using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Tests.Integration.Export;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
@@ -209,5 +211,83 @@ public class DocumentExportTests
         _ = await Assert.That(File.Exists(Path.Combine(host.Output, "docs", "data.xml"))).IsFalse();
         _ = await Assert.That(File.Exists(Path.Combine(host.Output, "sitemap.xml"))).IsTrue();
         _ = await Assert.That(result.Exported).Contains("/sitemap.xml");
+    }
+
+    private static void WrapRenderer(IServiceCollection s, Func<RenderTarget, byte[]?> over) =>
+        s.AddScoped<IPageRenderer>(sp => new WrappedRenderer(ActivatorUtilities.CreateInstance<PageRenderer>(sp))
+        {
+            Override = over,
+        });
+
+    [Test]
+    public async Task Export_DocumentLargerThanTheLimit_IsFailed_NotWritten_AndTheRestContinues(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await ExportHost.StartStandardAsync(
+            configureServices: (s, p) =>
+            {
+                DocumentHost.Register(s, new TestDocumentState(), DocumentHost.Xml(), DocumentHost.Text("/robots.txt"));
+                WrapRenderer(s, t =>
+                    t is DocumentTarget { Document.Address: "/sitemap.xml" }
+                        ? new byte[StaticExporter.MaxFileBytes + 1]
+                        : null
+                );
+            },
+            cancellationToken: ct
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Failed).Contains("/sitemap.xml");
+        _ = await Assert.That(result.Exported).DoesNotContain("/sitemap.xml").And.Contains("/robots.txt");
+        _ = await Assert.That(File.Exists(Path.Combine(host.Output, "sitemap.xml"))).IsFalse();
+        _ = await Assert.That(Directory.EnumerateFiles(host.Output, "*.tmp", SearchOption.AllDirectories)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Export_CanceledWhileRenderingADocument_Propagates_AndIsNotCountedAsFailed(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        await using var host = await ExportHost.StartStandardAsync(
+            configureServices: (s, p) =>
+            {
+                DocumentHost.Register(s, new TestDocumentState(), DocumentHost.Xml());
+                WrapRenderer(s, t =>
+                {
+                    if (t is DocumentTarget)
+                    {
+                        cts.Cancel();
+                        cts.Token.ThrowIfCancellationRequested();
+                    }
+
+                    return null;
+                });
+            },
+            cancellationToken: ct
+        );
+
+        _ = await Assert
+            .That(() => host.ExportAsync(cancellationToken: cts.Token))
+            .Throws<OperationCanceledException>();
+
+        _ = await Assert.That(File.Exists(Path.Combine(host.Output, "sitemap.xml"))).IsFalse();
+    }
+
+    [Test]
+    public async Task Export_DocumentWhoseFilePathIsTooLong_IsSkipped(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        // The address is valid (at most 200 characters), but the output path would pass the path limit of the export.
+        var address = "/" + new string('a', 195) + ".xml";
+        await using var host = await StartAsync(new TestDocumentState(), null, [DocumentHost.Xml(address)], ct: ct);
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Skipped).Contains(address);
+        _ = await Assert.That(result.Exported).DoesNotContain(address);
+        _ = await Assert
+            .That(host.Warnings.Any(w => w.Contains("not a valid output address", StringComparison.Ordinal)))
+            .IsTrue();
     }
 }
