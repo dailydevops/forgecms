@@ -5,7 +5,7 @@ The administration UI of ForgeCMS, an interactive Blazor Server application moun
 - Content: list with filter and drafts-only view, create, edit (title, slug, date, draft flag, permalink, Markdown with a preview), publish and unpublish, delete, with a version check against concurrent edits.
 - A draft check runs before saving: an invalid or colliding permalink blocks the save, broken links and asset references are warnings.
 - A diagnostics screen lists the content problems with the code, file and position.
-- An assets page lists the assets below `media/`, uploads one file per action (server-built name, counter suffix for a taken name, size limit from `IUploadLimits`) and lets Editor and Admin replace an asset explicitly. Deleting assets is not part of it yet.
+- An assets page lists the assets below `media/`, uploads one file per action (server-built name, counter suffix for a taken name, size limit from `IUploadLimits`) and lets Editor and Admin replace an asset explicitly. Admin can delete an asset after a confirmation dialog that lists the content using it (`IAssetUsage`); unknown or incomplete usage is shown as such, and references in raw HTML, front matter and directives are not found.
 - English and German, chosen from the browser's `Accept-Language` header; `ForgeCmsAdminOptions.SupportedCultures` (default `en`, `de`) lets a host add languages shipped as satellite assemblies. Diagnostics and draft-check messages are built in the page language from the code and the named arguments of each entry; an unknown code, kind or missing value shows the English message.
 - It also lets the signed-in admin preview drafts on the public site.
 
