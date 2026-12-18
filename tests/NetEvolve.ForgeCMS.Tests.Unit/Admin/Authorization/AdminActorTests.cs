@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Authorization;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using System.Security.Claims;
 using Bunit;
 using Microsoft.AspNetCore.Authorization;
@@ -31,7 +32,7 @@ public class AdminActorTests
                 FakeSiteConfigurationProvider
             >()
             .AddSingleton<NetEvolve.ForgeCMS.Abstractions.Markdown.IMarkdownRenderer, EchoMarkdownRenderer>()
-            .AddForgeCms();
+            .AddForgeCms().UseTempAuditDirectory();
         if (full)
         {
             _ = context.Services.AddForgeCmsAdmin(o =>

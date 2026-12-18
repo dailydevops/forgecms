@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Templates;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
@@ -31,7 +32,7 @@ public class DirectiveStartValidationTests
     private static ServiceProvider Provider(Action<IForgeCmsBuilder> configure)
     {
         var services = new ServiceCollection().AddLogging();
-        var builder = services.AddForgeCms();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
         _ = services.Configure<ForgeTemplateOptions>(o => o.Registrations.Add(RegisterBuiltIns));
         configure(builder);
         return services.BuildServiceProvider();
@@ -84,7 +85,7 @@ public class DirectiveStartValidationTests
     {
         var services = new ServiceCollection().AddLogging();
         var builder = services
-            .AddForgeCms()
+            .AddForgeCms().UseTempAuditDirectory()
             .AddDirective<BadgeDirective>("badge")
             .AddDirective<StampDirective>("stamp");
         using var provider = services.BuildServiceProvider();

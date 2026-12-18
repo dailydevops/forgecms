@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Uploads;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Uploads;
@@ -59,7 +60,7 @@ public class UploadOptionsTests
     public async Task AddForgeCms_BadUploadOptions_FailOnStartValidation()
     {
         var services = new ServiceCollection();
-        _ = services.AddLogging().AddForgeCms(o => o.Uploads.MaxBytes = 0);
+        _ = services.AddLogging().AddForgeCms(o => o.Uploads.MaxBytes = 0).UseTempAuditDirectory();
         using var provider = services.BuildServiceProvider();
 
         _ = await Assert

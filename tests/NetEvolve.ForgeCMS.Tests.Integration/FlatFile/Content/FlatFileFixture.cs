@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Content;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -90,7 +91,7 @@ internal sealed class FlatFileFixture : IDisposable
         var services = new ServiceCollection();
         _ = services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         _ = services.AddLogging(b => b.AddProvider(_logs));
-        var builder = services.AddForgeCms();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
         if (Reserved is not null)
         {
             _ = services.AddSingleton(Reserved);

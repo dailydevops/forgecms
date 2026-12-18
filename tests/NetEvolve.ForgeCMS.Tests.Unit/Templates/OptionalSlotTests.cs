@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Templates;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +19,7 @@ public class OptionalSlotTests
     private static ServiceProvider Provider(Action<IForgeCmsBuilder>? configure = null, bool theme = true)
     {
         var services = new ServiceCollection().AddLogging();
-        var builder = services.AddForgeCms();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
         if (theme)
         {
             _ = builder.AddForgeCmsTheme<DefaultTheme>();

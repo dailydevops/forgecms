@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Messaging;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
@@ -42,7 +43,7 @@ public sealed class CommandAuthorizationTests : IDisposable
             .AddSingleton(assets ?? _assets)
             .AddSingleton<IEventHandler<ContentChanged>>(_contentEvents)
             .AddSingleton<IEventHandler<AssetChanged>>(_assetEvents)
-            .AddForgeCms();
+            .AddForgeCms().UseTempAuditDirectory();
         if (authorizer is not null)
         {
             _ = services.AddSingleton(authorizer);

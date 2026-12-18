@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Watching;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -22,7 +23,7 @@ public class ContentRootWatcherRegistrationTests
         );
         _ = services.AddLogging();
         _ = services
-            .AddForgeCms()
+            .AddForgeCms().UseTempAuditDirectory()
             .AddFlatFileStore(o =>
             {
                 o.ContentRoot = root;

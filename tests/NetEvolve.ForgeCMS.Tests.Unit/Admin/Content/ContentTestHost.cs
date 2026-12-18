@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Content;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
@@ -23,7 +24,7 @@ internal sealed class ContentTestHost : IDisposable
             .AddSingleton<IContentStore>(Store)
             .AddSingleton<ISiteConfigurationProvider, FakeSiteConfigurationProvider>()
             .AddSingleton<IMarkdownRenderer, EchoMarkdownRenderer>();
-        _ = Context.Services.AddForgeCms();
+        _ = Context.Services.AddForgeCms().UseTempAuditDirectory();
     }
 
     public BunitContext Context { get; } = new();

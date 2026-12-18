@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
@@ -15,7 +16,7 @@ public class PluginRegistrationTests
     private static ServiceProvider Provider(Action<IForgeCmsBuilder> configure)
     {
         var services = new ServiceCollection().AddLogging();
-        var builder = services.AddForgeCms();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
         _ = builder.ConfigureServices(s =>
             s.Configure<ForgeTemplateOptions>(o => o.CoreDefaults.Add(new TestTheme().Configure))
         );
@@ -56,7 +57,7 @@ public class PluginRegistrationTests
     public async Task Add_InvalidName_ThrowsAtRegistration()
     {
         var services = new ServiceCollection();
-        var builder = services.AddForgeCms();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
 
         _ = await Assert.That(() => builder.AddForgeCmsPlugin<UpperNamePlugin>()).Throws<ArgumentException>();
         _ = await Assert.That(services.Any(d => d.ServiceType == typeof(ForgePluginRegistration))).IsFalse();
@@ -65,7 +66,7 @@ public class PluginRegistrationTests
     [Test]
     public async Task Add_RequiredSlot_ThrowsAtRegistration()
     {
-        var builder = new ServiceCollection().AddForgeCms();
+        var builder = new ServiceCollection().AddForgeCms().UseTempAuditDirectory();
 
         _ = await Assert.That(() => builder.AddForgeCmsPlugin<RequiredSlotPlugin>()).Throws<ArgumentException>();
     }
@@ -80,7 +81,7 @@ public class PluginRegistrationTests
     public async Task ConfigureServices_RunsImmediatelyOnTheSameServices()
     {
         var services = new ServiceCollection();
-        var builder = services.AddForgeCms();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
         var ran = false;
 
         var returned = builder.ConfigureServices(s =>

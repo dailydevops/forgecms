@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Messaging;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
@@ -32,7 +33,7 @@ public sealed class EventHandlerFailurePathTests
         ct.ThrowIfCancellationRequested();
         using var logs = new ListLoggerProvider();
         var services = new ServiceCollection();
-        _ = services.AddLogging(b => b.AddProvider(logs)).AddForgeCms();
+        _ = services.AddLogging(b => b.AddProvider(logs)).AddForgeCms().UseTempAuditDirectory();
         add(services);
         await using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();

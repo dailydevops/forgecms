@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Content;
@@ -42,7 +43,7 @@ public sealed class HostReservedPrefixTests : IDisposable
             options,
             services =>
             {
-                _ = services.AddForgeCms().AddFlatFileStore(o => o.ContentRoot = _root);
+                _ = services.AddForgeCms().UseTempAuditDirectory().AddFlatFileStore(o => o.ContentRoot = _root);
                 _ = services.AddSingleton<IContentRouteIndex>(sp => sp.GetRequiredService<FlatFileContentRouteIndex>());
             },
             cancellationToken: ct

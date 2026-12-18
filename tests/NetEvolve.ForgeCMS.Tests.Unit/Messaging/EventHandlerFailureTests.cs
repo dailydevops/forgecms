@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Messaging;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
@@ -37,7 +38,7 @@ public sealed class EventHandlerFailureTests : IDisposable
             .AddSingleton<IAssetStore>(new InMemoryAssetStore())
             .AddSingleton<IEventHandler<ContentChanged>, ThrowingContentChangedHandler>()
             .AddSingleton<IEventHandler<ContentChanged>>(_recorder)
-            .AddForgeCms();
+            .AddForgeCms().UseTempAuditDirectory();
         _provider = services.BuildServiceProvider();
         return _provider;
     }

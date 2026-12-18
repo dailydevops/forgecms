@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Templates;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,7 +38,7 @@ public class NestedSlotTests
     private static async Task<string> RenderAsync(Action<IForgeCmsBuilder>? configure = null)
     {
         var services = new ServiceCollection().AddLogging();
-        var builder = services.AddForgeCms();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
         _ = services.Configure<ForgeTemplateOptions>(o => o.Registrations.Add(RegisterAll));
         configure?.Invoke(builder);
         using var provider = services.BuildServiceProvider();

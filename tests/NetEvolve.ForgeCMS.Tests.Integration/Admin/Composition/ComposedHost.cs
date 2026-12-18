@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.Composition;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -46,7 +47,7 @@ internal static class ComposedHost
             .AddSingleton<IContentRouteIndex>(parts.CountingIndex)
             .AddSingleton<ISiteConfigurationProvider>(parts.Configuration)
             .AddSingleton(parts.Counter);
-        _ = builder.Services.AddForgeCms().AddForgeCmsTheme<TestTheme>();
+        _ = builder.Services.AddForgeCms().UseTempAuditDirectory().AddForgeCmsTheme<TestTheme>();
         _ = builder
             .Services.AddAuthentication(TestAuthHandler.SchemeName)
             .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, TestAuthHandler>(

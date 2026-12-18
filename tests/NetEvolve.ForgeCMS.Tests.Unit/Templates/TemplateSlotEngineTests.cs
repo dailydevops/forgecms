@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Templates;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
@@ -40,7 +41,7 @@ public class TemplateSlotEngineTests
     private static ServiceProvider Provider(Action<IForgeCmsBuilder> configure)
     {
         var services = new ServiceCollection().AddLogging();
-        configure(services.AddForgeCms());
+        configure(services.AddForgeCms().UseTempAuditDirectory());
         return services.BuildServiceProvider();
     }
 

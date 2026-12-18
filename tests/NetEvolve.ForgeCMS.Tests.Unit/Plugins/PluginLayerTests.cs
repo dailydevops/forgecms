@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
@@ -91,7 +92,7 @@ public class PluginLayerTests
             foreach (var order in Permutations(subset))
             {
                 var services = new ServiceCollection().AddLogging();
-                var builder = services.AddForgeCms();
+                var builder = services.AddForgeCms().UseTempAuditDirectory();
                 WithBaseSlots(builder);
                 foreach (var layer in order)
                 {
@@ -116,7 +117,7 @@ public class PluginLayerTests
         foreach (var pluginFirst in new[] { true, false })
         {
             var services = new ServiceCollection().AddLogging();
-            var builder = services.AddForgeCms();
+            var builder = services.AddForgeCms().UseTempAuditDirectory();
             WithBaseSlots(builder);
             if (pluginFirst)
             {

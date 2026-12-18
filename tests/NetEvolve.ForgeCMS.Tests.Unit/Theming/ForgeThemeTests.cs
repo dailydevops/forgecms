@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Theming;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
@@ -13,7 +14,7 @@ public class ForgeThemeTests
     private static ServiceProvider Provider(Action<IForgeCmsBuilder> configure)
     {
         var services = new ServiceCollection();
-        configure(services.AddForgeCms());
+        configure(services.AddForgeCms().UseTempAuditDirectory());
         return services.BuildServiceProvider();
     }
 

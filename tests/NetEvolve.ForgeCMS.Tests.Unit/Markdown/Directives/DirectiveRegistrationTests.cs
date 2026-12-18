@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Markdown.Directives;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
@@ -107,7 +108,7 @@ public class DirectiveRegistrationTests
     {
         cancellationToken.ThrowIfCancellationRequested();
         var services = new ServiceCollection();
-        var builder = services.AddForgeCms();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
 
         _ = await Assert.That(() => builder.AddDirective<IntDirective>("a")).Throws<ArgumentException>();
         _ = await Assert.That(() => builder.AddDirective<TwoFragmentsDirective>("b")).Throws<ArgumentException>();
@@ -118,7 +119,7 @@ public class DirectiveRegistrationTests
     public async Task AddDirective_NotADirective_Throws(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var builder = new ServiceCollection().AddForgeCms();
+        var builder = new ServiceCollection().AddForgeCms().UseTempAuditDirectory();
 
         _ = await Assert.That(() => builder.AddDirective<PlainSlot>("plain")).Throws<ArgumentException>();
     }
@@ -131,7 +132,7 @@ public class DirectiveRegistrationTests
     public async Task AddDirective_InvalidName_Throws(string name, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var builder = new ServiceCollection().AddForgeCms();
+        var builder = new ServiceCollection().AddForgeCms().UseTempAuditDirectory();
 
         _ = await Assert.That(() => builder.AddDirective<NoContentDirective>(name)).Throws<ArgumentException>();
     }
@@ -140,7 +141,7 @@ public class DirectiveRegistrationTests
     public async Task AddDirective_NullArguments_Throw(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var builder = new ServiceCollection().AddForgeCms();
+        var builder = new ServiceCollection().AddForgeCms().UseTempAuditDirectory();
 
         _ = await Assert.That(() => builder.AddDirective<NoContentDirective>(null!)).Throws<ArgumentNullException>();
         _ = await Assert

@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Http;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using System.IO.Compression;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
@@ -55,7 +56,7 @@ internal sealed class HttpHost : IAsyncDisposable
             .AddSingleton<IContentRouteIndex>(parts.CountingIndex)
             .AddSingleton<ISiteConfigurationProvider>(parts.Configuration)
             .AddSingleton(parts.Counter);
-        _ = builder.Services.AddForgeCms().AddForgeCmsTheme<TestTheme>();
+        _ = builder.Services.AddForgeCms().UseTempAuditDirectory().AddForgeCmsTheme<TestTheme>();
         services?.Invoke(builder.Services);
 
         var app = builder.Build();

@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.SecurityHeaders;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -39,7 +40,7 @@ internal sealed class SecurityHeadersHost : IAsyncDisposable
         _ = builder.Logging.ClearProviders();
         _ = builder.Logging.AddProvider(logs).SetMinimumLevel(LogLevel.Trace);
         _ = builder.Host.UseDefaultServiceProvider(o => o.ValidateOnBuild = o.ValidateScopes = false);
-        _ = builder.Services.AddForgeCms().AddForgeCmsTheme<TestTheme>();
+        _ = builder.Services.AddForgeCms().UseTempAuditDirectory().AddForgeCmsTheme<TestTheme>();
         if (options is not null)
         {
             _ = builder.Services.Configure(options);

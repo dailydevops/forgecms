@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Content;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
@@ -40,7 +41,7 @@ public class AddFlatFileStoreTests
             _ = services.AddSingleton(environment);
         }
 
-        _ = services.AddForgeCms().AddFlatFileStore(configure);
+        _ = services.AddForgeCms().UseTempAuditDirectory().AddFlatFileStore(configure);
         return services.BuildServiceProvider();
     }
 

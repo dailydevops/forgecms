@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Markdown.Directives;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
@@ -13,7 +14,7 @@ internal sealed class DirectiveTestHost : IDisposable
     {
         var services = new ServiceCollection();
         _ = services.AddLogging(b => b.AddProvider(Logs));
-        var builder = services.AddForgeCms(o => o.DisableHtml = disableHtml);
+        var builder = services.AddForgeCms(o => o.DisableHtml = disableHtml).UseTempAuditDirectory();
         configure?.Invoke(builder);
         _provider = services.BuildServiceProvider();
     }

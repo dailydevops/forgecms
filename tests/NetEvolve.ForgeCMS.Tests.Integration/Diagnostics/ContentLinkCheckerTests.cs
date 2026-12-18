@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Diagnostics;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -247,7 +248,7 @@ public class ContentLinkCheckerTests
         var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var services = new ServiceCollection();
         _ = services.AddLogging(b => b.AddProvider(new ListLogger(logs)));
-        _ = services.AddForgeCms();
+        _ = services.AddForgeCms().UseTempAuditDirectory();
         _ = services.AddSingleton<IContentStore>(failing);
         _ = services.AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
             new NetEvolve.ForgeCMS.Tests.Contracts.Routing.InMemoryContentRouteIndex([], [])

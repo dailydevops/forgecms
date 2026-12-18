@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Watching;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -109,7 +110,7 @@ internal sealed class WatcherHarness : IAsyncDisposable
             .AddSingleton<ICmsAuthorizer>(FixedRightsAuthorizer.AllowAll)
             .AddSingleton<ICurrentActorService>(new FixedActorService());
         _ = services
-            .AddForgeCms()
+            .AddForgeCms().UseTempAuditDirectory()
             .AddFlatFileStore(o =>
             {
                 o.ContentRoot = Fixture.Root;

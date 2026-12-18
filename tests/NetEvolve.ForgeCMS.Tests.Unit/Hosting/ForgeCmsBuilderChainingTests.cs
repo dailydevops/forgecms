@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Hosting;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
 
 public class ForgeCmsBuilderChainingTests
@@ -8,7 +9,7 @@ public class ForgeCmsBuilderChainingTests
     public async Task ExtensionOnBuilder_RegistersServiceAndReturnsBuilder()
     {
         var services = new ServiceCollection();
-        var builder = services.AddForgeCms();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
 
         var returned = builder.AddMarker();
 

@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Uploads;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
@@ -33,7 +34,7 @@ internal sealed class UploadHarness : IDisposable
             .AddSingleton<IContentStore>(new InMemoryContentStore())
             .AddSingleton<IAssetStore>(Store)
             .AddSingleton<IEventHandler<AssetChanged>>(Events)
-            .AddForgeCms(configure);
+            .AddForgeCms(configure).UseTempAuditDirectory();
         foreach (var scanner in scanners ?? [])
         {
             _ = services.AddSingleton(scanner);

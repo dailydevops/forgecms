@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Assets;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Configuration;
@@ -284,7 +285,7 @@ public class FlatFileAssetStoreTests
         _ = services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         _ = services.AddLogging();
         _ = services
-            .AddForgeCms()
+            .AddForgeCms().UseTempAuditDirectory()
             .AddFlatFileStore(o =>
             {
                 o.ContentRoot = fixture.Root;
@@ -517,7 +518,7 @@ public class FlatFileAssetStoreTests
         _ = services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         _ = services.AddLogging();
         _ = services
-            .AddForgeCms()
+            .AddForgeCms().UseTempAuditDirectory()
             .AddFlatFileStore(o =>
             {
                 o.ContentRoot = fixture.Root;

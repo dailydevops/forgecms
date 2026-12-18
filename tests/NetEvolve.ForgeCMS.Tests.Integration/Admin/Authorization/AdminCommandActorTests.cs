@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.Authorization;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,7 +31,7 @@ public class AdminCommandActorTests
             .Services.AddLogging()
             .AddSingleton<IContentStore>(store)
             .AddSingleton<IAssetStore>(new InMemoryAssetStore())
-            .AddForgeCms();
+            .AddForgeCms().UseTempAuditDirectory();
         _ = builder.Services.AddForgeCmsAdmin(AdminHost.RequireAdminRole);
         await using var app = builder.Build();
         // Not started: the start check wants a theme, and the test only needs the services of a plain scope.

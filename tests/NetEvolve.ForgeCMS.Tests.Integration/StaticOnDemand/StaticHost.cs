@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.StaticOnDemand;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -107,7 +108,7 @@ internal sealed class StaticHost : IAsyncDisposable
             {
                 o.StaticOnDemand.Directory = target;
                 options?.Invoke(o);
-            })
+            }).UseTempAuditDirectory()
             .AddForgeCmsTheme<TestTheme>();
         services?.Invoke(builder.Services);
 

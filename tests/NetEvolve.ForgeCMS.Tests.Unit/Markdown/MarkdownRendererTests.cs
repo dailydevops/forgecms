@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Markdown;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using Markdig;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Content;
@@ -22,7 +23,7 @@ public class MarkdownRendererTests
     private static ServiceProvider Build(bool disableHtml, CountingConfigurator? configurator = null)
     {
         var services = new ServiceCollection();
-        _ = services.AddForgeCms(o => o.DisableHtml = disableHtml);
+        _ = services.AddForgeCms(o => o.DisableHtml = disableHtml).UseTempAuditDirectory();
         if (configurator is not null)
         {
             _ = services.AddSingleton<IMarkdownPipelineConfigurator>(configurator);
@@ -114,7 +115,7 @@ public class MarkdownRendererTests
     {
         cancellationToken.ThrowIfCancellationRequested();
         var services = new ServiceCollection();
-        _ = services.AddForgeCms();
+        _ = services.AddForgeCms().UseTempAuditDirectory();
         _ = services.AddSingleton<IMarkdownPipelineConfigurator>(new CountingConfigurator());
         _ = services.AddSingleton<IMarkdownPipelineConfigurator>(new StrikeConfigurator());
         using var provider = services.BuildServiceProvider();

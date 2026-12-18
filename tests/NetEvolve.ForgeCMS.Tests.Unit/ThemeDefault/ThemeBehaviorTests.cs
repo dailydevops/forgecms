@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.ThemeDefault;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -217,7 +218,7 @@ public partial class ThemeBehaviorTests
     public async Task Theme_RegistersEverySlotAndBothModes()
     {
         var services = new ServiceCollection();
-        _ = services.AddForgeCms().AddForgeCmsTheme<DefaultTheme>();
+        _ = services.AddForgeCms().UseTempAuditDirectory().AddForgeCmsTheme<DefaultTheme>();
         using var provider = services.BuildServiceProvider();
         var resolver = provider.GetRequiredService<IForgeTemplateResolver>();
 

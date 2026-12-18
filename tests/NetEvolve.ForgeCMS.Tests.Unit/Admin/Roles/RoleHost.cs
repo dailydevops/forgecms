@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Roles;
 
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using System.Security.Claims;
 using Bunit;
 using Microsoft.AspNetCore.Authorization;
@@ -41,7 +42,7 @@ internal sealed class RoleHost : IDisposable
             .AddSingleton<IAssetStore>(Assets)
             .AddSingleton<ISiteConfigurationProvider, FakeSiteConfigurationProvider>()
             .AddSingleton<IMarkdownRenderer, EchoMarkdownRenderer>()
-            .AddForgeCms();
+            .AddForgeCms().UseTempAuditDirectory();
         _ = Context
             .Services.AddLocalization()
             .AddOptions<ForgeCmsAdminOptions>()

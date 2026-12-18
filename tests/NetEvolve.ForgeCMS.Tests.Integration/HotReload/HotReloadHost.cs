@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.HotReload;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -58,7 +59,7 @@ internal sealed class HotReloadHost : IAsyncDisposable
             .AddSingleton<IContentRouteIndex>(parts.CountingIndex)
             .AddSingleton<ISiteConfigurationProvider>(parts.Configuration)
             .AddSingleton(parts.Counter);
-        _ = builder.Services.AddForgeCms(options).AddForgeCmsTheme<TestTheme>();
+        _ = builder.Services.AddForgeCms(options).UseTempAuditDirectory().AddForgeCmsTheme<TestTheme>();
 
         var app = builder.Build();
         _ = app.MapForgeCms();
