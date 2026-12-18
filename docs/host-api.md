@@ -72,6 +72,7 @@ Passed to `AddForgeCms(o => ...)`. These options are **not** bound from configur
 | Property | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `DisableHtml` | `bool` | `false` | Show raw HTML in Markdown as text instead of rendering it. |
+| `StaticOnDemand.Directory` | `string?` | `null` | Stores rendered pages as files below this directory as a second cache level; off when `null`. See [Static on demand](static-on-demand.md). |
 | `PageCacheDuration` | `TimeSpan?` | `null` | How long a rendered page stays in the in-memory page cache. `null`: until a change invalidates it. A value that is not positive switches the page cache off. |
 | `ClientCacheMaxAge` | `TimeSpan` | `0` | `max-age` of rendered pages. At zero the header is `public, max-age=0, must-revalidate` and clients revalidate with the `ETag`. A negative value counts as zero. |
 | `AssetCacheMaxAge` | `TimeSpan` | `0` | `max-age` of delivered assets (`/media` and page-local files). Same default and rule. |
