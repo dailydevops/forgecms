@@ -84,6 +84,7 @@ internal sealed partial class PublishingScheduler(
     // Waits for the due instant (null: no timer, only a wake-up ends the wait), a wake-up or the stop.
     private async Task WaitAsync(TimeSpan? wait, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var timeout = wait is { } span
             ? new CancellationTokenSource(span < TimeSpan.Zero ? TimeSpan.Zero : span, time)
             : new CancellationTokenSource();
@@ -105,6 +106,7 @@ internal sealed partial class PublishingScheduler(
 
     private async Task<DateTimeOffset?> EvaluateAsync(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var scope = scopes.CreateAsyncScope();
         await using var _ = scope.ConfigureAwait(false);
         var services = scope.ServiceProvider;

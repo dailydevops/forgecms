@@ -51,8 +51,9 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
         return () => Interlocked.Exchange(ref taken, 1) == 0 ? changed : [];
     }
 
-    private async Task StartAsync(Func<DateTimeOffset, ReEvaluation> script)
+    private async Task StartAsync(Func<DateTimeOffset, ReEvaluation> script, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var index = ScriptedIndex.Create(at =>
         {
             lock (_calls)
@@ -74,7 +75,7 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
             .AddSingleton<IEventHandler<ContentChanged>>(_events)
             .AddForgeCms();
         _provider = services.BuildServiceProvider();
-        await Scheduler.StartAsync(CancellationToken.None);
+        await Scheduler.StartAsync(ct);
     }
 
     private int Calls
@@ -88,27 +89,29 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
         }
     }
 
-    private async Task UntilAsync(Func<bool> condition)
+    private async Task UntilAsync(Func<bool> condition, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var deadline = DateTime.UtcNow.AddSeconds(15);
         while (!condition())
         {
             _ = await Assert.That(DateTime.UtcNow < deadline).IsTrue();
-            await Task.Delay(10);
+            await Task.Delay(10, ct);
         }
     }
 
     // Lets pending work finish, to show that nothing more happens.
-    private static Task SettleAsync() => Task.Delay(150);
+    private static Task SettleAsync(CancellationToken ct) => Task.Delay(150, ct);
 
     [Test]
-    public async Task Start_EvaluatesAtOnce_AndRaisesOneEventPerChangedItem()
+    public async Task Start_EvaluatesAtOnce_AndRaisesOneEventPerChangedItem(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var changes = Once(Change("docs/a.md"), Change("docs/b.md"));
-        await StartAsync(_ => new ReEvaluation(changes(), null));
+        await StartAsync(_ => new ReEvaluation(changes(), null), ct);
 
-        await UntilAsync(() => _events.Events.Count == 2);
-        await SettleAsync();
+        await UntilAsync(() => _events.Events.Count == 2, ct);
+        await SettleAsync(ct);
 
         _ = await Assert.That(_calls[0]).IsEqualTo(Start);
         _ = await Assert.That(_events.Events.Select(e => e.Path.Value)).IsEquivalentTo(["docs/a.md", "docs/b.md"]);
@@ -117,60 +120,65 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
     }
 
     [Test]
-    public async Task AtTheDueInstant_EvaluatesAgain_AndPicksTheNextOne()
+    public async Task AtTheDueInstant_EvaluatesAgain_AndPicksTheNextOne(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var first = Once(Change("docs/a.md"));
         var second = Once(Change("docs/b.md"));
-        await StartAsync(at =>
-            at < Start.AddMinutes(10) ? new ReEvaluation([], Start.AddMinutes(10))
-            : at < Start.AddMinutes(30) ? new ReEvaluation(first(), Start.AddMinutes(30))
-            : new ReEvaluation(second(), null)
+        await StartAsync(
+            at =>
+                at < Start.AddMinutes(10) ? new ReEvaluation([], Start.AddMinutes(10))
+                : at < Start.AddMinutes(30) ? new ReEvaluation(first(), Start.AddMinutes(30))
+                : new ReEvaluation(second(), null),
+            ct
         );
-        await UntilAsync(() => Calls >= 1);
-        await SettleAsync();
+        await UntilAsync(() => Calls >= 1, ct);
+        await SettleAsync(ct);
 
         _time.Advance(TimeSpan.FromMinutes(9));
-        await SettleAsync();
+        await SettleAsync(ct);
         _ = await Assert.That(_events.Events).IsEmpty();
 
         _time.Advance(TimeSpan.FromMinutes(1));
-        await UntilAsync(() => _events.Events.Count == 1);
+        await UntilAsync(() => _events.Events.Count == 1, ct);
         _time.Advance(TimeSpan.FromMinutes(19));
-        await SettleAsync();
+        await SettleAsync(ct);
         _ = await Assert.That(_events.Events.Count).IsEqualTo(1);
 
         _time.Advance(TimeSpan.FromMinutes(1));
-        await UntilAsync(() => _events.Events.Count == 2);
+        await UntilAsync(() => _events.Events.Count == 2, ct);
 
         _ = await Assert.That(_events.Events.Select(e => e.Path.Value)).IsEquivalentTo(["docs/a.md", "docs/b.md"]);
         _ = await Assert.That(_calls).Contains(Start.AddMinutes(10)).And.Contains(Start.AddMinutes(30));
     }
 
     [Test]
-    public async Task ADueInstantFarAway_IsWaitedForInStepsOfAtMostOneDay()
+    public async Task ADueInstantFarAway_IsWaitedForInStepsOfAtMostOneDay(CancellationToken ct)
     {
-        await StartAsync(_ => new ReEvaluation([], Start.AddDays(100)));
-        await UntilAsync(() => Calls >= 1);
-        await SettleAsync();
+        ct.ThrowIfCancellationRequested();
+        await StartAsync(_ => new ReEvaluation([], Start.AddDays(100)), ct);
+        await UntilAsync(() => Calls >= 1, ct);
+        await SettleAsync(ct);
         var before = Calls;
 
         _time.Advance(TimeSpan.FromHours(23));
-        await SettleAsync();
+        await SettleAsync(ct);
         _ = await Assert.That(Calls).IsEqualTo(before);
 
         _time.Advance(TimeSpan.FromHours(1));
-        await UntilAsync(() => Calls > before);
+        await UntilAsync(() => Calls > before, ct);
         _ = await Assert.That(_calls[^1]).IsEqualTo(Start.AddHours(24));
     }
 
     [Test]
-    public async Task NothingScheduled_WakesNoTimer_ButAContentChangeWakesTheService()
+    public async Task NothingScheduled_WakesNoTimer_ButAContentChangeWakesTheService(CancellationToken ct)
     {
-        await StartAsync(_ => new ReEvaluation([], null));
-        await UntilAsync(() => Calls == 1);
+        ct.ThrowIfCancellationRequested();
+        await StartAsync(_ => new ReEvaluation([], null), ct);
+        await UntilAsync(() => Calls == 1, ct);
 
         _time.Advance(TimeSpan.FromDays(400));
-        await SettleAsync();
+        await SettleAsync(ct);
         _ = await Assert.That(Calls).IsEqualTo(1);
 
         await using var scope = _provider!.CreateAsyncScope();
@@ -185,60 +193,68 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
                 },
                 CancellationToken.None
             );
-        await UntilAsync(() => Calls == 2);
+        await UntilAsync(() => Calls == 2, ct);
     }
 
     [Test]
-    public async Task EachEvaluation_GetsTheCurrentInstant_AndAnItemHiddenAgainIsReported()
+    public async Task EachEvaluation_GetsTheCurrentInstant_AndAnItemHiddenAgainIsReported(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var hidden = Once(Change("docs/a.md", isPublic: false));
-        await StartAsync(at =>
-            at < Start.AddHours(1) ? new ReEvaluation([], Start.AddHours(1)) : new ReEvaluation(hidden(), null)
+        await StartAsync(
+            at => at < Start.AddHours(1) ? new ReEvaluation([], Start.AddHours(1)) : new ReEvaluation(hidden(), null),
+            ct
         );
-        await UntilAsync(() => Calls >= 1);
-        await SettleAsync();
+        await UntilAsync(() => Calls >= 1, ct);
+        await SettleAsync(ct);
 
         _time.Advance(TimeSpan.FromHours(1));
-        await UntilAsync(() => _events.Events.Count == 1);
+        await UntilAsync(() => _events.Events.Count == 1, ct);
 
         _ = await Assert.That(_calls).Contains(Start.AddHours(1));
         _ = await Assert.That(_events.Events.Single().Path.Value).IsEqualTo("docs/a.md");
     }
 
     [Test]
-    public async Task AFailedEvaluation_IsLoggedAndRepeatedAfterThirtySeconds_WithoutStoppingTheHost()
+    public async Task AFailedEvaluation_IsLoggedAndRepeatedAfterThirtySeconds_WithoutStoppingTheHost(
+        CancellationToken ct
+    )
     {
+        ct.ThrowIfCancellationRequested();
         var attempts = 0;
         var changes = Once(Change("docs/a.md"));
-        await StartAsync(_ =>
-            Interlocked.Increment(ref attempts) == 1
-                ? throw new InvalidOperationException("boom")
-                : new ReEvaluation(changes(), null)
+        await StartAsync(
+            _ =>
+                Interlocked.Increment(ref attempts) == 1
+                    ? throw new InvalidOperationException("boom")
+                    : new ReEvaluation(changes(), null),
+            ct
         );
-        await UntilAsync(() => _logs.Entries.Any(e => e.Level == LogLevel.Error));
-        await SettleAsync();
+        await UntilAsync(() => _logs.Entries.Any(e => e.Level == LogLevel.Error), ct);
+        await SettleAsync(ct);
 
         _time.Advance(TimeSpan.FromSeconds(29));
-        await SettleAsync();
+        await SettleAsync(ct);
         _ = await Assert.That(Calls).IsEqualTo(1);
 
         _time.Advance(TimeSpan.FromSeconds(1));
-        await UntilAsync(() => _events.Events.Count == 1);
+        await UntilAsync(() => _events.Events.Count == 1, ct);
 
         _ = await Assert.That(Scheduler.ExecuteTask!.IsCompleted).IsFalse();
     }
 
     [Test]
-    public async Task Stop_EndsTheLoop_AndNoFurtherEvaluationHappens()
+    public async Task Stop_EndsTheLoop_AndNoFurtherEvaluationHappens(CancellationToken ct)
     {
-        await StartAsync(_ => new ReEvaluation([], Start.AddMinutes(5)));
-        await UntilAsync(() => Calls >= 1);
-        await SettleAsync();
+        ct.ThrowIfCancellationRequested();
+        await StartAsync(_ => new ReEvaluation([], Start.AddMinutes(5)), ct);
+        await UntilAsync(() => Calls >= 1, ct);
+        await SettleAsync(ct);
 
         await Scheduler.StopAsync(CancellationToken.None);
         var calls = Calls;
         _time.Advance(TimeSpan.FromMinutes(10));
-        await SettleAsync();
+        await SettleAsync(ct);
 
         _ = await Assert.That(Calls).IsEqualTo(calls);
         _ = await Assert.That(Scheduler.ExecuteTask!.IsCompleted).IsTrue();

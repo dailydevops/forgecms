@@ -21,13 +21,14 @@ public class ScheduledPublishingTests
             ),
         ];
 
-    private static async Task UntilAsync(Func<Task<bool>> condition)
+    private static async Task UntilAsync(Func<Task<bool>> condition, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var deadline = DateTime.UtcNow.AddSeconds(20);
         while (!await condition())
         {
             _ = await Assert.That(DateTime.UtcNow < deadline).IsTrue();
-            await Task.Delay(25);
+            await Task.Delay(25, ct);
         }
     }
 
@@ -50,12 +51,23 @@ public class ScheduledPublishingTests
         var feedBefore = await host.GetAsync("/feed.xml", cancellationToken: ct);
         clock.Advance(Due - Start);
         // The evaluation, the events and the invalidation run in the background: wait until everything shows the page.
-        await UntilAsync(async () =>
-            (await host.GetAsync("/posts/soon", cancellationToken: ct)).Status == 200
-            && (await host.GetAsync("/tags/news/", cancellationToken: ct)).Status == 200
-            && (await host.GetAsync("/posts/", cancellationToken: ct)).Body.Contains("Soon", StringComparison.Ordinal)
-            && (await host.GetAsync("/sitemap.xml", cancellationToken: ct)).Body.Contains("/posts/soon", StringComparison.Ordinal)
-            && (await host.GetAsync("/feed.xml", cancellationToken: ct)).Body.Contains("/posts/soon", StringComparison.Ordinal)
+        await UntilAsync(
+            async () =>
+                (await host.GetAsync("/posts/soon", cancellationToken: ct)).Status == 200
+                && (await host.GetAsync("/tags/news/", cancellationToken: ct)).Status == 200
+                && (await host.GetAsync("/posts/", cancellationToken: ct)).Body.Contains(
+                    "Soon",
+                    StringComparison.Ordinal
+                )
+                && (await host.GetAsync("/sitemap.xml", cancellationToken: ct)).Body.Contains(
+                    "/posts/soon",
+                    StringComparison.Ordinal
+                )
+                && (await host.GetAsync("/feed.xml", cancellationToken: ct)).Body.Contains(
+                    "/posts/soon",
+                    StringComparison.Ordinal
+                ),
+            ct
         );
         var overviewAfter = await host.GetAsync("/posts/", cancellationToken: ct);
         var termAfter = await host.GetAsync("/tags/news/", cancellationToken: ct);
