@@ -30,6 +30,13 @@ public sealed class DefaultTheme : IForgeTheme
             .Use<Sidebar, DefaultSidebar>()
             .Use<NotFound, DefaultNotFound>()
             .Use<ThemeToggle, DefaultThemeToggle>()
-            .Use<NoteDirective, DefaultNoteDirective>();
+            .Use<NoteDirective, DefaultNoteDirective>()
+            .Use<AuthorBox, DefaultAuthorBox>()
+            .Use<PageToc, DefaultPageToc>()
+            .Use<ReadingTime, DefaultReadingTime>()
+            .Use<RelatedPosts, DefaultRelatedPosts>()
+            .Use<SeriesNavigation, DefaultSeriesNavigation>()
+            .Use<PostNavigation, DefaultPostNavigation>()
+            .Use<LanguageSwitcher, DefaultLanguageSwitcher>();
     }
 }

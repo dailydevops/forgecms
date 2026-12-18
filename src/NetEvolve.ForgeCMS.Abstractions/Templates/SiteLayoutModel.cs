@@ -25,4 +25,7 @@ public sealed record SiteLayoutModel(
     /// The default is <see langword="false"/>.
     /// </summary>
     public bool IsPreview { get; init; }
+
+    /// <summary>Gets the additions to the document head, including <c>hreflang</c> alternates. The default is empty.</summary>
+    public HeadModel Head { get; init; } = new();
 }
