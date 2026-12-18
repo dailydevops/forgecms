@@ -16,7 +16,7 @@ ForgeCMS has no database in Milestone 1 and keeps no visitor data of its own: no
 ## What is sent
 
 - **To visitors**: HTML pages, the theme's static files, assets from the content root, and the response headers described in [Security](security.md). The default theme loads nothing from another origin: stylesheet, scripts and the syntax highlighter come from the site itself.
-- **To third parties**: nothing. The ForgeCMS packages make no outgoing HTTP request and contain no `HttpClient` use. External links in Markdown are never requested, not even by the link check.
+- **To third parties**: nothing by default. The ForgeCMS packages make no outgoing HTTP request. Only if you turn on the optional external link check (`ForgeCmsOptions.ExternalLinkCheck.Enabled`, off by default) does the core request the external links of published content, with `HEAD`/`GET`, without cookies, credentials or `Referer`, and only public addresses; the server then sends the link addresses and its own IP address to those sites, see [Security](security.md#the-external-link-check). The internal link pass itself never requests a URL.
 - **Telemetry**: only the sample host, through `aspire/ForgeCMS.ServiceDefaults`, sets up OpenTelemetry. It exports over OTLP **only** when the environment variable `OTEL_EXPORTER_OTLP_ENDPOINT` is set; otherwise nothing is sent. If you copy these defaults to your host, check what the sources named there (ASP.NET Core, Kestrel, `HttpClient`) put into traces, metrics and logs before you point them at a collector.
 - **In Development only**: a same-origin event stream (`/_forgecms/reload`) that tells the open browser tab to reload.
 
