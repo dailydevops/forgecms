@@ -120,6 +120,8 @@ internal sealed partial class RouteResolver(
             PageAssetRoute file => file.Path.Value,
             RouteRedirect redirect => "an alias of " + redirect.Target,
             SectionOverviewRoute overview => "the overview of the collection " + overview.Collection,
+            TermRoute term => $"the page of the {TermAddresses.Word(term.Kind)} entry '{term.Title}'",
+            TermOverviewRoute termOverview => $"the overview of the {TermAddresses.Word(termOverview.Kind)}",
             _ => "other content",
         };
 

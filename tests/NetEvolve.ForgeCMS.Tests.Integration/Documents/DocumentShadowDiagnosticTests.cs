@@ -46,6 +46,11 @@ public class DocumentShadowDiagnosticTests
         _ = await Assert.That(entry.SourcePath).IsEqualTo("pages/map.md");
         _ = await Assert.That(entry.Message).Contains("/map.txt");
         _ = await Assert.That(again.Count).IsEqualTo(1);
+        _ = await Assert
+            .That(entry.Arguments)
+            .IsEqualTo(
+                ContentDiagnosticArguments.Of(("kind", "file"), ("address", "/map.txt"), ("file", "pages/map.md"))
+            );
     }
 
     [Test]
@@ -126,6 +131,9 @@ public class DocumentShadowDiagnosticTests
 
         _ = await Assert.That(entry.SourcePath).IsEqualTo("/map.txt");
         _ = await Assert.That(entry.Message).Contains("an alias of /about");
+        _ = await Assert
+            .That(entry.Arguments)
+            .IsEqualTo(ContentDiagnosticArguments.Of(("kind", "alias"), ("address", "/map.txt"), ("target", "/about")));
     }
 
     [Test]
@@ -169,6 +177,31 @@ public class DocumentShadowDiagnosticTests
         var entry = sink.GetEntries().Single();
         _ = await Assert.That(entry.SourcePath).IsEqualTo("/map.txt");
         _ = await Assert.That(entry.Message).Contains("the overview of the collection posts");
+        _ = await Assert
+            .That(entry.Arguments)
+            .IsEqualTo(ContentDiagnosticArguments.Of(("kind", "overview"), ("address", "/map.txt"), ("name", "posts")));
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task TermHolder_HasKindTerm_AndTheAddressAsSource(bool page, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync([], ct);
+        RouteResolution held = page
+            ? new TermRoute(NetEvolve.ForgeCMS.Abstractions.Templates.TermKind.Tag, "dotnet", "DotNet")
+            : new TermOverviewRoute(NetEvolve.ForgeCMS.Abstractions.Templates.TermKind.Tag);
+        var index = new WrappedIndex(host.Parts.Index) { OverrideResolve = a => a == "/map.txt" ? held : null };
+        var sink = new ContentDiagnosticsCollector(NullLogger<ContentDiagnosticsCollector>.Instance);
+
+        await DocumentShadows.ReportAsync(host.Services.GetRequiredService<DocumentRegistry>(), index, sink, ct);
+
+        var entry = sink.GetEntries().Single();
+        _ = await Assert.That(entry.SourcePath).IsEqualTo("/map.txt");
+        _ = await Assert
+            .That(entry.Arguments)
+            .IsEqualTo(ContentDiagnosticArguments.Of(("kind", "term"), ("address", "/map.txt")));
     }
 
     [Test]

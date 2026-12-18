@@ -42,12 +42,21 @@ internal static class DocumentShadows
                 continue;
             }
 
-            var source = resolution switch
+            var (source, kind, name, value) = resolution switch
             {
-                PageRoute page => page.Path.Value,
-                PageAssetRoute file => file.Path.Value,
-                _ => document.Address,
+                PageRoute page => (page.Path.Value, "file", "file", page.Path.Value),
+                PageAssetRoute file => (file.Path.Value, "file", "file", file.Path.Value),
+                RouteRedirect redirect => (document.Address, "alias", "target", redirect.Target),
+                SectionOverviewRoute overview => (document.Address, "overview", "name", overview.Collection),
+                // The set of resolutions is closed: what remains here is a tag or category page or overview.
+                _ => (document.Address, "term", null, null),
             };
+            var pairs = new List<(string, string)> { ("kind", kind), ("address", document.Address) };
+            if (name is not null && value is not null)
+            {
+                pairs.Add((name, value));
+            }
+
             found.Add(
                 new(
                     ContentDiagnosticSeverity.Warning,
@@ -57,6 +66,9 @@ internal static class DocumentShadows
                     null,
                     $"The document at '{document.Address}' is hidden by {RouteResolver.Describe(resolution)}, which is served there instead."
                 )
+                {
+                    Arguments = ContentDiagnosticArguments.Of([.. pairs]),
+                }
             );
         }
 

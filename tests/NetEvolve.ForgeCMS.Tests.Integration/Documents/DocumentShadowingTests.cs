@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.Documents;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.ForgeCMS.Tests.Integration.Export;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
@@ -185,5 +186,41 @@ public class DocumentShadowingTests
 
         _ = await Assert.That(response.Status).IsEqualTo(200);
         _ = await Assert.That(response.Header("Content-Type")).StartsWith("application/xml");
+    }
+
+    // A document address can never equal a real term address (those end with a slash), so the index is made to hold the
+    // address for a term page or a term overview; the rule order of the resolver is what is tested.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task TermPageOrOverview_AtTheAddress_Wins_WithOneWarning(bool page, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        RouteResolution held = page
+            ? new TermRoute(TermKind.Tag, "dotnet", "DotNet")
+            : new TermOverviewRoute(TermKind.Tag);
+        await using var host = await DocumentHost.StartAsync(
+            [new SeedPage("pages/about.md", "About", "text", StandardSite.Meta(("tags", "dotnet")))],
+            new TestDocumentState(),
+            [DocumentHost.Xml("/map.xml")],
+            services: s =>
+            {
+                var original = (IContentRouteIndex)
+                    s.Single(d => d.ServiceType == typeof(IContentRouteIndex)).ImplementationInstance!;
+                _ = s.AddSingleton<IContentRouteIndex>(
+                    new WrappedIndex(original) { OverrideResolve = a => a == "/map.xml" ? held : null }
+                );
+            },
+            ct: ct
+        );
+
+        var first = await host.GetAsync("/map.xml", cancellationToken: ct);
+        var second = await host.GetAsync("/map.xml", cancellationToken: ct);
+
+        _ = await Assert.That(first.Status).IsEqualTo(200);
+        _ = await Assert.That(first.Header("Content-Type")).StartsWith("text/html");
+        _ = await Assert.That(first.Body).DoesNotContain("<urlset");
+        _ = await Assert.That(second.Header("Content-Type")).StartsWith("text/html");
+        _ = await Assert.That(ShadowWarnings(host).Single()).Contains("/map.xml");
     }
 }

@@ -109,6 +109,39 @@ public class DocumentExportTests
     }
 
     [Test]
+    public async Task Export_TermAddress_Wins_DocumentIsSkippedWithWarning(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await ExportHost.StartStandardAsync(
+            pages: [new SeedPage("pages/about.md", "About", "text", StandardSite.Meta(("tags", "dotnet")))],
+            configureServices: (s, parts) =>
+            {
+                DocumentHost.Register(s, new TestDocumentState(), DocumentHost.Xml("/map.xml"));
+                _ = s.AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
+                    new WrappedIndex(parts.Index)
+                    {
+                        OverrideResolve = a =>
+                            a == "/map.xml"
+                                ? new NetEvolve.ForgeCMS.Abstractions.Routing.TermOverviewRoute(
+                                    NetEvolve.ForgeCMS.Abstractions.Templates.TermKind.Tag
+                                )
+                                : null,
+                    }
+                );
+            },
+            cancellationToken: ct
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Skipped).Contains("/map.xml");
+        _ = await Assert.That(File.Exists(Path.Combine(host.Output, "map.xml"))).IsFalse();
+        _ = await Assert
+            .That(host.Warnings.Single(w => w.Contains("'/map.xml'", StringComparison.Ordinal)))
+            .Contains("overview of the tags");
+    }
+
+    [Test]
     public async Task Export_DraftAtTheAddress_DoesNotCount_AndNeverLeaks(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

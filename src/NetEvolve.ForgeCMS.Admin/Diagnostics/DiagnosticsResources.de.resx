@@ -95,6 +95,10 @@
   <data name="Diag.TermLimitExceeded.site" xml:space="preserve"><value>Die Website hat mehr als {limit} verschiedene Einträge in „{key}“; „{name}“ und der Rest dieser Datei werden ignoriert.</value></data>
   <data name="Diag.TermSpellingCollision" xml:space="preserve"><value>Die Einträge „{first}“ ({firstFile}) und „{second}“ ({secondFile}) in „{key}“ haben dieselbe Adresse „{address}“ und werden zusammengeführt.</value></data>
   <data name="Diag.TermAddressCollision" xml:space="preserve"><value>Die Adresse „{address}“ gehört einem Inhalt und wird nicht als Begriffsadresse ausgeliefert.</value></data>
+  <data name="Diag.DocumentShadowed.file" xml:space="preserve"><value>Das Dokument unter „{address}“ wird von der Datei „{file}“ verdeckt, die stattdessen ausgeliefert wird.</value></data>
+  <data name="Diag.DocumentShadowed.alias" xml:space="preserve"><value>Das Dokument unter „{address}“ wird von einem Alias auf „{target}“ verdeckt, der stattdessen ausgeliefert wird.</value></data>
+  <data name="Diag.DocumentShadowed.overview" xml:space="preserve"><value>Das Dokument unter „{address}“ wird von der Übersicht der Sammlung „{name}“ verdeckt, die stattdessen ausgeliefert wird.</value></data>
+  <data name="Diag.DocumentShadowed.term" xml:space="preserve"><value>Das Dokument unter „{address}“ wird von einer Tag- oder Kategorieseite verdeckt, die stattdessen ausgeliefert wird.</value></data>
   <data name="Diag.InvalidCompanion.tooLarge" xml:space="preserve"><value>„{file}“ ist größer als {limit} Byte.</value></data>
   <data name="Diag.InvalidCompanion.unreadable" xml:space="preserve"><value>„{file}“ kann nicht gelesen werden: {detail}</value></data>
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>„{file}“ hat keine Zeichenkette „contentType“.</value></data>
