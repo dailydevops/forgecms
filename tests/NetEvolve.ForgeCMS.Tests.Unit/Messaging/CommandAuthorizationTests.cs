@@ -613,6 +613,35 @@ public sealed class CommandAuthorizationTests : IDisposable
     }
 
     [Test]
+    [Arguments("publishAt")]
+    [Arguments("PUBLISHAT")]
+    public async Task Author_PublishAt_IsRefusedOnCreateAndUpdate(string key)
+    {
+        AsAuthor();
+        var metadata = new Dictionary<string, object?> { [key] = "2027-03-01" };
+        var own = await Seed();
+
+        _ = await Assert
+            .That(async () => await SaveAsync(Item("docs/n.md", metadata: metadata)))
+            .Throws<PermissionDeniedException>();
+        _ = await Assert
+            .That(async () => await SaveAsync(own with { Metadata = metadata }, own.Version))
+            .Throws<PermissionDeniedException>();
+        _ = await Assert.That(await _content.GetAsync(new ContentPath("docs/n.md"), default)).IsNull();
+    }
+
+    [Test]
+    public async Task Editor_SchedulesPublishedItemWithPublishAt()
+    {
+        AsEditor();
+        var metadata = new Dictionary<string, object?> { ["publishAt"] = "2027-03-01" };
+
+        var saved = await SaveAsync(Item("docs/n.md", draft: false, metadata: metadata));
+
+        _ = await Assert.That(saved.Metadata["publishAt"]).IsEqualTo("2027-03-01");
+    }
+
+    [Test]
     public async Task Editor_DeletesForeignContent_Succeeds()
     {
         AsEditor();
