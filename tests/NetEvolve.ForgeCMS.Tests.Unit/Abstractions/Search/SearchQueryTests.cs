@@ -145,6 +145,7 @@ public class SearchQueryTests
     [Arguments("\t\n")]
     [Arguments("!!! ??? ---")]
     [Arguments("\U0001F600")]
+    [Arguments("\u0301 \u0E48")]
     public async Task TryCreate_NoTerm_IsEmpty(string? text) =>
         await Assert.That(Reject(text)).IsEqualTo(SearchQueryError.Empty);
 
@@ -179,11 +180,9 @@ public class SearchQueryTests
     }
 
     [Test]
-    public async Task TryCreate_TermLength_IsMeasuredAfterNormalization()
-    {
+    public async Task TryCreate_TermLength_IsMeasuredAfterNormalization() =>
         // 40 decomposed pairs compose to 40 characters: fine although the raw text has 80.
-        _ = await Assert.That(Create(string.Concat(Enumerable.Repeat("e\u0301", 40))).Terms[0].Length).IsEqualTo(40);
-    }
+        await Assert.That(Create(string.Concat(Enumerable.Repeat("e\u0301", 40))).Terms[0].Length).IsEqualTo(40);
 
     [Test]
     [Arguments(0, 10)]

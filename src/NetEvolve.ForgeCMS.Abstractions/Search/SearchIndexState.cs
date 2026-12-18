@@ -3,9 +3,9 @@ namespace NetEvolve.ForgeCMS.Abstractions.Search;
 /// <summary>How far the answer of an index can be trusted.</summary>
 public enum SearchIndexState
 {
-    /// <summary>The index holds every published item.</summary>
+    /// <summary>The first <see cref="ISearchIndex.ReplaceAllAsync"/> has completed.</summary>
     Ready,
 
-    /// <summary>The first build has not finished; the answer may miss documents.</summary>
+    /// <summary>No <see cref="ISearchIndex.ReplaceAllAsync"/> has completed yet; the answer may miss documents.</summary>
     Building,
 }

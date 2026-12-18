@@ -5,12 +5,15 @@ using System.Globalization;
 using System.Text;
 
 /// <summary>
-/// A validated, normalized query. The only way to create one is <see cref="TryCreate"/>, so every implementation sees
-/// the same bounded input. Semantics: every term must match (AND) in the title, the tags or the body; a term matches a
-/// word that starts with it (prefix match). There are no operators, no phrases and no wildcards: punctuation only
-/// separates terms.
+/// A validated, normalized query; the only way to create one is <see cref="TryCreate"/>, so every implementation sees
+/// the same bounded input.
+/// <list type="bullet">
+/// <item><description>Matching: every term must match (AND) in the title, the tags or the body; a term matches a word that starts with it (word prefix). There are no operators, no phrases and no wildcards: <c>AND</c>, <c>-</c>, quotes and <c>*</c> are ordinary punctuation.</description></item>
+/// <item><description>Normalization: the text is converted to Unicode form KC and upper-cased with the invariant culture (a case-insensitive comparison form; only equality matters). Whitespace and every other character that is not a letter or a digit only separate terms; a combining mark belongs to the word it follows. Duplicate terms are dropped, the first occurrence stays.</description></item>
+/// <item><description>Limits: see <see cref="SearchLimits"/>. A control character (other than whitespace), an unassigned code point or a broken surrogate rejects the query. Lengths are counted in UTF-16 code units; the term length after normalization.</description></item>
+/// </list>
 /// </summary>
-public sealed record SearchQuery
+public sealed class SearchQuery : IEquatable<SearchQuery>
 {
     private SearchQuery(IReadOnlyList<string> terms, int page, int pageSize)
     {
@@ -53,7 +56,7 @@ public sealed record SearchQuery
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(text))
+        if (text is null)
         {
             error = SearchQueryError.Empty;
             return false;
@@ -78,8 +81,23 @@ public sealed record SearchQuery
 
         var terms = new List<string>();
         var current = new StringBuilder();
+        void Flush()
+        {
+            if (current.Length > 0)
+            {
+                terms.Add(current.ToString());
+                _ = current.Clear();
+            }
+        }
+
         foreach (var rune in normalized.EnumerateRunes())
         {
+            if (Rune.IsWhiteSpace(rune))
+            {
+                Flush();
+                continue;
+            }
+
             var category = Rune.GetUnicodeCategory(rune);
             if (category is UnicodeCategory.Control or UnicodeCategory.OtherNotAssigned or UnicodeCategory.Surrogate)
             {
@@ -87,7 +105,16 @@ public sealed record SearchQuery
                 return false;
             }
 
-            if (Rune.IsLetterOrDigit(rune))
+            if (
+                Rune.IsLetterOrDigit(rune)
+                || (
+                    current.Length > 0
+                    && category
+                        is UnicodeCategory.NonSpacingMark
+                            or UnicodeCategory.SpacingCombiningMark
+                            or UnicodeCategory.EnclosingMark
+                )
+            )
             {
                 _ = current.Append(rune);
                 if (current.Length > SearchLimits.MaxTermLength)
@@ -96,17 +123,13 @@ public sealed record SearchQuery
                     return false;
                 }
             }
-            else if (current.Length > 0)
+            else
             {
-                terms.Add(current.ToString());
-                _ = current.Clear();
+                Flush();
             }
         }
 
-        if (current.Length > 0)
-        {
-            terms.Add(current.ToString());
-        }
+        Flush();
 
         var distinct = terms.Distinct(StringComparer.Ordinal).ToList();
         if (distinct.Count == 0)
@@ -125,4 +148,14 @@ public sealed record SearchQuery
         error = default;
         return true;
     }
+
+    /// <inheritdoc/>
+    public bool Equals(SearchQuery? other) =>
+        other is not null && Page == other.Page && PageSize == other.PageSize && Terms.SequenceEqual(other.Terms);
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => Equals(obj as SearchQuery);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Text, Page, PageSize);
 }

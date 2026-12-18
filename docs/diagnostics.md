@@ -50,6 +50,7 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `InvalidCompanion` | A `.meta.json` companion of an asset is too large, not valid JSON, or has no `contentType` string. The companion is named. | The companion is ignored; the type comes from the extension. The entry is replaced with every asset scan, so it disappears when the companion is fixed or deleted. |
 | `DisallowedMediaType` | A companion names a media type that is not on the allow-list. The companion is named. | The companion is ignored. The entry is replaced with every asset scan, so it disappears when the companion is fixed or deleted. |
 | `SitemapTruncated` | The site has more than 50,000 addresses, the most one [sitemap](documents.md#feeds-and-sitemap) may hold. `SourcePath` is `/sitemap.xml`. The entry is replaced with every build of the sitemap, so it disappears when the site is small enough again; the log carries the same warning. | `/sitemap.xml` lists the first 50,000 addresses in its fixed order; the rest is left out. |
+| `SearchShadowed` | Published content (a page, a page-local file, an alias, an overview, or a tag or category page or overview) lies at the address of the [search page](search.md#the-search-page-planned). `SourcePath` is the file (or the address); the message names the address and the file. The entry disappears when the content does. | The content is served; the search is off at that address. |
 
 ## Arguments of the codes
 
@@ -120,6 +121,7 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `InvalidCompanion` | `noContentType` | `file` |
 | `DisallowedMediaType` |  | `file`, `mediaType` |
 | `SitemapTruncated` |  | `limit` |
+| `SearchShadowed` |  | `address`, `file` |
 
 Texts of `BrokenInternalLink`, `BrokenAssetReference`, `UnknownDirective` and the external link codes contain the `line` of the content; an entry without a line shows the English message.
 

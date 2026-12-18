@@ -18,13 +18,13 @@ public static class SearchLimits
     /// <summary>The highest page number; deeper results are not reachable.</summary>
     public const int MaxPage = 100;
 
-    /// <summary>The most characters of <see cref="SearchDocument.Body"/> that are indexed; the rest is ignored.</summary>
+    /// <summary>The most characters of <see cref="SearchDocument.Body"/> that are indexed; the rest is cut off.</summary>
     public const int MaxBodyLength = 262_144;
 
     /// <summary>The most tags of a document that are indexed.</summary>
     public const int MaxTags = 50;
 
-    /// <summary>The most documents an index holds; further documents are ignored with a warning.</summary>
+    /// <summary>The most documents an index holds; a document with a further path is ignored (the core warns).</summary>
     public const int MaxDocuments = 50_000;
 
     /// <summary>The most matching documents one query scores; see <see cref="ISearchIndex.SearchAsync"/>.</summary>

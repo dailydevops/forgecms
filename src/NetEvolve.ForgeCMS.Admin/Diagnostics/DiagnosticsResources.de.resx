@@ -104,6 +104,7 @@
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>„{file}“ hat keine Zeichenkette „contentType“.</value></data>
   <data name="Diag.DisallowedMediaType" xml:space="preserve"><value>„{file}“ nennt den Medientyp „{mediaType}“, der nicht erlaubt ist.</value></data>
   <data name="Diag.SitemapTruncated" xml:space="preserve"><value>Die Sitemap nennt nur die ersten {limit} Adressen; die Site hat mehr.</value></data>
+  <data name="Diag.SearchShadowed" xml:space="preserve"><value>Die Suchseite unter „{address}“ wird von der Datei „{file}“ verdeckt, die dort ausgeliefert wird; die Suche ist unter dieser Adresse abgeschaltet.</value></data>
   <data name="Diag.UnknownLanguage.suffix" xml:space="preserve"><value>„{file}“ endet auf „.{marker}“, aber „{marker}“ ist keine konfigurierte Sprache; die Endung bleibt Teil des Dateinamens.</value></data>
   <data name="Diag.UnknownLanguage.folder" xml:space="preserve"><value>„{file}“ liegt im Ordner „{marker}“, aber „{marker}“ ist keine konfigurierte Sprache; die Datei wird nicht als Übersetzung ausgeliefert.</value></data>
   <data name="Diag.ConflictingLanguage" xml:space="preserve"><value>„{file}“ hat die Sprachendung „{suffix}“, liegt aber im Sprachordner „{folder}“; die Datei wird ignoriert.</value></data>

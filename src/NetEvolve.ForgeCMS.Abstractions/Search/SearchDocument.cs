@@ -14,10 +14,10 @@ public sealed record SearchDocument
     /// <summary>Gets the title.</summary>
     public required string Title { get; init; }
 
-    /// <summary>Gets the plain text of the body: no Markdown, no HTML. Longer than <see cref="SearchLimits.MaxBodyLength"/> is cut.</summary>
+    /// <summary>Gets the plain text of the body: no Markdown, no HTML. Characters beyond <see cref="SearchLimits.MaxBodyLength"/> are not indexed.</summary>
     public string Body { get; init; } = string.Empty;
 
-    /// <summary>Gets the tags, at most <see cref="SearchLimits.MaxTags"/> are used.</summary>
+    /// <summary>Gets the tags, only the first <see cref="SearchLimits.MaxTags"/> are indexed; each is searched word by word.</summary>
     public IReadOnlyList<string> Tags { get; init; } = [];
 
     /// <summary>Gets the publication date, or <see langword="null"/>.</summary>
