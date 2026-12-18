@@ -1,0 +1,62 @@
+@using NetEvolve.ForgeCMS.Admin.Content
+@inject IStringLocalizer<AssetResources> L
+
+<ModalDialog LabelledBy="asset-delete-title" DescribedBy="asset-delete-text" OnCancel="OnCancel">
+    <h2 id="asset-delete-title">@L["DeleteTitle"]</h2>
+    <div id="asset-delete-text">
+        <p>@L["DeleteQuestion", Item.Path.Value]</p>
+        @if (Usage is { Status: AssetUsageStatus.Current, Users.Count: 0 })
+        {
+            <p>@L["DeleteUnused"]</p>
+        }
+        else
+        {
+            @if (Usage is not { Status: AssetUsageStatus.Current })
+            {
+                <p>@L["DeleteUnknown"]</p>
+            }
+            @if (Usage is { Users.Count: > 0 })
+            {
+                <p>@L["DeleteUsedBy"]</p>
+                <ul>
+                    @foreach (var user in Usage.Users.Take(IAssetUsage.MaxLimit))
+                    {
+                        <li>@user.Value</li>
+                    }
+                </ul>
+                @if (Usage.HasMore)
+                {
+                    <p>@L["DeleteMore"]</p>
+                }
+            }
+        }
+        <p>@L["DeleteLimits"]</p>
+    </div>
+    @* The safe choice gets the focus; the destructive button is never the default. *@
+    <button type="button" @ref="_cancel" @onclick="OnCancel">@L["DeleteCancel"]</button>
+    <button type="button" @onclick="OnConfirm">@L["DeleteConfirm"]</button>
+</ModalDialog>
+
+@code {
+    private ElementReference _cancel;
+
+    /// <summary>Gets or sets the asset to delete.</summary>
+    [Parameter, EditorRequired] public AssetInfo Item { get; set; } = null!;
+
+    /// <summary>Gets or sets the usage answer; <see langword="null"/> means unknown.</summary>
+    [Parameter] public AssetUsageResult? Usage { get; set; }
+
+    /// <summary>Gets or sets the callback for "Cancel".</summary>
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    /// <summary>Gets or sets the callback for "Delete permanently".</summary>
+    [Parameter] public EventCallback OnConfirm { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await _cancel.FocusAsync();
+        }
+    }
+}

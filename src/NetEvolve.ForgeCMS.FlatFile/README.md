@@ -9,6 +9,7 @@ The file-based content and asset store of ForgeCMS. It reads Markdown files with
 - Symbolic links below the content root are ignored; paths cannot leave the root.
 - Writes are atomic; the admin saves Markdown files through this store.
 - Assets are served with the media type of their extension (an allow-list); SVG and unknown types are downloads.
+- Several languages (`site.languages` in `forgecms.yaml`): translations as suffix files (`about.de.md`) or in a language folder above the collection folder (`de/pages/about.md`), both with the same address; the default language has no address prefix. See [Content: Languages](https://github.com/dailydevops/forgecms/blob/main/docs/content.md#languages). A site without the list behaves as before.
 
 ## Minimal usage
 

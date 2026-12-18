@@ -18,12 +18,17 @@ internal static class CanonicalForms
         file.EndsWith("/index.md", StringComparison.Ordinal) ? Slash(address) : address;
 
     /// <summary>Turns a table keyed by addresses without a trailing slash into the table that is served.</summary>
-    internal static Dictionary<string, RouteResolution> Routes(Dictionary<string, RouteResolution> plain)
+    /// <param name="plain">The table keyed by addresses without a trailing slash.</param>
+    /// <param name="neutralOf">Gets the language-neutral file path of a page, so that <c>index.de.md</c> is an <c>index.md</c> page.</param>
+    internal static Dictionary<string, RouteResolution> Routes(
+        Dictionary<string, RouteResolution> plain,
+        Func<string, string> neutralOf
+    )
     {
         string Form(string address) =>
             plain.GetValueOrDefault(address) switch
             {
-                PageRoute page => OfPage(page.Path.Value, address),
+                PageRoute page => OfPage(neutralOf(page.Path.Value), address),
                 SectionOverviewRoute => Slash(address),
                 _ => address,
             };
