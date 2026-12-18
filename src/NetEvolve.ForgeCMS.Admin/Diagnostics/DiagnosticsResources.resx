@@ -103,6 +103,7 @@
   <data name="Diag.InvalidCompanion.unreadable" xml:space="preserve"><value>'{file}' cannot be read: {detail}</value></data>
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>'{file}' has no 'contentType' string.</value></data>
   <data name="Diag.DisallowedMediaType" xml:space="preserve"><value>'{file}' names the media type '{mediaType}', which is not allowed.</value></data>
+  <data name="Diag.SitemapTruncated" xml:space="preserve"><value>The sitemap lists only the first {limit} addresses; the site has more.</value></data>
   <data name="Diag.UnknownLanguage.suffix" xml:space="preserve"><value>'{file}' ends in '.{marker}', but '{marker}' is not a configured language; the suffix stays part of the file name.</value></data>
   <data name="Diag.UnknownLanguage.folder" xml:space="preserve"><value>'{file}' lies in the folder '{marker}', but '{marker}' is not a configured language; the file is not served as a translation.</value></data>
   <data name="Diag.ConflictingLanguage" xml:space="preserve"><value>'{file}' has the language suffix '{suffix}' but lies in the language folder '{folder}'; the file is ignored.</value></data>

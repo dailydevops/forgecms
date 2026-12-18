@@ -53,6 +53,12 @@ public sealed class ForgeCmsOptions
     public int TermPageSize { get; set; } = 10;
 
     /// <summary>
+    /// Gets or sets the number of entries of the site-wide feeds (<c>/feed.xml</c> and <c>/rss.xml</c>): the newest published
+    /// items of all collections. The default is 20. A value outside 1 to 100 stops the start.
+    /// </summary>
+    public int FeedEntryCount { get; set; } = 20;
+
+    /// <summary>
     /// Gets the options of the external link check, an optional background service that reports broken external links as
     /// content diagnostics. It is off by default; see <see cref="ExternalLinkCheckOptions"/>.
     /// </summary>

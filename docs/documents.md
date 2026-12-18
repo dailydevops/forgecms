@@ -1,6 +1,6 @@
 # Documents
 
-A **document** is a response without the site layout: an XML sitemap, an Atom or RSS feed, a `robots.txt`. It has a fixed address, one of four content types and a slot that renders it. This page describes the infrastructure. No document ships yet; the sitemap and the feeds arrive with their own work packages.
+A **document** is a response without the site layout: an XML sitemap, an Atom or RSS feed, a `robots.txt`. It has a fixed address, one of four content types and a slot that renders it. This page describes the infrastructure. The core ships three of them: `/feed.xml`, `/rss.xml` and `/sitemap.xml` (see [Feeds and sitemap](#feeds-and-sitemap)).
 
 Documents are internal to the core. A host or plugin cannot open a new address; it changes the look of a document by replacing the slot component, like every other slot (see [Templates](templates.md)).
 
@@ -32,6 +32,30 @@ A document is rendered by `HtmlRenderer`, so a slot component is an ordinary Raz
 - **Text.** `HtmlRenderer` encodes text content, so a line feed in `AddContent` becomes `&#xA;`. A `text/plain` component must write its text with `AddMarkupContent` and clean every value it inserts itself (no line breaks inside a value, no control characters).
 - **Absolute addresses.** Use the site's `BaseUrl` through the internal helper `AbsoluteUrls.Resolve(site, address)`; never build an address from the request.
 - A document has no layout and no hot reload script; nothing is added around the slot output.
+
+## Feeds and sitemap
+
+| Address | Content type | Slot | Content |
+| --- | --- | --- | --- |
+| `/feed.xml` | Atom 1.0 | `FeedTemplate` (`Format` is `Atom`) | The newest items of the site. |
+| `/rss.xml` | RSS 2.0 | `FeedTemplate` (`Format` is `Rss`) | The same items. |
+| `/sitemap.xml` | sitemap protocol 0.9 | `SitemapTemplate` | The public addresses of the site. |
+
+The core default components are plain C# render-tree components in the lowest template layer; replace them with `ReplaceTemplate` like any other slot. Every value (title, summary, address, date) is written as encoded text or attribute value, so hostile text stays text and the document stays well-formed; the only markup string is the fixed XML declaration. Which items appear is decided by the route index alone (the same rule as for overviews): drafts, items hidden by a cascade or a duplicate address, aliases, redirects, files and following pages never appear. Every address is built from the configured base address (`SiteConfiguration.BaseUrl`), never from the request. Content that lies at one of the three addresses wins, see above. A content change builds the documents anew (cache) and the static export writes them.
+
+**Feeds.**
+
+- Entries: the newest published items of all collections that have a public address and a `date`; an item without a date is not in a feed. The number is `ForgeCmsOptions.FeedEntryCount` (default 20, 1 to 100; another value stops the start). Order: `date` descending, then the address (ordinal).
+- Feed-level values: the title is the site title, the language the site language, the author the site title; `updated` is the newest `date` among the entries (no clock), the Unix epoch for an empty feed. The id of the feed is its address, the id of an entry is its absolute address.
+- Summary: only the front matter key `summary` (see [Content](content.md)), as plain text, at most 500 characters, cut at a text-element boundary; without it the entry has no summary. Nothing is derived from the body and no HTML is written.
+- No author names, no e-mail addresses, no owner of an item. Only the default language. No feeds per collection or term yet; the feed links in the page head come with the SEO work.
+
+**Sitemap.**
+
+- Entries, in this fixed order: the home page `/`, the overview of every collection, every published item with a public address (collection by collection, in the order of the index), the tag and category overviews and the first page of every tag and category. Drafts, aliases, redirects, files, following pages (`/page/2/`) and the documents themselves never appear. An address appears once.
+- `lastmod`: the front matter key `updated` when it is a valid date, else `date`, else none. The file time is never used.
+- Bounds: at most 50,000 addresses; enumeration stops when the bound is reached. The rest is left out and `SitemapTruncated` is reported in the [diagnostics](diagnostics.md) and the log (a sitemap index is a follow-up). An address longer than 2,048 characters is left out with one warning in the log.
+- The `sitemap.xml` reference in `robots.txt` comes with the SEO work.
 
 ## Static export
 
