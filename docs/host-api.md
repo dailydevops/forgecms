@@ -145,6 +145,8 @@ builder.Services.Configure<SecurityHeaderOptions>(o =>
 
 `MapRoles(string claimType, string claimValue, params AdminRole[] roles)` maps a claim to the roles `Author`, `Editor` and `Admin`. At least one call is required; the start fails without one. A signed-in user without a mapped role gets `403`. See [Admin: Roles](admin.md#roles).
 
+`SessionRevalidationInterval` (`TimeSpan`, default 5 minutes, 1 minute to 1 hour, otherwise the start fails) is how often an open circuit asks the host's `IAdminSignInValidator` whether the sign-in still holds. The host registers the validator (scoped or singleton); without one nothing is rechecked. The validation has a fixed timeout of 30 seconds; a removed right takes effect after the interval plus that timeout at the latest. See [Admin: Open sessions](admin.md#open-sessions).
+
 `SupportedCultures` (`IList<string>`, default `en` and `de`) lists the languages the admin offers; it matches them against the browser's `Accept-Language` header and falls back to English. Add the name of a language for which you ship texts as satellite assemblies. The list is validated at startup: valid culture names only, at most 32 entries, and `en` is always included; an invalid value stops the start. See [Admin: Language](admin.md#language).
 
 ```csharp
@@ -211,6 +213,15 @@ The actor service is asynchronous because the authentication state of an interac
 
 `ContentQuery` has an optional `OwnerId` that restricts a query to the items of one owner (ordinal comparison).
 
+## Audit log: `IAuditStore`
+
+The core records who changed what and when. A handler turns the existing events `ContentChanged`, `AssetChanged` and `SiteConfigurationChanged` into `AuditEntry` values and appends them to the registered `IAuditStore` (`NetEvolve.ForgeCMS.Abstractions.Audit`); no event changed. The time comes from `TimeProvider`.
+
+- **Entry:** id, UTC time, subject identifier (or none), source (`Admin` when the event has a subject, `FileSystem` when it has none; a settings change is always `FileSystem`), action (`Created`, `Updated`, `Deleted`), target type (`Content`, `Asset`, `Settings`), target (the path; `forgecms.yaml` for settings), target id and version (none for a deletion and for settings). Every text is bounded and refused when it contains control characters, line breaks or U+2028/U+2029.
+- **Store:** `AppendAsync(entry, ct)` and `ReadAsync(query, ct)`. There is no member to change or delete an entry. `ReadAsync` returns one bounded page (1 to 200 entries), newest first, filtered by time range (from inclusive, to exclusive), subject and target type; `AuditPage.HasMore` tells whether older entries follow. The contract knows no files or lines, so a store may use any storage. `AuditStoreContractTests` in the contracts test project is the suite every implementation must pass.
+- **Default:** without a store of your own, the core registers a bounded in-memory store (the newest 10,000 entries, lost on restart). It is a fallback for tests and development, not a log. A store you register, before or after `AddForgeCms`, replaces it. A durable file store and an admin view are separate work packages.
+- **Failures:** only successful changes are recorded; a command the permission check refused leaves no entry. A failing `AppendAsync` never fails the command: the event dispatcher logs an error with the handler, the event and the path, and the change stays.
+
 ## Hot reload
 
 In `Development` (and unless `EnableHotReload` is `false`) the page endpoint appends a small same-origin script, `/_forgecms/reload.js`, to every page. It opens an event stream at `/_forgecms/reload` and reloads the page when content, assets or the configuration change. Outside `Development` neither the script nor the stream exists; both addresses are reserved and answer `404`.
@@ -235,6 +246,7 @@ These contracts are in `NetEvolve.ForgeCMS.Abstractions` and are documented with
 | `IContentDiagnostics` | Read the current diagnostics, see [Diagnostics](diagnostics.md). |
 | `IContentDraftCheck` | Check a draft before it is saved. |
 | `IPreviewAuthorizer` | Decide who may see drafts. |
+| `IAdminSignInValidator` | Optional, from the admin package: recheck the sign-in of an open admin circuit; see [Admin: Open sessions](admin.md#open-sessions). |
 | `IProtectedDirectoryProvider` | Announce directories that exports must never write to. |
 | `ReservedPrefixSet` | The fixed and the host's reserved prefixes, registered once by the core. A store author resolves it optionally from the service provider and applies `IsReserved` to every permalink and every address a page-local file would move to, so that such a permalink is treated like any invalid permalink (`ReservedPrefixSet.Default` holds only the fixed prefixes). A store that does not apply it stays safe, because the core refuses to serve the address, but the page is then unreachable. |
 

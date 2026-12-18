@@ -41,6 +41,7 @@ public static class ForgeCmsAdminServiceCollectionExtensions
         // The role mapping decides the rights. Scoped: it reads the authentication state of the current circuit or request. A host registers its own first.
         services.TryAddScoped<ICmsAuthorizer, AdminAuthorizer>();
         services.TryAddScoped<ICurrentActorService, AdminActorService>();
+        _ = services.AddForgeAdminSession();
         _ = services.AddForgeAdminRoles().AddForgeAdminAssets().AddForgeAdminWorkflow().AddForgeAdminAudit();
         return services;
     }

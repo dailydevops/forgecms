@@ -80,6 +80,20 @@ public sealed class ForgeCmsAdminOptions
     /// <summary>The largest number of entries <see cref="SupportedCultures"/> may have.</summary>
     public const int MaxSupportedCultures = 32;
 
+    /// <summary>The shortest <see cref="SessionRevalidationInterval"/>.</summary>
+    public static readonly TimeSpan MinSessionRevalidationInterval = TimeSpan.FromMinutes(1);
+
+    /// <summary>The longest <see cref="SessionRevalidationInterval"/>.</summary>
+    public static readonly TimeSpan MaxSessionRevalidationInterval = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Gets or sets how often an open admin circuit asks the host's <see cref="IAdminSignInValidator"/> whether the sign-in still holds. The timer
+    /// runs per circuit from its start and is not reset by state changes. Default 5 minutes; from <see cref="MinSessionRevalidationInterval"/> to
+    /// <see cref="MaxSessionRevalidationInterval"/>, otherwise the start fails. Has no effect without a registered validator.
+    /// A removed right takes effect after this interval plus the 30 second validation timeout at the latest.
+    /// </summary>
+    public TimeSpan SessionRevalidationInterval { get; set; } = TimeSpan.FromMinutes(5);
+
     /// <summary>
     /// Sets the policy every admin request must satisfy. An authenticated user is always required in addition to what
     /// <paramref name="configure"/> adds.

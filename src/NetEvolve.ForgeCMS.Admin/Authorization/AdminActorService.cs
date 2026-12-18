@@ -17,7 +17,8 @@ internal sealed partial class AdminActorService(
     AuthenticationStateProvider authentication,
     IAuthorizationService authorization,
     IOptions<ForgeCmsAdminOptions> options,
-    ILogger<AdminActorService> logger
+    ILogger<AdminActorService> logger,
+    AdminSessionState? session = null
 ) : ICurrentActorService, IDisposable
 {
     // An actor is kept only until the authentication state changes; "no actor" is never kept.
@@ -35,6 +36,12 @@ internal sealed partial class AdminActorService(
     public async ValueTask<CmsActor?> GetActorAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        // A revoked sign-in has no actor, whatever was kept.
+        if (session?.IsRevoked == true)
+        {
+            return null;
+        }
+
         if (_actor is { } known)
         {
             return known;
