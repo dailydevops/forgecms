@@ -46,7 +46,7 @@ public class TermMapTests
     [Arguments("हिन्दी भाषा", "हिन्दी-भाषा")]
     [Arguments("ที่พัก", "ที่พัก")]
     [Arguments("ที่พัก ไทย", "ที่พัก-ไทย")]
-    [Arguments("a\u0301", "a\u0301")]
+    [Arguments("X\u0301", "x\u0301")]
     // A mark without a letter or digit before it is a separator; the mark of a letter after it is kept.
     [Arguments("a \u0301b", "a-b")]
     // Format characters (bidi controls, zero-width, soft hyphen) are removed as separators.

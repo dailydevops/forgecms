@@ -366,7 +366,7 @@ public class TermRoutingTests
         await using var host = await StartAsync(pages, ct: ct);
 
         var overview = await host.GetAsync("/tags/", cancellationToken: ct);
-        var page = await host.GetAsync("/tags/" + Uri.EscapeDataString(term) + "/", cancellationToken: ct);
+        var page = await host.GetAsync("/tags/" + term + "/", cancellationToken: ct);
 
         _ = await Assert.That(overview.Body).Contains($"href=\"/tags/{Uri.EscapeDataString(term)}/\"");
         _ = await Assert.That(page.Status).IsEqualTo(200);
