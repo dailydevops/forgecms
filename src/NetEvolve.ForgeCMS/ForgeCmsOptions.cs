@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS;
 
+using NetEvolve.ForgeCMS.Audit;
 using NetEvolve.ForgeCMS.ExternalLinks;
 using NetEvolve.ForgeCMS.StaticOnDemand;
 using NetEvolve.ForgeCMS.Uploads;
@@ -69,4 +70,7 @@ public sealed class ForgeCmsOptions
     /// <see cref="UploadOptions"/>.
     /// </summary>
     public UploadOptions Uploads { get; } = new();
+
+    /// <summary>Gets the options of the audit log; see <see cref="AuditOptions"/>.</summary>
+    public AuditOptions Audit { get; } = new();
 }
