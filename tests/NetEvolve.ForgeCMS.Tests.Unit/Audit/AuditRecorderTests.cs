@@ -48,7 +48,7 @@ public sealed class AuditRecorderTests : IDisposable
             _ = services.AddSingleton(store);
         }
 
-        _ = services.AddForgeCms();
+        _ = services.AddForgeCms().UseTempAuditDirectory();
         _provider = services.BuildServiceProvider();
         return _provider.GetRequiredService<IAuditStore>();
     }
@@ -306,7 +306,7 @@ public sealed class AuditRecorderTests : IDisposable
     {
         var services = new ServiceCollection();
         var host = new InMemoryAuditStore();
-        _ = services.AddLogging().AddForgeCms().Services.AddSingleton<IAuditStore>(host);
+        _ = services.AddLogging().AddForgeCms().UseTempAuditDirectory().Services.AddSingleton<IAuditStore>(host);
         await using var provider = services.BuildServiceProvider();
 
         _ = await Assert.That(provider.GetRequiredService<IAuditStore>()).IsSameReferenceAs(host);

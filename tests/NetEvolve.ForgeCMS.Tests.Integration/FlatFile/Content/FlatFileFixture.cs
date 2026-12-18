@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Content;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 
 /// <summary>A synthetic content root in a temporary directory plus the store registered through <c>AddFlatFileStore</c>.</summary>
 internal sealed class FlatFileFixture : IDisposable
@@ -90,7 +91,7 @@ internal sealed class FlatFileFixture : IDisposable
         var services = new ServiceCollection();
         _ = services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         _ = services.AddLogging(b => b.AddProvider(_logs));
-        var builder = services.AddForgeCms();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
         if (Reserved is not null)
         {
             _ = services.AddSingleton(Reserved);

@@ -11,6 +11,7 @@ using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Admin.Authorization;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 using NetEvolve.ForgeCMS.Tests.Contracts.Content;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using NetEvolve.Pulse.Extensibility;
 
 public class AdminCommandActorTests
@@ -30,7 +31,8 @@ public class AdminCommandActorTests
             .Services.AddLogging()
             .AddSingleton<IContentStore>(store)
             .AddSingleton<IAssetStore>(new InMemoryAssetStore())
-            .AddForgeCms();
+            .AddForgeCms()
+            .UseTempAuditDirectory();
         _ = builder.Services.AddForgeCmsAdmin(AdminHost.RequireAdminRole);
         await using var app = builder.Build();
         // Not started: the start check wants a theme, and the test only needs the services of a plain scope.

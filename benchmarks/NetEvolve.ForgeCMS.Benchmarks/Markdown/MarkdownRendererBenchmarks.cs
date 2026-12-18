@@ -12,6 +12,10 @@ public class MarkdownRendererBenchmarks
 {
     private const int TargetSize = 10 * 1024;
 
+    private readonly string _auditDirectory = Path.Combine(
+        Path.GetTempPath(),
+        "forgecms-audit-" + Guid.NewGuid().ToString("N")
+    );
     private ServiceProvider _provider = null!;
     private IMarkdownRenderer _renderer = null!;
     private ContentItem _item = null!;
@@ -22,7 +26,10 @@ public class MarkdownRendererBenchmarks
     public void Setup()
     {
         _markdown = CreateDocument();
-        _provider = new ServiceCollection().AddLogging().AddForgeCms().Services.BuildServiceProvider();
+        _provider = new ServiceCollection()
+            .AddLogging()
+            .AddForgeCms(o => o.Audit.DataDirectory = _auditDirectory)
+            .Services.BuildServiceProvider();
         _renderer = _provider.GetRequiredService<IMarkdownRenderer>();
         _item = new ContentItem
         {
@@ -38,9 +45,20 @@ public class MarkdownRendererBenchmarks
         _ = Complete(_renderer.RenderAsync(_item));
     }
 
-    /// <summary>Releases the service provider.</summary>
+    /// <summary>Releases the service provider and removes the temporary audit directory (best effort).</summary>
     [GlobalCleanup]
-    public void Cleanup() => _provider.Dispose();
+    public void Cleanup()
+    {
+        _provider.Dispose();
+        try
+        {
+            Directory.Delete(_auditDirectory, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best effort: the directory may not exist.
+        }
+    }
 
     /// <summary>Parses and renders the document without the cache.</summary>
     /// <returns>The HTML.</returns>

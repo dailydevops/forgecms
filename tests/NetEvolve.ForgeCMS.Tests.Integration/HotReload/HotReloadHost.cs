@@ -11,6 +11,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
 using NetEvolve.ForgeCMS.Theming;
@@ -58,7 +59,7 @@ internal sealed class HotReloadHost : IAsyncDisposable
             .AddSingleton<IContentRouteIndex>(parts.CountingIndex)
             .AddSingleton<ISiteConfigurationProvider>(parts.Configuration)
             .AddSingleton(parts.Counter);
-        _ = builder.Services.AddForgeCms(options).AddForgeCmsTheme<TestTheme>();
+        _ = builder.Services.AddForgeCms(options).UseTempAuditDirectory().AddForgeCmsTheme<TestTheme>();
 
         var app = builder.Build();
         _ = app.MapForgeCms();

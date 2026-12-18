@@ -9,6 +9,7 @@ using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 using NetEvolve.ForgeCMS.Tests.Contracts.Authorization;
 using NetEvolve.ForgeCMS.Tests.Contracts.Content;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using NetEvolve.ForgeCMS.Tests.Unit.Plugins;
 using NetEvolve.Pulse.Extensibility;
 
@@ -37,7 +38,8 @@ public sealed class EventHandlerFailureTests : IDisposable
             .AddSingleton<IAssetStore>(new InMemoryAssetStore())
             .AddSingleton<IEventHandler<ContentChanged>, ThrowingContentChangedHandler>()
             .AddSingleton<IEventHandler<ContentChanged>>(_recorder)
-            .AddForgeCms();
+            .AddForgeCms()
+            .UseTempAuditDirectory();
         _provider = services.BuildServiceProvider();
         return _provider;
     }

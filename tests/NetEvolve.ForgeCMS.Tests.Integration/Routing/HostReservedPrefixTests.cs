@@ -6,6 +6,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.FlatFile.Routing;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 
 /// <summary>
 /// A permalink below a prefix of <c>ForgeCmsOptions.ReservedPrefixes</c> through the real routing with the flat-file
@@ -42,7 +43,7 @@ public sealed class HostReservedPrefixTests : IDisposable
             options,
             services =>
             {
-                _ = services.AddForgeCms().AddFlatFileStore(o => o.ContentRoot = _root);
+                _ = services.AddForgeCms().UseTempAuditDirectory().AddFlatFileStore(o => o.ContentRoot = _root);
                 _ = services.AddSingleton<IContentRouteIndex>(sp => sp.GetRequiredService<FlatFileContentRouteIndex>());
             },
             cancellationToken: ct

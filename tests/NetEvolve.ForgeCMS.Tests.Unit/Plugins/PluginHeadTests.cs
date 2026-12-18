@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 
 public class PluginHeadTests
 {
@@ -12,7 +13,7 @@ public class PluginHeadTests
     {
         var logs = new ListLoggerProvider();
         var services = new ServiceCollection().AddLogging(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Trace));
-        configure(services.AddForgeCms());
+        configure(services.AddForgeCms().UseTempAuditDirectory());
         return (services.BuildServiceProvider(), logs);
     }
 

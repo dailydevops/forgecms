@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 using NetEvolve.ForgeCMS.Tests.Contracts.Authorization;
 using NetEvolve.ForgeCMS.Tests.Contracts.Content;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using NetEvolve.Pulse.Extensibility;
 
 /// <summary>The four writing commands, sent directly through the mediator, against the permission rules.</summary>
@@ -42,7 +43,8 @@ public sealed class CommandAuthorizationTests : IDisposable
             .AddSingleton(assets ?? _assets)
             .AddSingleton<IEventHandler<ContentChanged>>(_contentEvents)
             .AddSingleton<IEventHandler<AssetChanged>>(_assetEvents)
-            .AddForgeCms();
+            .AddForgeCms()
+            .UseTempAuditDirectory();
         if (authorizer is not null)
         {
             _ = services.AddSingleton(authorizer);
