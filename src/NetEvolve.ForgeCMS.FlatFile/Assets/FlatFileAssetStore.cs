@@ -604,16 +604,16 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         {
             if (report)
             {
-                    Log(
-                        new(ContentDiagnostic.SymbolicLink, ex.Message, MediaFolder)
-                        {
-                            Arguments = ContentDiagnosticArguments.Of(
-                                ("kind", "blocked"),
-                                ("file", MediaFolder),
-                                ("detail", ex.Message)
-                            ),
-                        }
-                    );
+                Log(
+                    new(ContentDiagnostic.SymbolicLink, ex.Message, MediaFolder)
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(
+                            ("kind", "blocked"),
+                            ("file", MediaFolder),
+                            ("detail", ex.Message)
+                        ),
+                    }
+                );
             }
             return result;
         }
@@ -640,12 +640,12 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
             {
                 if (report)
                 {
-                        Log(
-                            new(ContentDiagnostic.SymbolicLink, $"'{path}' is a symbolic link and is ignored.", path)
-                            {
-                                Arguments = ContentDiagnosticArguments.Of(("kind", "ignored"), ("file", path)),
-                            }
-                        );
+                    Log(
+                        new(ContentDiagnostic.SymbolicLink, $"'{path}' is a symbolic link and is ignored.", path)
+                        {
+                            Arguments = ContentDiagnosticArguments.Of(("kind", "ignored"), ("file", path)),
+                        }
+                    );
                 }
             }
             else if (entry is DirectoryInfo child)
