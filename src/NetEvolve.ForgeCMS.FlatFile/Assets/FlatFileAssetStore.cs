@@ -310,6 +310,8 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         {
             try
             {
+                // A collection folder that is a link or escapes the root is reported as before; the scan alone skips it silently.
+                _ = _guard.Resolve(collection.Folder);
                 // The same scan as the route index: the collection folder and the language folders above it.
                 var scanned = new ConcurrentBag<ContentDiagnostic>();
                 var (pages, assets) = languages.Scan(_guard, configuration, collection, true, scanned);
