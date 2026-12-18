@@ -1,0 +1,282 @@
+namespace NetEvolve.ForgeCMS.ExternalLinks;
+
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
+
+/// <summary>
+/// The optional background service of the external link check. It is always registered but inert: without
+/// <see cref="ExternalLinkCheckOptions.Enabled"/> it stores nothing, creates no HTTP client, resolves no name and
+/// opens no socket. When enabled it takes the external links of published content from the internal link pass, requests
+/// each distinct link once per run (see <see cref="LinkProbe"/>), keeps a bounded result cache in memory and reports the
+/// outcome as content diagnostics of its own owner, at most <see cref="MaxEntries"/> of them. A failure is logged
+/// without any detail of the foreign answer and never stops the site.
+/// </summary>
+internal sealed partial class ExternalLinkCheckService : BackgroundService, IExternalLinkSink
+{
+    internal const string Owner = "core.externallinks";
+    internal const int MaxEntries = 1000;
+    internal const int MaxOccurrences = 50_000;
+    internal const int MaxCachedLinks = 20_000;
+
+    private readonly IContentDiagnosticsSink _sink;
+    private readonly ExternalLinkCheckSettings _settings;
+    private readonly TimeProvider _time;
+    private readonly ILogger _logger;
+    private readonly Func<LinkTransport> _transportFactory;
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, Result> _cache = new(StringComparer.Ordinal);
+    private readonly TaskCompletionSource _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private ExternalLinkOccurrence[] _links = [];
+
+    internal ExternalLinkCheckService(
+        IContentDiagnosticsSink sink,
+        ExternalLinkCheckOptions options,
+        TimeProvider time,
+        ILogger logger,
+        Func<LinkTransport>? transportFactory = null
+    )
+    {
+        _sink = sink;
+        _time = time;
+        _logger = logger;
+        _transportFactory = transportFactory ?? (() => new LinkTransport(time));
+        _settings = ExternalLinkCheckSettings.From(options, (name, used) => LogClamped(logger, name, used));
+    }
+
+    public void Update(IReadOnlyList<ExternalLinkOccurrence> links)
+    {
+        if (!_settings.Enabled)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _links = [.. links.Take(MaxOccurrences)];
+        }
+
+        _ = _first.TrySetResult();
+        Publish();
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        stoppingToken.ThrowIfCancellationRequested();
+        if (!_settings.Enabled)
+        {
+            return;
+        }
+
+        try
+        {
+            await _first.Task.WaitAsync(stoppingToken).ConfigureAwait(false);
+            // The client is only created here, after the switch is on and there is something to check.
+            using var transport = _transportFactory();
+            while (true)
+            {
+                try
+                {
+                    await RunAsync(transport, stoppingToken).ConfigureAwait(false);
+                }
+                catch (Exception) when (!stoppingToken.IsCancellationRequested)
+                {
+                    LogRunFailed(_logger);
+                }
+
+                await Task.Delay(_settings.Interval, _time, stoppingToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+    }
+
+    /// <summary>Runs one check over the links of the last pass and publishes the result.</summary>
+    internal async Task RunAsync(LinkTransport transport, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ExternalLinkOccurrence[] links;
+        lock (_gate)
+        {
+            links = _links;
+        }
+
+        var now = _time.GetUtcNow();
+        var distinct = new Dictionary<string, Uri>(StringComparer.Ordinal);
+        foreach (var link in links)
+        {
+            if (LinkUrlRules.TryParse(link.Url, out var uri, out var reason) && reason is null)
+            {
+                _ = distinct.TryAdd(LinkUrlRules.Key(uri!), uri!);
+            }
+        }
+
+        List<KeyValuePair<string, Uri>> due;
+        lock (_gate)
+        {
+            // Least recently checked first; a link that was never checked comes before all others.
+            due =
+            [
+                .. distinct
+                    .OrderBy(p => _cache.TryGetValue(p.Key, out var r) ? r.CheckedAt : DateTimeOffset.MinValue)
+                    .ThenBy(p => p.Key, StringComparer.Ordinal)
+                    .Take(_settings.MaxLinksPerRun)
+                    .Where(p => !_cache.TryGetValue(p.Key, out var r) || r.ExpiresAt <= now),
+            ];
+        }
+
+        var probe = new LinkProbe(
+            transport,
+            new HostBudget(_time, _settings.MinHostInterval, HostBudget.MaxRequestsPerHost),
+            _time,
+            _settings.RequestTimeout
+        );
+        await Parallel
+            .ForEachAsync(
+                due,
+                new ParallelOptions { MaxDegreeOfParallelism = _settings.MaxConcurrency, CancellationToken = ct },
+                async (pair, token) => Record(pair.Key, await probe.CheckAsync(pair.Value, token).ConfigureAwait(false))
+            )
+            .ConfigureAwait(false);
+        Publish();
+    }
+
+    private void Record(string key, ProbeResult probe)
+    {
+        var now = _time.GetUtcNow();
+        lock (_gate)
+        {
+            _ = _cache.TryGetValue(key, out var previous);
+            var result = probe.Kind switch
+            {
+                ProbeKind.Ok => new Result(probe, 0, now, now + _settings.SuccessCacheDuration),
+                ProbeKind.Broken or ProbeKind.Blocked => new Result(
+                    probe,
+                    0,
+                    now,
+                    now + _settings.FailureCacheDuration
+                ),
+                ProbeKind.Failed => new Result(
+                    probe,
+                    previous?.Probe.Kind == ProbeKind.Failed ? previous.Failures + 1 : 1,
+                    now,
+                    now + _settings.FailureCacheDuration
+                ),
+                // No verdict: the last known result stays, and the link is asked again in the next run.
+                _ => (previous ?? new Result(probe, 0, now, now)) with { CheckedAt = now, ExpiresAt = now },
+            };
+            if (_cache.Count >= MaxCachedLinks && !_cache.ContainsKey(key))
+            {
+                // ponytail: drops the older half in one scan; an LRU structure if 20,000 distinct links ever matter.
+                foreach (var old in _cache.OrderBy(p => p.Value.CheckedAt).Take(MaxCachedLinks / 2).ToList())
+                {
+                    _ = _cache.Remove(old.Key);
+                }
+            }
+
+            _cache[key] = result;
+        }
+    }
+
+    private void Publish()
+    {
+        try
+        {
+            var entries = new List<ContentDiagnosticEntry>();
+            var dropped = 0;
+            ExternalLinkOccurrence[] links;
+            lock (_gate)
+            {
+                links = _links;
+            }
+
+            foreach (var link in links.OrderBy(l => l.SourcePath, StringComparer.Ordinal).ThenBy(l => l.Line))
+            {
+                if (!LinkUrlRules.TryParse(link.Url, out var uri, out var reason))
+                {
+                    continue;
+                }
+
+                Result? known = null;
+                if (reason is null)
+                {
+                    lock (_gate)
+                    {
+                        known = _cache.GetValueOrDefault(LinkUrlRules.Key(uri!));
+                    }
+                }
+
+                if (Describe(link, uri, reason, known) is not { } entry)
+                {
+                    continue;
+                }
+
+                if (entries.Count >= MaxEntries)
+                {
+                    dropped++;
+                }
+                else
+                {
+                    entries.Add(entry);
+                }
+            }
+
+            _sink.ReplaceAll(Owner, entries, dropped);
+        }
+        catch (Exception)
+        {
+            LogRunFailed(_logger);
+        }
+    }
+
+    // The message holds scheme, host and path, a fixed text and the status code; nothing else.
+    private static ContentDiagnosticEntry? Describe(
+        ExternalLinkOccurrence link,
+        Uri? uri,
+        BlockReason? reason,
+        Result? known
+    )
+    {
+        var shown = LinkUrlRules.Display(uri);
+        var position = link.Line > 0 ? $" (line {link.Line} of the content)" : string.Empty;
+        var (code, text) = (reason, known?.Probe) switch
+        {
+            ({ } r, _) => (ContentDiagnosticCodes.BlockedExternalLink, $"is not checked: {BlockReasonText.Of(r)}"),
+            (_, { Kind: ProbeKind.Blocked } p) => (
+                ContentDiagnosticCodes.BlockedExternalLink,
+                $"is not checked: {BlockReasonText.Of(p.Reason)}"
+            ),
+            (_, { Kind: ProbeKind.Broken } p) => (ContentDiagnosticCodes.BrokenExternalLink, $"answers {p.Status}"),
+            (_, { Kind: ProbeKind.Failed } p) when known!.Failures >= 2 => (
+                ContentDiagnosticCodes.UnreachableExternalLink,
+                p.Status > 0
+                    ? $"was not reachable in the last checks (status {p.Status})"
+                    : "was not reachable in the last checks"
+            ),
+            _ => (null, string.Empty),
+        };
+        return code is null
+            ? null
+            : new(
+                ContentDiagnosticSeverity.Warning,
+                code,
+                link.SourcePath,
+                null,
+                null,
+                $"External link '{shown}' {text}{position}."
+            );
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "The option ExternalLinkCheck.{Name} is outside its range; {Used} is used."
+    )]
+    private static partial void LogClamped(ILogger logger, string name, string used);
+
+    // No exception is passed on purpose: nothing of a foreign answer may reach a log.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The external link check failed; the previous results stay.")]
+    private static partial void LogRunFailed(ILogger logger);
+
+    private sealed record Result(ProbeResult Probe, int Failures, DateTimeOffset CheckedAt, DateTimeOffset ExpiresAt);
+}

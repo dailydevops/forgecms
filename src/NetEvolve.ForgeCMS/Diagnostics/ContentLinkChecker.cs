@@ -7,6 +7,7 @@ using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.ExternalLinks;
 using NetEvolve.ForgeCMS.Routing;
 
 /// <summary>
@@ -18,7 +19,8 @@ using NetEvolve.ForgeCMS.Routing;
 internal sealed partial class ContentLinkChecker(
     IServiceScopeFactory scopes,
     IContentDiagnosticsSink sink,
-    ILogger<ContentLinkChecker> logger
+    ILogger<ContentLinkChecker> logger,
+    IExternalLinkSink? externalLinks = null
 ) : IDisposable
 {
     internal const string Owner = "core.links";
@@ -89,6 +91,7 @@ internal sealed partial class ContentLinkChecker(
         }
 
         sink.ReplaceAll(Owner, pass.Found, pass.Dropped);
+        externalLinks?.Update(pass.External);
     }
 
     private void Start()
@@ -147,7 +150,14 @@ internal sealed partial class ContentLinkChecker(
             }
 
             await DocumentLinkWalk
-                .RunAsync(pass.Resolver, path, item.Body, entry => pass.Add(path.Value, entry), ct)
+                .RunAsync(
+                    pass.Resolver,
+                    path,
+                    item.Body,
+                    entry => pass.Add(path.Value, entry),
+                    ct,
+                    external: item.Draft ? null : (url, line) => pass.AddExternal(path.Value, url, line)
+                )
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -172,6 +182,17 @@ internal sealed partial class ContentLinkChecker(
         public List<ContentDiagnosticEntry> Found { get; } = [];
 
         public int Dropped { get; private set; }
+
+        // Links of published pages for the external link check; bounded.
+        public List<ExternalLinkOccurrence> External { get; } = [];
+
+        public void AddExternal(string path, string url, int line)
+        {
+            if (External.Count < ExternalLinkCheckService.MaxOccurrences)
+            {
+                External.Add(new(path, url, line));
+            }
+        }
 
         public void Add(string path, ContentDiagnosticEntry entry)
         {

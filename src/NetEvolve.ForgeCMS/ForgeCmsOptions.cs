@@ -1,5 +1,7 @@
 namespace NetEvolve.ForgeCMS;
 
+using NetEvolve.ForgeCMS.ExternalLinks;
+
 /// <summary>Options of the ForgeCMS core.</summary>
 public sealed class ForgeCmsOptions
 {
@@ -41,4 +43,10 @@ public sealed class ForgeCmsOptions
     /// with a warning when it is <see langword="true"/>), neither the endpoint nor the script is available.
     /// </summary>
     public bool? EnableHotReload { get; set; }
+
+    /// <summary>
+    /// Gets the options of the external link check, an optional background service that reports broken external links as
+    /// content diagnostics. It is off by default; see <see cref="ExternalLinkCheckOptions"/>.
+    /// </summary>
+    public ExternalLinkCheckOptions ExternalLinkCheck { get; } = new();
 }
