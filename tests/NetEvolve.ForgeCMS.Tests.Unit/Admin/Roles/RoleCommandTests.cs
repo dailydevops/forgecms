@@ -87,7 +87,7 @@ public class RoleCommandTests
         using var host = new RoleHost(role, Me);
         var mediator = Mediator(host, out var scope);
         using var scopeLease = scope;
-        var asset = new AssetPath("img/a.png");
+        var asset = new AssetPath("media/a.png");
         var assetVersion = default(AssetVersion?);
         if (action is "replace-asset" or "delete-asset")
         {
@@ -128,12 +128,22 @@ public class RoleCommandTests
                 mediator.SendAsync(new DeleteContent(ownPublished.Path, ownPublished.Version!.Value), default),
             "upload-new-asset" => () =>
                 mediator.SendAsync<SaveAsset, AssetInfo>(
-                    new SaveAsset(new AssetPath("img/new.png"), new MemoryStream([2]), "image/png", null),
+                    new SaveAsset(
+                        new AssetPath("media/new.png"),
+                        new MemoryStream([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+                        "image/png",
+                        null
+                    ),
                     default
                 ),
             "replace-asset" => () =>
                 mediator.SendAsync<SaveAsset, AssetInfo>(
-                    new SaveAsset(asset, new MemoryStream([2]), "image/png", assetVersion),
+                    new SaveAsset(
+                        asset,
+                        new MemoryStream([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+                        "image/png",
+                        assetVersion
+                    ),
                     default
                 ),
             "delete-asset" => () => mediator.SendAsync(new DeleteAsset(asset, assetVersion!.Value), default),
