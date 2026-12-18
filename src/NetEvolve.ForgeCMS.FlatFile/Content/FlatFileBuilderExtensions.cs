@@ -58,7 +58,8 @@ public static class FlatFileBuilderExtensions
         {
             var loader = new SiteConfigurationLoader(
                 sp.GetRequiredService<PathGuard>().Root,
-                sp.GetRequiredService<ILogger<SiteConfigurationLoader>>()
+                sp.GetRequiredService<ILogger<SiteConfigurationLoader>>(),
+                sp.GetService<ReservedPrefixSet>()
             );
             loader.Load();
             return loader;
