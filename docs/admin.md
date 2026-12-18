@@ -19,7 +19,7 @@ Further behavior:
 - **Concurrent edits.** Every item has a version. When the file changed since it was opened, a dialog offers to reload or to overwrite.
 - **Keeps what it does not edit.** Front matter keys the form does not show (`order`, `summary`, `slot`, your own keys) are written back unchanged. A new item gets a random `id`, which is written to its front matter.
 - **No upload screen.** The admin edits Markdown content only. Assets are managed outside the admin.
-- The admin texts are English resource files.
+- **Languages.** The admin is available in English and German, see [Language](#language).
 
 ## Authentication and policy
 
@@ -52,3 +52,39 @@ Without `UseForgeCmsSecurityHeaders()` the admin sends only `Content-Security-Po
 `ForgeCmsHttpContextItems.SecurityHeadersApplied` (in `NetEvolve.ForgeCMS.Abstractions.Hosting`) is how the admin knows that the middleware is present. The middleware sets it on every request it handles. Do not set it in your host: if you do without the middleware, the admin sends no header at all and the framing protection is gone.
 
 The admin does not use Blazor's default reconnect display, because that one injects an inline style, which `style-src 'self'` blocks. It has its own display, styled by `admin.css`, a stylesheet of the admin package served below the admin prefix (`<prefix>/_content/NetEvolve.ForgeCMS.Admin/admin.css`). The stylesheet is public: like the other files in the static web asset manifest, it is served without sign-in, because the shell needs it before the sign-in. The display shows the state while the connection is lost or being restored. When the server paused the session, or reconnecting failed or was rejected, it offers a link to reload the admin. There is no retry button.
+
+## Language
+
+The admin speaks the language of the browser. Inside its own pipeline branch it reads the `Accept-Language` header and picks the best match of `ForgeCmsAdminOptions.SupportedCultures`. The default list is `en` and `de`. Everything else, including a malformed or oversized header, falls back to English. English is always available, even when you remove it from the list. The admin looks at no other source: there is no culture cookie, no query parameter and no language switch. The host pipeline and the public site are not touched; the admin does not change the culture of any request outside its prefix.
+
+The language stays the same in the interactive session after the first click; an integration test against the real Blazor hub covers this. The `lang` attribute of the admin document is the selected culture (`en`, `de`, or the name you added).
+
+**Core messages stay English for now.** The warnings on the diagnostics page and in the draft check before saving (broken link, invalid permalink and so on) are produced by the core as English text. The admin only displays them, so they appear in English inside a German admin. Everything around them (column headers, buttons, dialog texts, severity names) is translated. Structured, translatable diagnostic entries need a contract change and are tracked in [#253](https://github.com/dailydevops/forgecms/issues/253).
+
+### Adding a language
+
+Texts live in resource files next to the components: `Shell/AdminResources.resx`, `Content/ContentResources.resx` and `Diagnostics/DiagnosticsResources.resx`. The neutral file is English; `*.de.resx` is German. To offer another language:
+
+1. Ship the texts as satellite assemblies for the admin's three resource types (`NetEvolve.ForgeCMS.Admin.Shell.AdminResources`, `...Content.ContentResources`, `...Diagnostics.DiagnosticsResources`) with the usual .NET mechanism, for example `*.fr.resx` files compiled into `NetEvolve.ForgeCMS.Admin.resources.dll` in a `fr` folder next to the admin assembly. A key that is missing in your language falls back to English.
+2. Add the culture name to the option:
+
+```csharp
+builder.Services.AddForgeCmsAdmin(o =>
+{
+    o.RequirePolicy(p => p.RequireClaim("role", "cms-admin"));
+    o.SupportedCultures.Add("fr");
+});
+```
+
+`SupportedCultures` is checked at startup. Every entry must be a valid culture name (letters, digits and hyphens, for example `pt-BR`), there are at most 32 entries, and `en` is added if missing. An invalid value stops the start with an `OptionsValidationException`.
+
+### Rule for new admin texts
+
+Every later issue that adds an admin text follows this rule:
+
+- Add the key to the neutral `.resx` of the same folder **and** to the `.de.resx` next to it. Do not put a text into a component as a literal.
+- Never rename or move an existing key; add a new one instead.
+- German is formal ("Sie"), proper German with umlauts (UTF-8, no `ae`/`oe`/`ue` substitutes), and uses the established terms: *Eintrag* (item), *Entwurf* (draft), *veröffentlichen* (publish), *zurückziehen* (unpublish), *Inhalte* (content). A key that exists in both the content and the diagnostics resources has the same German text in both.
+- Keep every `{0}`-style placeholder and give the translator the whole sentence: no concatenation of text pieces (word order differs between languages). Use a placeholder instead.
+- The resource test (`ResourceCompletenessTests`) discovers all `*.resx` files of the admin project and fails on a missing or extra key, an empty German value or different placeholders. A new resource file needs its `.de.resx`.
+- Add a German snapshot for a new page.

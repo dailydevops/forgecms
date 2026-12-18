@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+    <data name="NavDiagnostics" xml:space="preserve"><value>Diagnose</value></data>
+  <data name="DiagnosticsTitle" xml:space="preserve"><value>Inhaltsdiagnose</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} – ForgeCMS-Administration</value></data>
+  <data name="Empty" xml:space="preserve"><value>Keine Diagnosemeldungen. Die Inhalte haben keine bekannten Probleme.</value></data>
+  <data name="Dropped" xml:space="preserve"><value>{0} weitere Meldungen wurden wegen der Begrenzungen verworfen und werden nicht aufgelistet.</value></data>
+  <data name="Caption" xml:space="preserve"><value>Inhaltsdiagnose, {0} Meldungen</value></data>
+  <data name="Severity" xml:space="preserve"><value>Schweregrad</value></data>
+  <data name="SeverityWarning" xml:space="preserve"><value>Warnung</value></data>
+  <data name="Code" xml:space="preserve"><value>Code</value></data>
+  <data name="File" xml:space="preserve"><value>Datei</value></data>
+  <data name="Position" xml:space="preserve"><value>Position (Zeile:Spalte)</value></data>
+  <data name="Message" xml:space="preserve"><value>Meldung</value></data>
+  <data name="Actions" xml:space="preserve"><value>Aktionen</value></data>
+  <data name="Edit" xml:space="preserve"><value>Bearbeiten</value></data>
+  <data name="EditFile" xml:space="preserve"><value>{0} bearbeiten</value></data>
+  <data name="Pages" xml:space="preserve"><value>Seiten</value></data>
+  <data name="Previous" xml:space="preserve"><value>Zurück</value></data>
+  <data name="Next" xml:space="preserve"><value>Weiter</value></data>
+  <data name="PageOf" xml:space="preserve"><value>Seite {0} von {1}</value></data>
+  <data name="SeverityError" xml:space="preserve"><value>Fehler</value></data>
+  <data name="DraftEntryCount" xml:space="preserve"><value>{0} Befunde</value></data>
+  <data name="DraftEntriesShown" xml:space="preserve"><value>Die ersten {0} von {1} Befunden werden angezeigt.</value></data>
+  <data name="DraftBlockedTitle" xml:space="preserve"><value>Nicht gespeichert: Beheben Sie zuerst diese Probleme</value></data>
+  <data name="DraftBlockedText" xml:space="preserve"><value>Es wurde nichts gespeichert. Ihre Eingaben stehen weiterhin im Formular.</value></data>
+  <data name="DraftWarningTitle" xml:space="preserve"><value>Mit Warnungen speichern?</value></data>
+  <data name="DraftWarningText" xml:space="preserve"><value>Die Prüfung hat Probleme gefunden. Sie können trotzdem speichern oder zum Formular zurückkehren.</value></data>
+  <data name="DraftSaveAnyway" xml:space="preserve"><value>Trotzdem speichern</value></data>
+  <data name="DraftBack" xml:space="preserve"><value>Zurück</value></data>
+  <data name="DraftCheckFailed" xml:space="preserve"><value>Die Prüfung konnte nicht abgeschlossen werden. Es wurde nichts gespeichert, Ihre Eingaben bleiben erhalten. Versuchen Sie es erneut.</value></data>
+  <data name="DraftNotChecked" xml:space="preserve"><value>Links und der Permalink werden in dieser Installation nicht geprüft.</value></data>
+</root>

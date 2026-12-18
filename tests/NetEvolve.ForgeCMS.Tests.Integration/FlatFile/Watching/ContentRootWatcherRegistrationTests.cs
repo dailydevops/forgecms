@@ -31,8 +31,16 @@ public class ContentRootWatcherRegistrationTests
         return services;
     }
 
+    // The watcher is registered through a typed factory (Func<IServiceProvider, ContentRootWatcher>),
+    // so its implementation type is the factory's result type.
     private static bool HasWatcher(IServiceCollection services) =>
-        services.Any(d => d.ServiceType == typeof(IHostedService));
+        services.Any(d =>
+            d.ServiceType == typeof(IHostedService)
+            && (
+                d.ImplementationType == typeof(ContentRootWatcher)
+                || d.ImplementationFactory is Func<IServiceProvider, ContentRootWatcher>
+            )
+        );
 
     [Test]
     public async Task Default_RegistersTheWatcher(CancellationToken ct)
@@ -61,6 +69,17 @@ public class ContentRootWatcherRegistrationTests
     }
 
     [Test]
+    public async Task UnrelatedHostedService_IsNotCountedAsTheWatcher(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var services = Services(o => o.WatchForChanges = false);
+        _ = services.AddHostedService(_ => new UnrelatedHostedService());
+
+        _ = await Assert.That(HasWatcher(services)).IsFalse();
+    }
+
+    [Test]
     public async Task RegisteredWatcher_StartsAndStopsOnTheDefaultMechanism(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -72,5 +91,12 @@ public class ContentRootWatcherRegistrationTests
         await watcher.StopAsync(ct);
 
         _ = await Assert.That(watcher).IsNotNull();
+    }
+
+    private sealed class UnrelatedHostedService : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }
