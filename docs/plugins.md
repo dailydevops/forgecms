@@ -67,7 +67,7 @@ These conflicts stop the start (`OptionsValidationException` naming the parties)
 
 A head contribution is a component deriving from `HeadContribution` (a `ForgeTemplate<HeadModel>`). Any number of contributions render: ordered by plugin name, then by registration order within the plugin. The core renders each one with its own renderer, so a contribution that throws is left out of the page with a logged warning (`The head contribution ... of the plugin ... failed and is left out of the page.`) and the rest of the page and the other contributions are not affected. What a contribution writes through Razor is HTML-encoded like everything else.
 
-A theme shows them by placing `<HeadContributions Model="Model.Head" />` inside its `<head>`; the [default theme](templates.md#the-default-theme) does. Because the failure is only logged, it does not appear in the diagnostics list of the admin: the diagnostic codes describe problems of content files and none fits a failing component.
+To support plugins, a theme must place `<HeadContributions Model="Model.Head" />` inside its `<head>`; a theme without that line shows no head contribution of any plugin. The [default theme](templates.md#the-default-theme) has it. Because the failure is only logged, it does not appear in the diagnostics list of the admin: the diagnostic codes describe problems of content files and none fits a failing component.
 
 ## Content Security Policy sources
 
@@ -95,7 +95,7 @@ When the admin is installed, `AddAdminPages<TMarker>()` makes the routable compo
 
 ## Event handlers
 
-The core publishes an event only after the write it reports has succeeded. A handler that throws is caught at the one place every event passes (the event dispatcher of the core): the failure is logged as an error naming the handler and the event, the other handlers still run, and the command counts as successful. This applies to **all** event handlers, not only those of plugins. It does not hide the failure of the write itself or of the authorization, which happen before the event, and a cancelled request still cancels.
+The core publishes an event only after the write it reports has succeeded. A handler that throws is caught at the one place every event passes (the event dispatcher of the core): the failure is logged as an error naming the handler, the event and the affected content or asset path (none for events without a path, such as a site configuration change), the other handlers still run, and the command counts as successful. This applies to **all** event handlers, not only those of plugins. It does not hide the failure of the write itself or of the authorization, which happen before the event, and a cancelled request still cancels.
 
 ## Data flow
 
