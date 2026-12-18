@@ -34,12 +34,48 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `UnknownSlot` | The `slot` of a page or the `defaultSlot` of a collection is not `PageLayout` or `PostLayout` (reported when the page is rendered). | `PageLayout` is used. |
 | `DirectiveLimit` | A page exceeds the directive limits (reported when the page is rendered). | The rest is rendered as text. |
 | `InvalidOwner` | The `owner` of a content file is not a valid subject identifier (empty, longer than 256 characters, a control or white-space character, or not text). | The item reads as having no owner (only an actor who may edit all content can change it). The entry is replaced when the file is read again, so it appears once per file. |
+| `BrokenExternalLink` | The optional [external link check](#the-external-link-check) found that an external link of published content answers `404` or `410`. | None. |
+| `UnreachableExternalLink` | The external link check could not reach a link in two consecutive runs (network error, time-out, TLS failure, `5xx`, too many redirects, a redirect loop or a redirect from `https` to `http`). | None. |
+| `BlockedExternalLink` | The external link check never requests the link: user information, an IP address as host, a port other than 80 and 443, a host that resolves to a non-public address, or a redirect to such a target. The message names a fixed reason. | None. |
 | `InvalidCompanion` | A `.meta.json` companion of an asset is too large, not valid JSON, or has no `contentType` string. | The companion is ignored; the type comes from the extension. |
 | `DisallowedMediaType` | A companion names a media type that is not on the allow-list. | The companion is ignored. |
 
-The link codes come from a background pass that runs after every rebuild of the index. It parses the Markdown of all pages, drafts included, and looks the targets up in the route index and the asset store. It never requests a URL: external links (`http`, `mailto`, any scheme) are only classified. At most 1,048,576 characters of Markdown and 5,000 links per page are examined.
+The link codes come from a background pass that runs after every rebuild of the index. It parses the Markdown of all pages, drafts included, and looks the targets up in the route index and the asset store. It never requests a URL itself: external links (`http`, `mailto`, any scheme) are only classified and, for published pages, handed to the optional external link check below. At most 1,048,576 characters of Markdown and 5,000 links per page are examined.
 
 Warnings that depend on rendering (`UnknownDirective`, `UnknownSlot`, `DirectiveLimit`) appear once the page has been rendered, and are replaced by the next rendering of the page.
+
+## The external link check
+
+An optional background service that requests the external `http` and `https` links of **published** content and reports the broken ones. **It is off by default.** Set `ForgeCmsOptions.ExternalLinkCheck.Enabled = true` to turn it on. The service is always registered as a regular hosted service but inert: while the switch is off it does nothing at all, so no HTTP client is created, no host name is resolved, no socket is opened, no timer runs and nothing is reported. When on, it starts with the host without delaying or failing the start, waits for the first hand-over of links from the internal pass, and stops with the host: running requests and timers are cancelled. A hand-over before the start is checked at the start; one after the stop is ignored. The static export (`--export`) does not start hosted services, so no request is made there. Links in drafts are never requested. Which addresses are requested cannot be changed by any option, see [Security](security.md#the-external-link-check).
+
+```csharp
+builder.Services.AddForgeCms(o =>
+{
+    o.ExternalLinkCheck.Enabled = true;
+    o.ExternalLinkCheck.Interval = TimeSpan.FromHours(12);
+});
+```
+
+| Option | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| `Enabled` | `false` | | Turns the check on. |
+| `Interval` | 24 h | 1 h to 7 d | Time between two runs. The first run starts when the internal link pass has delivered the links. |
+| `RequestTimeout` | 10 s | 1 to 60 s | Limit of one hop (the `HEAD` and the fallback `GET` to one address). A whole link has 20 s, connecting and name resolution 5 s. |
+| `MaxConcurrency` | 4 | 1 to 16 | Links checked at the same time. |
+| `MinHostInterval` | 1 s | 0.25 to 60 s | Minimum time between two requests to one host. |
+| `MaxLinksPerRun` | 1000 | 1 to 10,000 | Distinct links looked at per run, least recently checked first. |
+| `SuccessCacheDuration` | 24 h | 1 min to 30 d | A working link is not requested again for this long. |
+| `FailureCacheDuration` | 1 h | 1 min to 30 d | A failed link is not requested again for this long. |
+
+A value outside its range is clamped and a warning is logged when the host starts; the values are read once.
+
+How it works:
+
+- **Requests.** `HEAD` first; when that is neither a success nor a redirect, one `GET` for the first byte (`Range: bytes=0-0`). Only the status code is used, the body is never read. Redirects are followed by hand, at most 5, and never from `https` to `http`. Every hop passes all rules again. The request carries no cookies, no credentials and no `Referer`; the user agent is `ForgeCMS-LinkCheck/1.0 (+https://github.com/dailydevops/forgecms)`. TLS certificates are always validated. HTTP/1.1 and HTTP/2 only.
+- **Limits.** One request per distinct URL and run, at most 50 requests per host and run. An answer with `Retry-After` of up to 60 seconds is waited for before the next request to that host; a throttling answer (`429`, `503`) without it, or with more, skips the rest of that host for the run.
+- **What is reported.** `404` and `410` at once (`BrokenExternalLink`). A network error, time-out, TLS failure, other `5xx`, too many redirects, a loop or a downgrade after two consecutive failed runs (`UnreachableExternalLink`). Other `4xx` and throttling are not reported. A link the rules never request is reported as `BlockedExternalLink`.
+- **Messages** show scheme, host and path (no user information, query or fragment), a fixed text and the status code. Nothing of the foreign answer (reason phrase, headers, body), no resolved address and no redirect target is ever shown or logged.
+- **Cache.** Results are kept in memory and bounded, so a restart forgets them (including the count of failed runs). The check owns at most 1,000 diagnostic entries; the rest is counted in the dropped count, so external links cannot crowd out other diagnostics.
 
 ## The draft check
 

@@ -24,6 +24,9 @@ internal static class DocumentLinkWalk
     /// <param name="markdown">The Markdown text.</param>
     /// <param name="add">Receives each entry.</param>
     /// <param name="ct">The cancellation token.</param>
+    /// <param name="external">
+    /// Receives each external link (target and 1-based line, 0 when unknown); <see langword="null"/>: external links are skipped.
+    /// </param>
     /// <param name="addressOf">
     /// Gets the address relative targets resolve against; asked for once, and only when a relative target occurs.
     /// <see langword="null"/>: the address the index serves the path at now.
@@ -34,7 +37,8 @@ internal static class DocumentLinkWalk
         string markdown,
         Action<ContentDiagnosticEntry> add,
         CancellationToken ct,
-        Func<CancellationToken, ValueTask<string?>>? addressOf = null
+        Func<CancellationToken, ValueTask<string?>>? addressOf = null,
+        Action<string, int>? external = null
     )
     {
         ct.ThrowIfCancellationRequested();
@@ -65,6 +69,11 @@ internal static class DocumentLinkWalk
                 }
 
                 target = LinkTargets.Classify(link.Url, address);
+            }
+
+            if (target.Kind == LinkTargetKind.External && link.Url is not null)
+            {
+                external?.Invoke(link.Url, link.Line >= 0 ? link.Line + 1 : 0);
             }
 
             if (target.Kind is LinkTargetKind.Ignore or LinkTargetKind.External)

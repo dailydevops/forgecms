@@ -52,6 +52,18 @@ So:
 - Set `ForgeCmsOptions.DisableHtml = true` when the authors of your content should not be able to publish markup. Raw HTML is then shown as text.
 - Links and images in Markdown syntax with a scheme other than `http`, `https` or `mailto` are neutralized to `#`; this does not apply to raw HTML.
 
+## The external link check
+
+The optional external link check (`ForgeCmsOptions.ExternalLinkCheck`, **off by default**, see [Diagnostics](diagnostics.md#the-external-link-check)) is the only place where the core sends requests to addresses taken from content, so the server could be made to request internal addresses. These rules are fixed in code; no option, configuration key or service widens or disables them:
+
+- **Which links.** Only links of published content, only `http` and `https` (`//host` counts as `https`). A link with user information, with an IP address as host (public ones included) or with a port other than 80 and 443 is never requested.
+- **Which addresses.** The decision is made on the **resolved** address in the connect step (`SocketsHttpHandler.ConnectCallback`), not on the text of the link, so DNS tricks and redirects cannot get around it. The connection goes to the validated address, with no second resolution. Only public addresses are allowed; blocked are `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4` and `168.63.129.16/32`. An IPv4-mapped IPv6 address is judged as IPv4. IPv6 is allowed only inside `2000::/3` without `2001::/23`, `2001:db8::/32`, `2002::/16` and `3fff::/20`. If a DNS answer contains even one blocked address the whole host is refused.
+- **Redirects** are followed by hand, at most 5; every hop passes all rules again with a new request and no copied headers; a redirect from `https` to `http` is never followed.
+- **Nothing sent, nothing read.** No proxy, no cookies, no credentials, no `Referer`, TLS validation always on. The body of an answer is never read, nothing of an answer is ever shown or logged.
+- **Own handler.** The service owns its handler; it does not use `IHttpClientFactory` and does not touch the `HttpClient` setup of your host.
+
+If your site must not make outgoing requests at all, leave the option off. The check is meant for hosts that may reach the public internet; allow-list its outgoing traffic at the network level as well if your policy requires it.
+
 ## Uploads and content files are untrusted
 
 Everything below the content root is data an editor or an upload can control, so the stores treat it that way:

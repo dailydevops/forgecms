@@ -50,4 +50,13 @@ public static class ContentDiagnosticCodes
 
     /// <summary>The stored <c>owner</c> of a file is not a valid subject identifier; the item reads as having no owner.</summary>
     public const string InvalidOwner = "InvalidOwner";
+
+    /// <summary>The external link check found that an external link of published content answers <c>404</c> or <c>410</c>.</summary>
+    public const string BrokenExternalLink = "BrokenExternalLink";
+
+    /// <summary>The external link check could not reach an external link in two consecutive runs (network error, time-out, TLS failure, <c>5xx</c>, too many redirects).</summary>
+    public const string UnreachableExternalLink = "UnreachableExternalLink";
+
+    /// <summary>An external link is never requested because the rules do not allow it (for example an IP address as host or a non-public address); the reason is a fixed text.</summary>
+    public const string BlockedExternalLink = "BlockedExternalLink";
 }
