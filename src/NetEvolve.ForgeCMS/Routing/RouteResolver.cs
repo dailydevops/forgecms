@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Assets;
+using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Rendering;
 
@@ -17,6 +18,7 @@ internal sealed partial class RouteResolver(
     IContentRouteIndex index,
     ISiteConfigurationProvider configuration,
     ReservedPathPolicy reserved,
+    DocumentRegistry documents,
     ILogger<RouteResolver> logger
 )
 {
@@ -45,6 +47,30 @@ internal sealed partial class RouteResolver(
             resolution = await index.ResolveAsync(address, ct).ConfigureAwait(false);
         }
 
+        // Real content wins. Only for the exact registered address, and only when nothing published lives there (a draft
+        // does not count for the public), the document is served.
+        Serve? fallback = null;
+        if (!trailing && documents.Find(path) is { } document)
+        {
+            if (DocumentRegistry.IsFree(resolution))
+            {
+                // A draft may hide the document from a visitor who may preview exactly that draft; everybody else gets the document.
+                fallback = new Serve(new DocumentTarget(document));
+                if (resolution is RouteNotFound)
+                {
+                    return fallback;
+                }
+            }
+            else
+            {
+                var file = LogText.Clean(Describe(resolution));
+                if (documents.FirstShadow(path, file))
+                {
+                    LogShadowed(logger, LogText.Clean(path), file);
+                }
+            }
+        }
+
         var decision = resolution switch
         {
             PageRoute { IsDraft: false } page => new Serve(new ContentTarget(page, address == "/")),
@@ -68,6 +94,15 @@ internal sealed partial class RouteResolver(
         };
 
         // A redirect already names the final address; a served page found only after cutting slashes moves to that address.
+        if (fallback is not null)
+        {
+            return decision switch
+            {
+                Draft draft => draft with { Otherwise = fallback },
+                _ => fallback,
+            };
+        }
+
         var moved = trailing ? new Moved(AddressEncoder.Path(address) + AddressEncoder.Query(query)) : null;
         return decision switch
         {
@@ -76,6 +111,19 @@ internal sealed partial class RouteResolver(
             _ => decision,
         };
     }
+
+    /// <summary>Names the file or target that holds an address, for the warning that it hides a document.</summary>
+    internal static string Describe(RouteResolution resolution) =>
+        resolution switch
+        {
+            PageRoute page => page.Path.Value,
+            PageAssetRoute file => file.Path.Value,
+            RouteRedirect redirect => "an alias of " + redirect.Target,
+            SectionOverviewRoute overview => "the overview of the collection " + overview.Collection,
+            TermRoute term => $"the page of the {TermAddresses.Word(term.Kind)} entry '{term.Title}'",
+            TermOverviewRoute termOverview => $"the overview of the {TermAddresses.Word(termOverview.Kind)}",
+            _ => "other content",
+        };
 
     // A draft only reveals itself to a permitted request; a rejected redirect stays plainly not found. The redirect belongs
     // to the item its target resolves to; the gate looks that up, and only for a request that may ask at all.
@@ -204,6 +252,12 @@ internal sealed partial class RouteResolver(
 
     private CollectionDefinition? Find(string name) =>
         configuration.Current.Collections.FirstOrDefault(c => c.Name == name);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Content at '{Address}' ({File}) hides the document registered for this address; serving the content."
+    )]
+    private static partial void LogShadowed(ILogger logger, string address, string file);
 
     [LoggerMessage(
         Level = LogLevel.Warning,

@@ -94,7 +94,7 @@ The admin needs a role mapping (`MapRoles`) in addition to its policy: a signed-
 
 ## Compression and caching
 
-- Responses are compressed (Brotli or gzip) only for the page endpoint and for static asset endpoints. Admin pages and every other dynamic response are never compressed, to avoid BREACH-style attacks on pages that carry tokens.
+- Responses are compressed (Brotli or gzip) only for the page endpoint (documents included, see [Documents](documents.md)) and for static asset endpoints. Admin pages and every other dynamic response are never compressed, to avoid BREACH-style attacks on pages that carry tokens.
 - Also never compressed: responses with `Set-Cookie`, with an existing `Content-Encoding`, with `no-store`, with a status other than 200, requests with an `Authorization` header, and requests of authenticated users (the draft preview included).
 - Compressed responses carry `Vary: Accept-Encoding` and a weak `ETag`.
 - Pages and assets are revalidated on every request by default (`max-age=0, must-revalidate`). Raise `ClientCacheMaxAge` and `AssetCacheMaxAge` only when stale pages for that long are acceptable.

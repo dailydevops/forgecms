@@ -24,6 +24,9 @@ internal static class ForgeCmsHttpServiceCollectionExtensions
                 "text/javascript",
                 "application/javascript",
                 "application/xml",
+                "application/atom+xml",
+                "application/rss+xml",
+                "text/plain",
                 "text/xml",
                 "image/svg+xml",
             ];

@@ -13,6 +13,7 @@ using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Assets;
+using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Taxonomy;
@@ -28,6 +29,7 @@ internal sealed partial class StaticExporter(
     ISiteConfigurationProvider configuration,
     IPageRenderer renderer,
     ReservedPathPolicy reserved,
+    DocumentRegistry documents,
     IConfiguration hostConfiguration,
     IHostEnvironment environment,
     IServiceProvider provider,
@@ -75,6 +77,8 @@ internal sealed partial class StaticExporter(
         await ExportThemeAssetsAsync(endpointSources, ct).ConfigureAwait(false);
         // Last, so that an alias page never takes the place of a file that is already written.
         await ExportAliasesAsync(ct).ConfigureAwait(false);
+        // Documents come last of all: they never take the place of content, an alias page or a file.
+        await ExportDocumentsAsync(ct).ConfigureAwait(false);
         return new ExportResult([.. _exported], [.. _skipped], [.. _failed]);
     }
 
@@ -457,6 +461,71 @@ internal sealed partial class StaticExporter(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             Fail(name, ex);
+        }
+    }
+
+    // A document is written under its address as file name (/sitemap.xml becomes sitemap.xml). Its name was checked when it
+    // was registered, so the active-extension rule for uploaded files does not apply to it.
+    private async Task ExportDocumentsAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        foreach (var document in documents.All.OrderBy(d => d.Address, StringComparer.Ordinal))
+        {
+            ct.ThrowIfCancellationRequested();
+            var name = LogText.Clean(document.Address);
+            try
+            {
+                if (
+                    reserved.IsReserved(document.Address)
+                    || OutputPaths.FilePath(_root, document.Address, true) is not { } file
+                )
+                {
+                    Skip(name, "it is not a valid output address");
+                    continue;
+                }
+
+                // Real content wins here as in the routing; a draft does not count.
+                var found = await index.ResolveAsync(document.Address, ct).ConfigureAwait(false);
+                if (!DocumentRegistry.IsFree(found))
+                {
+                    Skip(
+                        name,
+                        $"published content hides the document ({LogText.Clean(RouteResolver.Describe(found))})"
+                    );
+                    continue;
+                }
+
+                if (!TryClaim(file))
+                {
+                    Skip(name, "another exported file already uses this path");
+                    continue;
+                }
+
+                byte[] bytes;
+                try
+                {
+                    bytes = await renderer.RenderPlainAsync(new DocumentTarget(document), ct).ConfigureAwait(false);
+                }
+                catch (ContentNotFoundException)
+                {
+                    Skip(name, "no component is registered for its slot");
+                    continue;
+                }
+
+                if (bytes.Length > MaxFileBytes)
+                {
+                    throw new IOException("The rendered document is larger than the allowed size.");
+                }
+
+                using var content = new MemoryStream(bytes, false);
+                await WriteFileAsync(file, OutputPaths.Segments(document.Address)![..^1], content, ct)
+                    .ConfigureAwait(false);
+                _exported.Add(name);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                Fail(name, ex);
+            }
         }
     }
 
