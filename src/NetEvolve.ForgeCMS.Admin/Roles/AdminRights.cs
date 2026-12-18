@@ -52,10 +52,6 @@ internal sealed record AdminRights(
         }
     }
 
-    /// <summary>Whether the item is visible to the user: everything for edit-any, else only own items.</summary>
-    internal bool CanSee(Abstractions.Content.ContentItem item) =>
-        EditAny || (Actor is not null && item.OwnerId == Actor.SubjectId);
-
     /// <summary>Whether the user may change the item: edit-any, or an own draft without a reserved front matter key.</summary>
     internal bool CanChange(Abstractions.Content.ContentItem item) =>
         EditAny

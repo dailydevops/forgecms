@@ -123,11 +123,9 @@ else
         _rights = await AdminRights.ReadAsync(Actors, Authorizer);
         if (_definition is not null && _rights.Actor is not null)
         {
-            // An actor without the edit-any right is filtered by the query itself, never only in the page.
-            var owner = _rights.EditAny ? null : _rights.Actor.SubjectId;
             for (var page = 1; ; page++)
             {
-                var result = await Store.QueryAsync(new ContentQuery(_definition.Name, LoadSize, true, _definition.Sort, page, OwnerId: owner), default);
+                var result = await Store.QueryAsync(new ContentQuery(_definition.Name, LoadSize, true, _definition.Sort, page), default);
                 _all.AddRange(result.Items);
                 if (_all.Count >= result.TotalCount || result.Items.Count == 0)
                 {

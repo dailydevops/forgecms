@@ -11,24 +11,24 @@ using NetEvolve.ForgeCMS.Abstractions.Preview;
 using NetEvolve.ForgeCMS.Admin.Roles;
 
 /// <summary>
-/// Allows a preview only for a user who passes the admin policy and holds a mapped role; every other outcome is "no". An Editor and an Admin may preview every
-/// draft; an Author only drafts the Author owns.
+/// Allows a preview only for a user who passes the admin policy and holds a mapped role; every other outcome is "no". Every mapped role (Author, Editor, Admin)
+/// may preview every draft.
 /// </summary>
 internal sealed partial class AdminPreviewAuthorizer(
     IOptions<ForgeCmsAdminOptions> options,
     ILogger<AdminPreviewAuthorizer> logger
 ) : IPreviewAuthorizer
 {
-    // The decision without an item: may this user see drafts in general, that is all of them. An Author may not.
+    // The decision without an item: every mapped role may see drafts in general, so it answers like the decision with an item.
     public async ValueTask<bool> MayPreviewAsync(HttpContext context, CancellationToken ct) =>
-        await DecideAsync(context, null, ct).ConfigureAwait(false);
+        await DecideAsync(context, ct).ConfigureAwait(false);
 
-    // The decision the core uses: Editor and Admin see every draft, an Author only drafts the Author owns. A file beside a draft page and a redirect of a
+    // The decision the core uses: every mapped role sees every draft. A file beside a draft page and a redirect of a
     // draft are decided by the core through the item they belong to.
     public async ValueTask<bool> MayPreviewAsync(HttpContext context, ContentItem item, CancellationToken ct) =>
-        item is not null && await DecideAsync(context, item, ct).ConfigureAwait(false);
+        item is not null && await DecideAsync(context, ct).ConfigureAwait(false);
 
-    private async ValueTask<bool> DecideAsync(HttpContext context, ContentItem? item, CancellationToken ct)
+    private async ValueTask<bool> DecideAsync(HttpContext context, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (context is null)
@@ -55,13 +55,8 @@ internal sealed partial class AdminPreviewAuthorizer(
             }
 
             var roles = AdminRoles.Resolve(user, adminOptions.RoleMappings);
-            if (AdminRoles.Has(roles, CmsRight.EditAny))
-            {
-                return true;
-            }
-
-            var subject = AdminRoles.Subject(user);
-            return item is { Draft: true } && subject is not null && item.OwnerId == subject;
+            // Every mapped role reads all content, drafts included; only the write rules differ by role.
+            return roles.Count > 0;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
