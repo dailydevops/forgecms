@@ -245,6 +245,7 @@ These contracts are in `NetEvolve.ForgeCMS.Abstractions` and are documented with
 | `IMarkdownPipelineConfigurator` | Extend the one Markdig pipeline. |
 | `IContentDiagnostics` | Read the current diagnostics, see [Diagnostics](diagnostics.md). |
 | `IContentDraftCheck` | Check a draft before it is saved. |
+| `IAssetUsage` | Which content uses an asset (bounded, from the link pass); only status `Current` with an empty list means unused, see [Diagnostics](diagnostics.md#which-content-uses-an-asset). |
 | `IPreviewAuthorizer` | Decide who may see drafts. |
 | `IAdminSignInValidator` | Optional, from the admin package: recheck the sign-in of an open admin circuit; see [Admin: Open sessions](admin.md#open-sessions). |
 | `IProtectedDirectoryProvider` | Announce directories that exports must never write to. |
