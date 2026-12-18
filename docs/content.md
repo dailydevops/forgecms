@@ -136,7 +136,9 @@ The lists are read from the front matter of the item itself, not from a `cascade
 
 ## Languages
 
-> Contract status: the rules below are the contract every route index follows (`IContentRouteIndex`, `SiteConfiguration`) and are tested against the in-memory index. Loading `site.languages` from `forgecms.yaml` and the flat-file implementation come with the follow-up work; until then the flat-file store serves every site as a single-language site.
+Languages come from `forgecms.yaml` only ([`site.languages`, `site.missingTranslation`](site-configuration.md#site)); every error in them stops the start with file and line. Turning languages on is an opt-in change: once `de` is configured, an existing `about.de.md` becomes the German version of `/about`.
+
+> The language rules are implemented by the flat-file store and route index; the in-memory index of the contract suite follows the same rules. The core decides what a visitor sees for a missing translation (`MissingTranslationMode`); the index itself never falls back.
 
 A site with a language list of at least two entries (`SiteConfiguration.Languages`, at most 20, each a tag such as `de` or `en-US`) serves one set of addresses per language. A list with one entry, or none, is a single-language site: nothing below applies and no file is looked at for a language.
 
