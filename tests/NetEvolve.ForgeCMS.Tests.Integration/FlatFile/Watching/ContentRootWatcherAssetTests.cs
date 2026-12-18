@@ -124,7 +124,7 @@ public class ContentRootWatcherAssetTests
         var path = new AssetPath("media/s.png");
 
         var saved = await h.SendAsync<SaveAsset, AssetInfo>(
-            new(path, new MemoryStream(Encoding.UTF8.GetBytes("one")), "image/png", null),
+            new(path, new MemoryStream([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), "image/png", null),
             ct
         );
         _ = await h.Assets.WaitAsync(e => e.Count == 1, WatcherHarness.Timeout);

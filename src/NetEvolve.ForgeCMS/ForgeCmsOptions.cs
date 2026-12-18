@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS;
 
 using NetEvolve.ForgeCMS.ExternalLinks;
 using NetEvolve.ForgeCMS.StaticOnDemand;
+using NetEvolve.ForgeCMS.Uploads;
 
 /// <summary>Options of the ForgeCMS core.</summary>
 public sealed class ForgeCmsOptions
@@ -62,4 +63,10 @@ public sealed class ForgeCmsOptions
     /// as a second cache level. It is off by default; see <see cref="StaticOnDemandOptions"/>.
     /// </summary>
     public StaticOnDemandOptions StaticOnDemand { get; } = new();
+
+    /// <summary>
+    /// Gets the options of the upload check that every <c>SaveAsset</c> passes before the asset store; see
+    /// <see cref="UploadOptions"/>.
+    /// </summary>
+    public UploadOptions Uploads { get; } = new();
 }
