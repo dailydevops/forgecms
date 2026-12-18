@@ -26,6 +26,9 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `InvalidAlias` | An `aliases` value or item breaks the rules in [Content](content.md#aliases), or a limit (32 per page, 10,000 in total) is exceeded. | The value is ignored; the page stays reachable. |
 | `AliasCollision` | An alias equals an existing address, or several pages claim the same alias. | An alias equal to an existing address is dropped; an alias claimed by several pages answers `404`. |
 | `AssetNotMoved` | A page-local file cannot follow the permalink of its page. | The file is not served. |
+| `UnknownLanguage` | With a language list: a file name suffix (`about.fr.md`) or a folder above a collection folder (`fr/pages/about.md`) looks like a language marker but names no configured language. | The file is served as before; the suffix stays part of the name, the folder is not a collection folder. |
+| `ConflictingLanguage` | A file has a language suffix and lies in a language folder of another language. | The file is ignored. |
+| `LanguagePrefixCollision` | An address of the default language (derived, permalink or alias) starts with the prefix of another language. | The address is not served in the default language. |
 | `SymbolicLink` | A symbolic link below the content root. | It is ignored. |
 | `MissingFolder` | The `folder` of a collection does not exist. | The collection is empty. |
 | `Unreadable` | A file exists but cannot be read. | The last known entry is kept, if there is one. |
@@ -78,6 +81,10 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `InvalidAlias` | `total` | `file`, `count`, `limit` |
 | `AliasCollision` | `existing` | `alias`, `file` |
 | `AliasCollision` | `several` | `alias`, `files` |
+| `UnknownLanguage` | `suffix` | `file`, `marker` |
+| `UnknownLanguage` | `folder` | `file`, `marker` |
+| `ConflictingLanguage` |  | `file`, `suffix`, `folder` |
+| `LanguagePrefixCollision` |  | `file`, `address`, `prefix` |
 | `AssetNotMoved` | `stored` | `file`, `permalink`, `reason` |
 | `AssetNotMoved` | `draft` | `file`, `permalink`, `reason` |
 | `SymbolicLink` | `ignored` | `file` |
