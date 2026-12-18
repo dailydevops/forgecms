@@ -20,7 +20,8 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
 {
     /// <summary>
     /// Mounts the admin as its own pipeline branch below <paramref name="path"/>. The branch sets up routing, authentication,
-    /// authorization and antiforgery itself, so the host only has to register an authentication scheme. The configured policy
+    /// authorization and antiforgery itself, so the host only has to register an authentication scheme. The configured policy,
+    /// together with the role mapping (<see cref="ForgeCmsAdminOptions.MapRoles"/>: signed in without a role means 403),
     /// applies to every admin route, the sign-out endpoint and the Blazor hub (<c>{path}/_blazor</c>); framework files are served below the prefix too.
     /// </summary>
     /// <remarks>

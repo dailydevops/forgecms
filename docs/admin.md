@@ -18,6 +18,7 @@ Further behavior:
 - **Draft check before saving.** On save the admin checks the draft with the rules the site applies to stored content: the permalink (form and collisions with other items, including the page-local files that would move) and the internal links and asset references in the Markdown. An invalid or colliding permalink is an error and blocks saving. Broken links and asset references, and page-local files that could not follow the permalink (`AssetNotMoved`), are warnings; you can save anyway or go back. If the check cannot run, nothing is saved.
 - **Concurrent edits.** Every item has a version. When the file changed since it was opened, a dialog offers to reload or to overwrite.
 - **Keeps what it does not edit.** Front matter keys the form does not show (`order`, `summary`, `slot`, your own keys) are written back unchanged. A new item gets a random `id`, which is written to its front matter.
+- **Roles.** What a user sees and may do depends on the role, see [Roles](#roles).
 - **No upload screen.** The admin edits Markdown content only. Assets are managed outside the admin.
 - **Languages.** The admin is available in English and German, see [Language](#language).
 
@@ -27,17 +28,46 @@ ForgeCMS does not sign anyone in. The host registers an authentication scheme an
 
 ```csharp
 builder.Services.AddForgeCmsAdmin(o =>
-    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin"))
-);
+{
+    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin", "cms-editor", "cms-author"));
+    o.MapRoles("role", "cms-admin", AdminRole.Admin);
+    o.MapRoles("role", "cms-editor", AdminRole.Editor);
+    o.MapRoles("role", "cms-author", AdminRole.Author);
+});
 ```
 
+- A policy is the entrance; the **role mapping** is a second, mandatory setting, see [Roles](#roles). A signed-in user without a mapped role gets `403` at every address below the prefix; anonymous callers stay `401`.
 - There is **no default policy**. Without a call to `RequirePolicy` the start fails with an `OptionsValidationException` ("the admin is fail-closed and has no default policy").
 - The policy always requires an authenticated user and must add at least one more requirement (a role, a claim, a custom requirement). A policy that only requires authentication is rejected with an `InvalidOperationException`, so that a public sign-in provider cannot turn "any user" into "an admin".
 - The policy applies to every address below the prefix: the screens, the sign-out endpoint, the Blazor hub (`<prefix>/_blazor`) and the framework files below the prefix. Anonymous callers get `401`, signed-in callers without permission `403`. This is also true for an address that no screen matches, so existing and missing admin addresses look the same to them. Only the files in the static web asset manifest stay public, because the shell needs them before the sign-in.
 - The sign-out button posts to `<prefix>/sign-out` (antiforgery protected) and signs out of the host's default scheme, then redirects to `/`.
-- The admin's policy also decides who may preview drafts on the public site, see [Draft preview](host-api.md#draft-preview-ipreviewauthorizer).
+- The admin's policy and the role mapping together also decide who may preview drafts on the public site, see [Draft preview](host-api.md#draft-preview-ipreviewauthorizer).
 
 The sample uses a development handler that signs in everybody; read the warning in [Security](security.md#the-samples-development-sign-in).
+
+## Roles
+
+`MapRoles(claimType, claimValue, params AdminRole[] roles)` maps a claim of the sign-in to one or more roles. Call it once per claim value; a user who matches several mappings holds the union of the roles. At least one mapping is required (a missing mapping stops the start with an `OptionsValidationException`), at most 64 mappings are accepted, claim type and value have 1 to 256 characters. A claim value is compared exactly (case-sensitive).
+
+Admin includes Editor and Editor includes Author. The rights (`CmsRight`) behind the roles are fixed:
+
+| Action | Author | Editor | Admin |
+| --- | --- | --- | --- |
+| Create a draft | yes | yes | yes |
+| Edit and delete own drafts | yes | yes | yes |
+| Upload a new asset | yes | yes | yes |
+| Publish, change published content | no | yes | yes |
+| Edit and delete all content, see all drafts | no | yes | yes |
+| `_index.md`, the keys `cascade`, `slot`, `permalink`, `owner`, `author`, `authors` | no | yes | yes |
+| Replace an existing asset | no | yes | yes |
+| Diagnostics page | no | yes | yes |
+| Delete an asset, settings, migration | no | no | yes |
+
+The enforcement lives in the command handlers of the core, which ask the admin's authorizer; the admin only hides what the role cannot do (the publish switch and permalink field, delete buttons, the diagnostics page and its link) and shows a note when a command is refused. An Author sees only own content: the collection list is queried with the owner filter, and an item of someone else, or one without owner, answers like an unknown item. An own published item opens read-only for an Author, and so does an own draft that carries one of the reserved keys. Drafts are previewed on the public site by an Editor and an Admin (all drafts) and by an Author (own drafts only, including files beside them and redirects of them).
+
+The roles are read from the authentication state on every action and never kept beyond it. In a Blazor Server circuit that state is the sign-in captured when the circuit started; ASP.NET Core does not renew it by itself. A role removed at the identity provider therefore applies when the host's `AuthenticationStateProvider` reports the change (for example a revalidating provider, which raises `AuthenticationStateChanged`) or when the user signs in again. A host that needs a shorter delay registers such a provider.
+
+The stored owner is the stable subject identifier (`sub`, else the name identifier claim). A sign-in without one cannot write. Files changed directly on disk or through git bypass all checks.
 
 ### Cookies and antiforgery
 
@@ -72,6 +102,7 @@ Texts live in resource files next to the components: `Shell/AdminResources.resx`
 builder.Services.AddForgeCmsAdmin(o =>
 {
     o.RequirePolicy(p => p.RequireClaim("role", "cms-admin"));
+    o.MapRoles("role", "cms-admin", AdminRole.Admin);
     o.SupportedCultures.Add("fr");
 });
 ```

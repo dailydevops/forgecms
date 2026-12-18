@@ -63,4 +63,6 @@
   <data name="Back" xml:space="preserve"><value>Back</value></data>
   <data name="NotFoundTitle" xml:space="preserve"><value>Not found</value></data>
   <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
+  <data name="NotPermitted" xml:space="preserve"><value>This action is not permitted for your role.</value></data>
+  <data name="ReadOnly" xml:space="preserve"><value>This item is read-only for your role.</value></data>
 </root>

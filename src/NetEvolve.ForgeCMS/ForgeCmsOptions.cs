@@ -46,6 +46,12 @@ public sealed class ForgeCmsOptions
     public bool? EnableHotReload { get; set; }
 
     /// <summary>
+    /// Gets or sets the number of items on one page of a tag or category page (<c>/tags/dotnet/</c>). The default is 10. A
+    /// value below 1 counts as 1 and a value above 100 as 100.
+    /// </summary>
+    public int TermPageSize { get; set; } = 10;
+
+    /// <summary>
     /// Gets the options of the external link check, an optional background service that reports broken external links as
     /// content diagnostics. It is off by default; see <see cref="ExternalLinkCheckOptions"/>.
     /// </summary>

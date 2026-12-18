@@ -92,4 +92,5 @@
   <data name="Diag.InvalidCompanion.unreadable" xml:space="preserve"><value>'{file}' cannot be read: {detail}</value></data>
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>'{file}' has no 'contentType' string.</value></data>
   <data name="Diag.DisallowedMediaType" xml:space="preserve"><value>'{file}' names the media type '{mediaType}', which is not allowed.</value></data>
+  <data name="NotPermitted" xml:space="preserve"><value>This page is not permitted for your role.</value></data>
 </root>

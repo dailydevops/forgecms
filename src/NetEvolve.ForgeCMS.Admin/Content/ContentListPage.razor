@@ -1,6 +1,8 @@
 @page "/content/{Collection}"
 @inject IContentStore Store
 @inject IMediator Mediator
+@inject ICurrentActorService Actors
+@inject ICmsAuthorizer Authorizer
 @inject ISiteConfigurationProvider Site
 @inject NavigationManager Nav
 @inject IStringLocalizer<ContentResources> L
@@ -14,9 +16,7 @@
 else
 {
     <h1 tabindex="-1">@_definition.Name</h1>
-    <p role="status">@(_status is not null ? L[_status].Value : _announcement)</p>
-    <p><a href="@($"{Nav.BaseUri}content/{Uri.EscapeDataString(_definition.Name)}/new")">@L["New"]</a></p>
-    <div role="search">
+    <p role="status">@(_status is not null ? L[_status].Value : _announcement)</p>@NewLink<div role="search">
         <label for="filter">@L["Filter"]</label>
         <input id="filter" type="search" value="@_filter" @oninput="OnFilter" @ref="_filterInput" />
         <label for="drafts-only">@L["DraftsOnly"]</label>
@@ -46,7 +46,10 @@ else
                         <td>@item.Path</td>
                         <td>@(item.Draft ? L["Draft"] : L["Published"])</td>
                         <td>
-                            <button type="button" @onclick="() => ToggleDraftAsync(item)" @ref="_buttons[item.Path.Value]">@(item.Draft ? L["Publish"] : L["Unpublish"])</button>
+                            @if (_rights.Publish && _rights.EditAny)
+                            {
+                                <button type="button" @onclick="() => ToggleDraftAsync(item)" @ref="_buttons[item.Path.Value]">@(item.Draft ? L["Publish"] : L["Unpublish"])</button>
+                            }
                         </td>
                     </tr>
                 }
@@ -65,6 +68,7 @@ else
     private const int LoadSize = 200;
 
     private CollectionDefinition? _definition;
+    private AdminRights _rights = AdminRights.None;
     private List<ContentItem> _all = [];
     private List<ContentItem> _visible = [];
     private string _filter = string.Empty;
@@ -79,6 +83,17 @@ else
 
     /// <summary>Gets or sets the collection name from the route.</summary>
     [Parameter] public string Collection { get; set; } = string.Empty;
+
+    // A fragment, not an @if block: Razor drops the white space around a block, and the German snapshot pins the exact text. The fragment
+    // brings the line breaks itself.
+    private RenderFragment NewLink => builder =>
+    {
+        builder.AddContent(0, "\n    ");
+        if (_rights.CreateDraft)
+        {
+            builder.AddMarkupContent(1, $"<p><a href=\"{System.Net.WebUtility.HtmlEncode($"{Nav.BaseUri}content/{Uri.EscapeDataString(_definition!.Name)}/new")}\">{System.Net.WebUtility.HtmlEncode(L["New"].Value)}</a></p>\n    ");
+        }
+    };
 
     private int _pageCount => Math.Max(1, (_visible.Count + PageSize - 1) / PageSize);
 
@@ -105,11 +120,14 @@ else
     private async Task LoadAsync()
     {
         _all = [];
-        if (_definition is not null)
+        _rights = await AdminRights.ReadAsync(Actors, Authorizer);
+        if (_definition is not null && _rights.Actor is not null)
         {
+            // An actor without the edit-any right is filtered by the query itself, never only in the page.
+            var owner = _rights.EditAny ? null : _rights.Actor.SubjectId;
             for (var page = 1; ; page++)
             {
-                var result = await Store.QueryAsync(new ContentQuery(_definition.Name, LoadSize, true, _definition.Sort, page), default);
+                var result = await Store.QueryAsync(new ContentQuery(_definition.Name, LoadSize, true, _definition.Sort, page, OwnerId: owner), default);
                 _all.AddRange(result.Items);
                 if (_all.Count >= result.TotalCount || result.Items.Count == 0)
                 {
@@ -191,6 +209,10 @@ else
         catch (ContentNotFoundException)
         {
             _status = "StatusGone";
+        }
+        catch (PermissionDeniedException)
+        {
+            _status = "NotPermitted";
         }
 
         await LoadAsync();
