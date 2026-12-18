@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <title>Redirecting</title>
 <meta http-equiv="refresh" content="0; url=/a%26b%3Cc%3E%27%22d/%C3%BC">
-<link rel="canonical" href="/a%26b%3Cc%3E%27%22d/%C3%BC">
+<link rel="canonical" href="https://example.test/a%26b%3Cc%3E%27%22d/%C3%BC">
 </head>
 <body>
 <p>This page has moved to <a href="/a%26b%3Cc%3E%27%22d/%C3%BC">/a&amp;b&lt;c&gt;&#39;&quot;d/&#252;</a>.</p>
@@ -19,7 +19,7 @@
 <meta charset="utf-8">
 <title>Redirecting</title>
 <meta http-equiv="refresh" content="0; url=/a%26b%3Cc%3E%27%22d/%C3%BC">
-<link rel="canonical" href="/a%26b%3Cc%3E%27%22d/%C3%BC">
+<link rel="canonical" href="https://example.test/a%26b%3Cc%3E%27%22d/%C3%BC">
 </head>
 <body>
 <p>This page has moved to <a href="/a%26b%3Cc%3E%27%22d/%C3%BC">/a&amp;b&lt;c&gt;&#39;&quot;d/&#252;</a>.</p>
@@ -33,7 +33,7 @@
 <meta charset="utf-8">
 <title>Redirecting</title>
 <meta http-equiv="refresh" content="0; url=/docs/guide/">
-<link rel="canonical" href="/docs/guide/">
+<link rel="canonical" href="https://example.test/docs/guide/">
 </head>
 <body>
 <p>This page has moved to <a href="/docs/guide/">/docs/guide/</a>.</p>

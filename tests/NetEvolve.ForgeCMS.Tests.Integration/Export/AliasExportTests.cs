@@ -59,7 +59,7 @@ public class AliasExportTests
         var html = Read(host, "old/index.html");
         _ = await Assert.That(html).DoesNotContain("<script");
         _ = await Assert.That(html).Contains("content=\"0; url=/x%22%3E%3Cscript%3Ealert%281%29%3C/script%3E\"");
-        _ = await Assert.That(html).Contains("<link rel=\"canonical\" href=\"/x%22%3E%3Cscript%3E");
+        _ = await Assert.That(html).Contains("<link rel=\"canonical\" href=\"https://example.test/x%22%3E%3Cscript%3E");
     }
 
     [Test]

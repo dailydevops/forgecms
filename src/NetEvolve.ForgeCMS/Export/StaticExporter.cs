@@ -472,7 +472,10 @@ internal sealed partial class StaticExporter(
                 return;
             }
 
-            using var content = new MemoryStream(AliasPage.Render(alias.Target), false);
+            using var content = new MemoryStream(
+                AliasPage.Render(alias.Target, AbsoluteUrls.Resolve(configuration.Current, alias.Target)),
+                false
+            );
             await WriteFileAsync(file, OutputPaths.Segments(alias.Alias)!, content, ct).ConfigureAwait(false);
             _exported.Add(name);
         }
