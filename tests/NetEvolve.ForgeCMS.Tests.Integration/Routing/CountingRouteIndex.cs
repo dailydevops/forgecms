@@ -154,4 +154,10 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
         ct.ThrowIfCancellationRequested();
         return inner.GetAliasesAsync(ct);
     }
+
+    public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.ReEvaluateAsync(at, cancellationToken);
+    }
 }

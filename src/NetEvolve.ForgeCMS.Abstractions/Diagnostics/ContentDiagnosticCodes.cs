@@ -24,6 +24,9 @@ public static class ContentDiagnosticCodes
     /// <summary>An alias equals an existing address or is claimed by several pages; it is not served as an alias.</summary>
     public const string AliasCollision = "AliasCollision";
 
+    /// <summary>The <c>publishAt</c> of a page is not a valid ISO 8601 date or time; the page stays hidden like a draft.</summary>
+    public const string InvalidPublishAt = "InvalidPublishAt";
+
     /// <summary>A page-local file cannot follow the permalink of its page and is not served.</summary>
     public const string AssetNotMoved = "AssetNotMoved";
 

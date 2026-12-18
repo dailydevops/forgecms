@@ -38,6 +38,7 @@ internal static class ContentRootWatcherRegistration
             sp.GetRequiredService<IAssetStore>() as FlatFileAssetStore,
             sp.GetRequiredService<IOptions<FlatFileOptions>>(),
             sp.GetRequiredService<IServiceScopeFactory>(),
+            sp.GetService<TimeProvider>() ?? TimeProvider.System,
             sp.GetRequiredService<ILogger<ContentRootWatcher>>()
         ));
     }
