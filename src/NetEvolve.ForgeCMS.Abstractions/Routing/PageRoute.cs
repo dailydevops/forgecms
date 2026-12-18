@@ -16,4 +16,11 @@ public sealed record PageRoute(
     IReadOnlyDictionary<string, object?> Metadata,
     bool IsDraft,
     RouteSection? Section
-) : RouteResolution;
+) : RouteResolution
+{
+    /// <summary>
+    /// Gets the tag of the language of this page (<see cref="Configuration.SiteLanguage.Tag"/>), or <see langword="null"/>
+    /// when the site has no language list. It is the language of the file; the index serves no fallback (the core does).
+    /// </summary>
+    public string? Language { get; init; }
+}

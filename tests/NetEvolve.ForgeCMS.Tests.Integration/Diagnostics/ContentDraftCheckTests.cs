@@ -444,6 +444,42 @@ public class ContentDraftCheckTests
             CancellationToken ct
         ) => ValueTask.FromResult(new ListedItems([], 0));
 
+        public ValueTask<string?> GetLocalizedOverviewAddressAsync(
+            string collection,
+            string language,
+            CancellationToken ct
+        ) => ValueTask.FromResult<string?>(null);
+
+        public ValueTask<ListedItems> GetLocalizedListedItemsAsync(
+            string collection,
+            string language,
+            ContentPath? folder,
+            ContentSort? sort,
+            int page,
+            int pageSize,
+            CancellationToken ct
+        ) => ValueTask.FromResult(new ListedItems([], 0));
+
+        public ValueTask<IReadOnlyList<LanguageVersion>> GetLanguageVersionsAsync(
+            string address,
+            CancellationToken ct
+        ) => ValueTask.FromResult<IReadOnlyList<LanguageVersion>>([]);
+
+        public ValueTask<TermListing?> GetLocalizedTermItemsAsync(
+            TermKind kind,
+            string language,
+            string slug,
+            int page,
+            int pageSize,
+            CancellationToken ct
+        ) => ValueTask.FromResult<TermListing?>(null);
+
+        public ValueTask<IReadOnlyList<TermSummary>> GetLocalizedTermsAsync(
+            TermKind kind,
+            string language,
+            CancellationToken ct
+        ) => ValueTask.FromResult<IReadOnlyList<TermSummary>>([]);
+
         public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
             ContentPath path,
             string permalink,

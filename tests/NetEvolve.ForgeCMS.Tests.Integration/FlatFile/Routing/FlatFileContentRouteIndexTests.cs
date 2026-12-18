@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.FlatFile.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Content;
@@ -278,6 +279,157 @@ public class FlatFileContentRouteIndexTests
         _ = await Assert
             .That(() => new FlatFileContentRouteIndex(guard, config, options, null!))
             .Throws<ArgumentNullException>();
+    }
+
+    [Test]
+    public async Task Localized_SiteLanguage_EqualsTheMembersWithoutLanguage(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/_index.md", "---\ntitle: Docs\n---\n");
+        fixture.Write("docs/a.md", "---\ntitle: A\n---\n");
+        fixture.Write("blog/p.md", "---\ntitle: P\ntags: [x]\n---\n");
+        var index = Index(fixture);
+        var language = fixture.Services.GetRequiredService<ISiteConfigurationProvider>().Current.Language;
+
+        _ = await Assert
+            .That(await index.GetLocalizedOverviewAddressAsync("docs", language, cancellationToken))
+            .IsEqualTo(await index.GetOverviewAddressAsync("docs", cancellationToken));
+        var plain = await index.GetListedItemsAsync("docs", null, null, 1, 10, cancellationToken);
+        var localized = await index.GetLocalizedListedItemsAsync(
+            "docs",
+            language,
+            null,
+            null,
+            1,
+            10,
+            cancellationToken
+        );
+        _ = await Assert.That(localized.TotalCount).IsEqualTo(plain.TotalCount);
+        _ = await Assert.That(localized.Paths).IsEquivalentTo(plain.Paths);
+        _ = await Assert.That(plain.TotalCount).IsGreaterThan(0);
+        var terms = await index.GetTermsAsync(TermKind.Tag, cancellationToken);
+        _ = await Assert
+            .That(await index.GetLocalizedTermsAsync(TermKind.Tag, language, cancellationToken))
+            .IsEquivalentTo(terms);
+        _ = await Assert.That(terms).IsNotEmpty();
+        var listing = await index.GetLocalizedTermItemsAsync(TermKind.Tag, language, "x", 1, 10, cancellationToken);
+        _ = await Assert.That(listing).IsNotNull();
+        _ = await Assert.That(listing!.Items.TotalCount).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Localized_OtherLanguage_IsEmpty(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/_index.md", "---\ntitle: Docs\n---\n");
+        fixture.Write("blog/p.md", "---\ntitle: P\ntags: [x]\n---\n");
+        var index = Index(fixture);
+
+        _ = await Assert.That(await index.GetLocalizedOverviewAddressAsync("docs", "xx", cancellationToken)).IsNull();
+        var listed = await index.GetLocalizedListedItemsAsync("docs", "xx", null, null, 1, 10, cancellationToken);
+        _ = await Assert.That(listed.TotalCount).IsEqualTo(0);
+        _ = await Assert.That(listed.Paths).IsEmpty();
+        _ = await Assert
+            .That(await index.GetLocalizedTermItemsAsync(TermKind.Tag, "xx", "x", 1, 10, cancellationToken))
+            .IsNull();
+        _ = await Assert.That(await index.GetLocalizedTermsAsync(TermKind.Tag, "xx", cancellationToken)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Localized_InvalidArguments_Throw(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        var index = Index(fixture);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        _ = await Assert
+            .That(async () => await index.GetLocalizedOverviewAddressAsync("docs", "en", cts.Token))
+            .Throws<OperationCanceledException>();
+        _ = await Assert
+            .That(async () => await index.GetLocalizedOverviewAddressAsync("docs", null!, default))
+            .Throws<ArgumentNullException>();
+        _ = await Assert
+            .That(async () => await index.GetLocalizedListedItemsAsync("docs", null!, null, null, 1, 10, default))
+            .Throws<ArgumentNullException>();
+        _ = await Assert
+            .That(async () => await index.GetLocalizedListedItemsAsync(null!, "xx", null, null, 1, 10, default))
+            .Throws<ArgumentNullException>();
+        _ = await Assert
+            .That(async () => await index.GetLocalizedListedItemsAsync("docs", "xx", null, null, 0, 10, default))
+            .Throws<ArgumentOutOfRangeException>();
+        _ = await Assert
+            .That(async () => await index.GetLocalizedListedItemsAsync("docs", "xx", null, null, 1, 0, default))
+            .Throws<ArgumentOutOfRangeException>();
+        _ = await Assert
+            .That(async () =>
+                await index.GetLocalizedListedItemsAsync(
+                    "docs",
+                    "xx",
+                    null,
+                    null,
+                    1,
+                    CollectionDefinition.MaxPageSize + 1,
+                    default
+                )
+            )
+            .Throws<ArgumentOutOfRangeException>();
+        _ = await Assert
+            .That(async () => await index.GetLocalizedTermItemsAsync(TermKind.Tag, null!, "x", 1, 10, default))
+            .Throws<ArgumentNullException>();
+        _ = await Assert
+            .That(async () => await index.GetLocalizedTermItemsAsync(TermKind.Tag, "xx", null!, 1, 10, default))
+            .Throws<ArgumentNullException>();
+        _ = await Assert
+            .That(async () => await index.GetLocalizedTermItemsAsync(TermKind.Tag, "xx", "x", 0, 10, default))
+            .Throws<ArgumentOutOfRangeException>();
+        _ = await Assert
+            .That(async () => await index.GetLocalizedTermItemsAsync(TermKind.Tag, "xx", "x", 1, 0, default))
+            .Throws<ArgumentOutOfRangeException>();
+        _ = await Assert
+            .That(async () =>
+                await index.GetLocalizedTermItemsAsync(
+                    TermKind.Tag,
+                    "xx",
+                    "x",
+                    1,
+                    CollectionDefinition.MaxPageSize + 1,
+                    default
+                )
+            )
+            .Throws<ArgumentOutOfRangeException>();
+        _ = await Assert
+            .That(async () => await index.GetLocalizedTermsAsync(TermKind.Tag, null!, default))
+            .Throws<ArgumentNullException>();
+        _ = await Assert
+            .That(async () => await index.GetLanguageVersionsAsync(null!, default))
+            .Throws<ArgumentNullException>();
+        _ = await Assert
+            .That(async () => await index.GetLanguageVersionsAsync("/docs/a", cts.Token))
+            .Throws<OperationCanceledException>();
+    }
+
+    [Test]
+    public async Task GetLanguageVersions_ReturnsTheSingleVersionOfAPage_AndNothingElse(
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/a.md", "---\ntitle: A\n---\n");
+        fixture.Write("docs/_index.md", "---\ntitle: Docs\n---\n");
+        var index = Index(fixture);
+        var language = fixture.Services.GetRequiredService<ISiteConfigurationProvider>().Current.Language;
+
+        var versions = await index.GetLanguageVersionsAsync("/docs/a", cancellationToken);
+
+        _ = await Assert.That(versions).HasSingleItem();
+        _ = await Assert.That(versions[0]).IsEqualTo(new LanguageVersion(language, "/docs/a", false));
+        _ = await Assert.That(await index.GetLanguageVersionsAsync("/docs/", cancellationToken)).IsEmpty();
+        _ = await Assert.That(await index.GetLanguageVersionsAsync("/nowhere", cancellationToken)).IsEmpty();
     }
 
     private sealed class SwitchableConfiguration(SiteConfiguration current) : ISiteConfigurationProvider

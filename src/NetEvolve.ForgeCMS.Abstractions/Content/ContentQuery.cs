@@ -28,6 +28,10 @@ public sealed record ContentQuery
     /// Restricts the result to items of this owner (ordinal comparison), or <see langword="null"/> for no restriction.
     /// Items without owner never match a non-<see langword="null"/> value.
     /// </param>
+    /// <param name="Language">
+    /// Restricts the result to items of this language (a <see cref="Configuration.SiteLanguage.Tag"/>, ordinal), or
+    /// <see langword="null"/> for all languages. The folder is the language-neutral folder.
+    /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="Page"/> or <paramref name="PageSize"/> is less than 1.</exception>
     public ContentQuery(
         string Collection,
@@ -36,7 +40,8 @@ public sealed record ContentQuery
         ContentSort? Sort = null,
         int Page = 1,
         ContentPath? Folder = null,
-        string? OwnerId = null
+        string? OwnerId = null,
+        string? Language = null
     )
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(Page, 1);
@@ -49,6 +54,7 @@ public sealed record ContentQuery
         this.PageSize = PageSize;
         this.Folder = Folder;
         this.OwnerId = OwnerId;
+        this.Language = Language;
     }
 
     /// <summary>Gets the collection to query.</summary>
@@ -70,6 +76,12 @@ public sealed record ContentQuery
     /// Gets the folder whose section overview is listed, or <see langword="null"/> for the whole collection.
     /// </summary>
     public ContentPath? Folder { get; }
+
+    /// <summary>
+    /// Gets the language the result is restricted to (a <see cref="Configuration.SiteLanguage.Tag"/>), or
+    /// <see langword="null"/> for all languages. <see cref="Folder"/> is the language-neutral folder.
+    /// </summary>
+    public string? Language { get; }
 
     /// <summary>Gets the owner the result is restricted to, or <see langword="null"/> for no restriction.</summary>
     public string? OwnerId { get; }

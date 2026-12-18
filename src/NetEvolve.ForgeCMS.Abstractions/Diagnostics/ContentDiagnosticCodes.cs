@@ -86,4 +86,20 @@ public static class ContentDiagnosticCodes
 
     /// <summary>A companion file names a media type that is not on the allow-list; it is ignored.</summary>
     public const string DisallowedMediaType = "DisallowedMediaType";
+
+    /// <summary>
+    /// A file name suffix (<c>about.fr.md</c>) or a language folder above a collection folder (<c>fr/pages/about.md</c>)
+    /// looks like a language marker but names no configured language. Only reported when the site has a language list.
+    /// The file is served as before (the suffix stays part of the name; a language folder is not a collection folder).
+    /// </summary>
+    public const string UnknownLanguage = "UnknownLanguage";
+
+    /// <summary>A file carries a language suffix and lies in a language folder of another language; it is ignored.</summary>
+    public const string ConflictingLanguage = "ConflictingLanguage";
+
+    /// <summary>
+    /// An address of the default language starts with the prefix of another language (a derived address, a permalink
+    /// or an alias), which the language owns; the address is not served in the default language.
+    /// </summary>
+    public const string LanguagePrefixCollision = "LanguagePrefixCollision";
 }
