@@ -297,6 +297,8 @@ A link such as `[guide](/docs/guide/)` or an image such as `![x](diagram.png)` i
 
 A file in the same folder as an `index.md` page, that is not Markdown, is served at `<page address>/<file name>`: `docs/getting-started/diagram.png` is `/docs/getting-started/diagram.png`. Only files directly in that folder count, and only for a page from an `index.md`; a single-file page such as `about.md` has none, and a file in a subfolder is served only when that subfolder has an `index.md` of its own. The files of a draft page are drafts too.
 
+With [languages](#languages), page-local files in a language folder (`de/pages/docs/guide/only-de.png`) are listed by the asset store, readable and raise asset change events like the shared ones; the asset store uses the same scan as the route index. When a file exists both shared and in the language folder, the language folder's file wins for that language without a warning. A folder that looks like a language but is not configured is a normal folder and contributes nothing.
+
 ### Global assets: `media/`
 
 Files below `media/` at the top of the content root are served at `/media/...`. They belong to no collection and are never pages.
