@@ -24,6 +24,13 @@ public sealed record ContentItem
     /// <summary>Gets the manual sort order, if any.</summary>
     public int? Order { get; init; }
 
+    /// <summary>
+    /// Gets the stable subject identifier of the owner (front matter key <c>owner</c>), or <see langword="null"/> when
+    /// the item has no owner. The server sets it from the authenticated actor; a stored value is never changed by an
+    /// update. It is not part of <see cref="Metadata"/>. Reader-facing author data (<c>authors</c>) is ordinary metadata.
+    /// </summary>
+    public string? OwnerId { get; init; }
+
     /// <summary>Gets the remaining front matter entries.</summary>
     public IReadOnlyDictionary<string, object?> Metadata { get; init; } = new Dictionary<string, object?>();
 

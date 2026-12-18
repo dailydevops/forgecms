@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Preview;
 
 using Microsoft.AspNetCore.Http;
+using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Preview;
 
 /// <summary>Permits a request that carries the header <c>X-Test-Editor</c>; can also throw, to test failing closed.</summary>
@@ -24,4 +25,7 @@ internal sealed class TestPreviewAuthorizer : IPreviewAuthorizer
             ? throw new InvalidOperationException("The authorization backend is down.")
             : ValueTask.FromResult(!Denies && context.Request.Headers.ContainsKey(Header));
     }
+
+    public ValueTask<bool> MayPreviewAsync(HttpContext context, ContentItem item, CancellationToken ct) =>
+        MayPreviewAsync(context, ct);
 }

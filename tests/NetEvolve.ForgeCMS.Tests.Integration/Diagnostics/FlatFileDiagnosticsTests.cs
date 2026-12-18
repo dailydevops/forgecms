@@ -79,6 +79,29 @@ public class FlatFileDiagnosticsTests
     }
 
     [Test]
+    public async Task InvalidOwner_YieldsOneWarningWithFile_AndIsNotRepeatedByRebuilds()
+    {
+        using var fixture = new FlatFileFixture(OneCollection);
+        fixture.Write("docs/a.md", "---\ntitle: T\nowner: a b\n---\nbody\n");
+
+        var first = Diagnostics(fixture).GetEntries("docs/a.md");
+        RebuildAll(fixture);
+        RebuildAll(fixture);
+        var entries = Diagnostics(fixture).GetEntries("docs/a.md");
+
+        _ = await Assert.That(first.Count).IsEqualTo(1);
+        _ = await Assert.That(entries.Count).IsEqualTo(1);
+        _ = await Assert.That(entries[0].Code).IsEqualTo(ContentDiagnosticCodes.InvalidOwner);
+        _ = await Assert.That(entries[0].Severity).IsEqualTo(ContentDiagnosticSeverity.Warning);
+        _ = await Assert.That(entries[0].SourcePath).IsEqualTo("docs/a.md");
+        _ = await Assert.That((await fixture.Store.GetAsync(new ContentPath("docs/a.md"), default))!.OwnerId).IsNull();
+
+        fixture.Write("docs/a.md", "---\ntitle: T\nowner: user-1\n---\nbody\n");
+        RebuildAll(fixture);
+        _ = await Assert.That(Diagnostics(fixture).GetEntries("docs/a.md")).IsEmpty();
+    }
+
+    [Test]
     public async Task InvalidFrontMatter_Fixed_DisappearsAfterRebuild()
     {
         using var fixture = new FlatFileFixture(OneCollection);

@@ -35,6 +35,7 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `UnknownDirective` | A directive is not registered (reported when the page is rendered). | Rendered as text. |
 | `UnknownSlot` | The `slot` of a page or the `defaultSlot` of a collection is not `PageLayout` or `PostLayout` (reported when the page is rendered). | `PageLayout` is used. |
 | `DirectiveLimit` | A page exceeds the directive limits (reported when the page is rendered). | The rest is rendered as text. |
+| `InvalidOwner` | The `owner` of a content file is not a valid subject identifier (empty, longer than 256 characters, a control or white-space character, or not text). | The item reads as having no owner (only an actor who may edit all content can change it). The entry is replaced when the file is read again, so it appears once per file. |
 | `BrokenExternalLink` | The optional [external link check](#the-external-link-check) found that an external link of published content answers `404` or `410`. | None. |
 | `UnreachableExternalLink` | The external link check could not reach a link in two consecutive runs (network error, time-out, TLS failure, `5xx`, too many redirects, a redirect loop or a redirect from `https` to `http`). | None. |
 | `BlockedExternalLink` | The external link check never requests the link: user information, an IP address as host, a port other than 80 and 443, a host that resolves to a non-public address, or a redirect to such a target. The message names a fixed reason. | None. |

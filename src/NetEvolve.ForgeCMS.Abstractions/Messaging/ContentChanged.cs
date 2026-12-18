@@ -18,6 +18,12 @@ public sealed record ContentChanged : IEvent
     /// <summary>Gets the new version, or <see langword="null"/> when the ContentVersion was deleted.</summary>
     public ContentVersion? Version { get; init; }
 
+    /// <summary>
+    /// Gets the stable subject identifier of the actor who caused the change, or <see langword="null"/> when no
+    /// actor is known, for example for a change found by the file watcher.
+    /// </summary>
+    public string? SubjectId { get; init; }
+
     /// <inheritdoc/>
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
 

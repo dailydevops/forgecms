@@ -29,4 +29,7 @@ internal sealed record ContentDiagnostic(string Code, string Message, string Pat
 
     /// <summary>Several pages of a collection claim the same URL; the route is not served, the files stay readable by path.</summary>
     public const string DuplicateRoute = "DuplicateRoute";
+
+    /// <summary>The stored <c>owner</c> is not a valid subject identifier; the item is read as having no owner.</summary>
+    public const string InvalidOwner = "InvalidOwner";
 }

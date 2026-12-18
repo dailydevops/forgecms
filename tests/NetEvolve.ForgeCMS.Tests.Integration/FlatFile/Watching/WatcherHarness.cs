@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.FlatFile.Assets;
@@ -13,6 +14,7 @@ using NetEvolve.ForgeCMS.FlatFile.Configuration;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.FlatFile.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Watching;
+using NetEvolve.ForgeCMS.Tests.Contracts.Authorization;
 using NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Content;
 using NetEvolve.Pulse;
 using NetEvolve.Pulse.Extensibility;
@@ -102,6 +104,10 @@ internal sealed class WatcherHarness : IAsyncDisposable
             .AddSingleton<IEventHandler<ContentChanged>>(Content)
             .AddSingleton<IEventHandler<AssetChanged>>(Assets)
             .AddSingleton<IEventHandler<SiteConfigurationChanged>>(Configuration);
+        // Test setup: the commands the tests send run for a permissive actor.
+        _ = services
+            .AddSingleton<ICmsAuthorizer>(FixedRightsAuthorizer.AllowAll)
+            .AddSingleton<ICurrentActorService>(new FixedActorService());
         _ = services
             .AddForgeCms()
             .AddFlatFileStore(o =>
