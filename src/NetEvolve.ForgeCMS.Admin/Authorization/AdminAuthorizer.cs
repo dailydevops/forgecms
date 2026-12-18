@@ -16,10 +16,16 @@ internal sealed class AdminAuthorizer : ICmsAuthorizer, IDisposable
 {
     private readonly AuthenticationStateProvider _authentication;
     private readonly IOptions<ForgeCmsAdminOptions> _options;
+    private readonly AdminSessionState? _session;
     private (ClaimsPrincipal User, IReadOnlySet<AdminRole> Roles)? _resolved;
 
-    public AdminAuthorizer(AuthenticationStateProvider authentication, IOptions<ForgeCmsAdminOptions> options)
+    public AdminAuthorizer(
+        AuthenticationStateProvider authentication,
+        IOptions<ForgeCmsAdminOptions> options,
+        AdminSessionState? session = null
+    )
     {
+        _session = session;
         _authentication = authentication;
         _options = options;
         _authentication.AuthenticationStateChanged += OnChanged;
@@ -31,6 +37,12 @@ internal sealed class AdminAuthorizer : ICmsAuthorizer, IDisposable
     {
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(actor);
+        // A revoked sign-in has no rights, whatever the state says.
+        if (_session?.IsRevoked == true)
+        {
+            return false;
+        }
+
         var state = await _authentication.GetAuthenticationStateAsync().ConfigureAwait(false);
         var user = state?.User;
         if (user is null || AdminRoles.Subject(user) != actor.SubjectId)
