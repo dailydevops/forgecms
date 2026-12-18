@@ -29,4 +29,16 @@ public sealed record LookupWarning(string Code, string Message, string Path)
     /// the address is not served. The message names every file. Reported by the route index, which sees all collections.
     /// </summary>
     public const string PermalinkCollision = "PermalinkCollision";
+
+    /// <summary>
+    /// An <c>aliases</c> value is invalid or beyond the limit and ignored; the page stays reachable. The message names
+    /// the file and the (sanitized) value.
+    /// </summary>
+    public const string InvalidAlias = "InvalidAlias";
+
+    /// <summary>
+    /// An alias equals an existing address or is claimed by several pages; it is not served. Reported by the route
+    /// index, which sees all collections.
+    /// </summary>
+    public const string AliasCollision = "AliasCollision";
 }

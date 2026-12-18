@@ -16,6 +16,10 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// The valid <c>permalink</c> of a page from its own front matter, or <see langword="null"/>. Whether the page is
 /// moved depends on collisions, which only the route index can see.
 /// </param>
+/// <param name="Aliases">
+/// The valid <c>aliases</c> of a page from its own front matter, normalized (no trailing slash), without duplicates;
+/// empty for every other entry. Collisions are decided by the route index.
+/// </param>
 public sealed record LookupEntry(
     string Route,
     LookupEntryKind Kind,
@@ -24,5 +28,6 @@ public sealed record LookupEntry(
     bool IsDraft,
     IReadOnlyDictionary<string, object?> Metadata,
     LookupSection? Section,
-    string? Permalink = null
+    string? Permalink = null,
+    IReadOnlyList<string>? Aliases = null
 );

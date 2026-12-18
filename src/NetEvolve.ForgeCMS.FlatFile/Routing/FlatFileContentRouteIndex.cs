@@ -32,7 +32,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly ReservedPrefixSet? _reserved;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
         new Dictionary<string, (FrontMatterDocument, string)>();
-    private volatile RouteTable _table = new([], [], [], [], [], []);
+    private volatile RouteTable _table = new([], [], [], [], [], [], []);
 
     /// <summary>Initializes a new instance of the <see cref="FlatFileContentRouteIndex"/> class and builds the route table.</summary>
     /// <param name="guard">The path guard of the content root.</param>
@@ -80,6 +80,14 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ArgumentNullException.ThrowIfNull(requestPath);
 
         return ValueTask.FromResult(_table.Routes.GetValueOrDefault(requestPath) ?? RouteNotFound.Instance);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(_table.Aliases);
     }
 
     /// <inheritdoc/>
@@ -359,6 +367,18 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     )]
     private static partial void LogAssetNotMoved(ILogger logger, string file, string permalink, string reason);
 
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Alias '{Alias}' is claimed by several pages or equals an existing address and is not served as an alias: {Files}."
+    )]
+    private static partial void LogAliasCollision(ILogger logger, string alias, string files);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Aliases of '{File}' are ignored: the limit for the whole site is reached."
+    )]
+    private static partial void LogAliasIgnored(ILogger logger, string file);
+
     [LoggerMessage(Level = LogLevel.Error, Message = "Rebuilding the route index failed, keeping the old index.")]
     private static partial void LogRebuildFailed(ILogger logger, Exception exception);
 
@@ -442,6 +462,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             files.Add(page.File);
         }
 
+        var aliasList = ApplyAliases(claims, routes, addresses, claimed, found);
+
         // The publicly listed items per collection, with the fields the sort needs: what GetListedItemsAsync pages over.
         var listed = new Dictionary<string, List<ContentItem>>(StringComparer.Ordinal);
         foreach (var claim in claims)
@@ -478,8 +500,88 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 g => g.Select(c => c.Entry.Title).Order(StringComparer.Ordinal).ToArray(),
                 StringComparer.Ordinal
             ),
-            listed
+            listed,
+            aliasList
         );
+    }
+
+    // Aliases come after real content and the derived addresses of moved pages, so every existing address wins; an
+    // address claimed by several pages is not served. The decision does not depend on order.
+    private List<AliasRoute> ApplyAliases(
+        List<Claim> claims,
+        Dictionary<string, RouteResolution> routes,
+        Dictionary<string, ContentAddress> addresses,
+        Dictionary<string, List<string>> claimed,
+        List<ContentDiagnostic> found
+    )
+    {
+        var wanted = new List<(string Alias, string File, string Target, bool IsDraft)>();
+        var total = 0;
+        foreach (var claim in claims.Where(c => c.Result is PageRoute).OrderBy(c => c.File, StringComparer.Ordinal))
+        {
+            if (claim.Entry.Aliases is not { Count: > 0 } aliases || !addresses.TryGetValue(claim.File, out var served))
+            {
+                continue;
+            }
+
+            var cut = Math.Max(0, Math.Min(aliases.Count, AliasRules.MaxTotal - total));
+            total += cut;
+            wanted.AddRange(aliases.Take(cut).Select(a => (a, claim.File, served.Address, served.IsDraft)));
+            if (cut < aliases.Count)
+            {
+                var message =
+                    $"{aliases.Count - cut} alias(es) of '{claim.File}' are ignored: only {AliasRules.MaxTotal} aliases are used in total.";
+                LogAliasIgnored(_logger, Clean(claim.File));
+                found.Add(new(ContentDiagnosticCodes.InvalidAlias, message, claim.File));
+            }
+        }
+
+        var result = new List<AliasRoute>();
+        foreach (
+            var group in wanted
+                .GroupBy(w => w.Alias, StringComparer.Ordinal)
+                .OrderBy(g => g.Key, StringComparer.Ordinal)
+        )
+        {
+            var files = group
+                .Select(w => w.File)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+            if (routes.ContainsKey(group.Key) || claimed.ContainsKey(group.Key))
+            {
+                foreach (var file in files)
+                {
+                    LogAliasCollision(_logger, Clean(group.Key), Clean(file));
+                    found.Add(
+                        new(
+                            ContentDiagnosticCodes.AliasCollision,
+                            $"Alias '{group.Key}' of '{file}' is dropped: it equals an existing address, which keeps working.",
+                            file
+                        )
+                    );
+                }
+            }
+            else if (files.Count > 1)
+            {
+                var list = string.Join(", ", files);
+                LogAliasCollision(_logger, Clean(group.Key), Clean(list));
+                Report(
+                    found,
+                    ContentDiagnosticCodes.AliasCollision,
+                    $"Alias '{group.Key}' is claimed by several pages and is not served: {list}.",
+                    files
+                );
+            }
+            else
+            {
+                var (alias, file, target, draft) = group.First();
+                routes[alias] = new RouteRedirect(target, draft);
+                result.Add(new(alias, CanonicalForms.OfPage(file, target), draft));
+            }
+        }
+
+        return result;
     }
 
     private static bool Served(Dictionary<string, RouteResolution> routes, Claim c) =>
@@ -610,7 +712,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         Dictionary<string, string> Overviews,
         Dictionary<string, List<string>> Claimed,
         Dictionary<string, string[]> Files,
-        Dictionary<string, List<ContentItem>> Listed
+        Dictionary<string, List<ContentItem>> Listed,
+        IReadOnlyList<AliasRoute> Aliases
     );
 
     private List<Claim> Claims(
