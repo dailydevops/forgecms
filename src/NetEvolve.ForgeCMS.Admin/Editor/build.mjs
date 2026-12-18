@@ -6,7 +6,7 @@
 // rules are collected by running the very same code once in Node (the class names come from a counter, so identical
 // code yields identical names) and written to editor.css, which the page loads as a <link>.
 import { build } from "esbuild";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
@@ -54,12 +54,42 @@ const common = {
   minify: true,
   target: "es2022",
   legalComments: "none",
+  banner: { js: "/*! Licenses of the bundled packages: editor.licenses.txt */" },
   logLevel: "warning",
   plugins: [noRuntimeStyles],
 };
 
 mkdirSync(out, { recursive: true });
-await build({ ...common, format: "esm", outfile: join(out, "editor.js") });
+const main = await build({ ...common, format: "esm", outfile: join(out, "editor.js"), metafile: true });
+
+// editor.licenses.txt: name, version and license text of every package that ends up in the bundle (taken from the
+// metafile, not from a list), sorted by name, LF line endings. A bundled package without a license file fails the build.
+const packages = new Map();
+for (const input of Object.keys(Object.values(main.metafile.outputs)[0].inputs)) {
+  const at = input.lastIndexOf("node_modules/");
+  if (at < 0) continue;
+  const parts = input.slice(at + "node_modules/".length).split("/");
+  const name = parts[0].startsWith("@") ? `${parts[0]}/${parts[1]}` : parts[0];
+  packages.set(name, input.slice(0, at + "node_modules/".length) + name);
+}
+
+const entries = [...packages.keys()].sort().map((name) => {
+  const dir = resolve(here, packages.get(name));
+  const file = readdirSync(dir).find((f) => /^(licen[sc]e|copying)(\.[a-z]+)?$/i.test(f));
+  if (!file) {
+    throw new Error(`The bundled package ${name} has no license file (LICENSE, LICENCE, COPYING) in ${dir}; it cannot be shipped.`);
+  }
+  const version = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).version;
+  const text = readFileSync(join(dir, file), "utf8").replace(/\r\n?/g, "\n").trim();
+  return `==== ${name} ${version} ====\n\n${text}\n`;
+});
+const licenses = entries.join("\n");
+const counted = licenses.split("\n").filter((l) => /^==== \S+ \S+ ====$/.test(l)).length;
+if (packages.size === 0 || counted !== packages.size) {
+  throw new Error(`editor.licenses.txt has ${counted} entries for ${packages.size} bundled packages.`);
+}
+writeFileSync(join(out, "editor.licenses.txt"), licenses);
+console.log(`ForgeCMS editor: ${packages.size} bundled packages, licenses written to editor.licenses.txt`);
 
 const collector = await build({ ...common, format: "iife", write: false, outfile: "collector.js" });
 const sandbox = { console };

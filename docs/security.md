@@ -46,6 +46,7 @@ The Markdown editor of the admin is a script and a stylesheet of the admin packa
 
 - CodeMirror normally injects its style rules as a `<style>` element, which `style-src 'self'` blocks. The build therefore patches the style library (`style-mod`) inside the bundle so that it injects nothing, collects all rules by running the bundle once in Node, and writes them to `editor.css`. The editor sets only CSSOM properties (`element.style.cssText`), no `style` attributes in markup, no `eval`, no inline script or handler. The page itself has no inline script, style or handler either (tests assert this).
 - Supply chain: the editor packages are pinned to exact versions in `package.json`, with integrity hashes in `package-lock.json`, installed with `npm ci --ignore-scripts` (no install scripts run), and bundled at build time. `node_modules` and the bundle are not committed. Renovate groups `@codemirror/*`, `@lezer/*` and `esbuild` into one pull request that is never merged automatically.
+- Licenses: all bundled packages are MIT licensed, which requires their copyright and license notice to travel with every copy. The build writes `editor.licenses.txt` (name, version and full license text of every package in the bundle, taken from the esbuild metafile, sorted by name) next to the script, ships it as a static web asset and in the NuGet package, and fails if a bundled package has no license file. The first line of `editor.js` points to it.
 
 ## Raw HTML in Markdown
 

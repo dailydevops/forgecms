@@ -133,6 +133,7 @@ public partial class AdminShellAssetsTests
     [Test]
     [Arguments("editor.js", "text/javascript")]
     [Arguments("editor.css", "text/css")]
+    [Arguments("editor.licenses.txt", "text/plain")]
     public async Task EditorBundle_IsServedPublicly_WhenItWasBuilt(
         string file,
         string mediaType,
@@ -155,6 +156,17 @@ public partial class AdminShellAssetsTests
 
         _ = await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         _ = await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo(mediaType);
-        _ = await Assert.That((await response.Content.ReadAsStringAsync(cancellationToken)).Length).IsGreaterThan(1000);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        _ = await Assert.That(body.Length).IsGreaterThan(1000);
+        if (file == "editor.js")
+        {
+            _ = await Assert.That(body).StartsWith("/*! Licenses of the bundled packages: editor.licenses.txt */");
+        }
+
+        if (file == "editor.licenses.txt")
+        {
+            _ = await Assert.That(body).Contains("==== @codemirror/view ").And.Contains("==== style-mod ");
+            _ = await Assert.That(body).Contains("Permission is hereby granted");
+        }
     }
 }

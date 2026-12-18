@@ -54,7 +54,7 @@ Replace the cookie scheme with the real sign-in of your host before an editor us
 
 ## Markdown editor
 
-The body field is a CodeMirror 6 editor over the plain textarea (fallback when the script does not load), with the browser's spell check in the content language. Building it needs Node.js; see [docs/admin.md](../../docs/admin.md#markdown-editor).
+The body field is a CodeMirror 6 editor over the plain textarea (fallback when the script does not load), with the browser's spell check in the content language. Building it needs Node.js; see [docs/admin.md](../../docs/admin.md#markdown-editor). The bundled packages are MIT licensed; the build writes their notices to `editor.licenses.txt` next to the script (`_content/NetEvolve.ForgeCMS.Admin/`), and the package ships it.
 
 ## Documentation
 

@@ -6,8 +6,8 @@
 
   <!--
     Markdown editor (CodeMirror 6): built from Editor/package.json and its lock file into one script and one stylesheet
-    in obj/editor (never the source tree) and served as static web assets (_content/NetEvolve.ForgeCMS.Admin/editor.js
-    and editor.css). Without npm the build skips it and the admin shows the plain textarea; CI and packing require it
+    in obj/editor (never the source tree) and served as static web assets (_content/NetEvolve.ForgeCMS.Admin/editor.js,
+    editor.css and editor.licenses.txt, the license notices of the bundled packages). Without npm the build skips it and the admin shows the plain textarea; CI and packing require it
     (property ForgeCmsRequireEditorBundle, default true when CI or GITHUB_ACTIONS is set or when packing).
   -->
   <PropertyGroup>
@@ -56,7 +56,7 @@
     Name="ForgeCmsEditorBundle"
     DependsOnTargets="ForgeCmsEditorInstall"
     Inputs="@(EditorInput);$(EditorDirectory)node_modules/.package-lock.json"
-    Outputs="$(EditorOutputDirectory)editor.js;$(EditorOutputDirectory)editor.css"
+    Outputs="$(EditorOutputDirectory)editor.js;$(EditorOutputDirectory)editor.css;$(EditorOutputDirectory)editor.licenses.txt"
   >
     <Exec Condition="'$(_NpmExitCode)' == '0'" Command="node build.mjs &quot;$(EditorOutputDirectory)&quot;" WorkingDirectory="$(EditorDirectory)" />
   </Target>
@@ -64,8 +64,8 @@
   <Target Name="ForgeCmsEditorAssets" DependsOnTargets="ForgeCmsEditorBundle;ResolveStaticWebAssetsConfiguration" BeforeTargets="ResolveProjectStaticWebAssets;GenerateNuspec">
     <ItemGroup>
       <_EditorFile
-        Include="$(EditorOutputDirectory)editor.js;$(EditorOutputDirectory)editor.css"
-        Condition="Exists('$(EditorOutputDirectory)editor.js') And Exists('$(EditorOutputDirectory)editor.css')"
+        Include="$(EditorOutputDirectory)editor.js;$(EditorOutputDirectory)editor.css;$(EditorOutputDirectory)editor.licenses.txt"
+        Condition="Exists('$(EditorOutputDirectory)editor.js') And Exists('$(EditorOutputDirectory)editor.css') And Exists('$(EditorOutputDirectory)editor.licenses.txt')"
       />
     </ItemGroup>
     <DefineStaticWebAssets
