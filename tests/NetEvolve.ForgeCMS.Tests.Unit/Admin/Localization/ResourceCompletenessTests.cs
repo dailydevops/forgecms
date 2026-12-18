@@ -118,7 +118,10 @@ public partial class ResourceCompletenessTests
         var deDiagnostics = Read(Path.Combine(admin, "Diagnostics", "DiagnosticsResources.de.resx"));
 
         // Same key and same English text (Actions, Pages, Previous, Next, PageOf, PageTitle) must read the same in German.
-        var shared = enContent.Keys.Intersect(enDiagnostics.Keys).Where(k => enContent[k] == enDiagnostics[k]).ToArray();
+        var shared = enContent
+            .Keys.Intersect(enDiagnostics.Keys)
+            .Where(k => enContent[k] == enDiagnostics[k])
+            .ToArray();
         var different = shared.Where(k => deContent[k] != deDiagnostics[k]).ToArray();
 
         _ = await Assert.That(shared).IsNotEmpty();
