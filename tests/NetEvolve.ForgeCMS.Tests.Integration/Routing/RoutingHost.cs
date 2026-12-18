@@ -41,11 +41,13 @@ internal sealed class RoutingHost : IAsyncDisposable
         Action<ForgeCmsOptions>? options = null,
         Action<IServiceCollection>? services = null,
         Action<WebApplication>? endpoints = null,
+        IReadOnlyList<SiteLanguage>? languages = null,
+        MissingTranslationMode missing = MissingTranslationMode.Fallback,
         CancellationToken cancellationToken = default
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var parts = new RoutingHostParts(collections, pages);
+        var parts = new RoutingHostParts(collections, pages, languages, missing);
         foreach (var item in parts.Items)
         {
             _ = await parts.Store.SaveAsync(item, null, cancellationToken);
