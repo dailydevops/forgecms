@@ -94,6 +94,16 @@ The admin needs a role mapping (`MapRoles`) in addition to its policy: a signed-
 
 **Files changed directly on disk or through git bypass all of these checks.** The content root is the trust boundary (see above): the checks protect the commands, not the files.
 
+## Audit log
+
+The core writes one audit entry for every successful change of content or assets and for every change of `forgecms.yaml` that the file watcher reports (see [Host API](host-api.md#audit-log-iauditstore)).
+
+- **Recorded:** time (UTC), the stable subject identifier of the actor, the source (`Admin` or `FileSystem`), the action, the kind and path of the target, the target id and the new version.
+- **Not recorded:** IP address, user agent, name, e-mail address, content, and refused attempts or sign-ins. A change made directly on disk or through git has no subject and source `FileSystem`; so does every change of `forgecms.yaml`.
+- **The subject identifier is personal data.** It is a pseudonym (for example the `sub` claim), but whoever holds the identity provider's user list can link it to a person. Treat the log accordingly. How a durable store removes or anonymizes the entries of a subject is described with that store.
+- **No tamper protection.** The contract has no way to change or delete an entry, but whoever can write to the storage of a store can. There is no hash chain.
+- **The in-memory default is not a log.** It keeps the newest 10,000 entries and loses them on restart. Register a durable `IAuditStore` if you need a record.
+
 ## Compression and caching
 
 - Responses are compressed (Brotli or gzip) only for the page endpoint (documents included, see [Documents](documents.md)) and for static asset endpoints. Admin pages and every other dynamic response are never compressed, to avoid BREACH-style attacks on pages that carry tokens.

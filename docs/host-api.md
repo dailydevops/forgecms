@@ -211,6 +211,15 @@ The actor service is asynchronous because the authentication state of an interac
 
 `ContentQuery` has an optional `OwnerId` that restricts a query to the items of one owner (ordinal comparison).
 
+## Audit log: `IAuditStore`
+
+The core records who changed what and when. A handler turns the existing events `ContentChanged`, `AssetChanged` and `SiteConfigurationChanged` into `AuditEntry` values and appends them to the registered `IAuditStore` (`NetEvolve.ForgeCMS.Abstractions.Audit`); no event changed. The time comes from `TimeProvider`.
+
+- **Entry:** id, UTC time, subject identifier (or none), source (`Admin` when the event has a subject, `FileSystem` when it has none; a settings change is always `FileSystem`), action (`Created`, `Updated`, `Deleted`), target type (`Content`, `Asset`, `Settings`), target (the path; `forgecms.yaml` for settings), target id and version (none for a deletion and for settings). Every text is bounded and refused when it contains control characters, line breaks or U+2028/U+2029.
+- **Store:** `AppendAsync(entry, ct)` and `ReadAsync(query, ct)`. There is no member to change or delete an entry. `ReadAsync` returns one bounded page (1 to 200 entries), newest first, filtered by time range (from inclusive, to exclusive), subject and target type; `AuditPage.HasMore` tells whether older entries follow. The contract knows no files or lines, so a store may use any storage. `AuditStoreContractTests` in the contracts test project is the suite every implementation must pass.
+- **Default:** without a store of your own, the core registers a bounded in-memory store (the newest 10,000 entries, lost on restart). It is a fallback for tests and development, not a log. A store you register, before or after `AddForgeCms`, replaces it. A durable file store and an admin view are separate work packages.
+- **Failures:** only successful changes are recorded; a command the permission check refused leaves no entry. A failing `AppendAsync` never fails the command: the event dispatcher logs an error with the handler, the event and the path, and the change stays.
+
 ## Hot reload
 
 In `Development` (and unless `EnableHotReload` is `false`) the page endpoint appends a small same-origin script, `/_forgecms/reload.js`, to every page. It opens an event stream at `/_forgecms/reload` and reloads the page when content, assets or the configuration change. Outside `Development` neither the script nor the stream exists; both addresses are reserved and answer `404`.
