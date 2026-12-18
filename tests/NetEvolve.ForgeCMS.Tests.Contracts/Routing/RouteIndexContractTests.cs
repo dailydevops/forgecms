@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS.Tests.Contracts.Routing;
 
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 using TUnit.Assertions.Enums;
 
 /// <summary>
@@ -2931,6 +2932,418 @@ public abstract partial class RouteIndexContractTests
         _ = await Assert
             .That((await index.GetListedItemsAsync("posts", null, null, 1, 100, default)).TotalCount)
             .IsEqualTo(1);
+    }
+
+    // Terms: tags and categories (WP-208).
+
+    private static List<object?> L(params object?[] values) => [.. values];
+
+    private static string DayOf(int n) => $"2026-03-{n:00}T00:00:00Z";
+
+    [Test]
+    public async Task Terms_TermPage_ListsExactlyThePublishedItemsWithTheTag()
+    {
+        var index = await Make(
+            [Posts],
+            [
+                F("posts/a.md", ("tags", L("dotnet"))),
+                F("posts/b.md", ("tags", L("dotnet", "web")), ("draft", true)),
+                F("posts/c.md", ("tags", L("web"))),
+                F("posts/d.md", ("tags", L("dotnet"))),
+                F("posts/e.md"),
+            ]
+        );
+
+        var listing = await index.GetTermItemsAsync(TermKind.Tag, "dotnet", 1, 10, default);
+
+        _ = await Assert.That(listing).IsNotNull();
+        _ = await Assert.That(listing!.Title).IsEqualTo("dotnet");
+        _ = await Assert.That(listing.Items.TotalCount).IsEqualTo(2);
+        _ = await Assert.That(Paths(listing.Items)).IsEquivalentTo(["posts/a.md", "posts/d.md"]);
+    }
+
+    [Test]
+    public async Task Terms_Addresses_ResolveToTermRoutesAndRedirectWithoutTheSlash()
+    {
+        var index = await Make([Posts], [F("posts/a.md", ("tags", L("Web API")), ("categories", "News"))]);
+
+        var tag = await Expect<TermRoute>(index, "/tags/web-api/");
+        var category = await Expect<TermRoute>(index, "/categories/news/");
+        var overview = await Expect<TermOverviewRoute>(index, "/tags/");
+        var categories = await Expect<TermOverviewRoute>(index, "/categories/");
+        var redirect = await Expect<RouteRedirect>(index, "/tags/web-api");
+        var overviewRedirect = await Expect<RouteRedirect>(index, "/tags");
+
+        _ = await Assert.That(tag.Kind).IsEqualTo(TermKind.Tag);
+        _ = await Assert.That(tag.Slug).IsEqualTo("web-api");
+        _ = await Assert.That(tag.Title).IsEqualTo("Web API");
+        _ = await Assert.That(category.Kind).IsEqualTo(TermKind.Category);
+        _ = await Assert.That(overview.Kind).IsEqualTo(TermKind.Tag);
+        _ = await Assert.That(categories.Kind).IsEqualTo(TermKind.Category);
+        _ = await Assert.That(redirect.Target).IsEqualTo("/tags/web-api/");
+        _ = await Assert.That(redirect.IsDraft).IsFalse();
+        _ = await Assert.That(overviewRedirect.Target).IsEqualTo("/tags/");
+        _ = await Assert.That(await index.ResolveAsync("/tags/unknown/", default)).IsTypeOf<RouteNotFound>();
+        _ = await Assert.That(await index.ResolveAsync("/tags/web-api//", default)).IsTypeOf<RouteNotFound>();
+        _ = await Assert.That(await index.ResolveAsync("/tags/Web-API/", default)).IsTypeOf<RouteNotFound>();
+        _ = await Assert.That(await index.ResolveAsync("/tags/web-api/page/2/", default)).IsTypeOf<RouteNotFound>();
+    }
+
+    [Test]
+    public async Task Terms_TermUsedOnlyByDrafts_HasNoPageNoOverviewEntryAndNoOverview()
+    {
+        var index = await Make([Posts], [F("posts/a.md", ("tags", L("secret")), ("draft", true))]);
+
+        _ = await Assert.That(await index.GetTermItemsAsync(TermKind.Tag, "secret", 1, 10, default)).IsNull();
+        _ = await Assert.That(await index.GetTermsAsync(TermKind.Tag, default)).IsEmpty();
+        _ = await Assert.That(await index.ResolveAsync("/tags/secret/", default)).IsTypeOf<RouteNotFound>();
+        _ = await Assert.That(await index.ResolveAsync("/tags/secret", default)).IsTypeOf<RouteNotFound>();
+        _ = await Assert.That(await index.ResolveAsync("/tags/", default)).IsTypeOf<RouteNotFound>();
+    }
+
+    [Test]
+    public async Task Terms_DraftAndPublished_CountOnlyThePublished()
+    {
+        var index = await Make(
+            [Posts],
+            [
+                F("posts/a.md", ("tags", L("x"))),
+                F("posts/b.md", ("tags", L("x")), ("draft", true)),
+                F("posts/c.md", ("tags", L("y")), ("draft", true)),
+            ]
+        );
+
+        var terms = await index.GetTermsAsync(TermKind.Tag, default);
+
+        _ = await Assert.That(terms.Select(t => (t.Slug, t.Name, t.Count))).IsEquivalentTo([("x", "x", 1)]);
+    }
+
+    [Test]
+    public async Task Terms_HiddenItems_AreNeverCounted()
+    {
+        // A cascaded draft and two files claiming one address are not listed in overviews, so they are not on term pages.
+        var index = await Make(
+            [Posts, Pages],
+            [
+                F("posts/ok.md", ("tags", L("t"))),
+                F("posts/wip/_index.md", ("cascade", Fm(("draft", true)))),
+                F("posts/wip/h.md", ("tags", L("t"))),
+                F("posts/dup.md", ("tags", L("t"))),
+                F("pages/posts/dup.md", ("tags", L("t"))),
+                F("pages/page.md", ("tags", L("t"))),
+            ]
+        );
+
+        var listing = await index.GetTermItemsAsync(TermKind.Tag, "t", 1, 10, default);
+
+        _ = await Assert.That(Paths(listing!.Items)).IsEquivalentTo(["pages/page.md", "posts/ok.md"]);
+        _ = await Assert.That(listing.Items.TotalCount).IsEqualTo(2);
+        _ = await Assert.That((await index.GetTermsAsync(TermKind.Tag, default)).Single().Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Terms_Items_AreNewestFirstDatelessLastThenByTitle()
+    {
+        var index = await Make(
+            [Posts],
+            [
+                F("posts/old.md", ("tags", "t"), ("date", DayOf(1)), ("title", "Old")),
+                F("posts/new.md", ("tags", "t"), ("date", DayOf(3)), ("title", "New")),
+                F("posts/same-b.md", ("tags", "t"), ("date", DayOf(2)), ("title", "beta")),
+                F("posts/same-a.md", ("tags", "t"), ("date", DayOf(2)), ("title", "Alpha")),
+                F("posts/zz-nodate-b.md", ("tags", "t"), ("title", "Zed")),
+                F("posts/aa-nodate-a.md", ("tags", "t"), ("title", "yak")),
+            ]
+        );
+
+        var listing = await index.GetTermItemsAsync(TermKind.Tag, "t", 1, 100, default);
+
+        _ = await Assert
+            .That(Paths(listing!.Items))
+            .IsEquivalentTo(
+                [
+                    "posts/new.md",
+                    "posts/same-a.md",
+                    "posts/same-b.md",
+                    "posts/old.md",
+                    "posts/aa-nodate-a.md",
+                    "posts/zz-nodate-b.md",
+                ],
+                CollectionOrdering.Matching
+            );
+    }
+
+    [Test]
+    public async Task Terms_Paging_ReturnsPagesAndTheRealTotal()
+    {
+        var index = await Make(
+            [Posts],
+            [
+                F("posts/a.md", ("tags", "t"), ("date", DayOf(1))),
+                F("posts/b.md", ("tags", "t"), ("date", DayOf(2))),
+                F("posts/c.md", ("tags", "t"), ("date", DayOf(3))),
+            ]
+        );
+
+        var second = await index.GetTermItemsAsync(TermKind.Tag, "t", 2, 2, default);
+        var beyond = await index.GetTermItemsAsync(TermKind.Tag, "t", 3, 2, default);
+        var huge = await index.GetTermItemsAsync(TermKind.Tag, "t", int.MaxValue, 100, default);
+
+        _ = await Assert.That(Paths(second!.Items)).IsEquivalentTo(["posts/a.md"]);
+        _ = await Assert.That(second.Items.TotalCount).IsEqualTo(3);
+        _ = await Assert.That(Paths(beyond!.Items)).IsEmpty();
+        _ = await Assert.That(beyond.Items.TotalCount).IsEqualTo(3);
+        _ = await Assert.That(Paths(huge!.Items)).IsEmpty();
+        _ = await Assert.That(huge.Items.TotalCount).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task Terms_InvalidArguments_Throw()
+    {
+        var index = await Make([Posts], [F("posts/a.md", ("tags", "t"))]);
+
+        _ = await Assert
+            .That(async () => await index.GetTermItemsAsync(TermKind.Tag, "t", 0, 10, default))
+            .Throws<ArgumentOutOfRangeException>();
+        _ = await Assert
+            .That(async () => await index.GetTermItemsAsync(TermKind.Tag, "t", 1, 0, default))
+            .Throws<ArgumentOutOfRangeException>();
+        _ = await Assert
+            .That(async () => await index.GetTermItemsAsync(TermKind.Tag, "t", 1, 101, default))
+            .Throws<ArgumentOutOfRangeException>();
+        _ = await Assert
+            .That(async () => await index.GetTermItemsAsync(TermKind.Tag, null!, 1, 10, default))
+            .Throws<ArgumentNullException>();
+        _ = await Assert.That(await index.GetTermItemsAsync(TermKind.Tag, "other", 1, 10, default)).IsNull();
+    }
+
+    [Test]
+    public async Task Terms_SlugRule_NormalizesAndKeepsLettersAndDigits()
+    {
+        var index = await Make(
+            [Posts],
+            [
+                F(
+                    "posts/a.md",
+                    ("tags", L("Web API", "ÄRGER", "Ｆｕｌｌ", "a  b--c", "<script>alert(1)</script>", "../x/y"))
+                ),
+            ]
+        );
+
+        var slugs = (await index.GetTermsAsync(TermKind.Tag, default))
+            .Select(t => t.Slug)
+            .Order(StringComparer.Ordinal);
+
+        _ = await Assert
+            .That(slugs)
+            .IsEquivalentTo(
+                ["a-b-c", "full", "script-alert-1-script", "web-api", "x-y", "ärger"],
+                CollectionOrdering.Matching
+            );
+    }
+
+    [Test]
+    public async Task Terms_InvalidEntries_AreIgnored()
+    {
+        var index = await Make(
+            [Posts],
+            [
+                F(
+                    "posts/a.md",
+                    ("tags", L("ok", "!!!", "   ", "", new string('x', 65), 42, null, Fm(("k", "v")), L("nested")))
+                ),
+                F("posts/b.md", ("tags", Fm(("k", "v")))),
+                F("posts/c.md", ("tags", 7)),
+                F("posts/d.md", ("categories", true)),
+            ]
+        );
+
+        _ = await Assert
+            .That((await index.GetTermsAsync(TermKind.Tag, default)).Select(t => t.Slug))
+            .IsEquivalentTo(["ok"]);
+        _ = await Assert.That(await index.GetTermsAsync(TermKind.Category, default)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Terms_TermOfExactly64Characters_IsKept()
+    {
+        var name = new string('x', 64);
+        var index = await Make([Posts], [F("posts/a.md", ("tags", name))]);
+
+        _ = await Assert.That(await index.GetTermItemsAsync(TermKind.Tag, name, 1, 10, default)).IsNotNull();
+    }
+
+    [Test]
+    public async Task Terms_ScalarText_CountsAsOneTerm()
+    {
+        var index = await Make([Posts], [F("posts/a.md", ("tags", "one, two"))]);
+
+        _ = await Assert
+            .That((await index.GetTermsAsync(TermKind.Tag, default)).Select(t => t.Slug))
+            .IsEquivalentTo(["one-two"]);
+    }
+
+    [Test]
+    public async Task Terms_MoreThan50TermsOnAPage_TheRestIsIgnored()
+    {
+        var many = Enumerable.Range(1, 60).Select(n => (object?)$"t{n:00}").ToArray();
+        var index = await Make([Posts], [F("posts/a.md", ("tags", L(many)), ("categories", L(many)))]);
+
+        var tags = await index.GetTermsAsync(TermKind.Tag, default);
+        var categories = await index.GetTermsAsync(TermKind.Category, default);
+
+        _ = await Assert.That(tags.Count).IsEqualTo(50);
+        _ = await Assert.That(tags[^1].Slug).IsEqualTo("t50");
+        _ = await Assert.That(categories.Count).IsEqualTo(50);
+    }
+
+    [Test]
+    public async Task Terms_MoreThan5000DistinctTermsOnTheSite_TheRestIsIgnored()
+    {
+        var files = Enumerable
+            .Range(0, 101)
+            .Select(f =>
+                F(
+                    $"posts/f{f:000}.md",
+                    ("tags", L(Enumerable.Range(0, 50).Select(n => (object?)$"t{f * 50 + n:00000}").ToArray()))
+                )
+            )
+            .Append(F("posts/zlate.md", ("tags", L("t00000", "late-new")), ("categories", "c")))
+            .ToList();
+        var index = await Make([Posts], files);
+
+        var tags = await index.GetTermsAsync(TermKind.Tag, default);
+
+        _ = await Assert.That(tags.Count).IsEqualTo(5000);
+        _ = await Assert.That(tags.Any(t => t.Slug == "late-new")).IsFalse();
+        _ = await Assert.That(tags.Single(t => t.Slug == "t00000").Count).IsEqualTo(2);
+        _ = await Assert.That(await index.GetTermItemsAsync(TermKind.Tag, "late-new", 1, 10, default)).IsNull();
+        // The bound is per kind.
+        _ = await Assert.That((await index.GetTermsAsync(TermKind.Category, default)).Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Terms_SpellingsWithOneSlug_AreMergedAndTheFirstFileInSortedOrderNames()
+    {
+        var index = await Make(
+            [Posts],
+            [
+                F("posts/b.md", ("tags", L("dotnet"))),
+                F("posts/a.md", ("tags", L("DotNet"))),
+                F("posts/c.md", ("tags", L("C#"))),
+                F("posts/d.md", ("tags", L("C"))),
+            ]
+        );
+
+        var terms = await index.GetTermsAsync(TermKind.Tag, default);
+        var route = await Expect<TermRoute>(index, "/tags/dotnet/");
+
+        _ = await Assert
+            .That(terms.Select(t => (t.Slug, t.Name, t.Count)))
+            .IsEquivalentTo([("c", "C#", 2), ("dotnet", "DotNet", 2)]);
+        _ = await Assert.That(route.Title).IsEqualTo("DotNet");
+        _ = await Assert
+            .That((await index.GetTermItemsAsync(TermKind.Tag, "c", 1, 10, default))!.Title)
+            .IsEqualTo("C#");
+    }
+
+    [Test]
+    public async Task Terms_SameItemTwice_IsListedOnce()
+    {
+        var index = await Make([Posts], [F("posts/a.md", ("tags", L("Dup", "dup", "DUP")))]);
+
+        var listing = await index.GetTermItemsAsync(TermKind.Tag, "dup", 1, 10, default);
+
+        _ = await Assert.That(listing!.Items.TotalCount).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Terms_TagsAndCategories_AreIndependent()
+    {
+        var index = await Make([Posts], [F("posts/a.md", ("tags", "x")), F("posts/b.md", ("categories", "x"))]);
+
+        var tag = await index.GetTermItemsAsync(TermKind.Tag, "x", 1, 10, default);
+        var category = await index.GetTermItemsAsync(TermKind.Category, "x", 1, 10, default);
+
+        _ = await Assert.That(Paths(tag!.Items)).IsEquivalentTo(["posts/a.md"]);
+        _ = await Assert.That(Paths(category!.Items)).IsEquivalentTo(["posts/b.md"]);
+    }
+
+    [Test]
+    public async Task Terms_RealContentAtATermAddress_Wins()
+    {
+        var index = await Make(
+            [Pages, Posts],
+            [
+                F("pages/tags/dotnet.md", ("title", "Real")),
+                F("pages/categories/index.md", ("title", "Real categories")),
+                F("posts/a.md", ("tags", L("dotnet", "web")), ("categories", "news")),
+            ]
+        );
+
+        var real = await Expect<PageRoute>(index, "/tags/dotnet");
+        var redirectToReal = await Expect<RouteRedirect>(index, "/tags/dotnet/");
+        var realOverview = await Expect<PageRoute>(index, "/categories/");
+        var web = await Expect<TermRoute>(index, "/tags/web/");
+        // The folder pages/tags has an automatic section overview, which is real content as well.
+        var tagsOverview = await Expect<SectionOverviewRoute>(index, "/tags/");
+
+        _ = await Assert.That(real.Path.Value).IsEqualTo("pages/tags/dotnet.md");
+        _ = await Assert.That(redirectToReal.Target).IsEqualTo("/tags/dotnet");
+        _ = await Assert.That(realOverview.Path.Value).IsEqualTo("pages/categories/index.md");
+        _ = await Assert.That(web.Slug).IsEqualTo("web");
+        _ = await Assert.That(tagsOverview.Collection).IsEqualTo("pages");
+        _ = await Assert.That(await index.GetTermItemsAsync(TermKind.Tag, "dotnet", 1, 10, default)).IsNull();
+        _ = await Assert
+            .That((await index.GetTermsAsync(TermKind.Tag, default)).Select(t => t.Slug))
+            .IsEquivalentTo(["web"]);
+        // The term page of the same name in the other kind is not affected, the category term page is.
+        _ = await Assert.That(await index.ResolveAsync("/categories/news/", default)).IsTypeOf<TermRoute>();
+    }
+
+    [Test]
+    public async Task Terms_RealContentAtTheFollowingPageAddress_IsReachedFirst()
+    {
+        var index = await Make(
+            [Pages, Posts],
+            [F("pages/p.md", ("permalink", "/tags/t/page/2")), F("posts/a.md", ("tags", "t"))]
+        );
+
+        _ = await Assert.That(await index.ResolveAsync("/tags/t/page/2", default)).IsTypeOf<PageRoute>();
+        _ = await Assert.That(await index.ResolveAsync("/tags/t/", default)).IsTypeOf<TermRoute>();
+    }
+
+    [Test]
+    public async Task Terms_TermWords_AreNotReservedPrefixes()
+    {
+        var index = await Make(
+            [Pages],
+            [F("pages/tags/x.md", ("permalink", "/tags/custom")), F("pages/categories/y.md")]
+        );
+
+        _ = await Assert.That(await index.ResolveAsync("/tags/custom", default)).IsTypeOf<PageRoute>();
+        _ = await Assert.That(await index.ResolveAsync("/categories/y", default)).IsTypeOf<PageRoute>();
+    }
+
+    [Test]
+    public async Task Terms_FromEveryCollection_AreSiteWide()
+    {
+        var index = await Make(
+            [Pages, Posts],
+            [F("pages/about.md", ("tags", "shared")), F("posts/a.md", ("tags", "shared"))]
+        );
+
+        var listing = await index.GetTermItemsAsync(TermKind.Tag, "shared", 1, 10, default);
+
+        _ = await Assert.That(Paths(listing!.Items)).IsEquivalentTo(["pages/about.md", "posts/a.md"]);
+    }
+
+    [Test]
+    public async Task Terms_UnicodeSlug_IsServedDecoded()
+    {
+        var index = await Make([Posts], [F("posts/a.md", ("tags", "Ärger"))]);
+
+        _ = await Assert.That(await index.ResolveAsync("/tags/ärger/", default)).IsTypeOf<TermRoute>();
     }
 
     private static string[] Paths(ListedItems result) => [.. result.Paths.Select(p => p.Value)];

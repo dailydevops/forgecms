@@ -15,6 +15,9 @@ internal static class PageCacheKeys
     /// <summary>The tag of every page: changed configuration and assets clear everything.</summary>
     internal const string All = "forge:all";
 
+    /// <summary>The tag of every term page and term overview: any content change clears them all at once.</summary>
+    internal const string Terms = "forge:terms";
+
     internal static string Content(ContentId id) => $"forge:content:{id}";
 
     internal static string Collection(string name) => $"forge:collection:{Uri.EscapeDataString(name)}";
@@ -32,6 +35,8 @@ internal static class PageCacheKeys
             ContentTarget { IsPreview: true } => null,
             ContentTarget c => $"content\0{c.Route.Path.Value}",
             OverviewTarget o => $"overview\0{o.Route.Collection}\0{o.Route.Folder.Value}\0{o.Page}",
+            TermTarget t => $"term\0{t.Route.Kind}\0{t.Route.Slug}\0{t.Page}",
+            TermOverviewTarget t => $"termoverview\0{t.Route.Kind}",
             _ => null,
         };
         return identity is null
@@ -60,6 +65,9 @@ internal static class PageCacheKeys
                 break;
             case OverviewTarget o:
                 tags.Add(Collection(o.Route.Collection));
+                break;
+            case TermTarget or TermOverviewTarget:
+                tags.Add(Terms);
                 break;
             default:
                 break;

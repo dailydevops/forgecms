@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
@@ -466,6 +467,17 @@ public class ContentDraftCheckTests
             string? permalink,
             CancellationToken ct
         ) => ValueTask.FromResult<IReadOnlyList<UnmovedFile>>([]);
+
+        public ValueTask<TermListing?> GetTermItemsAsync(
+            TermKind kind,
+            string slug,
+            int page,
+            int pageSize,
+            CancellationToken ct
+        ) => ValueTask.FromResult<TermListing?>(null);
+
+        public ValueTask<IReadOnlyList<TermSummary>> GetTermsAsync(TermKind kind, CancellationToken ct) =>
+            ValueTask.FromResult<IReadOnlyList<TermSummary>>([]);
 
         public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct) =>
             ValueTask.FromResult<IReadOnlyList<AliasRoute>>([]);

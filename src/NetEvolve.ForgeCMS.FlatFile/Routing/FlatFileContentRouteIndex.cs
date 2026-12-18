@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.FlatFile.Lookup;
 
@@ -32,7 +33,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly ReservedPrefixSet? _reserved;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
         new Dictionary<string, (FrontMatterDocument, string)>();
-    private volatile RouteTable _table = new([], [], [], [], [], [], []);
+    private volatile RouteTable _table = new([], [], [], [], [], [], [], TermMap.Empty);
 
     /// <summary>Initializes a new instance of the <see cref="FlatFileContentRouteIndex"/> class and builds the route table.</summary>
     /// <param name="guard">The path guard of the content root.</param>
@@ -153,6 +154,32 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                     .Select(i => i.Path)
                     .ToList();
         return ValueTask.FromResult(new ListedItems(paths, matches.Count));
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Cost: the term map is built with the route table from the listed items, so a call reads no file; the items of a
+    /// term are kept in their final order, a page is a slice.
+    /// </remarks>
+    public ValueTask<TermListing?> GetTermItemsAsync(
+        TermKind kind,
+        string slug,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(_table.Terms.Listing(kind, slug, page, pageSize));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<TermSummary>> GetTermsAsync(TermKind kind, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(_table.Terms.Terms(kind));
     }
 
     /// <inheritdoc/>
@@ -466,6 +493,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
 
         // The publicly listed items per collection, with the fields the sort needs: what GetListedItemsAsync pages over.
         var listed = new Dictionary<string, List<ContentItem>>(StringComparer.Ordinal);
+        var termSources = new List<TermSource>();
         foreach (var claim in claims)
         {
             if (claim.Result is PageRoute page && addresses.TryGetValue(claim.File, out var a) && !a.IsDraft)
@@ -476,14 +504,27 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                     listed[page.Collection] = items = [];
                 }
 
-                items.Add(
-                    ContentIndex.ToItem(claim.File, page.Collection, document, version, false, claim.Entry.Title)
+                var item = ContentIndex.ToItem(
+                    claim.File,
+                    page.Collection,
+                    document,
+                    version,
+                    false,
+                    claim.Entry.Title
                 );
+                items.Add(item);
+
+                // The same visible set as the overviews, never a second rule.
+                termSources.Add(new TermSource(item.Path, item.Title, item.Date, document.Values));
             }
         }
 
+        var served = CanonicalForms.Routes(routes);
+        var terms = TermMap.Build(termSources);
+        AddTermRoutes(served, claimed, terms, found);
+
         return new(
-            CanonicalForms.Routes(routes),
+            served,
             addresses.ToDictionary(
                 a => a.Key,
                 a => new ContentAddress(CanonicalForms.OfPage(a.Key, a.Value.Address), a.Value.IsDraft),
@@ -501,9 +542,89 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 StringComparer.Ordinal
             ),
             listed,
-            aliasList
+            aliasList,
+            terms
         );
     }
+
+    // The term addresses are served unless real content lies there (it wins); the term is then dropped from the map
+    // too, so that no listing or overview mentions a page that is not served.
+    private void AddTermRoutes(
+        Dictionary<string, RouteResolution> served,
+        Dictionary<string, List<string>> claimed,
+        TermMap terms,
+        List<ContentDiagnostic> found
+    )
+    {
+        foreach (var warning in terms.Warnings)
+        {
+            LogTermWarning(_logger, warning.Code, Clean(warning.Message), Clean(warning.File));
+            found.Add(new(warning.Code, warning.Message, warning.File));
+        }
+
+        foreach (var kind in new[] { TermKind.Tag, TermKind.Category })
+        {
+            var dropped = new List<string>();
+            foreach (var term in terms.Terms(kind))
+            {
+                var address = TermAddresses.Term(kind, term.Slug);
+                if (IsTaken(served, claimed, address, found))
+                {
+                    dropped.Add(term.Slug);
+                }
+                else
+                {
+                    Serve(served, address, new TermRoute(kind, term.Slug, term.Name));
+                }
+            }
+
+            terms.Remove(kind, dropped);
+            var overview = TermAddresses.Overview(kind);
+            if (terms.Terms(kind).Count > 0 && !IsTaken(served, claimed, overview, found))
+            {
+                Serve(served, overview, new TermOverviewRoute(kind));
+            }
+        }
+    }
+
+    private static void Serve(Dictionary<string, RouteResolution> served, string address, RouteResolution route)
+    {
+        served[address] = route;
+        served[address.TrimEnd('/')] = new RouteRedirect(address, false);
+    }
+
+    private bool IsTaken(
+        Dictionary<string, RouteResolution> served,
+        Dictionary<string, List<string>> claimed,
+        string address,
+        List<ContentDiagnostic> found
+    )
+    {
+        var plain = address.TrimEnd('/');
+        if (!served.ContainsKey(address) && !served.ContainsKey(plain))
+        {
+            return false;
+        }
+
+        var files = claimed.GetValueOrDefault(plain) ?? [];
+        var message = $"The address '{address}' is taken by content and is not served as a term address.";
+        LogTermWarning(
+            _logger,
+            ContentDiagnosticCodes.TermAddressCollision,
+            Clean(message),
+            Clean(string.Join(", ", files))
+        );
+        Report(
+            found,
+            ContentDiagnosticCodes.TermAddressCollision,
+            message,
+            files.Count == 0 ? [address] : files.Distinct()
+        );
+        return true;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Code}: {Message} ({File}).")]
+    private static partial void LogTermWarning(ILogger logger, string code, string message, string file);
 
     // Aliases come after real content and the derived addresses of moved pages, so every existing address wins; an
     // address claimed by several pages is not served. The decision does not depend on order.
@@ -713,7 +834,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         Dictionary<string, List<string>> Claimed,
         Dictionary<string, string[]> Files,
         Dictionary<string, List<ContentItem>> Listed,
-        IReadOnlyList<AliasRoute> Aliases
+        IReadOnlyList<AliasRoute> Aliases,
+        TermMap Terms
     );
 
     private List<Claim> Claims(
