@@ -98,6 +98,15 @@ The admin needs a role mapping (`MapRoles`) in addition to its policy: a signed-
 - Compressed responses carry `Vary: Accept-Encoding` and a weak `ETag`.
 - Pages and assets are revalidated on every request by default (`max-age=0, must-revalidate`). Raise `ClientCacheMaxAge` and `AssetCacheMaxAge` only when stale pages for that long are acceptable.
 
+## Static on demand writes and deletes files
+
+[Static on demand](static-on-demand.md) is off by default. When you switch it on, ForgeCMS writes and deletes files in the directory you name, so treat that directory like a data directory:
+
+- The host refuses to start when the directory lies inside the content root, the web root, the application directory or a protected directory of a store, when it is or is reached through a symbolic link, or when it is neither empty nor marked with the ForgeCMS marker file. Pick a dedicated directory.
+- Only files below `pages/` are ever deleted, and only after a check that all of them are what the feature writes. A foreign file, a link or an unknown entry stops the start without deleting anything.
+- File names come from the address the route index confirms, never from the request path. Drafts, previews, signed-in requests, responses with cookies, errors and redirects are never stored. The feature is off in `Development`.
+- Do not serve the directory with a web server yourself and do not share it between hosts: the ForgeCMS endpoint is the only reader, and it answers with the security headers of a rendered page.
+
 ## Reverse proxies and hosting
 
 - Terminate HTTPS in front of or in the host and send HSTS only where you intend to; ForgeCMS sends it on HTTPS requests outside `Development`.

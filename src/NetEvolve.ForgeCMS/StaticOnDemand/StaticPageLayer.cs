@@ -1,0 +1,86 @@
+namespace NetEvolve.ForgeCMS.StaticOnDemand;
+
+using Microsoft.AspNetCore.Http;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Caching;
+using NetEvolve.ForgeCMS.Export;
+using NetEvolve.ForgeCMS.Rendering;
+using NetEvolve.ForgeCMS.Routing;
+
+/// <summary>
+/// The second cache level below the page cache: on a memory miss it reads the stored page, otherwise renders and stores it.
+/// A request that is signed in, a response that already carries a cookie, a draft, a preview and everything that is not a
+/// public page or overview is never read from or written to files.
+/// </summary>
+internal sealed class StaticPageLayer(StaticPageStore store, IContentRouteIndex index, ReservedPathPolicy reserved)
+{
+    private const string ContentArea = "c";
+
+    internal async ValueTask<byte[]> ReadOrRenderAsync(
+        HttpContext context,
+        RenderTarget target,
+        Func<CancellationToken, ValueTask<byte[]>> render,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        if (
+            !store.IsActive
+            || context.User.Identities.Any(i => i.IsAuthenticated)
+            || context.Response.Headers.ContainsKey("Set-Cookie")
+            || PageCacheKeys.KeyOf(target) is null
+            || await LocateAsync(target, ct).ConfigureAwait(false) is not var (area, address)
+        )
+        {
+            return await render(ct).ConfigureAwait(false);
+        }
+
+        var generation = store.Generation;
+        if (await store.TryReadAsync(area, address, ct).ConfigureAwait(false) is { } stored)
+        {
+            return stored;
+        }
+
+        var body = await render(ct).ConfigureAwait(false);
+        // A cookie set while rendering means the answer is not for everyone.
+        if (!context.Response.Headers.ContainsKey("Set-Cookie"))
+        {
+            await store.TryWriteAsync(area, address, body, generation, ct).ConfigureAwait(false);
+        }
+
+        return body;
+    }
+
+    // The place of a page comes from the address the index confirms for the route, never from the request path.
+    private async ValueTask<(string Area, string Address)?> LocateAsync(RenderTarget target, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        string area;
+        string address;
+        switch (target)
+        {
+            case ContentTarget { IsPreview: false } content:
+                if (
+                    await index.GetAddressAsync(content.Route.Path, ct).ConfigureAwait(false)
+                    is not { IsDraft: false } confirmed
+                )
+                {
+                    return null;
+                }
+
+                (area, address) = (ContentArea, confirmed.Address);
+                break;
+            case OverviewTarget overview:
+                (area, address) = (
+                    Path.Combine("o", overview.Page.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                    overview.Address
+                );
+                break;
+            default:
+                return null;
+        }
+
+        var folder = address.Length > 1 && address[^1] == '/' ? address[..^1] : address;
+        return reserved.IsReserved(address) || OutputPaths.Segments(folder) is null ? null : (area, address);
+    }
+}

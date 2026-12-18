@@ -13,12 +13,14 @@ using NetEvolve.ForgeCMS.Assets;
 using NetEvolve.ForgeCMS.Caching;
 using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Rendering;
+using NetEvolve.ForgeCMS.StaticOnDemand;
 
 /// <summary>The public request path: resolves, renders through the cache and writes the response.</summary>
 internal sealed partial class ForgeCmsEndpoint(
     RouteResolver resolver,
     IPageRenderer renderer,
     PageCache cache,
+    StaticPageLayer files,
     ISiteConfigurationProvider configuration,
     IOptions<ForgeCmsOptions> options,
     ILogger<ForgeCmsEndpoint> logger
@@ -132,7 +134,12 @@ internal sealed partial class ForgeCmsEndpoint(
         try
         {
             body = await cache
-                .GetOrRenderAsync(target, configuration.Current, c => renderer.RenderAsync(target, c), ct)
+                .GetOrRenderAsync(
+                    target,
+                    configuration.Current,
+                    c => files.ReadOrRenderAsync(context, target, k => renderer.RenderAsync(target, k), c),
+                    ct
+                )
                 .ConfigureAwait(false);
         }
         catch (ContentNotFoundException)

@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS;
 
 using NetEvolve.ForgeCMS.ExternalLinks;
+using NetEvolve.ForgeCMS.StaticOnDemand;
 
 /// <summary>Options of the ForgeCMS core.</summary>
 public sealed class ForgeCmsOptions
@@ -49,4 +50,10 @@ public sealed class ForgeCmsOptions
     /// content diagnostics. It is off by default; see <see cref="ExternalLinkCheckOptions"/>.
     /// </summary>
     public ExternalLinkCheckOptions ExternalLinkCheck { get; } = new();
+
+    /// <summary>
+    /// Gets the options of static on demand, which stores rendered public pages as files below a directory and serves them
+    /// as a second cache level. It is off by default; see <see cref="StaticOnDemandOptions"/>.
+    /// </summary>
+    public StaticOnDemandOptions StaticOnDemand { get; } = new();
 }
