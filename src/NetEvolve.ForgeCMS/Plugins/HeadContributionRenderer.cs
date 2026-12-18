@@ -1,0 +1,67 @@
+namespace NetEvolve.ForgeCMS.Plugins;
+
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Plugins;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
+
+/// <summary>
+/// Renders each head contribution with its own <see cref="HtmlRenderer"/>, so one that throws costs only its own output.
+/// The markup of a contribution is what its component rendered, which encodes every value it writes.
+/// </summary>
+internal sealed partial class HeadContributionRenderer(
+    IServiceProvider services,
+    ILoggerFactory loggers,
+    IEnumerable<ForgePluginRegistration> plugins
+) : IHeadContributionRenderer
+{
+    public async ValueTask<string> RenderAsync(HeadModel model, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var logger = loggers.CreateLogger<HeadContributionRenderer>();
+        var markup = new System.Text.StringBuilder();
+        foreach (var plugin in ForgePluginSet.Ordered(plugins))
+        {
+            foreach (var contribution in plugin.HeadContributions)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    _ = markup.Append(await RenderOneAsync(contribution, model).ConfigureAwait(false));
+                }
+                catch (Exception ex)
+                    when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    LogFailed(logger, plugin.Name, contribution.Name, ex);
+                }
+            }
+        }
+
+        return markup.ToString();
+    }
+
+    private async Task<string> RenderOneAsync(Type contribution, HeadModel model)
+    {
+        var renderer = new HtmlRenderer(services, loggers);
+        await using (renderer.ConfigureAwait(false))
+        {
+            var parameters = ParameterView.FromDictionary(
+                new Dictionary<string, object?> { [nameof(HeadContribution.Model)] = model }
+            );
+            return await renderer
+                .Dispatcher.InvokeAsync(async () =>
+                    (await renderer.RenderComponentAsync(contribution, parameters).ConfigureAwait(false)).ToHtmlString()
+                )
+                .ConfigureAwait(false);
+        }
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "The head contribution {Contribution} of the plugin {Plugin} failed and is left out of the page."
+    )]
+    private static partial void LogFailed(ILogger logger, string plugin, string contribution, Exception exception);
+}
