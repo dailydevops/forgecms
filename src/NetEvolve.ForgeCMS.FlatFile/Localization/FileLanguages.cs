@@ -349,6 +349,11 @@ internal sealed class FileLanguages
         return (pages, assets);
     }
 
+    /// <summary>Gets whether a language folder above the collection folder exists, so that the collection has content without a shared folder.</summary>
+    public bool HasLanguageFolder(PathGuard guard, CollectionDefinition collection) =>
+        Active
+        && TopFolders(guard).Any(d => ByMarker(d) is not null && TryFolder(guard, d + "/" + collection.Folder, out _));
+
     // Only a folder directly below the content root whose name has the form of a language tag can be a language folder.
     private static bool IsUnknownLanguageFolder(SiteConfiguration configuration, string name) =>
         SiteLanguage.IsValidTag(name)

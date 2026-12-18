@@ -739,7 +739,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             return empty;
         }
 
-        if (!Directory.Exists(folder))
+        if (!Directory.Exists(folder) && !languages.HasLanguageFolder(_guard, collection))
         {
             return empty;
         }
@@ -874,7 +874,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             }
         }
 
-        var served = CanonicalForms.Routes(routes);
+        var served = CanonicalForms.Routes(routes, path => neutral.GetValueOrDefault(path, path));
         var terms = TermMap.Build(termSources);
         AddTermRoutes(served, claimed, terms, found);
 

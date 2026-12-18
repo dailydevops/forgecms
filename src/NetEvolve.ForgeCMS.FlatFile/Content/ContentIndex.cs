@@ -151,7 +151,7 @@ internal sealed class ContentIndex
                 continue;
             }
 
-            if (!Directory.Exists(folder))
+            if (!Directory.Exists(folder) && !languages.HasLanguageFolder(guard, collection))
             {
                 diagnostics.Add(
                     new(

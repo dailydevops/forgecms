@@ -120,10 +120,9 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(query);
 
-        var definition = query.Folder is null
-            ? null
-            : _configuration.Current.Collections.FirstOrDefault(c => c.Name == query.Collection);
-        var configuration = _configuration.Current;
+        // The configuration is only read for a folder filter, so a query without one never depends on it.
+        var configuration = query.Folder is null ? null : _configuration.Current;
+        var definition = configuration?.Collections.FirstOrDefault(c => c.Name == query.Collection);
         var languages = new FileLanguages(configuration);
         var matches = _index
             .Items.Values.Where(i =>
@@ -136,7 +135,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
                     || (
                         definition is not null
                         && InFolder(
-                            languages.NeutralOf(configuration.Collections, i.Path.Value),
+                            languages.NeutralOf(configuration!.Collections, i.Path.Value),
                             folder.Value,
                             definition
                         )
