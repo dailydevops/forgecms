@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Roles;
 using System.Reflection;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Admin.Content;
 
 /// <summary>Defense in depth: a dialog handler reached by a crafted call while its dialog is closed does nothing.</summary>
@@ -18,9 +19,7 @@ public class DialogHandlerGuardTests
         using var host = new RoleHost(RoleHost.AdminClaim, "admin-1");
         _ = await host.SeedAsync("post", "admin-1");
         var cut = host.Context.Render<ContentEditPage>(p =>
-            p.Add(c => c.Collection, "blog")
-                .Add(c => c.Path, "blog/post.md")
-                .Add(c => c.PreviewDebounce, TimeSpan.Zero)
+            p.Add(c => c.Collection, "blog").Add(c => c.Path, "blog/post.md").Add(c => c.PreviewDebounce, TimeSpan.Zero)
         );
         await cut.Find("#title").InputAsync(new ChangeEventArgs { Value = "Edited" });
         var before = await host.Store.GetAsync(new("blog/post.md"), default);

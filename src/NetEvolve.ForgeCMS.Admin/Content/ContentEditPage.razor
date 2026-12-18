@@ -527,6 +527,12 @@ else
 
     private async Task ConfirmWarningsAsync()
     {
+        // A dialog handler reached while its dialog is closed (a crafted call) does nothing.
+        if (_warnings is null)
+        {
+            return;
+        }
+
         _passed = _warnKey;
         _warnings = null;
         _warnKey = null;
@@ -544,6 +550,12 @@ else
 
     private async Task ReloadAsync()
     {
+        // A dialog handler reached while its dialog is closed (a crafted call) does nothing.
+        if (!_conflict)
+        {
+            return;
+        }
+
         var stored = await Store.GetAsync(_loaded!.Path, default);
         if (stored is null)
         {
@@ -567,6 +579,12 @@ else
 
     private async Task OverwriteAsync()
     {
+        // A dialog handler reached while its dialog is closed (a crafted call) does nothing.
+        if (!_conflict)
+        {
+            return;
+        }
+
         if (_readOnly)
         {
             return;
@@ -669,7 +687,13 @@ else
 
     private void Discard()
     {
-        var url = _pendingUrl!;
+        // A dialog handler reached while its dialog is closed (a crafted call) does nothing.
+        if (_pendingUrl is null)
+        {
+            return;
+        }
+
+        var url = _pendingUrl;
         _pendingUrl = null;
         _snapshot = Current;
         Nav.NavigateTo(url);
