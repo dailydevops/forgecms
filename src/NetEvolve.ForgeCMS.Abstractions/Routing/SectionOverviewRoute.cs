@@ -13,4 +13,11 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// <param name="Title">The title from the section file, or a default title.</param>
 /// <param name="Section">The section file, or <see langword="null"/> for an automatic overview.</param>
 public sealed record SectionOverviewRoute(string Collection, ContentPath Folder, string Title, RouteSection? Section)
-    : RouteResolution;
+    : RouteResolution
+{
+    /// <summary>
+    /// Gets the tag of the language of this overview (<see cref="Configuration.SiteLanguage.Tag"/>), or <see langword="null"/>
+    /// when the site has no language list. It is the language of the file, also for a fallback served by the core.
+    /// </summary>
+    public string? Language { get; init; }
+}

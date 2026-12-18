@@ -2,6 +2,7 @@
   Title: Example Site,
   BaseUrl: https://example.org,
   Language: en,
+  IsMultilingual: false,
   Collections: [
     {
       Name: pages,

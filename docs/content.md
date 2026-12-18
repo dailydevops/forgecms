@@ -134,6 +134,19 @@ The words `tags` and `categories` are not reserved: a page of yours at one of th
 
 The lists are read from the front matter of the item itself, not from a `cascade`. The default component of the overview is described in [Templates](templates.md#tags-and-categories).
 
+## Languages
+
+> Contract status: the rules below are the contract every route index follows (`IContentRouteIndex`, `SiteConfiguration`) and are tested against the in-memory index. Loading `site.languages` from `forgecms.yaml` and the flat-file implementation come with the follow-up work; until then the flat-file store serves every site as a single-language site.
+
+A site with a language list of at least two entries (`SiteConfiguration.Languages`, at most 20, each a tag such as `de` or `en-US`) serves one set of addresses per language. A list with one entry, or none, is a single-language site: nothing below applies and no file is looked at for a language.
+
+- **Which language a file has.** Two storage forms, both give the same address. A suffix: `about.de.md`, `index.de.md`, `_index.de.md` (the last dotted part of the name). A language folder directly above the collection folder: `de/pages/about.md`. A file without either belongs to the default language. A marker counts only when it equals a configured language, ignoring case (`about.en-us.md` is `en-US`). Two files that end up as the same page of the same language (for example `about.de.md` and `about.DE.md`) are a duplicate route and neither is served. A file with a suffix and a folder of the same language is fine; of different languages it is ignored with a warning (`ConflictingLanguage`).
+- **Addresses.** The default language has no prefix. Every other language uses its tag in lower case as the first segment: `/de/about`, the root is `/de/` (`/de` redirects), `pt-BR` uses `/pt-br/`. Permalinks and aliases are language-relative; the prefix is added automatically. Files of different languages never collide. Paging addresses, overviews and term pages carry the prefix too (`/de/posts/`, `/de/tags/<slug>/`).
+- **Everything is per language.** Overviews list the files of their language only, a section file (`_index.md`, `cascade`) applies to pages of its own language only, tags and categories exist per language. Page-local files of a folder page are served in every language that has a page in that folder (`/docs/guide/pic.png` and `/de/docs/guide/pic.png`); a file in a language folder belongs to that language only.
+- **The index never falls back.** A missing translation is not found at the prefixed address. Serving the default page there (`MissingTranslationMode.Fallback`) is the decision of the core, which asks `GetLanguageVersionsAsync` for the versions of a page, drafts flagged. A language switcher and `hreflang` list only versions that are not drafts.
+- **The prefix belongs to its language.** An address of the default language below the prefix of another language (a file `de.md`, a permalink `/de/x`, an alias `/de/alt`) is not served and is reported (`LanguagePrefixCollision`); the draft check reports such a permalink before saving. No collection folder may start with a language prefix (`SiteConfiguration` rejects it).
+- **Names that look like languages.** With a language list, a suffix or folder in the form of a language tag that names no configured language (`jquery.min.md`, `fr/pages/about.md`) is reported (`UnknownLanguage`); the suffix stays part of the name and the folder is not a collection folder.
+
 ## Front matter
 
 A Markdown file may start with a YAML block between two lines that contain only `---`. The first line of the file must be the opening `---`. A byte order mark is accepted. Without front matter the whole file is the body.
