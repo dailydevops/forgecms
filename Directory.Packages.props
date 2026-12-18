@@ -39,7 +39,7 @@
     <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="NetEvolve.Extensions.TUnit" Version="4.0.28" />
     <PackageVersion Include="TUnit" Version="1.95.1" />
-    <PackageVersion Include="Verify.TUnit" Version="33.9.3" />
+    <PackageVersion Include="Verify.TUnit" Version="33.9.4" />
   </ItemGroup>
   <ItemGroup Label="Milestone 2 - tests">
     <PackageVersion Include="Deque.AxeCore.Playwright" Version="4.14.0" />
