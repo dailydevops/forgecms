@@ -15,6 +15,9 @@ internal static class PageCacheKeys
     /// <summary>The tag of every page: changed configuration and assets clear everything.</summary>
     internal const string All = "forge:all";
 
+    /// <summary>The tag of every document: any content change clears the documents (feeds, sitemap).</summary>
+    internal const string Documents = "forge:documents";
+
     /// <summary>The tag of every term page and term overview: any content change clears them all at once.</summary>
     internal const string Terms = "forge:terms";
 
@@ -34,6 +37,8 @@ internal static class PageCacheKeys
         {
             ContentTarget { IsPreview: true } => null,
             ContentTarget c => $"content\0{c.Route.Path.Value}",
+            // Only the registered address: never a value of the request.
+            DocumentTarget d => $"document\0{d.Document.Address}",
             OverviewTarget o => $"overview\0{o.Route.Collection}\0{o.Route.Folder.Value}\0{o.Page}",
             TermTarget t => $"term\0{t.Route.Kind}\0{t.Route.Slug}\0{t.Page}",
             TermOverviewTarget t => $"termoverview\0{t.Route.Kind}",
@@ -55,6 +60,12 @@ internal static class PageCacheKeys
     /// </summary>
     internal static IReadOnlyList<string> TagsOf(RenderTarget target, SiteConfiguration site)
     {
+        // A document shows no menu: it depends on every content change (the documents tag) and on the configuration.
+        if (target is DocumentTarget)
+        {
+            return [All, Documents];
+        }
+
         var tags = new List<string> { All };
         tags.AddRange(site.Collections.Where(c => c.Listed != ListingPlaces.None).Select(c => Collection(c.Name)));
         switch (target)

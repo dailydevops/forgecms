@@ -68,6 +68,10 @@ internal sealed partial class ContentLinkChecker(
             return;
         }
 
+        await DocumentShadows
+            .ReportAsync(services.GetService<Documents.DocumentRegistry>(), index, sink, ct)
+            .ConfigureAwait(false);
+
         var pass = new Pass(
             new LinkResolver(index, services.GetService<IAssetStore>(), services.GetService<ReservedPathPolicy>())
         );

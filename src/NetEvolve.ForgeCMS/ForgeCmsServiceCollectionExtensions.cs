@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Audit;
 using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Consent;
 using NetEvolve.ForgeCMS.Diagnostics;
+using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.ExternalLinks;
 using NetEvolve.ForgeCMS.Feeds;
@@ -57,6 +58,7 @@ public static class ForgeCmsServiceCollectionExtensions
             .AddForgeTemplates()
             .AddForgeTheming()
             .AddForgeRouting()
+            .AddForgeDocuments()
             .AddForgeAssets()
             .AddForgeHttp()
             .AddForgePreview()
