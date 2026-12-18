@@ -3,6 +3,7 @@
   BaseUrl: https://example.org,
   Language: en,
   IsMultilingual: false,
+  ReviewRequired: false,
   Collections: [
     {
       Name: pages,

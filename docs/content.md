@@ -174,6 +174,7 @@ Welcome to the blog.
 | `permalink` | text | Moves the page to another address, see [Permalinks](#permalinks). | Ignored with a warning (`InvalidPermalink`). |
 | `aliases` | text or list of text | Old addresses of the page that answer `301` to its current address, see [Aliases](#aliases). | The value or the item is ignored with a warning (`InvalidAlias`). |
 | `publishAt` | date or date-time (ISO 8601) | The page becomes visible at that instant, see [Scheduled publishing](#scheduled-publishing). Only with `draft: false`, only from the page's own front matter. | The page stays hidden like a draft; a warning (`InvalidPublishAt`) names file and value. |
+| `status` | `review` | With `draft: true`: the page is in review, see [Review step](#review-step). Any other value is ordinary metadata. | With `draft: false` the page is published and a warning (`ReviewStatusContradiction`) names the file. |
 | `slot` | `PageLayout` or `PostLayout` | The layout slot of this page; overrides `defaultSlot`. | Another value: `PageLayout` is used and `UnknownSlot` is reported. |
 | `tags` | list of texts or one text | The tags of the page, see [Tags and categories](#tags-and-categories). | Ignored with a warning (`InvalidTerm`). |
 | `categories` | list of texts or one text | The categories of the page. | Ignored with a warning (`InvalidTerm`). |
@@ -224,6 +225,26 @@ Drafts are not listed in overviews, not exported ([Static export](static-export.
 - **Static export** is a snapshot: it contains what is due at the moment of the export.
 - **Who may schedule.** `publishAt` is one of the keys an actor without the right to edit all content cannot set: an Author cannot schedule, an Editor and an Admin can (see [Security](security.md#permissions-in-commands)).
 - **Audit.** A scheduled publication appears in the audit log as a change without a subject (see [Security](security.md#audit-log)).
+
+## Review step
+
+With `publishing: review: true` in [`forgecms.yaml`](site-configuration.md#publishing) an actor without the right to edit all content (an Author) cannot publish; an Editor or Admin approves. Without the switch (the default) nothing changes.
+
+- **State.** "In review" is `draft: true` plus `status: review`. Such an item is a draft in every respect: the public never sees it (no page, listing, term page, feed, sitemap or export).
+- **Four commands** (each with the path and the version the caller last saw; a stale version is a `ContentConflictException`; each checks its right in the handler and publishes `ContentChanged` with the subject, so the audit log names the actor):
+
+  | Command | Right | What it does |
+  | --- | --- | --- |
+  | `SubmitContentForReview` | `EditOwn`, own item | Sets `status: review` on an own draft that is not in review yet. |
+  | `WithdrawContentFromReview` | `EditOwn`, own item | Removes `status`; the item stays a draft. |
+  | `ApproveContent` | `Publish` | Publishes: `draft: false`, `status` removed. With `PublishAt` in the future it also writes `publishAt` (UTC, to the second), see [Scheduled publishing](#scheduled-publishing); a value that is not in the future publishes at once. |
+  | `RejectContent` | `EditAny` | Removes `status`; the item stays a draft. |
+
+- **A save cannot skip the review.** With the step on, `SaveContent` by an actor without `EditAny` is refused when the item sets `status` (any value), `draft: false` or `publishAt`, and when the stored item is in review (the Author can only withdraw it). An Editor or Admin publishes directly with a save, also their own items; a save by them keeps `status: review` of an item in review (also when the caller leaves it out); only approve or reject end the review.
+- **Step switched off.** Submit and withdraw are refused. Approve and reject still work on items that carry `status: review`, so items left in review can be finished.
+- **Invalid transitions** throw `InvalidReviewTransitionException` (fixed message, no request data): approve or reject of an item that is not in review; submit of an item that is already in review or not a draft; withdraw of an item that is not in review; submit or withdraw with the step off. A missing item is `ContentNotFoundException` for approve and reject; submit and withdraw answer `PermissionDeniedException` for an item that is missing or not the own one, without telling which.
+- **Hand-edited contradiction.** `status: review` with `draft: false` publishes the page; the flat-file index reports `ReviewStatusContradiction` with the file (no line).
+- The display of items in review in the admin is a separate work package.
 
 ## Permalinks
 
