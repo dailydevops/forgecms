@@ -478,4 +478,98 @@ public class FlatFileDiagnosticsTests
 
         public void NotifyIndexRebuilt() => throw new InvalidOperationException("sink failure");
     }
+
+    private static void RebuildAssets(FlatFileFixture fixture) =>
+        (
+            (NetEvolve.ForgeCMS.FlatFile.Assets.FlatFileAssetStore)fixture.Services.GetRequiredService<IAssetStore>()
+        ).Rebuild();
+
+    [Test]
+    [Arguments("{not json", "InvalidCompanion", "unreadable")]
+    [Arguments("{}", "InvalidCompanion", "noContentType")]
+    [Arguments("""{"contentType":"text/html"}""", "DisallowedMediaType", null)]
+    public async Task BrokenCompanion_YieldsOneEntryWithFileAndArguments_NotRepeatedByReadsAndRebuilds(
+        string json,
+        string code,
+        string? kind,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture(OneCollection);
+        fixture.Write("docs/ok.md", Doc);
+        fixture.Write("media/a.png", "x");
+        fixture.Write("media/a.png.meta.json", json);
+        var diagnostics = Diagnostics(fixture);
+
+        for (var i = 0; i < 3; i++)
+        {
+            _ = await fixture.Services.GetRequiredService<IAssetStore>().GetAsync(new AssetPath("media/a.png"), ct);
+            RebuildAssets(fixture);
+        }
+
+        var entries = diagnostics.GetEntries("media/a.png.meta.json");
+        _ = await Assert.That(entries.Count).IsEqualTo(1);
+        _ = await Assert.That(entries[0].Code).IsEqualTo(code);
+        _ = await Assert.That(entries[0].Arguments.Values["file"]).IsEqualTo("media/a.png.meta.json");
+        _ = await Assert.That(kind is null || entries[0].Arguments.Values["kind"] == kind).IsTrue();
+        _ = await Assert
+            .That(code != "DisallowedMediaType" || entries[0].Arguments.Values["mediaType"] == "text/html")
+            .IsTrue();
+        _ = await Assert.That(diagnostics.GetEntries().Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task BrokenCompanion_FixedOrDeleted_DisappearsAfterRebuild()
+    {
+        using var fixture = new FlatFileFixture(OneCollection);
+        fixture.Write("docs/ok.md", Doc);
+        fixture.Write("media/a.png", "x");
+        fixture.Write("media/a.png.meta.json", "{not json");
+        fixture.Write("media/b.png", "x");
+        fixture.Write("media/b.png.meta.json", """{"contentType":"text/html"}""");
+        var diagnostics = Diagnostics(fixture);
+        _ = await Assert.That(diagnostics.GetEntries().Count).IsEqualTo(2);
+
+        fixture.Write("media/a.png.meta.json", """{"contentType":"image/png"}""");
+        File.Delete(Path.Combine(fixture.Root, "media/b.png.meta.json"));
+        RebuildAssets(fixture);
+
+        _ = await Assert.That(diagnostics.GetEntries()).IsEmpty();
+    }
+
+    [Test]
+    public async Task BrokenCompanion_RemovedByTheStore_DisappearsAtOnce(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture(OneCollection);
+        fixture.Write("docs/ok.md", Doc);
+        fixture.Write("media/a.png", "x");
+        fixture.Write("media/a.png.meta.json", "{not json");
+        var diagnostics = Diagnostics(fixture);
+        var store = fixture.Services.GetRequiredService<IAssetStore>();
+        var info = (await store.GetAsync(new AssetPath("media/a.png"), ct))!.Info;
+        _ = await Assert.That(diagnostics.GetEntries().Count).IsEqualTo(1);
+
+        await store.DeleteAsync(new AssetPath("media/a.png"), info.Version, ct);
+
+        _ = await Assert.That(diagnostics.GetEntries()).IsEmpty();
+    }
+
+    [Test]
+    public async Task ManyBrokenCompanions_KeepTheTotalCap()
+    {
+        using var fixture = new FlatFileFixture(OneCollection);
+        fixture.Write("docs/ok.md", Doc);
+        for (var i = 0; i < 5100; i++)
+        {
+            fixture.Write($"media/p{i:D5}.png", "x");
+            fixture.Write($"media/p{i:D5}.png.meta.json", "{x");
+        }
+
+        var diagnostics = Diagnostics(fixture);
+
+        _ = await Assert.That(diagnostics.GetEntries().Count).IsEqualTo(5000);
+        _ = await Assert.That(diagnostics.DroppedCount).IsEqualTo(100);
+    }
 }
