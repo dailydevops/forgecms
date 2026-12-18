@@ -1,20 +1,19 @@
 namespace NetEvolve.ForgeCMS.ExternalLinks;
 
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 
 /// <summary>
-/// The optional background service of the external link check. It is always registered but inert: without
+/// The optional background service of the external link check. It is always registered but inert, and it is not an
+/// <c>IHostedService</c>: like the internal link pass it starts its own loop when the first links are handed over, and
+/// it ends when the container is disposed. Without
 /// <see cref="ExternalLinkCheckOptions.Enabled"/> it stores nothing, creates no HTTP client, resolves no name and
 /// opens no socket. When enabled it takes the external links of published content from the internal link pass, requests
 /// each distinct link once per run (see <see cref="LinkProbe"/>), keeps a bounded result cache in memory and reports the
 /// outcome as content diagnostics of its own owner, at most <see cref="MaxEntries"/> of them. A failure is logged
 /// without any detail of the foreign answer and never stops the site.
 /// </summary>
-internal sealed partial class ExternalLinkCheckService : BackgroundService, IExternalLinkSink
+internal sealed partial class ExternalLinkCheckService : IExternalLinkSink, IDisposable
 {
     internal const string Owner = "core.externallinks";
     internal const int MaxEntries = 1000;
@@ -28,8 +27,10 @@ internal sealed partial class ExternalLinkCheckService : BackgroundService, IExt
     private readonly Func<LinkTransport> _transportFactory;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Result> _cache = new(StringComparer.Ordinal);
-    private readonly TaskCompletionSource _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly CancellationTokenSource _stop = new();
     private ExternalLinkOccurrence[] _links = [];
+    private int _started;
+    private int _disposed;
 
     internal ExternalLinkCheckService(
         IContentDiagnosticsSink sink,
@@ -58,21 +59,44 @@ internal sealed partial class ExternalLinkCheckService : BackgroundService, IExt
             _links = [.. links.Take(MaxOccurrences)];
         }
 
-        _ = _first.TrySetResult();
+        if (StartLoop && Interlocked.CompareExchange(ref _started, 1, 0) == 0)
+        {
+            Completion = Task.Run(() => LoopAsync(_stop.Token));
+        }
+
         Publish();
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    /// <summary>Gets a value indicating whether the first handover starts the loop; tests that drive the runs themselves switch it off.</summary>
+    internal bool StartLoop { get; init; } = true;
+
+    /// <summary>Gets the task of the loop; <see langword="null"/> until it has been started, never started while the switch is off.</summary>
+    internal Task? Completion { get; private set; }
+
+    /// <summary>Ends the loop and waits for it.</summary>
+    internal async Task StopAsync()
+    {
+        await _stop.CancelAsync().ConfigureAwait(false);
+        if (Completion is { } loop)
+        {
+            await loop.ConfigureAwait(false);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            _stop.Cancel();
+            _stop.Dispose();
+        }
+    }
+
+    private async Task LoopAsync(CancellationToken stoppingToken)
     {
         stoppingToken.ThrowIfCancellationRequested();
-        if (!_settings.Enabled)
-        {
-            return;
-        }
-
         try
         {
-            await _first.Task.WaitAsync(stoppingToken).ConfigureAwait(false);
             // The client is only created here, after the switch is on and there is something to check.
             using var transport = _transportFactory();
             while (true)

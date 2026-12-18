@@ -1,7 +1,6 @@
 namespace NetEvolve.ForgeCMS.ExternalLinks;
 
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
@@ -23,7 +22,6 @@ internal static class ForgeCmsExternalLinksServiceCollectionExtensions
             sp.GetRequiredService<ILogger<ExternalLinkCheckService>>()
         ));
         _ = services.AddSingleton<IExternalLinkSink>(sp => sp.GetRequiredService<ExternalLinkCheckService>());
-        _ = services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<ExternalLinkCheckService>());
         return services;
     }
 }

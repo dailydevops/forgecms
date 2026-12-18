@@ -14,7 +14,8 @@ internal sealed class ServiceKit : IDisposable
     internal ServiceKit(
         Func<RecordedRequest, string?> respond,
         Action<ExternalLinkCheckOptions>? configure = null,
-        Func<string, IPAddress[]>? resolve = null
+        Func<string, IPAddress[]>? resolve = null,
+        bool startLoop = false
     )
     {
         _server = new LoopbackServer(respond);
@@ -25,7 +26,7 @@ internal sealed class ServiceKit : IDisposable
         {
             _ = Interlocked.Increment(ref _factoryCalls);
             return Transport;
-        });
+        }) { StartLoop = startLoop };
     }
 
     internal FakeTimeProvider Time { get; } = new();
@@ -53,5 +54,9 @@ internal sealed class ServiceKit : IDisposable
         await ProbeHarness.DriveAsync(() => Service.RunAsync(Transport, ct), Time, TimeSpan.FromSeconds(0.25), ct);
     }
 
-    public void Dispose() => _server.Dispose();
+    public void Dispose()
+    {
+        Service.Dispose();
+        _server.Dispose();
+    }
 }

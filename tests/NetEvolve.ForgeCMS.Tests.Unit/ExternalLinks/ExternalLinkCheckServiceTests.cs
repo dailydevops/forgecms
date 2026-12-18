@@ -34,10 +34,9 @@ public class ExternalLinkCheckServiceTests
         );
 
         service.Update([ServiceKit.Link("https://example.test/gone"), ServiceKit.Link("http://127.0.0.1/")]);
-        await service.StartAsync(ct);
         await Task.Delay(150, ct);
-        await service.StopAsync(ct);
 
+        _ = await Assert.That(service.Completion).IsNull();
         _ = await Assert.That(factoryCalls).IsEqualTo(0);
         _ = await Assert.That(resolved).IsEmpty();
         _ = await Assert.That(server.Connections).IsEqualTo(0);
@@ -45,7 +44,7 @@ public class ExternalLinkCheckServiceTests
     }
 
     [Test]
-    public async Task WithTheSwitchOff_TheRegisteredServiceStartsAndStopsWithoutAnEffect(CancellationToken ct)
+    public async Task WithTheSwitchOff_TheRealServiceHasNoEffect(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var sink = new RecordingSink();
@@ -57,8 +56,7 @@ public class ExternalLinkCheckServiceTests
         );
 
         service.Update([ServiceKit.Link("https://example.test/gone")]);
-        await service.StartAsync(ct);
-        await service.StopAsync(ct);
+        await Task.Delay(100, ct);
 
         _ = await Assert.That(sink.Calls).IsEqualTo(0);
     }
@@ -363,12 +361,11 @@ public class ExternalLinkCheckServiceTests
     }
 
     [Test]
-    public async Task TheRunningService_ChecksTheLinksItIsGiven_AndStopsWhenAsked(CancellationToken ct)
+    public async Task TheRunningService_ChecksTheLinksItIsGiven_AndStopsWhenDisposed(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        using var kit = new ServiceKit(_ => Status(404));
+        using var kit = new ServiceKit(_ => Status(404), startLoop: true);
 
-        await kit.Service.StartAsync(ct);
         kit.Service.Update([ServiceKit.Link("http://example.test/gone")]);
         var guard = DateTime.UtcNow.AddSeconds(20);
         while (kit.Sink.Entries.Count == 0 && DateTime.UtcNow < guard)
@@ -377,7 +374,7 @@ public class ExternalLinkCheckServiceTests
             await Task.Delay(10, ct);
         }
 
-        await kit.Service.StopAsync(ct);
+        await kit.Service.StopAsync();
 
         _ = await Assert.That(kit.FactoryCalls).IsEqualTo(1);
         _ = await Assert.That(kit.Sink.Entries.Single().Code).IsEqualTo(ContentDiagnosticCodes.BrokenExternalLink);
