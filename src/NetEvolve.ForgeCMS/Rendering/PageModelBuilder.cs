@@ -175,7 +175,13 @@ internal sealed partial class PageModelBuilder(
         var slot = ContentSlot(route, site.Collections.FirstOrDefault(c => c.Name == route.Collection), warnings);
         ForgeModel model =
             slot == typeof(PostLayout)
-                ? await PostAsync(item, body, site, ContentLanguage(target, site, target.Language), ct)
+                ? await PostAsync(
+                        item,
+                        body,
+                        site,
+                        site.IsMultilingual ? ContentLanguage(target, site, target.Language) : null,
+                        ct
+                    )
                     .ConfigureAwait(false)
                 : new PageModel(item.Title, body);
         return (item.Title, target.IsStart, Slot(slot, model));
