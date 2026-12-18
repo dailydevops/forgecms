@@ -1,19 +1,22 @@
 namespace NetEvolve.ForgeCMS.ExternalLinks;
 
+using System.Runtime.CompilerServices;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 
 /// <summary>
-/// The optional background service of the external link check. It is always registered but inert, and it is not an
-/// <c>IHostedService</c>: like the internal link pass it starts its own loop when the first links are handed over, and
-/// it ends when the container is disposed. Without
-/// <see cref="ExternalLinkCheckOptions.Enabled"/> it stores nothing, creates no HTTP client, resolves no name and
-/// opens no socket. When enabled it takes the external links of published content from the internal link pass, requests
-/// each distinct link once per run (see <see cref="LinkProbe"/>), keeps a bounded result cache in memory and reports the
-/// outcome as content diagnostics of its own owner, at most <see cref="MaxEntries"/> of them. A failure is logged
-/// without any detail of the foreign answer and never stops the site.
+/// The optional background service of the external link check. It is a regular hosted service registered by
+/// <c>AddForgeExternalLinks</c>: it starts with the host and stops with it, cancelling running requests and timers.
+/// Without <see cref="ExternalLinkCheckOptions.Enabled"/> it does nothing at all: it stores nothing, creates no HTTP
+/// client, resolves no name, opens no socket and wakes no timer. When enabled it waits for the first handover from the
+/// internal link pass, takes the external links of published content, requests each distinct link once per run (see
+/// <see cref="LinkProbe"/>), keeps a bounded result cache in memory and reports the outcome as content diagnostics of
+/// its own owner, at most <see cref="MaxEntries"/> of them. A handover before the start is kept for the first run, one
+/// after the stop is stored and ignored. A failure is logged without any detail of the foreign answer and never stops
+/// the site or the start.
 /// </summary>
-internal sealed partial class ExternalLinkCheckService : IExternalLinkSink, IDisposable
+internal sealed partial class ExternalLinkCheckService : BackgroundService, IExternalLinkSink
 {
     internal const string Owner = "core.externallinks";
     internal const int MaxEntries = 1000;
@@ -27,10 +30,10 @@ internal sealed partial class ExternalLinkCheckService : IExternalLinkSink, IDis
     private readonly Func<LinkTransport> _transportFactory;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Result> _cache = new(StringComparer.Ordinal);
-    private readonly CancellationTokenSource _stop = new();
+    private readonly SemaphoreSlim _handedOver = new(0);
     private ExternalLinkOccurrence[] _links = [];
     private int _started;
-    private int _disposed;
+    private int _signalled;
 
     internal ExternalLinkCheckService(
         IContentDiagnosticsSink sink,
@@ -59,61 +62,75 @@ internal sealed partial class ExternalLinkCheckService : IExternalLinkSink, IDis
             _links = [.. links.Take(MaxOccurrences)];
         }
 
-        if (StartLoop && Interlocked.CompareExchange(ref _started, 1, 0) == 0)
+        if (Interlocked.Exchange(ref _signalled, 1) == 0)
         {
-            Completion = Task.Run(() => LoopAsync(_stop.Token));
+            _ = _handedOver.Release();
         }
-
         Publish();
     }
-
-    /// <summary>Gets a value indicating whether the first handover starts the loop; tests that drive the runs themselves switch it off.</summary>
-    internal bool StartLoop { get; init; } = true;
 
     /// <summary>Gets the task of the loop; <see langword="null"/> until it has been started, never started while the switch is off.</summary>
     internal Task? Completion { get; private set; }
 
-    /// <summary>Ends the loop and waits for it.</summary>
-    internal async Task StopAsync()
+    /// <summary>Ends the loop and waits for it, without a deadline; the host uses the overload with its shutdown token.</summary>
+    internal ConfiguredTaskAwaitable StopAsync() => base.StopAsync(CancellationToken.None).ConfigureAwait(false);
+
+    /// <summary>Starts the loop once; disabled or already started, it returns at once. Never blocks and never fails.</summary>
+    public override async Task StartAsync(CancellationToken cancellationToken)
     {
-        await _stop.CancelAsync().ConfigureAwait(false);
-        if (Completion is { } loop)
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_settings.Enabled && Interlocked.Exchange(ref _started, 1) == 0)
         {
-            await loop.ConfigureAwait(false);
+            await base.StartAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
-    public void Dispose()
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        stoppingToken.ThrowIfCancellationRequested();
+        return Completion = GuardedAsync(stoppingToken);
+    }
+
+    private async Task GuardedAsync(CancellationToken stoppingToken)
+    {
+        stoppingToken.ThrowIfCancellationRequested();
+        try
         {
-            _stop.Cancel();
-            _stop.Dispose();
+            await _handedOver.WaitAsync(stoppingToken).ConfigureAwait(false);
+            await LoopAsync(stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            LogRunFailed(_logger);
         }
     }
 
     private async Task LoopAsync(CancellationToken stoppingToken)
     {
         stoppingToken.ThrowIfCancellationRequested();
-        try
-        {
-            // The client is only created here, after the switch is on and there is something to check.
-            using var transport = _transportFactory();
-            while (true)
-            {
-                try
-                {
-                    await RunAsync(transport, stoppingToken).ConfigureAwait(false);
-                }
-                catch (Exception) when (!stoppingToken.IsCancellationRequested)
-                {
-                    LogRunFailed(_logger);
-                }
 
-                await Task.Delay(_settings.Interval, _time, stoppingToken).ConfigureAwait(false);
+        // The client is only created here, after the switch is on and there is something to check.
+        using var transport = _transportFactory();
+        while (true)
+        {
+            try
+            {
+                await RunAsync(transport, stoppingToken).ConfigureAwait(false);
             }
+            catch (Exception) when (!stoppingToken.IsCancellationRequested)
+            {
+                LogRunFailed(_logger);
+            }
+
+            await Task.Delay(_settings.Interval, _time, stoppingToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+    }
+
+    public override void Dispose()
+    {
+        base.Dispose();
+        _handedOver.Dispose();
     }
 
     /// <summary>Runs one check over the links of the last pass and publishes the result.</summary>

@@ -45,7 +45,7 @@ Warnings that depend on rendering (`UnknownDirective`, `UnknownSlot`, `Directive
 
 ## The external link check
 
-An optional background service that requests the external `http` and `https` links of **published** content and reports the broken ones. **It is off by default.** Set `ForgeCmsOptions.ExternalLinkCheck.Enabled = true` to turn it on. The service is always registered but inert: while the switch is off no HTTP client is created, no host name is resolved, no socket is opened and nothing is reported. Links in drafts are never requested. Which addresses are requested cannot be changed by any option, see [Security](security.md#the-external-link-check).
+An optional background service that requests the external `http` and `https` links of **published** content and reports the broken ones. **It is off by default.** Set `ForgeCmsOptions.ExternalLinkCheck.Enabled = true` to turn it on. The service is always registered as a regular hosted service but inert: while the switch is off it does nothing at all, so no HTTP client is created, no host name is resolved, no socket is opened, no timer runs and nothing is reported. When on, it starts with the host without delaying or failing the start, waits for the first hand-over of links from the internal pass, and stops with the host: running requests and timers are cancelled. A hand-over before the start is checked at the start; one after the stop is ignored. The static export (`--export`) does not start hosted services, so no request is made there. Links in drafts are never requested. Which addresses are requested cannot be changed by any option, see [Security](security.md#the-external-link-check).
 
 ```csharp
 builder.Services.AddForgeCms(o =>

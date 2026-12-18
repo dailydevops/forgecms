@@ -26,7 +26,11 @@ internal sealed class ServiceKit : IDisposable
         {
             _ = Interlocked.Increment(ref _factoryCalls);
             return Transport;
-        }) { StartLoop = startLoop };
+        });
+        if (startLoop)
+        {
+            _ = Service.StartAsync(CancellationToken.None);
+        }
     }
 
     internal FakeTimeProvider Time { get; } = new();
