@@ -50,10 +50,11 @@ public class SearchQueryTests
 
         _ = await Assert.That(query.Equals((object)Create("A B", 2, 20))).IsTrue();
         _ = await Assert.That(query.GetHashCode()).IsEqualTo(Create("a  b", 2, 20).GetHashCode());
-        _ = await Assert.That(query.Equals((SearchQuery?)null)).IsFalse();
         _ = await Assert.That(query.Equals((object)"a b")).IsFalse();
         _ = await Assert.That(query).IsNotEqualTo(Create("a b", 2, 21));
         _ = await Assert.That(query).IsNotEqualTo(Create("b a", 2, 20));
+        _ = await Assert.That(Equals(query, null)).IsFalse();
+        _ = await Assert.That(Create("a").Equals(query)).IsFalse();
     }
 
     [Test]
