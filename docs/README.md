@@ -10,6 +10,7 @@ Documentation for Milestone 1. The quick start is in the [repository README](../
 | [Templates](templates.md) | Slots, replacing a template, themes, the default theme |
 | [Host API and options](host-api.md) | Registration, request pipeline, every option, draft preview, hot reload |
 | [Admin](admin.md) | What the admin does, authentication and policy |
+| [Audit log](audit.md) | The audit file store: mandatory directory, format, retention, failures, erasing a subject |
 | [Diagnostics](diagnostics.md) | Diagnostic codes, where to read them, the draft check |
 | [Documents](documents.md) | Addresses without layout (sitemap, feeds, `robots.txt`): rules, headers, cache, export |
 | [Static export](static-export.md) | Writing the published site as static files |

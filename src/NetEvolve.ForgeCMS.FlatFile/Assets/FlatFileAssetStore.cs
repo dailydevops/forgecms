@@ -11,6 +11,7 @@ using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.FlatFile.Content;
+using NetEvolve.ForgeCMS.FlatFile.Localization;
 using NetEvolve.ForgeCMS.FlatFile.Lookup;
 
 /// <summary>
@@ -296,7 +297,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
     internal IReadOnlyCollection<string> PageAssets => _pageAssets;
 
     /// <summary>
-    /// Scans the collection folders again for page-local assets (non-Markdown files directly beside an
+    /// Scans the collection folders and language folders again for page-local assets (non-Markdown files directly beside an
     /// <c>index.md</c>, as defined by the page lookup). Used by the file watcher (WP-112).
     /// </summary>
     internal void Rebuild()
@@ -304,36 +305,45 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         var found = new HashSet<string>(StringComparer.Ordinal);
         var diagnostics = new ConcurrentBag<ContentDiagnostic>();
         var configuration = _configuration.Current;
+        var languages = new FileLanguages(configuration);
         foreach (var collection in configuration.Collections)
         {
             try
             {
-                var folder = _guard.Resolve(collection.Folder);
-                if (!Directory.Exists(folder))
+                // A collection folder that is a link or escapes the root is reported as before; the scan alone skips it silently.
+                _ = _guard.Resolve(collection.Folder);
+                // The same scan as the route index: the collection folder and the language folders above it.
+                var scanned = new ConcurrentBag<ContentDiagnostic>();
+                var (pages, assets) = languages.Scan(_guard, configuration, collection, true, scanned);
+                foreach (var d in scanned.Where(d => !IsLanguageReport(d)))
                 {
-                    continue;
+                    diagnostics.Add(d);
                 }
 
-                var files = new List<string>();
-                var assets = new List<string>();
-                ContentIndex.Walk(
-                    new DirectoryInfo(folder),
-                    collection.Folder,
-                    configuration,
-                    collection,
-                    files,
-                    assets,
-                    diagnostics
-                );
                 var prefix = collection.Folder + "/";
-                var lookup = files
-                    .Select(f => new LookupFile(f[prefix.Length..], new Dictionary<string, object?>()))
-                    .Concat(assets.Select(a => new LookupFile(a[prefix.Length..])));
-                foreach (var entry in ContentIndexBuilder.Build(collection, lookup).Entries)
+                foreach (var language in languages.Active ? languages.Languages.Cast<SiteLanguage?>() : [null])
                 {
-                    if (entry.Kind == LookupEntryKind.PageAsset && !AssetNames.IsForbidden(entry.Path.Value))
+                    // A language folder's file wins silently over the shared file of the same name.
+                    var specific = assets.Where(a => a.InLanguageFolder && a.Language == language).ToList();
+                    var specificNeutral = specific.Select(a => a.Neutral).ToHashSet(StringComparer.Ordinal);
+                    var chosen = specific
+                        .Concat(assets.Where(a => !a.InLanguageFolder && !specificNeutral.Contains(a.Neutral)))
+                        .ToList();
+                    var real = chosen.ToDictionary(a => a.Neutral, a => a.Real, StringComparer.Ordinal);
+                    var lookup = pages
+                        .Where(p => p.Language == language)
+                        .Select(p => new LookupFile(p.Neutral[prefix.Length..], new Dictionary<string, object?>()))
+                        .Concat(chosen.Select(a => new LookupFile(a.Neutral[prefix.Length..])));
+                    foreach (var entry in ContentIndexBuilder.Build(collection, lookup).Entries)
                     {
-                        _ = found.Add(entry.Path.Value);
+                        if (
+                            entry.Kind == LookupEntryKind.PageAsset
+                            && real.TryGetValue(entry.Path.Value, out var path)
+                            && !AssetNames.IsForbidden(path)
+                        )
+                        {
+                            _ = found.Add(path);
+                        }
                     }
                 }
             }
@@ -362,6 +372,13 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         ContentDiagnosticReporter.Rebuilt(_sink, _logger);
         _pageAssets = found;
     }
+
+    // Language problems of the layout belong to the content owner; the asset owner keeps the file problems.
+    private static bool IsLanguageReport(ContentDiagnostic d) =>
+        d.Code
+            is ContentDiagnosticCodes.UnknownLanguage
+                or ContentDiagnosticCodes.ConflictingLanguage
+                or ContentDiagnostic.DuplicateRoute;
 
     private void ReadMediaCompanions(ConcurrentBag<ContentDiagnostic> found)
     {
