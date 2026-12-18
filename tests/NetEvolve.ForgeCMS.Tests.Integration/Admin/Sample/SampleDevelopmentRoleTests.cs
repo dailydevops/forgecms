@@ -25,6 +25,7 @@ public class SampleDevelopmentRoleTests
         CancellationToken ct
     )
     {
+        ct.ThrowIfCancellationRequested();
         await using var factory = new RoleFactory(role);
         using var client = factory.CreateClient();
         using var response = await client.GetAsync(new Uri(path, UriKind.Relative), ct);
