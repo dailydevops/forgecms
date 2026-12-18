@@ -36,8 +36,9 @@ public class FlatFileAssetStoreLanguageTests
     private static FlatFileAssetStore StoreOf(FlatFileFixture f) =>
         (FlatFileAssetStore)f.Services.GetRequiredService<IAssetStore>();
 
-    private static async Task<string> ReadAsync(IAssetStore store, string path, CancellationToken ct)
+    private static async Task<string> ReadAsync(FlatFileAssetStore store, string path, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var handle = await store.GetAsync(new AssetPath(path), ct);
         using var stream = await handle!.OpenReadAsync(ct);
         using var reader = new StreamReader(stream, Encoding.UTF8);
@@ -140,9 +141,9 @@ public class FlatFileAssetStoreLanguageTests
         var outside = Directory.CreateTempSubdirectory("forgecms-outside-").FullName;
         try
         {
-            Directory.CreateDirectory(Path.Combine(outside, "pages", "docs", "guide"));
-            File.WriteAllText(Path.Combine(outside, "pages", "docs", "guide", "index.md"), Doc("Out"));
-            File.WriteAllText(Path.Combine(outside, "pages", "docs", "guide", "secret.png"), "secret");
+            var guide = Directory.CreateDirectory(Path.Combine(outside, "pages", "docs", "guide")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(guide, "index.md"), Doc("Out"), ct);
+            await File.WriteAllTextAsync(Path.Combine(guide, "secret.png"), "secret", ct);
             if (!FlatFileFixture.TryLink(Path.Combine(fixture.Root, "de"), outside, true))
             {
                 return;
