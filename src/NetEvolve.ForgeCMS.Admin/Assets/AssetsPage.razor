@@ -60,15 +60,15 @@ else
                     @if (_canReplace || _canDelete)
                     {
                         <td>
-                            @if (_canReplace)
-                            {
-                                <label for="@id">@L["Replace", item.Path.Value]</label>
-                                <InputFile id="@id" OnChange="e => OnReplace(item, e)" accept=".png,.jpg,.jpeg,.gif,.webp,.avif,.pdf" />
-                            }
-                            @if (_canDelete)
-                            {
-                                <button type="button" @onclick="() => OpenDeleteAsync(item)">@L["Delete", item.Path.Value]</button>
-                            }
+                        @if (_canReplace)
+                        {
+                            <label for="@id">@L["Replace", item.Path.Value]</label>
+                            <InputFile id="@id" OnChange="e => OnReplace(item, e)" accept=".png,.jpg,.jpeg,.gif,.webp,.avif,.pdf" />
+                        }
+                        @if (_canDelete)
+                        {
+                            <button type="button" @onclick="() => OpenDeleteAsync(item)">@L["Delete", item.Path.Value]</button>
+                        }
                         </td>
                     }
                 </tr>
