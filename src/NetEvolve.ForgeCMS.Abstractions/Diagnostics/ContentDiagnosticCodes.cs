@@ -77,4 +77,10 @@ public static class ContentDiagnosticCodes
 
     /// <summary>An external link is never requested because the rules do not allow it (for example an IP address as host or a non-public address); the reason is a fixed text.</summary>
     public const string BlockedExternalLink = "BlockedExternalLink";
+
+    /// <summary>A companion file (<c>.meta.json</c>) of an asset is too large, not valid JSON, or has no <c>contentType</c> string; it is ignored.</summary>
+    public const string InvalidCompanion = "InvalidCompanion";
+
+    /// <summary>A companion file names a media type that is not on the allow-list; it is ignored.</summary>
+    public const string DisallowedMediaType = "DisallowedMediaType";
 }

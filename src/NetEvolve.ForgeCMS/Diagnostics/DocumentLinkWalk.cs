@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Diagnostics;
 
+using System.Globalization;
 using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
@@ -110,6 +111,22 @@ internal static class DocumentLinkWalk
             null,
             null,
             $"{what} target '{shown}' {reason}{position}."
-        );
+        )
+        {
+            Arguments =
+                link.Line >= 0
+                    ? ContentDiagnosticArguments.Of(
+                        ("kind", link.IsImage ? "image" : "link"),
+                        (
+                            "reason",
+                            target.Kind == LinkTargetKind.Invalid ? "invalidTarget"
+                            : asset ? "noAsset"
+                            : "noPage"
+                        ),
+                        ("target", shown),
+                        ("line", (link.Line + 1).ToString(CultureInfo.InvariantCulture))
+                    )
+                    : ContentDiagnosticArguments.Empty,
+        };
     }
 }

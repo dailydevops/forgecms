@@ -1,0 +1,68 @@
+namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
+
+using Microsoft.AspNetCore.Components;
+
+/// <summary>Collects the contributions of one plugin. Every method returns the builder, for chaining.</summary>
+public interface IForgePluginBuilder
+{
+    /// <summary>Gets the name of the plugin that is being configured.</summary>
+    string PluginName { get; }
+
+    /// <summary>Registers a Markdown directive and the component that renders it by default.</summary>
+    /// <typeparam name="TSlot">The directive slot class, deriving from <c>ForgeDirective&lt;TModel&gt;</c>, declared in the plugin's assembly.</typeparam>
+    /// <typeparam name="TComponent">The default component; it inherits the slot.</typeparam>
+    /// <param name="name">The directive name: letters, digits and <c>-</c>.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentException">The name is invalid, the name is used twice by this plugin, or <typeparamref name="TSlot"/> is no directive slot of the plugin.</exception>
+    IForgePluginBuilder AddDirective<TSlot, TComponent>(string name)
+        where TSlot : ComponentBase
+        where TComponent : TSlot;
+
+    /// <summary>
+    /// Supplies the default component of a slot. Allowed for slots declared in the plugin's own assembly and for slots marked
+    /// <see cref="Templates.OptionalSlotAttribute"/>; not for a required slot of the theme contract (the host uses <c>ReplaceTemplate</c> for that).
+    /// </summary>
+    /// <typeparam name="TSlot">The slot type.</typeparam>
+    /// <typeparam name="TComponent">The component; it inherits the slot.</typeparam>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentException">The slot is no slot, is neither own nor optional, or this plugin already fills it.</exception>
+    IForgePluginBuilder UseTemplate<TSlot, TComponent>()
+        where TSlot : ComponentBase
+        where TComponent : TSlot;
+
+    /// <summary>
+    /// Adds a component to the <c>&lt;head&gt;</c> of every page whose theme renders <see cref="HeadContributions"/>. All contributions render,
+    /// ordered by plugin name, then registration order. Each renders on its own; one that fails is left out with a warning.
+    /// </summary>
+    /// <typeparam name="TComponent">The component.</typeparam>
+    /// <returns>The builder.</returns>
+    IForgePluginBuilder AddHeadContribution<TComponent>()
+        where TComponent : HeadContribution;
+
+    /// <summary>
+    /// Adds a source to the Content Security Policy. The policy only grows by an exact <c>https</c> origin in one of the
+    /// directives of <see cref="ForgeContentSecurityPolicyDirective"/>; keywords, wildcards, schemes, paths, IP addresses and other directives are not expressible.
+    /// </summary>
+    /// <param name="directive">The directive to extend.</param>
+    /// <param name="source">An origin such as <c>https://giscus.app</c>, optionally with a port. Internationalized host names are given in punycode.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentException">The source is not an exact https origin.</exception>
+    IForgePluginBuilder AddContentSecurityPolicySource(ForgeContentSecurityPolicyDirective directive, string source);
+
+    /// <summary>
+    /// Makes the routable components (<c>@page</c>) of the assembly of <typeparamref name="TMarker"/> pages of the admin, when the admin is installed.
+    /// Every route of the assembly must start with the segments <c>/plugins/{name}</c>. The pages fall under the admin policy; nothing here lowers that.
+    /// </summary>
+    /// <typeparam name="TMarker">Any type of the plugin assembly.</typeparam>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentException">A route of the assembly is not below <c>/plugins/{name}</c>.</exception>
+    IForgePluginBuilder AddAdminPages<TMarker>();
+
+    /// <summary>Adds an entry to the admin navigation, when the admin is installed.</summary>
+    /// <param name="title">The visible text, 1 to 64 characters, no control characters; always encoded when rendered.</param>
+    /// <param name="path">An address below <c>/plugins/{name}</c>: lowercase letters, digits, <c>-</c>, <c>_</c> and <c>/</c>, at most 128 characters.</param>
+    /// <param name="order">The sort key; built-in entries come first.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentException">The title or the path breaks the rules above.</exception>
+    IForgePluginBuilder AddAdminNavigationItem(string title, string path, int order = 1000);
+}

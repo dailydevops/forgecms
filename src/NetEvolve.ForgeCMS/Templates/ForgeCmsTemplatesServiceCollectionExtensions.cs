@@ -3,8 +3,10 @@ namespace NetEvolve.ForgeCMS.Templates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Plugins;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Markdown.Directives;
+using NetEvolve.ForgeCMS.Plugins;
 
 internal static class ForgeCmsTemplatesServiceCollectionExtensions
 {
@@ -14,7 +16,10 @@ internal static class ForgeCmsTemplatesServiceCollectionExtensions
         services.TryAddSingleton<IValidateOptions<ForgeTemplateOptions>, MissingSlotsValidator>();
         services.TryAddSingleton(sp =>
         {
-            var registry = Build(sp.GetRequiredService<IOptions<ForgeTemplateOptions>>().Value);
+            var registry = Build(
+                sp.GetRequiredService<IOptions<ForgeTemplateOptions>>().Value,
+                sp.GetServices<ForgePluginRegistration>()
+            );
             registry.Freeze();
             return registry;
         });
@@ -23,9 +28,26 @@ internal static class ForgeCmsTemplatesServiceCollectionExtensions
         return services;
     }
 
-    internal static ForgeTemplateRegistry Build(ForgeTemplateOptions options)
+    /// <summary>Applies the layers in order: core defaults, theme, plugins by name, host. The later layer wins.</summary>
+    internal static ForgeTemplateRegistry Build(
+        ForgeTemplateOptions options,
+        IEnumerable<ForgePluginRegistration>? plugins = null
+    )
     {
         var registry = new ForgeTemplateRegistry();
+        foreach (var registration in options.CoreDefaults.Concat(options.ThemeRegistrations))
+        {
+            registration(registry);
+        }
+
+        foreach (var plugin in ForgePluginSet.Ordered(plugins ?? []))
+        {
+            foreach (var template in plugin.Templates)
+            {
+                registry.Use(template.Slot, template.Component);
+            }
+        }
+
         foreach (var registration in options.Registrations)
         {
             registration(registry);
@@ -34,12 +56,14 @@ internal static class ForgeCmsTemplatesServiceCollectionExtensions
         return registry;
     }
 
-    private sealed class MissingSlotsValidator(IOptions<DirectiveOptions> directives)
-        : IValidateOptions<ForgeTemplateOptions>
+    private sealed class MissingSlotsValidator(
+        IOptions<DirectiveOptions> directives,
+        IEnumerable<ForgePluginRegistration> plugins
+    ) : IValidateOptions<ForgeTemplateOptions>
     {
         public ValidateOptionsResult Validate(string? name, ForgeTemplateOptions options)
         {
-            var registry = Build(options);
+            var registry = Build(options, plugins);
             var failures = new List<string>();
             var missing = registry.MissingSlots();
             if (missing.Count > 0)

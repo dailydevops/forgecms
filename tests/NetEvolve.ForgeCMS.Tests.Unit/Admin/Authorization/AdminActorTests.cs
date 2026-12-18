@@ -34,14 +34,22 @@ public class AdminActorTests
             .AddForgeCms();
         if (full)
         {
-            _ = context.Services.AddForgeCmsAdmin(o => o.RequirePolicy(p => p.RequireClaim("role", "cms-admin")));
+            _ = context.Services.AddForgeCmsAdmin(o =>
+            {
+                o.RequirePolicy(p => p.RequireClaim("role", "cms-admin"));
+                o.MapRoles("role", "cms-admin", NetEvolve.ForgeCMS.Admin.Roles.AdminRole.Admin);
+            });
         }
         else
         {
             _ = context
                 .Services.AddLocalization()
                 .AddOptions<ForgeCmsAdminOptions>()
-                .Configure(o => o.RequirePolicy(p => p.RequireClaim("role", "cms-admin")));
+                .Configure(o =>
+                {
+                    o.RequirePolicy(p => p.RequireClaim("role", "cms-admin"));
+                    o.MapRoles("role", "cms-admin", NetEvolve.ForgeCMS.Admin.Roles.AdminRole.Admin);
+                });
             _ = context
                 .Services.AddSingleton<ICmsAuthorizer, AdminAuthorizer>()
                 .AddScoped<ICurrentActorService, AdminActorService>();

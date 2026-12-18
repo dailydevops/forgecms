@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Templates;
 
 using Microsoft.AspNetCore.Components;
+using NetEvolve.ForgeCMS.Abstractions.Plugins;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>Maps slot types to component types. The last registration wins; after <see cref="Freeze"/> it is read-only.</summary>
@@ -10,7 +11,13 @@ public sealed class ForgeTemplateRegistry : IForgeTemplateRegistry, IForgeTempla
     [
         .. typeof(IForgeTemplateRegistry)
             .Assembly.GetExportedTypes()
-            .Where(t => t is { IsAbstract: true, IsGenericType: false } && IsSlot(t) && !IsOptional(t)),
+            .Where(t =>
+                t is { IsAbstract: true, IsGenericType: false }
+                && IsSlot(t)
+                && !IsOptional(t)
+                // A head contribution is something a plugin adds, not a slot a theme must fill.
+                && !typeof(HeadContribution).IsAssignableFrom(t)
+            ),
     ];
 
     private readonly Dictionary<Type, Type> _map = [];
@@ -36,13 +43,19 @@ public sealed class ForgeTemplateRegistry : IForgeTemplateRegistry, IForgeTempla
         where TSlot : ComponentBase
         where TComponent : TSlot
     {
+        Use(typeof(TSlot), typeof(TComponent));
+        return this;
+    }
+
+    // The plugin layer knows the types only at run time; the plugin builder has checked the inheritance already.
+    internal void Use(Type slot, Type component)
+    {
         if (_frozen)
         {
             throw new InvalidOperationException("The template registry is frozen after startup.");
         }
 
-        _map[typeof(TSlot)] = typeof(TComponent);
-        return this;
+        _map[slot] = component;
     }
 
     /// <summary>Makes the registry read-only.</summary>

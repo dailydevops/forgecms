@@ -1,0 +1,166 @@
+namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
+
+using Microsoft.AspNetCore.Components;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
+
+internal sealed class ForgePluginBuilder(ForgePluginRegistration registration) : IForgePluginBuilder
+{
+    public string PluginName => registration.Name;
+
+    public IForgePluginBuilder AddDirective<TSlot, TComponent>(string name)
+        where TSlot : ComponentBase
+        where TComponent : TSlot
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!ForgePluginRules.IsValidDirectiveName(name))
+        {
+            throw new ArgumentException("A directive name has letters, digits and '-'.", nameof(name));
+        }
+
+        if (!DerivesFromGeneric(typeof(TSlot), typeof(ForgeDirective<>)))
+        {
+            throw new ArgumentException($"{typeof(TSlot).Name} is not a ForgeDirective<TModel> slot.", nameof(name));
+        }
+
+        if (registration.DirectiveList.Exists(d => d.Name == name))
+        {
+            throw new ArgumentException(
+                $"The plugin '{PluginName}' registers the directive '{name}' twice.",
+                nameof(name)
+            );
+        }
+
+        _ = UseTemplate<TSlot, TComponent>();
+        registration.DirectiveList.Add(new ForgePluginDirective(name, typeof(TSlot)));
+        return this;
+    }
+
+    public IForgePluginBuilder UseTemplate<TSlot, TComponent>()
+        where TSlot : ComponentBase
+        where TComponent : TSlot
+    {
+        var slot = typeof(TSlot);
+        if (!DerivesFromGeneric(slot, typeof(ForgeTemplate<>)))
+        {
+            throw new ArgumentException($"{slot.Name} is not a slot (it does not derive from ForgeTemplate<TModel>).");
+        }
+
+        if (typeof(TComponent).IsAbstract)
+        {
+            throw new ArgumentException($"{typeof(TComponent).Name} is abstract and cannot render a slot.");
+        }
+
+        // A required slot of the theme contract (or of any other assembly) is not the plugin's to fill.
+        if (
+            !slot.IsDefined(typeof(OptionalSlotAttribute), inherit: false)
+            && slot.Assembly != registration.PluginType.Assembly
+        )
+        {
+            throw new ArgumentException(
+                $"The plugin '{PluginName}' may fill only slots of its own assembly or optional slots, not {slot.Name}."
+            );
+        }
+
+        if (registration.TemplateList.Exists(t => t.Slot == slot))
+        {
+            throw new ArgumentException($"The plugin '{PluginName}' fills the slot {slot.Name} twice.");
+        }
+
+        registration.TemplateList.Add(new ForgePluginTemplate(slot, typeof(TComponent)));
+        return this;
+    }
+
+    public IForgePluginBuilder AddHeadContribution<TComponent>()
+        where TComponent : HeadContribution
+    {
+        if (typeof(TComponent).IsAbstract)
+        {
+            throw new ArgumentException($"{typeof(TComponent).Name} is abstract.");
+        }
+
+        if (!registration.HeadList.Contains(typeof(TComponent)))
+        {
+            registration.HeadList.Add(typeof(TComponent));
+        }
+
+        return this;
+    }
+
+    public IForgePluginBuilder AddContentSecurityPolicySource(
+        ForgeContentSecurityPolicyDirective directive,
+        string source
+    )
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (!Enum.IsDefined(directive))
+        {
+            throw new ArgumentOutOfRangeException(nameof(directive));
+        }
+
+        var origin = ForgePluginRules.NormalizeOrigin(source)
+            ?? throw new ArgumentException(
+                "The source is not an exact https origin (https://host or https://host:port).",
+                nameof(source)
+            );
+        var entry = new ForgePluginContentSecurityPolicySource(directive, origin);
+        if (!registration.CspList.Contains(entry))
+        {
+            registration.CspList.Add(entry);
+        }
+
+        return this;
+    }
+
+    public IForgePluginBuilder AddAdminPages<TMarker>()
+    {
+        var assembly = typeof(TMarker).Assembly;
+        var outside = ForgePluginRules.RoutesOutsidePrefix(assembly, PluginName);
+        if (outside.Count > 0)
+        {
+            throw new ArgumentException(
+                $"Every admin route of a plugin must start with '/plugins/{PluginName}'; found: {string.Join(", ", outside.Take(5))}."
+            );
+        }
+
+        if (!registration.AssemblyList.Contains(assembly))
+        {
+            registration.AssemblyList.Add(assembly);
+        }
+
+        return this;
+    }
+
+    public IForgePluginBuilder AddAdminNavigationItem(string title, string path, int order = 1000)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(path);
+        if (!ForgePluginRules.IsValidNavigationTitle(title))
+        {
+            throw new ArgumentException("A title has 1 to 64 characters and no control characters.", nameof(title));
+        }
+
+        if (!ForgePluginRules.IsValidNavigationPath(PluginName, path))
+        {
+            throw new ArgumentException(
+                $"A path is below '/plugins/{PluginName}' and uses lowercase letters, digits, '-', '_' and '/' (at most 128 characters).",
+                nameof(path)
+            );
+        }
+
+        registration.NavigationList.Add(new ForgeAdminNavigationItem(title, path, order));
+        return this;
+    }
+
+    private static bool DerivesFromGeneric(Type type, Type definition)
+    {
+        for (var b = type.BaseType; b is not null; b = b.BaseType)
+        {
+            if (b.IsGenericType && b.GetGenericTypeDefinition() == definition)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

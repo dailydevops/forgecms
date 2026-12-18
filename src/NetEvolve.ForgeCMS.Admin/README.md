@@ -6,7 +6,7 @@ The administration UI of ForgeCMS, an interactive Blazor Server application moun
 - A draft check runs before saving: an invalid or colliding permalink blocks the save, broken links and asset references are warnings.
 - A diagnostics screen lists the content problems with the code, file and position.
 - There is no asset upload screen.
-- English and German, chosen from the browser's `Accept-Language` header; `ForgeCmsAdminOptions.SupportedCultures` (default `en`, `de`) lets a host add languages shipped as satellite assemblies. Messages the core produces (diagnostics, draft check) stay English for now.
+- English and German, chosen from the browser's `Accept-Language` header; `ForgeCmsAdminOptions.SupportedCultures` (default `en`, `de`) lets a host add languages shipped as satellite assemblies. Diagnostics and draft-check messages are built in the page language from the code and the named arguments of each entry; an unknown code, kind or missing value shows the English message.
 - It also lets the signed-in admin preview drafts on the public site.
 
 ## Authentication is yours
@@ -24,8 +24,14 @@ builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>
 builder.Services.AddAuthentication("Cookies").AddCookie();
 builder.Services.AddAuthorization();
 builder.Services.AddForgeCmsAdmin(o =>
-    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin"))
-);
+{
+    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin", "cms-editor", "cms-author"));
+    o.MapRoles("role", "cms-admin", AdminRole.Admin);
+    o.MapRoles("role", "cms-editor", AdminRole.Editor);
+    o.MapRoles("role", "cms-author", AdminRole.Author);
+});
+
+The policy lets users in; `MapRoles` decides what they may do (Author, Editor, Admin), see the admin documentation.
 
 var app = builder.Build();
 

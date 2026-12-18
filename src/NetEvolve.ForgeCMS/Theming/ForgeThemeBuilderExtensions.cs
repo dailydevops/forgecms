@@ -9,7 +9,7 @@ using NetEvolve.ForgeCMS.Templates;
 public static class ForgeThemeBuilderExtensions
 {
     /// <summary>
-    /// Registers <typeparamref name="TTheme"/>: its slots apply before every <c>ReplaceTemplate</c> call, so replacements win
+    /// Registers <typeparamref name="TTheme"/>: its slots apply before the plugins and before every <c>ReplaceTemplate</c> call, so both win
     /// regardless of call order. Exactly one theme must be registered.
     /// </summary>
     /// <typeparam name="TTheme">The theme type.</typeparam>
@@ -22,8 +22,8 @@ public static class ForgeThemeBuilderExtensions
 
         var theme = new TTheme();
         _ = builder.Services.Configure<ForgeThemeOptions>(o => o.Themes.Add(theme));
-        // Insert first: later ReplaceTemplate registrations then override the theme's slots.
-        _ = builder.Services.Configure<ForgeTemplateOptions>(o => o.Registrations.Insert(0, theme.Configure));
+        // Its own layer: plugins and the host apply after it, whatever the order of the calls.
+        _ = builder.Services.Configure<ForgeTemplateOptions>(o => o.ThemeRegistrations.Add(theme.Configure));
         return builder;
     }
 }
