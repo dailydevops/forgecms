@@ -10,6 +10,7 @@ using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
 public class ContentLinkCheckerTests
@@ -247,7 +248,7 @@ public class ContentLinkCheckerTests
         var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var services = new ServiceCollection();
         _ = services.AddLogging(b => b.AddProvider(new ListLogger(logs)));
-        _ = services.AddForgeCms();
+        _ = services.AddForgeCms().UseTempAuditDirectory();
         _ = services.AddSingleton<IContentStore>(failing);
         _ = services.AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
             new NetEvolve.ForgeCMS.Tests.Contracts.Routing.InMemoryContentRouteIndex([], [])

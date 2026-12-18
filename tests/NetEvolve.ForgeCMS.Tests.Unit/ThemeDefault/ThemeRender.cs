@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using NetEvolve.ForgeCMS.Theme.Standard;
 using NetEvolve.ForgeCMS.Theming;
 
@@ -19,7 +20,7 @@ internal static class ThemeRender
     )
     {
         var services = new ServiceCollection().AddLogging();
-        _ = services.AddForgeCms().AddForgeCmsTheme<DefaultTheme>();
+        _ = services.AddForgeCms().UseTempAuditDirectory().AddForgeCmsTheme<DefaultTheme>();
         configure?.Invoke(services);
         using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
@@ -36,7 +37,7 @@ internal static class ThemeRender
         where TComponent : IComponent
     {
         var services = new ServiceCollection().AddLogging();
-        _ = services.AddForgeCms().AddForgeCmsTheme<DefaultTheme>();
+        _ = services.AddForgeCms().UseTempAuditDirectory().AddForgeCmsTheme<DefaultTheme>();
         using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>

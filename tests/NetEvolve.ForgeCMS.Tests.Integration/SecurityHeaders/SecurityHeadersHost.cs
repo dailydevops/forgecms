@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.SecurityHeaders;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
 using NetEvolve.ForgeCMS.Theming;
@@ -39,7 +40,7 @@ internal sealed class SecurityHeadersHost : IAsyncDisposable
         _ = builder.Logging.ClearProviders();
         _ = builder.Logging.AddProvider(logs).SetMinimumLevel(LogLevel.Trace);
         _ = builder.Host.UseDefaultServiceProvider(o => o.ValidateOnBuild = o.ValidateScopes = false);
-        _ = builder.Services.AddForgeCms().AddForgeCmsTheme<TestTheme>();
+        _ = builder.Services.AddForgeCms().UseTempAuditDirectory().AddForgeCmsTheme<TestTheme>();
         if (options is not null)
         {
             _ = builder.Services.Configure(options);

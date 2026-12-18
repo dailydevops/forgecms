@@ -9,6 +9,7 @@ using NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.Tests.Contracts.Storage;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 
 public class ProtectedDirectoryProviderTests
 {
@@ -42,7 +43,7 @@ public class ProtectedDirectoryProviderTests
 
         for (var i = 0; i < registrations; i++)
         {
-            _ = services.AddForgeCms().AddFlatFileStore(configure);
+            _ = services.AddForgeCms().UseTempAuditDirectory().AddFlatFileStore(configure);
         }
 
         return services.BuildServiceProvider();
@@ -142,7 +143,7 @@ public class ProtectedDirectoryProviderTests
         var services = new ServiceCollection();
         _ = services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         _ = services.AddLogging();
-        _ = services.AddForgeCms().AddFlatFileStore(o => o.ContentRoot = fixture.Root);
+        _ = services.AddForgeCms().UseTempAuditDirectory().AddFlatFileStore(o => o.ContentRoot = fixture.Root);
         _ = services.AddSingleton<IProtectedDirectoryProvider, InMemoryProtectedDirectoryProvider>();
         using var provider = services.BuildServiceProvider();
 

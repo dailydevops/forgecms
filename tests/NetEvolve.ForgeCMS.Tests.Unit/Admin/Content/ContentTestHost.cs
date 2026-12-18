@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
 using NetEvolve.ForgeCMS.Tests.Contracts.Authorization;
 using NetEvolve.ForgeCMS.Tests.Contracts.Content;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 
 internal sealed class ContentTestHost : IDisposable
 {
@@ -23,7 +24,7 @@ internal sealed class ContentTestHost : IDisposable
             .AddSingleton<IContentStore>(Store)
             .AddSingleton<ISiteConfigurationProvider, FakeSiteConfigurationProvider>()
             .AddSingleton<IMarkdownRenderer, EchoMarkdownRenderer>();
-        _ = Context.Services.AddForgeCms();
+        _ = Context.Services.AddForgeCms().UseTempAuditDirectory();
     }
 
     public BunitContext Context { get; } = new();
