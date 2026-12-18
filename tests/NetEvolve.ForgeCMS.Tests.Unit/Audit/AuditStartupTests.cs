@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.Audit;
+using NetEvolve.ForgeCMS.Export;
 
 /// <summary>The audit directory is mandatory and must not lie in a place the site serves or writes to.</summary>
 public sealed class AuditStartupTests : IDisposable
@@ -45,9 +46,7 @@ public sealed class AuditStartupTests : IDisposable
         _ = services
             .AddSingleton<IHostEnvironment>(new FakeEnvironment(ContentRoot))
             .AddSingleton<IConfiguration>(new ConfigurationBuilder().Build())
-            .AddSingleton<IProtectedDirectoryProvider, AuditProtectedDirectoryProvider>(_ =>
-                new(Options.Create(options))
-            );
+            .AddSingleton(Options.Create(options));
         foreach (var other in others)
         {
             _ = services.AddSingleton(other);
@@ -169,6 +168,43 @@ public sealed class AuditStartupTests : IDisposable
         var startup = NewStartup(directory, o => o.Audit.RetentionMonths = months);
 
         _ = await Assert.That(async () => await startup.StartAsync(default)).Throws<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task OtherTargets_InsideOrAboveTheAuditDirectory_AreRefusedByTheSharedCheck(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var audit = Path.Combine(NewOutside(), "audit");
+        var provider = NewProvider(audit);
+
+        foreach (var target in new[] { Path.Combine(audit, "site"), audit, Path.GetDirectoryName(audit)! })
+        {
+            _ = await Assert
+                .That(() =>
+                    OutputDirectoryGuard.Validate(
+                        target,
+                        "output directory",
+                        "The export",
+                        provider.GetRequiredService<IConfiguration>(),
+                        provider.GetRequiredService<IHostEnvironment>(),
+                        provider,
+                        "directory"
+                    )
+                )
+                .Throws<ArgumentException>();
+        }
+    }
+
+    private ServiceProvider NewProvider(string auditDirectory)
+    {
+        var options = new ForgeCmsOptions();
+        options.Audit.DataDirectory = auditDirectory;
+        return new ServiceCollection()
+            .AddSingleton<IHostEnvironment>(new FakeEnvironment(ContentRoot))
+            .AddSingleton<IConfiguration>(new ConfigurationBuilder().Build())
+            .AddSingleton(Options.Create(options))
+            .AddSingleton<IProtectedDirectoryProvider>(new FixedProvider())
+            .BuildServiceProvider();
     }
 
     [Test]
