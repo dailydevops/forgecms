@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.FlatFile.Localization;
 using NetEvolve.ForgeCMS.FlatFile.Lookup;
 
 /// <summary>
@@ -78,7 +79,8 @@ internal sealed class ContentIndex
         string collection,
         ReadOnlySpan<byte> bytes,
         bool withBody,
-        string? fallbackTitle
+        string? fallbackTitle,
+        string? language = null
     ) =>
         ToItem(
             path,
@@ -86,7 +88,8 @@ internal sealed class ContentIndex
             FrontMatterReader.Read(Encoding.UTF8.GetString(bytes)),
             VersionOf(bytes),
             withBody,
-            fallbackTitle
+            fallbackTitle,
+            language
         );
 
     /// <summary>Adds or replaces an item; <paramref name="document"/> is what a later scan keeps if the file becomes unreadable.</summary>
@@ -124,6 +127,7 @@ internal sealed class ContentIndex
         var kept = new Dictionary<string, (FrontMatterDocument Document, string Version)>(StringComparer.Ordinal);
         var diagnostics = new ConcurrentBag<ContentDiagnostic>();
         var items = new Dictionary<string, ContentItem>(StringComparer.Ordinal);
+        var languages = new FileLanguages(configuration);
         var options = new ParallelOptions { MaxDegreeOfParallelism = maxDegreeOfParallelism };
         foreach (var collection in configuration.Collections)
         {
@@ -162,15 +166,15 @@ internal sealed class ContentIndex
                 continue;
             }
 
-            var files = new List<string>();
-            Walk(new DirectoryInfo(folder), collection.Folder, configuration, collection, files, null, diagnostics);
-
+            var (pages, _) = languages.Scan(guard, configuration, collection, false, diagnostics);
+            var files = pages.Select(p => p.Real).ToList();
             var parsed = new ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)>(
                 StringComparer.Ordinal
             );
             _ = Parallel.ForEach(files, options, path => Read(guard, path, parsed, diagnostics, previous?.Parsed));
 
-            var titles = DefaultTitles(collection, parsed, diagnostics, reserved);
+            var titles = DefaultTitles(collection, pages, parsed, diagnostics, reserved);
+            var languageOf = pages.ToDictionary(p => p.Real, p => p.Language?.Tag, StringComparer.Ordinal);
             foreach (var (path, (document, version)) in parsed)
             {
                 kept[path] = (Retain(path, document), version);
@@ -180,7 +184,8 @@ internal sealed class ContentIndex
                     document,
                     version,
                     withBody: false,
-                    titles.GetValueOrDefault(path)
+                    titles.GetValueOrDefault(path),
+                    languageOf.GetValueOrDefault(path)
                 );
             }
         }
@@ -198,10 +203,12 @@ internal sealed class ContentIndex
         FrontMatterDocument document,
         string version,
         bool withBody,
-        string? fallbackTitle
+        string? fallbackTitle,
+        string? language = null
     ) =>
         new()
         {
+            Language = language,
             OwnerId = OwnerOf(document),
             Id = new ContentId(document.Id ?? DeriveId(path)),
             Collection = collection,
@@ -231,7 +238,8 @@ internal sealed class ContentIndex
         CollectionDefinition collection,
         List<string> files,
         List<string>? assets,
-        ConcurrentBag<ContentDiagnostic> diagnostics
+        ConcurrentBag<ContentDiagnostic> diagnostics,
+        string? languageFolder = null
     )
     {
         foreach (var entry in directory.EnumerateFileSystemInfos())
@@ -254,9 +262,11 @@ internal sealed class ContentIndex
             else if (entry is DirectoryInfo child)
             {
                 // A folder that is the root of another collection belongs to that collection.
-                if (!configuration.Collections.Any(c => c != collection && c.Folder == path))
+                // In a language folder (such as de/ above the collection folder) the folder is compared without it.
+                var logical = languageFolder is null ? path : path[languageFolder.Length..];
+                if (!configuration.Collections.Any(c => c != collection && c.Folder == logical))
                 {
-                    Walk(child, path, configuration, collection, files, assets, diagnostics);
+                    Walk(child, path, configuration, collection, files, assets, diagnostics, languageFolder);
                 }
             }
             else if (entry.Name.EndsWith(".md", StringComparison.Ordinal))
@@ -359,28 +369,42 @@ internal sealed class ContentIndex
     }
 
     // Files without a title get the default title of the page lookup; its warnings (collisions included) are reported too.
+    // The lookup runs once per language on the language-neutral paths; titles and warnings are named by the real files.
     private static Dictionary<string, string> DefaultTitles(
         CollectionDefinition collection,
+        List<ScannedFile> pages,
         ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)> parsed,
         ConcurrentBag<ContentDiagnostic> diagnostics,
         ReservedPrefixSet? reserved
     )
     {
         var prefix = collection.Folder + "/";
-        var result = ContentIndexBuilder.Build(
-            collection,
-            parsed.Select(p => new LookupFile(p.Key[prefix.Length..], p.Value.Document.Values)),
-            reserved
-        );
-        foreach (var warning in result.Warnings)
+        var titles = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var group in pages.Where(p => parsed.ContainsKey(p.Real)).GroupBy(p => p.Language?.Tag))
         {
-            diagnostics.Add(
-                new(warning.Code, warning.Message, prefix + warning.Path) { Arguments = warning.Arguments }
+            var real = group.ToDictionary(p => p.Neutral, p => p.Real, StringComparer.Ordinal);
+            var result = ContentIndexBuilder.Build(
+                collection,
+                group.Select(p => new LookupFile(p.Neutral[prefix.Length..], parsed[p.Real].Document.Values)),
+                reserved
             );
+            foreach (var warning in result.Warnings)
+            {
+                var neutral = prefix + warning.Path;
+                diagnostics.Add(
+                    new(warning.Code, warning.Message, real.GetValueOrDefault(neutral, neutral))
+                    {
+                        Arguments = warning.Arguments,
+                    }
+                );
+            }
+
+            foreach (var entry in result.Entries.Where(e => e.Kind != LookupEntryKind.PageAsset))
+            {
+                titles[real.GetValueOrDefault(entry.Path.Value, entry.Path.Value)] = entry.Title;
+            }
         }
 
-        return result
-            .Entries.Where(e => e.Kind != LookupEntryKind.PageAsset)
-            .ToDictionary(e => e.Path.Value, e => e.Title, StringComparer.Ordinal);
+        return titles;
     }
 }

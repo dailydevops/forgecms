@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.FlatFile.Localization;
 
 /// <summary>
 /// Stores content items as Markdown files with YAML front matter below the content root. The index holds the front
@@ -75,7 +76,14 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         try
         {
             var bytes = await File.ReadAllBytesAsync(full, ct).ConfigureAwait(false);
-            return ContentIndex.ToItem(relative, indexed.Collection, bytes, withBody: true, indexed.Title);
+            return ContentIndex.ToItem(
+                relative,
+                indexed.Collection,
+                bytes,
+                withBody: true,
+                indexed.Title,
+                indexed.Language
+            );
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -115,14 +123,24 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         var definition = query.Folder is null
             ? null
             : _configuration.Current.Collections.FirstOrDefault(c => c.Name == query.Collection);
+        var configuration = _configuration.Current;
+        var languages = new FileLanguages(configuration);
         var matches = _index
             .Items.Values.Where(i =>
                 i.Collection == query.Collection
+                && (query.Language is null || string.Equals(i.Language, query.Language, StringComparison.Ordinal))
                 && (query.IncludeDrafts || !i.Draft)
                 && (query.OwnerId is null || string.Equals(i.OwnerId, query.OwnerId, StringComparison.Ordinal))
                 && (
                     query.Folder is not { } folder
-                    || (definition is not null && InFolder(i.Path.Value, folder.Value, definition))
+                    || (
+                        definition is not null
+                        && InFolder(
+                            languages.NeutralOf(configuration.Collections, i.Path.Value),
+                            folder.Value,
+                            definition
+                        )
+                    )
                 )
             )
             .ToList();
@@ -187,6 +205,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
             var saved = item with
             {
                 Collection = collection.Name,
+                Language = new FileLanguages(_configuration.Current).Locate(collection, relative).Language?.Tag,
                 Version = new ContentVersion(ContentIndex.VersionOf(bytes)),
             };
             _index = _index.With(
@@ -357,11 +376,11 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         return name == "index.md" && parent >= 0 && directory[..parent] == folder;
     }
 
-    private CollectionDefinition? CollectionOf(string path) =>
-        _configuration
-            .Current.Collections.Where(c => path.StartsWith(c.Folder + "/", StringComparison.Ordinal))
-            .OrderByDescending(c => c.Folder.Length)
-            .FirstOrDefault();
+    private CollectionDefinition? CollectionOf(string path)
+    {
+        var configuration = _configuration.Current;
+        return new FileLanguages(configuration).CollectionOf(configuration.Collections, path);
+    }
 
     private static FrontMatterDocument ToDocument(ContentItem item)
     {

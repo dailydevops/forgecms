@@ -11,6 +11,7 @@ using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.FlatFile.Content;
+using NetEvolve.ForgeCMS.FlatFile.Localization;
 using NetEvolve.ForgeCMS.FlatFile.Lookup;
 
 /// <summary>
@@ -34,7 +35,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly ReservedPrefixSet? _reserved;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
         new Dictionary<string, (FrontMatterDocument, string)>();
-    private volatile RouteTable _table = new([], [], [], [], [], [], [], TermMap.Empty);
+    private volatile RouteTable _table = RouteTable.Empty;
 
     /// <summary>Initializes a new instance of the <see cref="FlatFileContentRouteIndex"/> class and builds the route table.</summary>
     /// <param name="guard">The path guard of the content root.</param>
@@ -106,21 +107,28 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(collection);
 
-        return ValueTask.FromResult(_table.Overviews.GetValueOrDefault(collection));
+        return ValueTask.FromResult(_table.Default.Overviews.GetValueOrDefault(collection));
     }
 
-    // Languages come with the loader (#264): until then every site is a single-language site and the one language
-    // is the default language of the configuration.
-    private bool IsOnlyLanguage(string language) =>
-        string.Equals(language, _configuration.Current.Language, StringComparison.Ordinal);
+    // The table of a language by its tag (ordinal). A site without a language list has one language: the one of the
+    // configuration.
+    private LanguageTable? TableFor(string language)
+    {
+        var table = _table;
+        return table.Languages.Active
+                ? table.Tables.FirstOrDefault(t => string.Equals(t.Language!.Tag, language, StringComparison.Ordinal))
+            : string.Equals(language, _configuration.Current.Language, StringComparison.Ordinal) ? table.Default
+            : null;
+    }
 
     /// <inheritdoc/>
     public ValueTask<string?> GetLocalizedOverviewAddressAsync(string collection, string language, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(collection);
         ArgumentNullException.ThrowIfNull(language);
 
-        return IsOnlyLanguage(language) ? GetOverviewAddressAsync(collection, ct) : ValueTask.FromResult<string?>(null);
+        return ValueTask.FromResult(TableFor(language)?.Overviews.GetValueOrDefault(collection));
     }
 
     /// <inheritdoc/>
@@ -136,16 +144,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(language);
-        if (IsOnlyLanguage(language))
-        {
-            return GetListedItemsAsync(collection, folder, sort, page, pageSize, ct);
-        }
 
-        ArgumentNullException.ThrowIfNull(collection);
-        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, CollectionDefinition.MaxPageSize);
-        return ValueTask.FromResult(new ListedItems([], 0));
+        return ValueTask.FromResult(Listed(TableFor(language), collection, folder, sort, page, pageSize));
     }
 
     /// <inheritdoc/>
@@ -161,9 +161,9 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(language);
         ArgumentNullException.ThrowIfNull(slug);
-        if (IsOnlyLanguage(language))
+        if (TableFor(language) is { } table)
         {
-            return GetTermItemsAsync(kind, slug, page, pageSize, ct);
+            return ValueTask.FromResult(table.Terms.Listing(kind, slug, page, pageSize));
         }
 
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
@@ -182,21 +182,44 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(language);
 
-        return IsOnlyLanguage(language)
-            ? GetTermsAsync(kind, ct)
-            : ValueTask.FromResult<IReadOnlyList<TermSummary>>([]);
+        return ValueTask.FromResult(TableFor(language)?.Terms.Terms(kind) ?? []);
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Cost: one dictionary lookup for the page and one per language; no file is read.
+    /// </remarks>
     public ValueTask<IReadOnlyList<LanguageVersion>> GetLanguageVersionsAsync(string address, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(address);
 
-        IReadOnlyList<LanguageVersion> versions = _table.Routes.GetValueOrDefault(address) is PageRoute page
-            ? [new(_configuration.Current.Language, address, page.IsDraft)]
-            : [];
-        return ValueTask.FromResult(versions);
+        var table = _table;
+        if (_table.Routes.GetValueOrDefault(address) is not PageRoute page)
+        {
+            return ValueTask.FromResult<IReadOnlyList<LanguageVersion>>([]);
+        }
+
+        if (!table.Languages.Active)
+        {
+            return ValueTask.FromResult<IReadOnlyList<LanguageVersion>>([
+                new(_configuration.Current.Language, address, page.IsDraft),
+            ]);
+        }
+
+        var versions = new List<LanguageVersion>();
+        if (table.Neutral.TryGetValue(page.Path.Value, out var neutral))
+        {
+            foreach (var language in table.Tables)
+            {
+                if (language.ByNeutral.TryGetValue(neutral, out var found))
+                {
+                    versions.Add(new(language.Language!.Tag, found.Address, found.IsDraft));
+                }
+            }
+        }
+
+        return ValueTask.FromResult<IReadOnlyList<LanguageVersion>>(versions);
     }
 
     /// <inheritdoc/>
@@ -215,14 +238,27 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     )
     {
         ct.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(Listed(_table.Default, collection, folder, sort, page, pageSize));
+    }
+
+    private ListedItems Listed(
+        LanguageTable? table,
+        string collection,
+        ContentPath? folder,
+        ContentSort? sort,
+        int page,
+        int pageSize
+    )
+    {
         ArgumentNullException.ThrowIfNull(collection);
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, CollectionDefinition.MaxPageSize);
 
-        if (!_table.Listed.TryGetValue(collection, out var items))
+        if (table is null || !table.Listed.TryGetValue(collection, out var items))
         {
-            return ValueTask.FromResult(new ListedItems([], 0));
+            return new ListedItems([], 0);
         }
 
         var definition = folder is null
@@ -231,7 +267,14 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         var matches = items
             .Where(i =>
                 folder is not { } f
-                || (definition is not null && FlatFileContentStore.InFolder(i.Path.Value, f.Value, definition))
+                || (
+                    definition is not null
+                    && FlatFileContentStore.InFolder(
+                        table.Neutral.GetValueOrDefault(i.Path.Value, i.Path.Value),
+                        f.Value,
+                        definition
+                    )
+                )
             )
             .ToList();
         var skip = (long)(page - 1) * pageSize;
@@ -244,7 +287,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                     .Take(pageSize)
                     .Select(i => i.Path)
                     .ToList();
-        return ValueTask.FromResult(new ListedItems(paths, matches.Count));
+        return new ListedItems(paths, matches.Count);
     }
 
     /// <inheritdoc/>
@@ -262,7 +305,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(_table.Terms.Listing(kind, slug, page, pageSize));
+        return ValueTask.FromResult(_table.Default.Terms.Listing(kind, slug, page, pageSize));
     }
 
     /// <inheritdoc/>
@@ -270,7 +313,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(_table.Terms.Terms(kind));
+        return ValueTask.FromResult(_table.Default.Terms.Terms(kind));
     }
 
     /// <inheritdoc/>
@@ -282,6 +325,26 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(permalink);
+
+        var (table, language, _) = Place(path);
+        var languages = _table.Languages;
+        if (languages.Active && language == languages.Default && languages.OtherPrefix(permalink) is { } other)
+        {
+            return ValueTask.FromResult(
+                new PermalinkValidation(
+                    false,
+                    ContentDiagnosticCodes.LanguagePrefixCollision,
+                    $"The address '{permalink}' starts with the language prefix '{other.Prefix}'."
+                )
+                {
+                    Arguments = ContentDiagnosticArguments.Of(
+                        ("file", path.Value),
+                        ("address", permalink),
+                        ("prefix", other.Prefix)
+                    ),
+                }
+            );
+        }
 
         if (PermalinkRules.CheckKey(permalink, _reserved) is { } reason)
         {
@@ -298,7 +361,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         }
 
         return ValueTask.FromResult(
-            IsTaken(path, PermalinkRules.Normalize(permalink))
+            IsTaken(table, path, PermalinkRules.Normalize(permalink))
                 ? new PermalinkValidation(
                     false,
                     ContentDiagnosticCodes.PermalinkCollision,
@@ -307,7 +370,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 {
                     Arguments = ContentDiagnosticArguments.Of(
                         ("kind", "draft"),
-                        ("address", PermalinkRules.Normalize(permalink))
+                        ("address", languages.Prefixed(language, PermalinkRules.Normalize(permalink)))
                     ),
                 }
                 : PermalinkValidation.Valid
@@ -319,9 +382,10 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
 
-        var page = Prospect(path, permalink);
         return ValueTask.FromResult(
-            page is null ? null : CanonicalForms.OfPage(path.Value, page.Permalink ?? page.Route)
+            Prospect(path, permalink) is var (page, _, language, neutral)
+                ? _table.Languages.Prefixed(language, CanonicalForms.OfPage(neutral, page.Permalink ?? page.Route))
+                : null
         );
     }
 
@@ -335,42 +399,43 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ct.ThrowIfCancellationRequested();
 
         var collisions = new List<AddressCollision>();
-        if (Prospect(path, permalink) is { } page)
+        if (Prospect(path, permalink) is var (page, table, language, neutral))
         {
-            var derivedTaken = page.Permalink != page.Route && IsTaken(path, page.Route);
+            string Shown(string address) => _table.Languages.Prefixed(language, address);
+            var derivedTaken = page.Permalink != page.Route && IsTaken(table, path, page.Route);
             if (derivedTaken)
             {
                 collisions.Add(
                     new(
-                        page.Route,
+                        Shown(page.Route),
                         ContentDiagnosticCodes.DuplicateRoute,
                         "Another item already has the address of this page; it would not be served."
                     )
                     {
-                        Arguments = ContentDiagnosticArguments.Of(("kind", "draft"), ("address", page.Route)),
+                        Arguments = ContentDiagnosticArguments.Of(("kind", "draft"), ("address", Shown(page.Route))),
                     }
                 );
             }
 
             // A page whose permalink or derived address is contested moves nothing, so its files claim nothing new.
-            if (MovedFileNames(path, page) is var (moved, names))
+            if (MovedFileNames(table, path, neutral, page) is var (moved, names))
             {
                 foreach (var name in names)
                 {
                     var address = PermalinkRules.MovedAddress(moved, name);
-                    if (PermalinkRules.Check(address, _reserved) is null && IsTaken(path, address))
+                    if (PermalinkRules.Check(address, _reserved) is null && IsTaken(table, path, address))
                     {
                         collisions.Add(
                             new(
-                                address,
+                                Shown(address),
                                 ContentDiagnosticCodes.PermalinkCollision,
-                                $"The page-local file '{name}' would get the address '{address}', which another item already has; it would not be served."
+                                $"The page-local file '{name}' would get the address '{Shown(address)}', which another item already has; it would not be served."
                             )
                             {
                                 Arguments = ContentDiagnosticArguments.Of(
                                     ("kind", "draftFile"),
                                     ("file", name),
-                                    ("address", address)
+                                    ("address", Shown(address))
                                 ),
                             }
                         );
@@ -392,7 +457,10 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ct.ThrowIfCancellationRequested();
 
         var unmoved = new List<UnmovedFile>();
-        if (Prospect(path, permalink) is { } page && MovedFileNames(path, page) is var (moved, names))
+        if (
+            Prospect(path, permalink) is var (page, table, _, neutral)
+            && MovedFileNames(table, path, neutral, page) is var (moved, names)
+        )
         {
             // The same rule as indexing: a moved address that fails the permalink check is not moved.
             foreach (var name in names)
@@ -409,36 +477,97 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
 
     // The page-local files that follow the permalink of an index.md page, with the permalink they follow: only when the
     // permalink is valid, moves the page and neither it nor the derived address is contested (a page that is not moved
-    // moves nothing). At most MaxProspectiveFiles names are returned.
-    private (string Permalink, IEnumerable<string> Names)? MovedFileNames(ContentPath path, LookupEntry page) =>
+    // moves nothing). At most MaxProspectiveFiles names are returned. The permalink is language-relative, the path
+    // is the language-neutral one.
+    private static (string Permalink, IEnumerable<string> Names)? MovedFileNames(
+        LanguageTable table,
+        ContentPath path,
+        string neutral,
+        LookupEntry page
+    ) =>
         page.Permalink is { } moved
         && moved != page.Route
-        && !IsTaken(path, page.Route)
-        && !IsTaken(path, moved)
-        && _table.Files.TryGetValue(DirOf(path.Value), out var names)
-        && path.Value.EndsWith("/index.md", StringComparison.Ordinal)
+        && !IsTaken(table, path, page.Route)
+        && !IsTaken(table, path, moved)
+        && table.Files.TryGetValue(DirOf(neutral), out var names)
+        && neutral.EndsWith("/index.md", StringComparison.Ordinal)
             ? (moved, names.Take(MaxProspectiveFiles))
             : null;
 
     // Whether an item other than the given one claims the address (before or through a permalink), served or not.
-    private bool IsTaken(ContentPath path, string address) =>
-        _table.Claimed.TryGetValue(address, out var files) && files.Any(f => f != path.Value);
+    // The address is language-relative; files of other languages never claim it.
+    private static bool IsTaken(LanguageTable table, ContentPath path, string address) =>
+        table.Claimed.TryGetValue(address, out var files) && files.Any(f => f != path.Value);
+
+    // The language table, the language and the collection of a path; a path outside every collection is placed in the
+    // default language.
+    private (
+        LanguageTable Table,
+        SiteLanguage? Language,
+        (CollectionDefinition Collection, string Neutral)? Located
+    ) Place(ContentPath path)
+    {
+        var table = _table;
+        var languages = table.Languages;
+        if (!languages.Active)
+        {
+            return (table.Default, null, null);
+        }
+
+        var collections = _configuration.Current.Collections;
+        if (languages.CollectionOf(collections, path.Value) is { } collection)
+        {
+            var (language, neutral, ignored) = languages.Locate(collection, path.Value);
+            if (!ignored)
+            {
+                return (table.Tables.First(t => t.Language == language), language, (collection, neutral));
+            }
+        }
+
+        return (table.Default, languages.Default, null);
+    }
 
     // The rules are those of indexing: the lookup builder derives the route and judges the permalink for a collection
-    // that holds just this one file. Nothing is read, stored or indexed.
-    private LookupEntry? Prospect(ContentPath path, string? permalink)
+    // that holds just this one file. Nothing is read, stored or indexed. The page is in language-neutral terms; the
+    // permalink of the default language that starts with the prefix of another language is ignored, as at indexing.
+    private (LookupEntry Page, LanguageTable Table, SiteLanguage? Language, string Neutral)? Prospect(
+        ContentPath path,
+        string? permalink
+    )
     {
         if (!path.Value.EndsWith(".md", StringComparison.Ordinal))
         {
             return null;
         }
 
+        var languages = _table.Languages;
+        var (table, language, located) = Place(path);
         foreach (var collection in _configuration.Current.Collections)
         {
             var prefix = collection.Folder + "/";
-            if (!path.Value.StartsWith(prefix, StringComparison.Ordinal))
+            var neutral = path.Value;
+            if (languages.Active)
+            {
+                if (located is not var (found, plain) || found != collection)
+                {
+                    continue;
+                }
+
+                neutral = plain;
+            }
+            else if (!neutral.StartsWith(prefix, StringComparison.Ordinal))
             {
                 continue;
+            }
+
+            if (
+                language == languages.Default
+                && languages.Active
+                && permalink is not null
+                && languages.OtherPrefix(permalink) is not null
+            )
+            {
+                permalink = null;
             }
 
             var front = new Dictionary<string, object?>(StringComparer.Ordinal);
@@ -447,9 +576,10 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 front["permalink"] = permalink;
             }
 
-            return ContentIndexBuilder
-                .Build(collection, [new LookupFile(path.Value[prefix.Length..], front)], _reserved)
+            var page = ContentIndexBuilder
+                .Build(collection, [new LookupFile(neutral[prefix.Length..], front)], _reserved)
                 .Entries.FirstOrDefault(e => e.Kind == LookupEntryKind.Page);
+            return page is null ? null : (page, table, language, neutral);
         }
 
         return null;
@@ -541,10 +671,117 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private RouteTable Build(Dictionary<string, (FrontMatterDocument, string)> kept, List<ContentDiagnostic> found)
     {
         var configuration = _configuration.Current;
-        var claims = new List<Claim>();
-        foreach (var collection in configuration.Collections)
+        var languages = new FileLanguages(configuration);
+        var inputs = configuration.Collections.Select(c => Scan(configuration, languages, c, kept)).ToList();
+        var tables = (languages.Active ? languages.Languages.Cast<SiteLanguage?>() : [null])
+            .Select(l => BuildLanguage(configuration, languages, l, inputs, kept, found))
+            .ToList();
+        var main = languages.Active ? tables.First(t => t.Language == languages.Default) : tables[0];
+
+        // The prefix of a language is its own: addresses of the default language below it were dropped, so the
+        // tables are disjoint; the default language never overwrites another.
+        var routes = new Dictionary<string, RouteResolution>(StringComparer.Ordinal);
+        foreach (var table in tables.Where(t => t != main))
         {
-            claims.AddRange(Claims(configuration, collection, kept));
+            foreach (var (address, resolution) in table.Routes)
+            {
+                routes[address] = resolution;
+            }
+        }
+
+        foreach (var (address, resolution) in main.Routes)
+        {
+            _ = routes.TryAdd(address, resolution);
+        }
+
+        var addresses = new Dictionary<string, ContentAddress>(StringComparer.Ordinal);
+        var neutral = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var table in tables)
+        {
+            foreach (var (file, address) in table.Addresses)
+            {
+                addresses[file] = address;
+            }
+
+            foreach (var (file, plain) in table.Neutral)
+            {
+                neutral[file] = plain;
+            }
+        }
+
+        return new(
+            languages,
+            tables,
+            main,
+            routes,
+            addresses,
+            neutral,
+            [.. tables.SelectMany(t => t.Aliases).OrderBy(a => a.Alias, StringComparer.Ordinal)]
+        );
+    }
+
+    // The files of one collection, read and parsed; every language shares them.
+    private CollectionFiles Scan(
+        SiteConfiguration configuration,
+        FileLanguages languages,
+        CollectionDefinition collection,
+        Dictionary<string, (FrontMatterDocument, string)> kept
+    )
+    {
+        var empty = new CollectionFiles(collection, [], [], new(StringComparer.Ordinal));
+        string folder;
+        try
+        {
+            folder = _guard.Resolve(collection.Folder);
+        }
+        catch (InvalidContentPathException)
+        {
+            return empty;
+        }
+
+        if (!Directory.Exists(folder))
+        {
+            return empty;
+        }
+
+        var ignored = new ConcurrentBag<ContentDiagnostic>();
+        var (pages, assets) = languages.Scan(_guard, configuration, collection, true, ignored);
+        var parsed = new ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)>(
+            StringComparer.Ordinal
+        );
+        _ = Parallel.ForEach(pages, new ParallelOptions { MaxDegreeOfParallelism = _parallelism }, page =>
+            ContentIndex.Read(_guard, page.Real, parsed, ignored, _store?.Index.Parsed ?? _parsed)
+        );
+
+        foreach (var (path, (document, version)) in parsed)
+        {
+            kept[path] = (ContentIndex.Retain(path, document), version);
+        }
+
+        return new(collection, pages, assets, parsed);
+    }
+
+    // The route table of one language (the only one of a site without a language list). Every path inside is
+    // language-neutral where the rules look at its form (index.md, folders) and real where a file is named.
+    private LanguageTable BuildLanguage(
+        SiteConfiguration configuration,
+        FileLanguages languages,
+        SiteLanguage? language,
+        List<CollectionFiles> inputs,
+        Dictionary<string, (FrontMatterDocument, string)> kept,
+        List<ContentDiagnostic> found
+    )
+    {
+        var claims = new List<Claim>();
+        foreach (var input in inputs)
+        {
+            claims.AddRange(Claims(languages, language, input, found));
+        }
+
+        var neutral = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var claim in claims)
+        {
+            neutral[claim.File] = claim.Neutral;
         }
 
         var routes = new Dictionary<string, RouteResolution>(StringComparer.Ordinal);
@@ -577,7 +814,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         // The page-local files that are served at their derived address, per folder: what a moved page takes along.
         var filesByFolder = claims
             .Where(c => c.Entry.Kind == LookupEntryKind.PageAsset && Served(routes, c))
-            .ToLookup(c => DirOf(c.File), StringComparer.Ordinal);
+            .ToLookup(c => DirOf(c.Neutral), StringComparer.Ordinal);
         var fileMoves = ApplyPermalinks(claims, filesByFolder, routes, addresses, found);
 
         // Every address a file claims before and through its permalink, whether or not it is served: what a new
@@ -627,7 +864,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                     document,
                     version,
                     false,
-                    claim.Entry.Title
+                    claim.Entry.Title,
+                    language?.Tag
                 );
                 items.Add(item);
 
@@ -640,16 +878,21 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         var terms = TermMap.Build(termSources);
         AddTermRoutes(served, claimed, terms, found);
 
-        return new(
-            served,
-            addresses.ToDictionary(
-                a => a.Key,
-                a => new ContentAddress(CanonicalForms.OfPage(a.Key, a.Value.Address), a.Value.IsDraft),
-                StringComparer.Ordinal
+        var canonical = addresses.ToDictionary(
+            a => a.Key,
+            a => new ContentAddress(
+                languages.Prefixed(language, CanonicalForms.OfPage(neutral[a.Key], a.Value.Address)),
+                a.Value.IsDraft
             ),
+            StringComparer.Ordinal
+        );
+        return new(
+            language,
+            Localize(languages, language, served),
+            canonical,
             configuration.Collections.ToDictionary(
                 c => c.Name,
-                c => CanonicalForms.Slash(ContentIndexBuilder.RootRoute(c)),
+                c => languages.Prefixed(language, CanonicalForms.Slash(ContentIndexBuilder.RootRoute(c))),
                 StringComparer.Ordinal
             ),
             claimed,
@@ -659,9 +902,268 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 StringComparer.Ordinal
             ),
             listed,
-            aliasList,
-            terms
+            [
+                .. aliasList.Select(a =>
+                    a with
+                    {
+                        Alias = languages.Prefixed(language, a.Alias),
+                        Target = languages.Prefixed(language, a.Target),
+                    }
+                ),
+            ],
+            terms,
+            neutral,
+            canonical
+                .Where(c => neutral.ContainsKey(c.Key))
+                .ToDictionary(c => neutral[c.Key], c => c.Value, StringComparer.Ordinal)
         );
+    }
+
+    // The table of a language with its prefix: the language is named on every route, redirects keep to the language,
+    // and the root of a language without a trailing slash redirects to the one with it.
+    private static Dictionary<string, RouteResolution> Localize(
+        FileLanguages languages,
+        SiteLanguage? language,
+        Dictionary<string, RouteResolution> served
+    )
+    {
+        if (language is null)
+        {
+            return served;
+        }
+
+        var result = new Dictionary<string, RouteResolution>(served.Count, StringComparer.Ordinal);
+        foreach (var (address, resolution) in served)
+        {
+            result[languages.Prefixed(language, address)] = resolution switch
+            {
+                PageRoute p => p with { Language = language.Tag },
+                SectionOverviewRoute o => o with { Language = language.Tag },
+                PageAssetRoute a => a with { Language = language.Tag },
+                TermRoute t => t with { Language = language.Tag },
+                TermOverviewRoute t => t with { Language = language.Tag },
+                RouteRedirect r => r with { Target = languages.Prefixed(language, r.Target) },
+                _ => resolution,
+            };
+        }
+
+        var root = languages.Prefixed(language, "/");
+        if (language != languages.Default && result.ContainsKey(root))
+        {
+            result[root.TrimEnd('/')] = new RouteRedirect(root, false);
+        }
+
+        return result;
+    }
+
+    // An address of the default language below the prefix of another language belongs to that language: a page with
+    // such a derived address is not served (and neither is what hangs on it), a permalink or an alias of that form is
+    // ignored and the page stays at its derived address.
+    private static List<LookupEntry> WithoutForeignPrefixes(
+        FileLanguages languages,
+        IEnumerable<LookupEntry> entries,
+        Func<string, string> real,
+        List<ContentDiagnostic> found
+    )
+    {
+        void Collision(string file, string address, SiteLanguage other) =>
+            found.Add(
+                new(
+                    ContentDiagnosticCodes.LanguagePrefixCollision,
+                    $"The address '{address}' of '{file}' starts with the language prefix '{other.Prefix}' and is not served in the default language.",
+                    file
+                )
+                {
+                    Arguments = ContentDiagnosticArguments.Of(
+                        ("file", file),
+                        ("address", address),
+                        ("prefix", other.Prefix)
+                    ),
+                }
+            );
+
+        var kept = new List<LookupEntry>();
+        foreach (var entry in entries)
+        {
+            var file = real(entry.Path.Value);
+            if (languages.OtherPrefix(entry.Route) is { } own)
+            {
+                if (entry.Kind == LookupEntryKind.Page)
+                {
+                    Collision(file, entry.Route, own);
+                }
+
+                continue;
+            }
+
+            var current = entry;
+            if (entry.Permalink is { } permalink && languages.OtherPrefix(permalink) is { } byPermalink)
+            {
+                Collision(file, permalink, byPermalink);
+                current = current with { Permalink = null };
+            }
+
+            if (entry.Aliases is { Count: > 0 } aliases)
+            {
+                var usable = new List<string>();
+                foreach (var alias in aliases)
+                {
+                    if (languages.OtherPrefix(alias) is { } byAlias)
+                    {
+                        Collision(file, alias, byAlias);
+                    }
+                    else
+                    {
+                        usable.Add(alias);
+                    }
+                }
+
+                current = current with { Aliases = usable };
+            }
+
+            kept.Add(current);
+        }
+
+        return kept;
+    }
+
+    private sealed record Claim(string Route, RouteResolution Result, string File, LookupEntry Entry, string Neutral);
+
+    private sealed record CollectionFiles(
+        CollectionDefinition Collection,
+        List<ScannedFile> Pages,
+        List<ScannedFile> Assets,
+        ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)> Parsed
+    );
+
+    // Everything the index knows about one language. Addresses, overviews and aliases carry the language prefix;
+    // Claimed, Files and Listed work with language-relative addresses and neutral folders, as the permalink rules do.
+    private sealed record LanguageTable(
+        SiteLanguage? Language,
+        Dictionary<string, RouteResolution> Routes,
+        Dictionary<string, ContentAddress> Addresses,
+        Dictionary<string, string> Overviews,
+        Dictionary<string, List<string>> Claimed,
+        Dictionary<string, string[]> Files,
+        Dictionary<string, List<ContentItem>> Listed,
+        IReadOnlyList<AliasRoute> Aliases,
+        TermMap Terms,
+        Dictionary<string, string> Neutral,
+        Dictionary<string, ContentAddress> ByNeutral
+    )
+    {
+        internal static LanguageTable Empty { get; } = new(null, [], [], [], [], [], [], [], TermMap.Empty, [], []);
+    }
+
+    private sealed record RouteTable(
+        FileLanguages Languages,
+        IReadOnlyList<LanguageTable> Tables,
+        LanguageTable Default,
+        Dictionary<string, RouteResolution> Routes,
+        Dictionary<string, ContentAddress> Addresses,
+        Dictionary<string, string> Neutral,
+        IReadOnlyList<AliasRoute> Aliases
+    )
+    {
+        internal static RouteTable Empty { get; } =
+            new(FileLanguages.Single, [LanguageTable.Empty], LanguageTable.Empty, [], [], [], []);
+    }
+
+    private List<Claim> Claims(
+        FileLanguages languages,
+        SiteLanguage? language,
+        CollectionFiles input,
+        List<ContentDiagnostic> found
+    )
+    {
+        var collection = input.Collection;
+        var parsed = input.Parsed;
+        var pages = input.Pages.Where(p => p.Language == language && parsed.ContainsKey(p.Real)).ToList();
+        var specific = input.Assets.Where(a => a.InLanguageFolder && a.Language == language).ToList();
+        var specificNeutral = specific.Select(a => a.Neutral).ToHashSet(StringComparer.Ordinal);
+        var assets = specific
+            .Concat(input.Assets.Where(a => !a.InLanguageFolder && !specificNeutral.Contains(a.Neutral)))
+            .ToList();
+
+        var real = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var file in pages.Concat(assets))
+        {
+            real[file.Neutral] = file.Real;
+        }
+
+        string Real(string neutral) => real.GetValueOrDefault(neutral, neutral);
+
+        var prefix = collection.Folder + "/";
+        var lookup = pages
+            .Select(p => new LookupFile(
+                p.Neutral[prefix.Length..],
+                parsed[p.Real].Document.Values,
+                p.Neutral.EndsWith("/_index.md", StringComparison.Ordinal) ? parsed[p.Real].Document.Body : string.Empty
+            ))
+            .Concat(assets.Select(a => new LookupFile(a.Neutral[prefix.Length..])));
+        var entries = ContentIndexBuilder.Build(collection, lookup, _reserved).Entries;
+        if (languages.Active && language == languages.Default)
+        {
+            entries = WithoutForeignPrefixes(languages, entries, Real, found);
+        }
+
+        // An asset is a draft when the index.md page beside it is.
+        var draftFolders = entries
+            .Where(e =>
+                e.Kind == LookupEntryKind.Page
+                && e.IsDraft
+                && e.Path.Value.EndsWith("/index.md", StringComparison.Ordinal)
+            )
+            .Select(e => DirOf(e.Path.Value))
+            .ToHashSet(StringComparer.Ordinal);
+
+        return
+        [
+            .. entries.Select(e => new Claim(
+                e.Route,
+                ToResolution(collection, e, parsed, draftFolders, Real),
+                Real(e.Path.Value),
+                e,
+                e.Path.Value
+            )),
+        ];
+    }
+
+    // The entry has language-neutral paths; the route names the real files, except for the folder of an overview.
+    private static RouteResolution ToResolution(
+        CollectionDefinition collection,
+        LookupEntry entry,
+        ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)> parsed,
+        HashSet<string> draftFolders,
+        Func<string, string> real
+    )
+    {
+        var path = entry.Path.Value;
+        var section = entry.Section is null
+            ? null
+            : new RouteSection(
+                new ContentPath(real(entry.Section.Path.Value)),
+                entry.Section.FrontMatter,
+                entry.Section.Body
+            );
+        switch (entry.Kind)
+        {
+            case LookupEntryKind.Page:
+                return new PageRoute(
+                    new ContentPath(real(path)),
+                    new ContentId(parsed[real(path)].Document.Id ?? ContentIndex.DeriveId(real(path))),
+                    collection.Name,
+                    entry.Metadata,
+                    entry.IsDraft,
+                    section
+                );
+            case LookupEntryKind.PageAsset:
+                return new PageAssetRoute(new AssetPath(real(path)), draftFolders.Contains(DirOf(path)));
+            default:
+                // The overview of a section file is named by that file; an automatic overview by its folder.
+                var folder = path.EndsWith("/_index.md", StringComparison.Ordinal) ? DirOf(path) : path;
+                return new SectionOverviewRoute(collection.Name, new ContentPath(folder), entry.Title, section);
+        }
     }
 
     // The term addresses are served unless real content lies there (it wins); the term is then dropped from the map
@@ -754,7 +1256,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         List<ContentDiagnostic> found
     )
     {
-        var wanted = new List<(string Alias, string File, string Target, bool IsDraft)>();
+        var wanted = new List<(string Alias, string File, string Target, bool IsDraft, string Neutral)>();
         var total = 0;
         foreach (var claim in claims.Where(c => c.Result is PageRoute).OrderBy(c => c.File, StringComparer.Ordinal))
         {
@@ -765,7 +1267,9 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
 
             var cut = Math.Max(0, Math.Min(aliases.Count, AliasRules.MaxTotal - total));
             total += cut;
-            wanted.AddRange(aliases.Take(cut).Select(a => (a, claim.File, served.Address, served.IsDraft)));
+            wanted.AddRange(
+                aliases.Take(cut).Select(a => (a, claim.File, served.Address, served.IsDraft, claim.Neutral))
+            );
             if (cut < aliases.Count)
             {
                 var message =
@@ -832,9 +1336,9 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             }
             else
             {
-                var (alias, file, target, draft) = group.First();
+                var (alias, file, target, draft, plain) = group.First();
                 routes[alias] = new RouteRedirect(target, draft);
-                result.Add(new(alias, CanonicalForms.OfPage(file, target), draft));
+                result.Add(new(alias, CanonicalForms.OfPage(plain, target), draft));
             }
         }
 
@@ -857,10 +1361,10 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         var movable = claims.Where(c => c.Entry.Permalink is { } p && p != c.Route && Served(routes, c)).ToList();
         var fileMoves = new List<(Claim Page, Claim File, string Target)>();
         var unmovable = new List<(Claim Page, Claim File, string Reason)>();
-        foreach (var page in movable.Where(c => c.File.EndsWith("/index.md", StringComparison.Ordinal)))
+        foreach (var page in movable.Where(c => c.Neutral.EndsWith("/index.md", StringComparison.Ordinal)))
         {
             var permalink = page.Entry.Permalink!;
-            foreach (var file in filesByFolder[DirOf(page.File)])
+            foreach (var file in filesByFolder[DirOf(page.Neutral)])
             {
                 var target = PermalinkRules.MovedAddress(permalink, file.Entry.Title);
                 if (PermalinkRules.CheckKey(target, _reserved) is { } reason)
@@ -969,125 +1473,5 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         }
 
         return fileMoves;
-    }
-
-    private sealed record Claim(string Route, RouteResolution Result, string File, LookupEntry Entry);
-
-    private sealed record RouteTable(
-        Dictionary<string, RouteResolution> Routes,
-        Dictionary<string, ContentAddress> Addresses,
-        Dictionary<string, string> Overviews,
-        Dictionary<string, List<string>> Claimed,
-        Dictionary<string, string[]> Files,
-        Dictionary<string, List<ContentItem>> Listed,
-        IReadOnlyList<AliasRoute> Aliases,
-        TermMap Terms
-    );
-
-    private List<Claim> Claims(
-        SiteConfiguration configuration,
-        CollectionDefinition collection,
-        Dictionary<string, (FrontMatterDocument, string)> kept
-    )
-    {
-        string folder;
-        try
-        {
-            folder = _guard.Resolve(collection.Folder);
-        }
-        catch (InvalidContentPathException)
-        {
-            return [];
-        }
-
-        if (!Directory.Exists(folder))
-        {
-            return [];
-        }
-
-        var ignored = new ConcurrentBag<ContentDiagnostic>();
-        var files = new List<string>();
-        var assets = new List<string>();
-        ContentIndex.Walk(
-            new DirectoryInfo(folder),
-            collection.Folder,
-            configuration,
-            collection,
-            files,
-            assets,
-            ignored
-        );
-        var parsed = new ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)>(
-            StringComparer.Ordinal
-        );
-        _ = Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = _parallelism }, path =>
-            ContentIndex.Read(_guard, path, parsed, ignored, _store?.Index.Parsed ?? _parsed)
-        );
-
-        foreach (var (path, (document, version)) in parsed)
-        {
-            kept[path] = (ContentIndex.Retain(path, document), version);
-        }
-
-        var prefix = collection.Folder + "/";
-        var lookup = parsed
-            .Select(p => new LookupFile(
-                p.Key[prefix.Length..],
-                p.Value.Document.Values,
-                p.Key.EndsWith("/_index.md", StringComparison.Ordinal) ? p.Value.Document.Body : string.Empty
-            ))
-            .Concat(assets.Select(a => new LookupFile(a[prefix.Length..])));
-        var entries = ContentIndexBuilder.Build(collection, lookup, _reserved).Entries;
-
-        // An asset is a draft when the index.md page beside it is.
-        var draftFolders = entries
-            .Where(e =>
-                e.Kind == LookupEntryKind.Page
-                && e.IsDraft
-                && e.Path.Value.EndsWith("/index.md", StringComparison.Ordinal)
-            )
-            .Select(e => DirOf(e.Path.Value))
-            .ToHashSet(StringComparer.Ordinal);
-
-        return
-        [
-            .. entries.Select(e => new Claim(
-                e.Route,
-                ToResolution(collection, e, parsed, draftFolders),
-                e.Path.Value,
-                e
-            )),
-        ];
-    }
-
-    private static RouteResolution ToResolution(
-        CollectionDefinition collection,
-        LookupEntry entry,
-        ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)> parsed,
-        HashSet<string> draftFolders
-    )
-    {
-        var path = entry.Path.Value;
-        var section = entry.Section is null
-            ? null
-            : new RouteSection(entry.Section.Path, entry.Section.FrontMatter, entry.Section.Body);
-        switch (entry.Kind)
-        {
-            case LookupEntryKind.Page:
-                return new PageRoute(
-                    entry.Path,
-                    new ContentId(parsed[path].Document.Id ?? ContentIndex.DeriveId(path)),
-                    collection.Name,
-                    entry.Metadata,
-                    entry.IsDraft,
-                    section
-                );
-            case LookupEntryKind.PageAsset:
-                return new PageAssetRoute(new AssetPath(path), draftFolders.Contains(DirOf(path)));
-            default:
-                // The overview of a section file is named by that file; an automatic overview by its folder.
-                var folder = path.EndsWith("/_index.md", StringComparison.Ordinal) ? DirOf(path) : path;
-                return new SectionOverviewRoute(collection.Name, new ContentPath(folder), entry.Title, section);
-        }
     }
 }
