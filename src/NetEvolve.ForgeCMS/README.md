@@ -21,7 +21,7 @@ app.MapForgeCms();
 app.Run();
 ```
 
-- `AddForgeCms()` registers the core. Options (`ForgeCmsOptions`) are set in code: `DisableHtml`, `PageCacheDuration`, `ClientCacheMaxAge`, `AssetCacheMaxAge`, `TermPageSize`, `ReservedPrefixes`, `EnableHotReload`, `ExternalLinkCheck`, `Uploads` (`MaxBytes`, `ScannerTimeout`); `IUploadLimits` exposes `MaxBytes` read-only.
+- `AddForgeCms()` registers the core. Options (`ForgeCmsOptions`) are set in code: `DisableHtml`, `PageCacheDuration`, `ClientCacheMaxAge`, `AssetCacheMaxAge`, `TermPageSize`, `FeedEntryCount`, `ReservedPrefixes`, `EnableHotReload`, `ExternalLinkCheck`, `Uploads` (`MaxBytes`, `ScannerTimeout`); `IUploadLimits` exposes `MaxBytes` read-only.
 - Tags and categories get pages at `/tags/`, `/tags/<slug>/` and `/categories/...` (own page size `TermPageSize`, static export included). A core default component renders the overview unless the theme or the host registers a `TermOverview`.
 - Every successful change of content, assets or `forgecms.yaml` becomes an audit entry in the registered `IAuditStore`; without one the core keeps the newest 10,000 entries in memory, which is no durable log. See [Host API](../../docs/host-api.md#audit-log-iauditstore).
 - `MapForgeCms()` maps the page endpoint as the fallback route. It answers `GET` and `HEAD`.
@@ -48,7 +48,7 @@ Console.WriteLine($"{result.Exported.Count} exported, {result.Skipped.Count} ski
 
 The writing commands (`SaveContent`, `DeleteContent`, `SaveAsset`, `DeleteAsset`) check permissions in their handlers and are refused without a registered `ICmsAuthorizer` and `ICurrentActorService`; the admin package registers a built-in pair, a host that sends commands itself registers its own (see Host API). Every `SaveAsset` also passes the upload check: path below `media/`, extension and leading bytes must match one of PNG, JPEG, GIF, WebP, AVIF or PDF (SVG is always refused), size within `Uploads.MaxBytes`, and every registered `IUploadScanner` must report the content clean; a refusal throws `UploadRejectedException`.
 
-Aliases of published pages are written as small pages with a meta refresh (a static site cannot send `301`); aliases of drafts are not written. Documents without layout (sitemap, feeds, `robots.txt`) are written last under their file name, see [Documents](../../docs/documents.md).
+Aliases of published pages are written as small pages with a meta refresh (a static site cannot send `301`); aliases of drafts are not written. The core serves `/feed.xml` (Atom), `/rss.xml` and `/sitemap.xml` through the replaceable slots `FeedTemplate` and `SitemapTemplate` (see [Documents](../../docs/documents.md#feeds-and-sitemap)). Documents without layout (sitemap, feeds, `robots.txt`) are written last under their file name, see [Documents](../../docs/documents.md).
 
 These examples were compiled against the current code.
 

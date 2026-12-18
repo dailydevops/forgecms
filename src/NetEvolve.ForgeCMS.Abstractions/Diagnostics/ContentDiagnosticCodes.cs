@@ -90,6 +90,9 @@ public static class ContentDiagnosticCodes
     /// <summary>A companion file names a media type that is not on the allow-list; it is ignored.</summary>
     public const string DisallowedMediaType = "DisallowedMediaType";
 
+    /// <summary>The site has more addresses than one sitemap may hold; <c>/sitemap.xml</c> lists the first ones only.</summary>
+    public const string SitemapTruncated = "SitemapTruncated";
+
     /// <summary>
     /// A file name suffix (<c>about.fr.md</c>) or a language folder above a collection folder (<c>fr/pages/about.md</c>)
     /// looks like a language marker but names no configured language. Only reported when the site has a language list.

@@ -30,8 +30,8 @@ The twelve slots above are required. The slots below are marked `[OptionalSlot]`
 | `Head` | `HeadModel` (`CanonicalUrl`, `Description`, `Alternates`, `Feeds`, `Breadcrumbs`, `Published`, `Authors`) | Additions to the document head. The data is `SiteLayoutModel.Head`; the `hreflang` alternates are `Head.Alternates`. |
 | `Comments` | `CommentsModel` (`PageUrl`, `Title`, `Language`) | The place for comments below a post. A plugin provides the component; without one there are no comments. |
 | `ConsentPlaceholder` | `ConsentPlaceholderModel` | A placeholder for an embed from a third party; nothing is requested before the click. |
-| `FeedTemplate` | `FeedModel` (`Format` is `Atom` or `Rss`) | An Atom or RSS feed. Entries carry a summary only. |
-| `SitemapTemplate` | `SitemapModel` | The XML sitemap. |
+| `FeedTemplate` | `FeedModel` (`Format` is `Atom` or `Rss`) | An Atom or RSS feed. Entries carry a summary only. The core default writes `/feed.xml` and `/rss.xml`, see [Documents](documents.md#feeds-and-sitemap). |
+| `SitemapTemplate` | `SitemapModel` | The XML sitemap. The core default writes `/sitemap.xml`, see [Documents](documents.md#feeds-and-sitemap). |
 | `TermOverview` | `TermOverviewModel` (`Title`, `Kind`, `Terms`) | The overview of all tags or categories. Term pages themselves use `PostList`. |
 | `AuthorPage` | `AuthorPageModel` (`Author`, `Posts`) | The page of one author. |
 | `AuthorBox` | `AuthorBoxModel` (`Authors`) | The authors of a post. |
