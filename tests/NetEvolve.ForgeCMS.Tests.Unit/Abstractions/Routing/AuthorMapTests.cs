@@ -7,6 +7,8 @@ using TUnit.Assertions.Enums;
 
 public class AuthorMapTests
 {
+    private static readonly string[] ByName = ["b", "z", "a"];
+
     private static Dictionary<string, object?> Fm(params (string Key, object? Value)[] values) =>
         values.ToDictionary(v => v.Key, v => v.Value);
 
@@ -97,7 +99,11 @@ public class AuthorMapTests
     {
         var map = Build(
             [Jane()],
-            [Post("a", ("authors", Fm(("x", "y")))), Post("b", ("authors", L(5, "jane-doe"))), Post("c", ("authors", 7))]
+            [
+                Post("a", ("authors", Fm(("x", "y")))),
+                Post("b", ("authors", L(5, "jane-doe"))),
+                Post("c", ("authors", 7)),
+            ]
         );
 
         _ = await Assert.That(Codes(map).Count(c => c == ContentDiagnosticCodes.InvalidAuthor)).IsEqualTo(3);
@@ -118,10 +124,7 @@ public class AuthorMapTests
     public async Task MoreThanTenIdentifiers_TheRestIsIgnoredWithOneWarning()
     {
         var names = Enumerable.Range(1, 12).Select(n => $"a{n}").ToArray();
-        var map = Build(
-            [.. names.Select(n => Profile(n, ("name", n)))],
-            [Post("p", ("authors", L([.. names])))]
-        );
+        var map = Build([.. names.Select(n => Profile(n, ("name", n)))], [Post("p", ("authors", L([.. names])))]);
 
         _ = await Assert.That(Codes(map)).IsEquivalentTo([ContentDiagnosticCodes.AuthorLimitExceeded]);
         _ = await Assert.That(map.Listing("a10", 1, 10)!.Items.TotalCount).IsEqualTo(1);
@@ -158,25 +161,26 @@ public class AuthorMapTests
     [Test]
     public async Task Profile_WithoutAUsableIdentifier_IsIgnoredWithAWarning()
     {
-        var map = Build(
-            [
-                Profile("!!!", ("name", "X")),
-                new(new ContentPath("authors/sub/deep.md"), null, Fm(("name", "Y"))),
-            ]
-        );
+        var map = Build([
+            Profile("!!!", ("name", "X")),
+            new(new ContentPath("authors/sub/deep.md"), null, Fm(("name", "Y"))),
+        ]);
 
         _ = await Assert.That(map.Authors()).IsEmpty();
-        _ = await Assert.That(Codes(map)).IsEquivalentTo(
-            [ContentDiagnosticCodes.InvalidAuthorProfile, ContentDiagnosticCodes.InvalidAuthorProfile]
-        );
+        _ = await Assert
+            .That(Codes(map))
+            .IsEquivalentTo([ContentDiagnosticCodes.InvalidAuthorProfile, ContentDiagnosticCodes.InvalidAuthorProfile]);
     }
 
     [Test]
     public async Task Profile_WithoutAName_OrWithATooLongName_IsIgnoredWithAWarning()
     {
-        var map = Build(
-            [Profile("a"), Profile("b", ("name", 5)), Profile("c", ("name", new string('x', 101))), Profile("d", ("name", " \u0001 "))]
-        );
+        var map = Build([
+            Profile("a"),
+            Profile("b", ("name", 5)),
+            Profile("c", ("name", new string('x', 101))),
+            Profile("d", ("name", " \u0001 ")),
+        ]);
 
         _ = await Assert.That(map.Authors()).IsEmpty();
         _ = await Assert.That(map.Warnings.Count).IsEqualTo(4);
@@ -187,9 +191,10 @@ public class AuthorMapTests
     [Test]
     public async Task Profile_KeepsMarkupAsPlainText_AndRemovesControlCharacters()
     {
-        var map = Build(
-            [Jane(("bio", "<script>alert(1)</script>\r\nSecond\u0007 line\u202E")), Profile("x", ("name", "<b>X</b>\u0000\n"))]
-        );
+        var map = Build([
+            Jane(("bio", "<script>alert(1)</script>\r\nSecond\u0007 line\u202E")),
+            Profile("x", ("name", "<b>X</b>\u0000\n")),
+        ]);
 
         var jane = map.Authors().Single(a => a.Id == "jane-doe");
         var other = map.Authors().Single(a => a.Id == "x");
@@ -212,7 +217,7 @@ public class AuthorMapTests
     [Test]
     public async Task Bio_OfExactlyTheLimit_IsKept()
     {
-        var map = Build([Jane(("bio", new string('x', 1000)), ("name", new string('n', 100)))]);
+        var map = Build([Profile("jane-doe", ("bio", new string('x', 1000)), ("name", new string('n', 100)))]);
 
         _ = await Assert.That(map.Authors().Single().Bio!.Length).IsEqualTo(1000);
         _ = await Assert.That(map.Authors().Single().Name.Length).IsEqualTo(100);
@@ -239,6 +244,7 @@ public class AuthorMapTests
     [Arguments("", false)]
     public async Task Avatar_OnlyASiteRelativeAddress(string avatar, bool kept)
     {
+        ArgumentNullException.ThrowIfNull(avatar);
         var map = Build([Jane(("avatar", avatar))]);
 
         var author = map.Authors().Single();
@@ -260,63 +266,78 @@ public class AuthorMapTests
     [Test]
     public async Task Links_OnlyHttpAndHttps_EverythingElseIsIgnoredWithAWarning()
     {
-        var map = Build(
-            [
-                Jane(
-                    (
-                        "links",
-                        L(
-                            Link("Blog", "https://example.org/jane"),
-                            Link("Site", "http://example.org"),
-                            Link("Mail", "mailto:jane@example.org"),
-                            Link("Script", "javascript:alert(1)"),
-                            Link("Data", "data:text/html,x"),
-                            Link("Relative", "/about"),
-                            Link("Protocol", "//example.org"),
-                            Link("File", "file:///etc/passwd"),
-                            Link("Control", "https://example.org/\u0001"),
-                            Link("Space", "https://exa mple.org"),
-                            Link("", "https://example.org"),
-                            Link("NoUrl", null),
-                            "text",
-                            Link(7, "https://example.org")
-                        )
+        var map = Build([
+            Jane(
+                (
+                    "links",
+                    L(
+                        Link("Blog", "https://example.org/jane"),
+                        Link("Site", "http://example.org"),
+                        Link("Mail", "mailto:jane@example.org"),
+                        Link("Script", "javascript:alert(1)"),
+                        Link("Data", "data:text/html,x"),
+                        Link("Relative", "/about"),
+                        Link("Protocol", "//example.org"),
+                        Link("File", "file:///etc/passwd"),
+                        Link("Control", "https://example.org/\u0001"),
+                        Link("Space", "https://exa mple.org")
                     )
-                ),
-            ]
-        );
+                )
+            ),
+        ]);
 
         var links = map.Authors().Single().Links;
 
-        _ = await Assert.That(links.Select(l => l.Url.AbsoluteUri))
+        _ = await Assert
+            .That(links.Select(l => l.Url.AbsoluteUri))
             .IsEquivalentTo(["https://example.org/jane", "http://example.org/"]);
         _ = await Assert.That(links.Select(l => l.Title)).IsEquivalentTo(["Blog", "Site"]);
-        _ = await Assert.That(map.Warnings.Count).IsEqualTo(12);
+        _ = await Assert.That(map.Warnings.Count).IsEqualTo(8);
         _ = await Assert.That(map.Warnings.All(w => w.Code == ContentDiagnosticCodes.InvalidAuthorLink)).IsTrue();
+    }
+
+    [Test]
+    public async Task Links_MalformedEntries_AreIgnoredWithAWarning()
+    {
+        var map = Build([
+            Jane(
+                (
+                    "links",
+                    L(
+                        Link("", "https://example.org"),
+                        Link("NoUrl", null),
+                        "text",
+                        Link(7, "https://example.org"),
+                        Link("Secret", "https://user:pw@example.org/")
+                    )
+                )
+            ),
+        ]);
+
+        _ = await Assert.That(map.Authors().Single().Links).IsEmpty();
+        _ = await Assert.That(map.Warnings.Count).IsEqualTo(5);
     }
 
     [Test]
     public async Task Links_LimitsOfCountTitleAndAddress()
     {
         var many = Enumerable.Range(1, 12).Select(n => (object?)Link($"L{n}", $"https://example.org/{n}")).ToList();
-        var map = Build(
-            [
-                Jane(("links", many)),
-                Profile(
-                    "b",
-                    ("name", "B"),
-                    (
-                        "links",
-                        L(
-                            Link(new string('t', 101), "https://example.org"),
-                            Link("ok", "https://example.org/" + new string('u', 500)),
-                            Link(new string('t', 100), "https://example.org")
-                        )
+        var map = Build([
+            Jane(("links", many)),
+            Profile(
+                "b",
+                ("name", "B"),
+                (
+                    "links",
+                    L(
+                        Link(new string('t', 101), "https://example.org"),
+                        Link("ok", "https://example.org/" + new string('u', 500)),
+                        Link(new string('t', 100), "https://example.org")
                     )
-                ),
-                Profile("c", ("name", "C"), ("links", "https://example.org")),
-            ]
-        );
+                )
+            ),
+            Profile("c", ("name", "C"), ("links", "https://example.org")),
+        ]);
 
         _ = await Assert.That(map.Authors().Single(a => a.Id == "jane-doe").Links.Count).IsEqualTo(10);
         _ = await Assert.That(map.Authors().Single(a => a.Id == "b").Links.Count).IsEqualTo(1);
@@ -384,9 +405,15 @@ public class AuthorMapTests
     [Test]
     public async Task Authors_AreOrderedByNameThenIdentifier()
     {
-        var map = Build([Profile("z", ("name", "alpha")), Profile("a", ("name", "Beta")), Profile("b", ("name", "alpha"))]);
+        var map = Build([
+            Profile("z", ("name", "alpha")),
+            Profile("a", ("name", "Beta")),
+            Profile("b", ("name", "alpha")),
+        ]);
 
-        _ = await Assert.That(map.Authors().Select(a => a.Id).ToArray()).IsEquivalentTo(new[] { "b", "z", "a" }, CollectionOrdering.Matching);
+        _ = await Assert
+            .That(map.Authors().Select(a => a.Id).ToArray())
+            .IsEquivalentTo(ByName, CollectionOrdering.Matching);
     }
 
     [Test]

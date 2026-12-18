@@ -69,6 +69,24 @@ public static class ContentDiagnosticCodes
     /// <summary>Real content lies at the address of a term page or a term overview; the term address is not served.</summary>
     public const string TermAddressCollision = "TermAddressCollision";
 
+    /// <summary>An author profile file is not usable (no valid identifier, no name, a duplicate identifier) or one of its optional fields is invalid; the profile or the field is ignored.</summary>
+    public const string InvalidAuthorProfile = "InvalidAuthorProfile";
+
+    /// <summary>The <c>authors</c> value of a page is not a text or a list of texts, or an entry is not a valid author identifier; it is ignored.</summary>
+    public const string InvalidAuthor = "InvalidAuthor";
+
+    /// <summary>The <c>authors</c> of a page name an identifier that has no author profile; it is ignored.</summary>
+    public const string UnknownAuthor = "UnknownAuthor";
+
+    /// <summary>A link of an author profile is not a usable <c>http</c> or <c>https</c> link or exceeds a limit; the link is ignored.</summary>
+    public const string InvalidAuthorLink = "InvalidAuthorLink";
+
+    /// <summary>A page names more authors than allowed or the site has more author profiles than allowed; the rest is ignored.</summary>
+    public const string AuthorLimitExceeded = "AuthorLimitExceeded";
+
+    /// <summary>Real content lies at the address of an author page or of the author overview; the author address is not served.</summary>
+    public const string AuthorAddressCollision = "AuthorAddressCollision";
+
     /// <summary>The stored <c>owner</c> of a file is not a valid subject identifier; the item reads as having no owner.</summary>
     public const string InvalidOwner = "InvalidOwner";
 
