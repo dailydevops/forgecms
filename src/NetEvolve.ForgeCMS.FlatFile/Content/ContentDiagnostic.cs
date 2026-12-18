@@ -1,5 +1,7 @@
 namespace NetEvolve.ForgeCMS.FlatFile.Content;
 
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
+
 /// <summary>
 /// A problem found while reading content. Broken content never crashes and never stops the start; it produces
 /// one of these instead. This is the single place where content problems are described, so that they can be
@@ -12,6 +14,18 @@ namespace NetEvolve.ForgeCMS.FlatFile.Content;
 /// <param name="Column">The 1-based column, or <see langword="null"/> when unknown.</param>
 internal sealed record ContentDiagnostic(string Code, string Message, string Path, int? Line = null, int? Column = null)
 {
+    private readonly ContentDiagnosticArguments _arguments = ContentDiagnosticArguments.Empty;
+
+    /// <summary>
+    /// The named values behind <see cref="Message"/> (see the diagnostics documentation), so that a consumer can build a
+    /// localized text; empty when none are given.
+    /// </summary>
+    public ContentDiagnosticArguments Arguments
+    {
+        get => _arguments;
+        init => _arguments = value ?? ContentDiagnosticArguments.Empty;
+    }
+
     /// <summary>The front matter is invalid or a typed key has the wrong type; the file is skipped.</summary>
     public const string InvalidFrontMatter = "InvalidFrontMatter";
 

@@ -4,7 +4,7 @@ Broken content never crashes the site and never stops the start (only an invalid
 
 ## Where to read them
 
-- **Admin.** The Diagnostics screen (`<prefix>/diagnostics`) lists all current entries, 50 per page, with the severity, the code, the file, the position and the message. A file that is a stored content item gets a link to its editor. When more entries exist than the limits allow, the screen shows how many were dropped. See [Admin](admin.md).
+- **Admin.** The Diagnostics screen (`<prefix>/diagnostics`) lists all current entries, 50 per page, with the severity, the code, the file, the position and the message (in German built from the code and its arguments, see [Arguments of the codes](#arguments-of-the-codes); English when a text is not known). A file that is a stored content item gets a link to its editor. When more entries exist than the limits allow, the screen shows how many were dropped. See [Admin](admin.md).
 - **Code.** `IContentDiagnostics.GetEntries(sourcePath = null)` returns a snapshot ordered by path, code and line; `DroppedCount` tells how many entries did not fit.
 - **Log.** The stores log a warning for each problem they find (for example `Content problem InvalidFrontMatter in 'pages/broken.md' (line 3, column 1): ...`).
 
@@ -41,6 +41,86 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `BlockedExternalLink` | The external link check never requests the link: user information, an IP address as host, a port other than 80 and 443, a host that resolves to a non-public address, or a redirect to such a target. The message names a fixed reason. | None. |
 | `InvalidCompanion` | A `.meta.json` companion of an asset is too large, not valid JSON, or has no `contentType` string. | The companion is ignored; the type comes from the extension. |
 | `DisallowedMediaType` | A companion names a media type that is not on the allow-list. | The companion is ignored. |
+
+## Arguments of the codes
+
+Every entry carries its English `Message` and, additionally, named **arguments** (`ContentDiagnosticEntry.Arguments`, a `ContentDiagnosticArguments`). The admin builds the German text from the code and the arguments; a consumer that does not know the code, the `kind` or a value shows the `Message`. Foreign stores and plugins that give no arguments therefore keep working with English texts.
+
+- **Bounds.** At most 6 arguments per entry; a name has 1 to 32 ASCII letters or digits and starts with a letter; a value is cut at 200 characters; control, format (including right-to-left override), line and paragraph separator characters and unpaired surrogates are replaced by `?`. The bounds are applied once, where the arguments are created, and the collector copies them.
+- **Plain data.** A value comes from content (file names, link targets, front matter) and is only ever substituted into a localized text and output encoded. It is never used as a format string and never as a resource key.
+- **`kind`.** Variants of one code are told apart by the value `kind`, not by new codes. A row without a kind is the only variant.
+- **`reason`.** A nested reason is a stable key (table below); the admin replaces it by its localized text.
+- **`detail`.** The text of a system error (for example an `IOException`) stays untranslated and is shown as it is.
+- **Contract.** Adding an argument is additive; renaming or removing one, or changing the meaning of a `kind` or `reason` key, is a breaking change. A test requires, for every code in `ContentDiagnosticCodes`, a row here and an English and a German text with the same placeholders; a plugin that adds codes brings its own table and texts.
+- **Where the draft check gets them.** `PermalinkValidation.Arguments`, `AddressCollision.Arguments` and `UnmovedFile.ReasonCode` (route index) carry the same arguments (kinds `draft` and `draftFile`) and reason keys. `LookupWarning.Arguments` (flat-file lookup) carries them for the stored-content entries. `file` values of the lookup warnings are relative to the collection folder, as in the English message.
+
+| Code | Kind | Arguments |
+| --- | --- | --- |
+| `InvalidFrontMatter` |  | `file`, `detail` |
+| `IgnoredFile` | `page` | `file`, `winner`, `route` |
+| `IgnoredFile` | `overview` | `file`, `winner`, `route` |
+| `DuplicateRoute` | `files` | `route`, `files` |
+| `DuplicateRoute` | `collections` | `route`, `files` |
+| `DuplicateRoute` | `draft` | `address` |
+| `InvalidPermalink` | `ignored` | `file`, `value`, `reason` |
+| `InvalidPermalink` | `draft` | `reason` |
+| `PermalinkCollision` | `stored` | `address`, `files` |
+| `PermalinkCollision` | `draft` | `address` |
+| `PermalinkCollision` | `draftFile` | `file`, `address` |
+| `InvalidAlias` | `value` | `file`, `value`, `reason` |
+| `InvalidAlias` | `limit` | `file`, `limit` |
+| `InvalidAlias` | `total` | `file`, `count`, `limit` |
+| `AliasCollision` | `existing` | `alias`, `file` |
+| `AliasCollision` | `several` | `alias`, `files` |
+| `AssetNotMoved` | `stored` | `file`, `permalink`, `reason` |
+| `AssetNotMoved` | `draft` | `file`, `permalink`, `reason` |
+| `SymbolicLink` | `ignored` | `file` |
+| `SymbolicLink` | `blocked` | `file`, `detail` |
+| `MissingFolder` |  | `file` |
+| `Unreadable` |  | `file`, `detail` |
+| `InvalidPath` |  | `file` |
+| `BrokenInternalLink` | `link` | `reason`, `target`, `line` |
+| `BrokenAssetReference` | `link` | `reason`, `target`, `line` |
+| `BrokenAssetReference` | `image` | `reason`, `target`, `line` |
+| `UnknownDirective` |  | `name`, `line` |
+| `UnknownSlot` | `page` | `slot` |
+| `UnknownSlot` | `collection` | `slot` |
+| `DirectiveLimit` |  | `maxDepth`, `maxDirectives` |
+| `InvalidOwner` |  | `file` |
+| `BrokenExternalLink` |  | `link`, `status`, `line` |
+| `UnreachableExternalLink` | `status` | `link`, `status`, `line` |
+| `UnreachableExternalLink` | `plain` | `link`, `line` |
+| `BlockedExternalLink` |  | `link`, `reason`, `line` |
+| `InvalidCompanion` | `tooLarge` | `file`, `limit` |
+| `InvalidCompanion` | `unreadable` | `file`, `detail` |
+| `InvalidCompanion` | `noContentType` | `file` |
+| `DisallowedMediaType` |  | `file`, `mediaType` |
+
+Texts of `BrokenInternalLink`, `BrokenAssetReference`, `UnknownDirective` and the external link codes contain the `line` of the content; an entry without a line shows the English message.
+
+Reason keys:
+
+| Key | Meaning |
+| --- | --- |
+| `notString` | A permalink or alias value is not a string. |
+| `tooLong` | A permalink is longer than 2,048 characters. |
+| `noLeadingSlash` | A permalink does not start with `/`. |
+| `invalidUnicode` | A permalink is not valid Unicode. |
+| `forbiddenCharacter` | A permalink contains a backslash, `?`, `#`, or a control, format or white-space character. |
+| `percentEscape` | A permalink contains a percent-encoded sequence. |
+| `emptySegment` | A permalink has an empty segment or more than one trailing slash. |
+| `dotSegment` | A permalink has a `.` or `..` segment. |
+| `reserved` | A permalink lies below a reserved prefix. |
+| `notStringOrList` | The `aliases` value is neither a string nor a list of strings. |
+| `invalidTarget` | A link target is not a valid internal target. |
+| `noPage` | An internal link does not resolve to a page. |
+| `noAsset` | An image or file link does not resolve to an asset. |
+| `invalid` | An external link is not a valid web address. |
+| `userInfo` | An external link contains user information. |
+| `ipLiteral` | The host of an external link is an IP address. |
+| `port` | An external link uses a port other than 80 and 443. |
+| `address` | The host of an external link resolves to a non-public address. |
+| `redirect` | A redirect of an external link leads to a target that is not allowed. |
 
 The link codes come from a background pass that runs after every rebuild of the index. It parses the Markdown of all pages, drafts included, and looks the targets up in the route index and the asset store. It never requests a URL itself: external links (`http`, `mailto`, any scheme) are only classified and, for published pages, handed to the optional external link check below. At most 1,048,576 characters of Markdown and 5,000 links per page are examined.
 

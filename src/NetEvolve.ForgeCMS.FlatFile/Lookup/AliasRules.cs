@@ -21,6 +21,19 @@ internal static class AliasRules
     /// <returns>The valid aliases, normalized (no trailing slash), without duplicates, in the order written.</returns>
     internal static List<string> Read(object? value, ReservedPrefixSet? reserved, List<string> problems)
     {
+        var details = new List<AliasProblem>();
+        var result = Read(value, reserved, details);
+        problems.AddRange(details.Select(d => d.Message));
+        return result;
+    }
+
+    /// <summary>Reads the value of one page and keeps the structured reason of every ignored value.</summary>
+    /// <param name="value">The raw front matter value.</param>
+    /// <param name="reserved">The reserved prefixes; <see langword="null"/> means only the fixed ones.</param>
+    /// <param name="problems">Receives one entry per ignored value.</param>
+    /// <returns>The valid aliases, normalized (no trailing slash), without duplicates, in the order written.</returns>
+    internal static List<string> Read(object? value, ReservedPrefixSet? reserved, List<AliasProblem> problems)
+    {
         var result = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         IEnumerable<object?> items;
@@ -33,7 +46,14 @@ internal static class AliasRules
                 items = list;
                 break;
             default:
-                problems.Add($"Value {PermalinkRules.Show(value)} is ignored: it is not a string or a list of strings");
+                problems.Add(
+                    new(
+                        $"Value {PermalinkRules.Show(value)} is ignored: it is not a string or a list of strings",
+                        "value",
+                        PermalinkRules.Show(value),
+                        "notStringOrList"
+                    )
+                );
                 return result;
         }
 
@@ -42,13 +62,20 @@ internal static class AliasRules
         {
             if (++count > MaxPerPage)
             {
-                problems.Add($"Aliases beyond the first {MaxPerPage} are ignored");
+                problems.Add(new($"Aliases beyond the first {MaxPerPage} are ignored", "limit"));
                 break;
             }
 
-            if (PermalinkRules.Check(item, reserved) is { } reason)
+            if (PermalinkRules.CheckKey(item, reserved) is { } reason)
             {
-                problems.Add($"Alias {PermalinkRules.Show(item)} is ignored: {reason}");
+                problems.Add(
+                    new(
+                        $"Alias {PermalinkRules.Show(item)} is ignored: {PermalinkRules.ReasonText(reason)}",
+                        "value",
+                        PermalinkRules.Show(item),
+                        reason
+                    )
+                );
             }
             else if (seen.Add(PermalinkRules.Normalize((string)item!)))
             {
@@ -59,3 +86,10 @@ internal static class AliasRules
         return result;
     }
 }
+
+/// <summary>One ignored alias value: the English text and its parts (<c>Kind</c> <c>value</c> or <c>limit</c>).</summary>
+/// <param name="Message">The English text without the file.</param>
+/// <param name="Kind">The kind of the problem.</param>
+/// <param name="Value">The shown value, for kind <c>value</c>.</param>
+/// <param name="Reason">The reason key, for kind <c>value</c>.</param>
+internal sealed record AliasProblem(string Message, string Kind, string? Value = null, string? Reason = null);

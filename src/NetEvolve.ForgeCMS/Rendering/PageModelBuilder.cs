@@ -233,7 +233,8 @@ internal sealed partial class PageModelBuilder(
             LogUnknownSlot(logger, LogText.Clean(value?.ToString()), LogText.Clean(route.Path.Value));
             warnings?.Add(
                 ContentDiagnosticCodes.UnknownSlot,
-                $"The slot '{value}' is not one of PageLayout and PostLayout; PageLayout is used."
+                $"The slot '{value}' is not one of PageLayout and PostLayout; PageLayout is used.",
+                ContentDiagnosticArguments.Of(("kind", "page"), ("slot", value?.ToString() ?? string.Empty))
             );
             return typeof(PageLayout);
         }
@@ -246,7 +247,8 @@ internal sealed partial class PageModelBuilder(
         LogUnknownSlot(logger, LogText.Clean(collection?.DefaultSlot), LogText.Clean(route.Path.Value));
         warnings?.Add(
             ContentDiagnosticCodes.UnknownSlot,
-            $"The default slot '{collection?.DefaultSlot}' of the collection is not one of PageLayout and PostLayout; PageLayout is used."
+            $"The default slot '{collection?.DefaultSlot}' of the collection is not one of PageLayout and PostLayout; PageLayout is used.",
+            ContentDiagnosticArguments.Of(("kind", "collection"), ("slot", collection?.DefaultSlot ?? string.Empty))
         );
         return typeof(PageLayout);
     }

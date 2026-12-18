@@ -59,7 +59,7 @@ The admin speaks the language of the browser. Inside its own pipeline branch it 
 
 The language stays the same in the interactive session after the first click; an integration test against the real Blazor hub covers this. The `lang` attribute of the admin document is the selected culture (`en`, `de`, or the name you added).
 
-**Core messages stay English for now.** The warnings on the diagnostics page and in the draft check before saving (broken link, invalid permalink and so on) are produced by the core as English text. The admin only displays them, so they appear in English inside a German admin. Everything around them (column headers, buttons, dialog texts, severity names) is translated. Structured, translatable diagnostic entries need a contract change and are tracked in [#253](https://github.com/dailydevops/forgecms/issues/253).
+**Diagnostic texts are localized.** The warnings on the diagnostics page and in the draft check before saving (broken link, invalid permalink and so on) are built in the page language from the code and the named arguments of each entry, see [Arguments of the codes](diagnostics.md#arguments-of-the-codes). Values from content are shown encoded. An entry with an unknown code, an unknown `kind` or `reason`, or a missing value (for example from a foreign store or a plugin) shows its English message; system error texts stay untranslated.
 
 ### Adding a language
 
