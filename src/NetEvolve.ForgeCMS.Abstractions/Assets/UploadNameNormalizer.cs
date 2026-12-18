@@ -1,17 +1,18 @@
-namespace NetEvolve.ForgeCMS.Uploads;
+namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 using System.Text;
-using NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>
-/// Builds the stored name of an upload from the name the client sent. Not used by the <c>SaveAsset</c> handler (it validates and
-/// never renames); the caller that offers uploads, such as the admin, applies it before it sends the command.
+/// Builds the stored name of an upload from the name the client sent. The <c>SaveAsset</c> handler validates and never renames;
+/// the caller that offers uploads (the admin, plugins, host code) applies this helper before it sends the command.
 /// </summary>
-internal static class UploadNameNormalizer
+public static class UploadNameNormalizer
 {
-    internal const int MaxNameLength = 100;
+    /// <summary>The longest stored file name, extension included.</summary>
+    public const int MaxNameLength = 100;
 
-    internal const int MaxFolderLevels = 8;
+    /// <summary>The most folder levels below <c>media/</c>.</summary>
+    public const int MaxFolderLevels = 8;
 
     private const int MaxExtensionLength = 20;
 
@@ -50,14 +51,14 @@ internal static class UploadNameNormalizer
     /// <c>a-z 0-9 . _ -</c> (anything else becomes <c>-</c>), no leading dot, at most 100 characters, no reserved
     /// Windows name, and every dot but the last one is defused (<c>x.php.png</c> becomes <c>x-php.png</c>).
     /// </summary>
-    internal static string NormalizeFileName(string clientName) => Normalize(LastSegment(clientName), true);
+    public static string NormalizeFileName(string clientName) => Normalize(LastSegment(clientName), true);
 
     /// <summary>
     /// Builds <c>media/&lt;folders&gt;/&lt;name&gt;</c> from an optional folder and a client file name. Folder segments are
     /// normalized like names, without an extension; <c>.</c>, <c>..</c> and empty segments and a leading <c>media</c> segment
     /// are dropped. More than eight folder levels below <c>media/</c> yield <see langword="false"/>.
     /// </summary>
-    internal static bool TryBuildPath(string? folder, string clientName, out AssetPath path)
+    public static bool TryBuildPath(string? folder, string clientName, out AssetPath path)
     {
         List<string> segments = [];
         if (!string.IsNullOrEmpty(folder))

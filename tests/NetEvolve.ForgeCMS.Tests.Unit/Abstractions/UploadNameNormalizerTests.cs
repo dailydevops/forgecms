@@ -1,6 +1,6 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Uploads;
+namespace NetEvolve.ForgeCMS.Tests.Unit.Abstractions;
 
-using NetEvolve.ForgeCMS.Uploads;
+using NetEvolve.ForgeCMS.Abstractions.Assets;
 
 public class UploadNameNormalizerTests
 {

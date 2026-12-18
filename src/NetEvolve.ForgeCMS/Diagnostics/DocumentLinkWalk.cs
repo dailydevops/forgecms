@@ -4,6 +4,7 @@ using System.Globalization;
 using Markdig;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 
@@ -28,6 +29,7 @@ internal static class DocumentLinkWalk
     /// <param name="external">
     /// Receives each external link (target and 1-based line, 0 when unknown); <see langword="null"/>: external links are skipped.
     /// </param>
+    /// <param name="used">Receives the file of each link that resolves to an asset-store file or a page-local file; may repeat.</param>
     /// <param name="addressOf">
     /// Gets the address relative targets resolve against; asked for once, and only when a relative target occurs.
     /// <see langword="null"/>: the address the index serves the path at now.
@@ -39,7 +41,8 @@ internal static class DocumentLinkWalk
         Action<ContentDiagnosticEntry> add,
         CancellationToken ct,
         Func<CancellationToken, ValueTask<string?>>? addressOf = null,
-        Action<string, int>? external = null
+        Action<string, int>? external = null,
+        Action<AssetPath>? used = null
     )
     {
         ct.ThrowIfCancellationRequested();
@@ -82,12 +85,18 @@ internal static class DocumentLinkWalk
                 continue;
             }
 
-            if (
-                target.Kind == LinkTargetKind.Internal
-                && await resolver.ExistsAsync(target.Path!, ct).ConfigureAwait(false)
-            )
+            if (target.Kind == LinkTargetKind.Internal)
             {
-                continue;
+                var resolved = await resolver.ResolveTargetAsync(target.Path!, ct).ConfigureAwait(false);
+                if (resolved.Exists)
+                {
+                    if (resolved.Asset.Value is not null)
+                    {
+                        used?.Invoke(resolved.Asset);
+                    }
+
+                    continue;
+                }
             }
 
             add(Entry(path.Value, link, target));

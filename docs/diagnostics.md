@@ -151,6 +151,17 @@ The link codes come from a background pass that runs after every rebuild of the 
 
 Warnings that depend on rendering (`UnknownDirective`, `UnknownSlot`, `DirectiveLimit`) appear once the page has been rendered, and are replaced by the next rendering of the page.
 
+## Which content uses an asset
+
+The same pass records which content uses which file, so `IAssetUsage.FindAsync(asset, limit, ct)` is a lookup: no scan and no store access per call. The map is built per pass and swapped in at its end; a failed pass keeps the previous map.
+
+- What counts is exactly what the link check evaluates: Markdown links and images with absolute, relative, percent-encoded and page-local targets. The key is the file that was found (for example `media/logo.png` or `pages/docs/guide/pic.png`). A target that resolves to nothing is not a use. An alias or a moved address resolves to a redirect and is not followed, so it records no use.
+- Not found: raw HTML (`<img src=...>`), front matter and directives. Case-insensitive file systems: references that differ only in case are not verified. These are limits; a delete dialog should say so.
+- The answer lists the content paths ordered by path (ordinal), drafts included, at most `limit` (1 to 100, otherwise `ArgumentOutOfRangeException`). `HasMore` says more exist. An unknown asset gives an empty list.
+- Bounds of one pass: 100 paths per asset (the smallest by path are kept, `HasMore` is set), 50,000 pairs and 10,000 assets in total. When a total bound is reached, or a page could not be read, the answer is `Incomplete`.
+- `Status`: `Current`, `Stale` (a change is not evaluated yet or a pass runs), `Incomplete`, `NotReady` (no pass has finished since the start). Only `Current` with an empty list means unused; in every other case the caller must warn.
+- The service does no authorization; the caller decides who may ask. Without a registered implementation the usage is unknown.
+
 ## The external link check
 
 An optional background service that requests the external `http` and `https` links of **published** content and reports the broken ones. **It is off by default.** Set `ForgeCmsOptions.ExternalLinkCheck.Enabled = true` to turn it on. The service is always registered as a regular hosted service but inert: while the switch is off it does nothing at all, so no HTTP client is created, no host name is resolved, no socket is opened, no timer runs and nothing is reported. When on, it starts with the host without delaying or failing the start, waits for the first hand-over of links from the internal pass, and stops with the host: running requests and timers are cancelled. A hand-over before the start is checked at the start; one after the stop is ignored. The static export (`--export`) does not start hosted services, so no request is made there. Links in drafts are never requested. Which addresses are requested cannot be changed by any option, see [Security](security.md#the-external-link-check).
