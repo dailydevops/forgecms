@@ -73,7 +73,7 @@ public class UploadOptionsTests
     public async Task AddForgeCms_RegistersUploadLimitsFromTheOptions()
     {
         var services = new ServiceCollection();
-        _ = services.AddLogging().AddForgeCms(o => o.Uploads.MaxBytes = 12345);
+        _ = services.AddLogging().AddForgeCms(o => o.Uploads.MaxBytes = 12345).UseTempAuditDirectory();
         using var provider = services.BuildServiceProvider();
 
         _ = await Assert.That(provider.GetRequiredService<IUploadLimits>().MaxBytes).IsEqualTo(12345L);
