@@ -101,7 +101,13 @@ public sealed class CommandAuthorizationTests : IDisposable
     private Task<ContentItem> Seed(string path = "docs/a.md", bool draft = true, string? owner = Me) =>
         _content.SaveAsync(Item(path, draft, owner), null, default).AsTask();
 
-    private static SaveAsset NewAsset() => new(new AssetPath("img/a.png"), new MemoryStream([1]), "image/png", null);
+    private static SaveAsset NewAsset() =>
+        new(
+            new AssetPath("media/a.png"),
+            new MemoryStream([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+            "image/png",
+            null
+        );
 
     // --- without authorizer or actor: every writing command is refused, before any store access ---
 
@@ -221,7 +227,7 @@ public sealed class CommandAuthorizationTests : IDisposable
         _ = await Assert
             .That(async () => await SendAsync<SaveAsset, AssetInfo>(NewAsset()))
             .Throws<PermissionDeniedException>();
-        _ = await Assert.That(await _assets.GetAsync(new AssetPath("img/a.png"), default)).IsNull();
+        _ = await Assert.That(await _assets.GetAsync(new AssetPath("media/a.png"), default)).IsNull();
     }
 
     // --- escalation attempts of an author-level actor ---
@@ -464,13 +470,18 @@ public sealed class CommandAuthorizationTests : IDisposable
         _ = await Assert.That(_assetEvents.Events.Single().SubjectId).IsEqualTo(Me);
     }
 
-    private static SaveAsset Replacement(string path = "img/a.png", AssetVersion? expected = null) =>
-        new(new AssetPath(path), new MemoryStream([9, 9]), "image/png", expected);
+    private static SaveAsset Replacement(string path = "media/a.png", AssetVersion? expected = null) =>
+        new(
+            new AssetPath(path),
+            new MemoryStream([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+            "image/png",
+            expected
+        );
 
-    private async Task<AssetInfo> SeedAssetAsync(string path = "img/a.png") =>
+    private async Task<AssetInfo> SeedAssetAsync(string path = "media/a.png") =>
         await _assets.SaveAsync(new AssetPath(path), new MemoryStream([1]), "image/png", null, default);
 
-    private async Task AssertBytesUnchangedAsync(CancellationToken ct, string path = "img/a.png")
+    private async Task AssertBytesUnchangedAsync(CancellationToken ct, string path = "media/a.png")
     {
         ct.ThrowIfCancellationRequested();
         var handle = (await _assets.GetAsync(new AssetPath(path), default))!;
@@ -507,7 +518,7 @@ public sealed class CommandAuthorizationTests : IDisposable
         var existing = await SeedAssetAsync();
 
         _ = await Assert
-            .That(async () => await SendAsync<SaveAsset, AssetInfo>(Replacement("img/A.png", existing.Version)))
+            .That(async () => await SendAsync<SaveAsset, AssetInfo>(Replacement("media/A.png", existing.Version)))
             .Throws<PermissionDeniedException>();
         await AssertBytesUnchangedAsync(ct);
     }
@@ -521,7 +532,7 @@ public sealed class CommandAuthorizationTests : IDisposable
         _ = await SeedAssetAsync();
 
         _ = await Assert
-            .That(async () => await SendAsync<SaveAsset, AssetInfo>(Replacement("img/A.png")))
+            .That(async () => await SendAsync<SaveAsset, AssetInfo>(Replacement("media/A.png")))
             .Throws<PermissionDeniedException>();
         await AssertBytesUnchangedAsync(ct);
     }
@@ -564,7 +575,7 @@ public sealed class CommandAuthorizationTests : IDisposable
             AssetVersion? expectedVersion,
             CancellationToken ct
         ) =>
-            string.Equals(path.Value, "img/a.png", StringComparison.Ordinal)
+            string.Equals(path.Value, "media/a.png", StringComparison.Ordinal)
                 ? inner.SaveAsync(path, content, contentType, expectedVersion, ct)
                 : throw new AssetConflictException(path);
 

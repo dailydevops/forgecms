@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.ForgeCMS.Uploads;
 using NetEvolve.Pulse.Extensibility;
 using NetEvolve.Pulse.Extensibility.Attributes;
 
@@ -10,6 +11,7 @@ using NetEvolve.Pulse.Extensibility.Attributes;
 internal sealed class SaveAssetHandler(
     IAssetStore store,
     IMediator mediator,
+    UploadValidator validator,
     ICmsAuthorizer? authorizer = null,
     ICurrentActorService? actors = null
 ) : ICommandHandler<SaveAsset, AssetInfo>
@@ -35,17 +37,17 @@ internal sealed class SaveAssetHandler(
             throw CommandAccess.Denied(CmsRight.EditAny);
         }
 
+        // Every caller passes the content check; the client's claimed content type is ignored.
+        var upload = await validator
+            .ValidateAsync(command.Path, command.Content, cancellationToken)
+            .ConfigureAwait(false);
+
         AssetInfo saved;
         try
         {
+            using var verified = upload.OpenRead();
             saved = await store
-                .SaveAsync(
-                    command.Path,
-                    command.Content,
-                    command.ContentType,
-                    command.ExpectedVersion,
-                    cancellationToken
-                )
+                .SaveAsync(command.Path, verified, upload.ContentType, command.ExpectedVersion, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (AssetConflictException) when (!editAny)

@@ -21,7 +21,7 @@ app.MapForgeCms();
 app.Run();
 ```
 
-- `AddForgeCms()` registers the core. Options (`ForgeCmsOptions`) are set in code: `DisableHtml`, `PageCacheDuration`, `ClientCacheMaxAge`, `AssetCacheMaxAge`, `TermPageSize`, `ReservedPrefixes`, `EnableHotReload`, `ExternalLinkCheck`.
+- `AddForgeCms()` registers the core. Options (`ForgeCmsOptions`) are set in code: `DisableHtml`, `PageCacheDuration`, `ClientCacheMaxAge`, `AssetCacheMaxAge`, `TermPageSize`, `ReservedPrefixes`, `EnableHotReload`, `ExternalLinkCheck`, `Uploads` (`MaxBytes`, `ScannerTimeout`).
 - Tags and categories get pages at `/tags/`, `/tags/<slug>/` and `/categories/...` (own page size `TermPageSize`, static export included). A core default component renders the overview unless the theme or the host registers a `TermOverview`.
 - `MapForgeCms()` maps the page endpoint as the fallback route. It answers `GET` and `HEAD`.
 - `UseForgeCmsSecurityHeaders()` sends a strict Content Security Policy and further headers on every response. A host that maps the admin should always call it.
@@ -45,7 +45,7 @@ var result = await app.ExportForgeCmsAsync("/var/www/site-export", overwrite: fa
 Console.WriteLine($"{result.Exported.Count} exported, {result.Skipped.Count} skipped, {result.Failed.Count} failed");
 ```
 
-The writing commands (`SaveContent`, `DeleteContent`, `SaveAsset`, `DeleteAsset`) check permissions in their handlers and are refused without a registered `ICmsAuthorizer` and `ICurrentActorService`; the admin package registers a built-in pair, a host that sends commands itself registers its own (see Host API).
+The writing commands (`SaveContent`, `DeleteContent`, `SaveAsset`, `DeleteAsset`) check permissions in their handlers and are refused without a registered `ICmsAuthorizer` and `ICurrentActorService`; the admin package registers a built-in pair, a host that sends commands itself registers its own (see Host API). Every `SaveAsset` also passes the upload check: path below `media/`, extension and leading bytes must match one of PNG, JPEG, GIF, WebP, AVIF or PDF (SVG is always refused), size within `Uploads.MaxBytes`, and every registered `IUploadScanner` must report the content clean; a refusal throws `UploadRejectedException`.
 
 Aliases of published pages are written as small pages with a meta refresh (a static site cannot send `301`); aliases of drafts are not written. Documents without layout (sitemap, feeds, `robots.txt`) are written last under their file name, see [Documents](../../docs/documents.md).
 

@@ -83,6 +83,17 @@ Passed to `AddForgeCms(o => ...)`. These options are **not** bound from configur
 | `ReservedPrefixes` | `IList<string>` | empty | Request path prefixes of your host (for example `/api`) that ForgeCMS never renders, in addition to the fixed ones. An entry starts with `/`, is not `/`, has no trailing slash and contains no `//`, `?` or `#`; at most 64 entries of at most 2048 characters are accepted, an invalid or surplus entry is ignored with a warning. Read once when the host starts; a later change has no effect. Compared per segment, ignoring case. A permalink at or below a reserved prefix is ignored like any invalid permalink, see [Content](content.md#permalinks). The admin prefix needs no entry. |
 | `EnableHotReload` | `bool?` | `null` | `null`: on in `Development`. `false`: off. Outside `Development` the feature does not exist; a value of `true` is ignored with a warning. |
 
+### Upload options (`ForgeCmsOptions.Uploads`)
+
+Every `SaveAsset` passes the upload check described in [Security](security.md#uploads-and-content-files-are-untrusted). The options are validated at start; a value outside the range stops the start.
+
+| Property | Type | Default | Meaning and validation |
+| --- | --- | --- | --- |
+| `Uploads.MaxBytes` | `long` | 10 MB | Largest accepted upload; the content is read into memory up to this value plus one byte. 1 to 100 MB. The core cannot see the limit of the asset store (for the flat-file store `FlatFileOptions.MaxAssetBytes`, which has the same default); keep `MaxBytes` at or below it. |
+| `Uploads.ScannerTimeout` | `TimeSpan` | 30 s | How long one `IUploadScanner` may take. More than zero, at most 5 minutes. |
+
+`IUploadScanner` (in `NetEvolve.ForgeCMS.Abstractions.Assets`) is the extension point for a virus scanner the host supplies: `ValueTask<UploadScanResult> ScanAsync(AssetPath path, string contentType, Stream content, CancellationToken cancellationToken)`. Register one or more with `services.AddSingleton<IUploadScanner, MyScanner>()` (or scoped). The scanner runs after the path, size and type checks and before the store, gets the type derived from the verified signature and its own seekable stream positioned at the start, and returns `new UploadScanResult(true)` or `new UploadScanResult(false, "reason")`. Without a registered scanner nothing is scanned. A scanner that throws or exceeds `Uploads.ScannerTimeout` refuses the upload. A refused upload throws `UploadRejectedException`; its `Reason` (`UploadRejectionReason`) is a fixed key for a localized message, its message carries no data of the request.
+
 ## `FlatFileOptions`
 
 Passed to `AddFlatFileStore(o => ...)` and also bound from the configuration section `ForgeCms` (for example the environment variable `ForgeCms__ContentRoot`). The delegate runs after the binding, so it overrides configuration. The options are validated at start.
@@ -215,7 +226,8 @@ These contracts are in `NetEvolve.ForgeCMS.Abstractions` and are documented with
 | Contract | Use |
 | --- | --- |
 | `IContentStore` | Read, query, save and delete content items. |
-| `IAssetStore` | Read, list, save and delete assets. |
+| `IAssetStore` | Read, list, save and delete assets. Writes through `SaveAsset` pass the upload check first. |
+| `IUploadScanner` | Optional virus or content scanner for uploads, supplied by the host; see [Upload options](#upload-options-forgecmsoptionsuploads). |
 | `IContentRouteIndex` | Resolve an address to content and back, and list the publicly listed items of an overview page. An implementation (a store of your own) must implement `GetListedItemsAsync(collection, folder, sort, page, pageSize, ct)`: it returns the paths of one page in the requested order and the number of listed items over all pages. It owns the visibility rules (a draft, a duplicate route or a page without a public address is not listed). `pageSize` is 1 to 100; `folder` follows `ContentQuery.Folder` and `null` lists the whole collection; the order follows the sort rules of `IContentStore`. The exact rules are in the XML comments of the method. The core builds page count, paging links and the static export from the total it returns. The index also owns the alias rules (see [Content](content.md#aliases)): it answers an alias with a `RouteRedirect` to the declaring page and lists the served aliases through `GetAliasesAsync(ct)`, which the static export reads. `GetAliasesAsync` is a mandatory member without a default implementation: a store that does not implement it fails to compile instead of silently exporting no alias pages. It must also implement `GetTermItemsAsync(kind, slug, page, pageSize, ct)` and `GetTermsAsync(kind, ct)` for tags and categories and serve the term addresses (`TermRoute`, `TermOverviewRoute`); both members are mandatory, so a store that lacks them does not compile. `TermMap` in `NetEvolve.ForgeCMS.Abstractions.Routing` implements the shared rules (address form, limits, merge of spellings, order) for a store to reuse; see [Content](content.md#tags-and-categories). |
 | `ISiteConfigurationProvider` | The current `SiteConfiguration`. |
 | `IMarkdownRenderer` | Render Markdown to HTML. |

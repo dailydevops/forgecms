@@ -137,7 +137,12 @@ public class MessagingHandlerTests
     }
 
     private static SaveAsset NewAsset(AssetVersion? expected = null) =>
-        new(new AssetPath("img/a.png"), new MemoryStream([1, 2, 3]), "image/png", expected);
+        new(
+            new AssetPath("media/a.png"),
+            new MemoryStream([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+            "image/png",
+            expected
+        );
 
     [Test]
     public async Task SaveAsset_New_StoresAndPublishesCreated()
@@ -166,7 +171,7 @@ public class MessagingHandlerTests
     [Test]
     public async Task SaveAsset_Conflict_ThrowsAndPublishesNothing()
     {
-        _ = await _assets.SaveAsync(new AssetPath("img/a.png"), new MemoryStream([1]), "image/png", null, default);
+        _ = await _assets.SaveAsync(new AssetPath("media/a.png"), new MemoryStream([1]), "image/png", null, default);
 
         _ = await Assert
             .That(async () => await SendAsync<SaveAsset, AssetInfo>(NewAsset(), default))
