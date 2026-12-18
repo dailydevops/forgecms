@@ -86,4 +86,7 @@ public static class ContentDiagnosticCodes
 
     /// <summary>A companion file names a media type that is not on the allow-list; it is ignored.</summary>
     public const string DisallowedMediaType = "DisallowedMediaType";
+
+    /// <summary>The site has more addresses than one sitemap may hold; <c>/sitemap.xml</c> lists the first ones only.</summary>
+    public const string SitemapTruncated = "SitemapTruncated";
 }

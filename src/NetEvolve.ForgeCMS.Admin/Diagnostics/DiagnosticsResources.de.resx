@@ -103,5 +103,6 @@
   <data name="Diag.InvalidCompanion.unreadable" xml:space="preserve"><value>„{file}“ kann nicht gelesen werden: {detail}</value></data>
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>„{file}“ hat keine Zeichenkette „contentType“.</value></data>
   <data name="Diag.DisallowedMediaType" xml:space="preserve"><value>„{file}“ nennt den Medientyp „{mediaType}“, der nicht erlaubt ist.</value></data>
+  <data name="Diag.SitemapTruncated" xml:space="preserve"><value>Die Sitemap nennt nur die ersten {limit} Adressen; die Site hat mehr.</value></data>
   <data name="NotPermitted" xml:space="preserve"><value>Diese Seite ist für Ihre Rolle nicht erlaubt.</value></data>
 </root>

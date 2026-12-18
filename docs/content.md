@@ -154,7 +154,8 @@ Welcome to the blog.
 | `order` | integer | Manual position for `sort: order`. | `'order' must be an integer.` |
 | `draft` | `true` or `false` | A draft is not published. | `'draft' must be true or false.` (`yes` is rejected) |
 | `id` | GUID | A stable identifier. | `'id' must be a GUID.` |
-| `summary` | text | The text of the card in overviews. Not used when it is not text. | none |
+| `summary` | text | The text of the card in overviews and the summary of the entry in the [feeds](documents.md#feeds-and-sitemap) (plain text, at most 500 characters there). Not used when it is not text. | none |
+| `updated` | date or date-time | The last change, written as `lastmod` in the [sitemap](documents.md#feeds-and-sitemap). Without a valid value the `date` is used; without both there is no `lastmod`. A value without offset is read as UTC. | Ignored; the `date` is used. |
 | `permalink` | text | Moves the page to another address, see [Permalinks](#permalinks). | Ignored with a warning (`InvalidPermalink`). |
 | `aliases` | text or list of text | Old addresses of the page that answer `301` to its current address, see [Aliases](#aliases). | The value or the item is ignored with a warning (`InvalidAlias`). |
 | `slot` | `PageLayout` or `PostLayout` | The layout slot of this page; overrides `defaultSlot`. | Another value: `PageLayout` is used and `UnknownSlot` is reported. |
