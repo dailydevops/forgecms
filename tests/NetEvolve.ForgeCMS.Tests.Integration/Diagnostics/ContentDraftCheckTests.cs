@@ -466,5 +466,8 @@ public class ContentDraftCheckTests
             string? permalink,
             CancellationToken ct
         ) => ValueTask.FromResult<IReadOnlyList<UnmovedFile>>([]);
+
+        public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct) =>
+            ValueTask.FromResult<IReadOnlyList<AliasRoute>>([]);
     }
 }

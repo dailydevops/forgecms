@@ -85,4 +85,10 @@ internal sealed class WrappedIndex(IContentRouteIndex inner) : IContentRouteInde
         ct.ThrowIfCancellationRequested();
         return inner.GetProspectiveUnmovedFilesAsync(path, permalink, ct);
     }
+
+    public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return inner.GetAliasesAsync(ct);
+    }
 }

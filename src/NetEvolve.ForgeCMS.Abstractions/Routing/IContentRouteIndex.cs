@@ -304,11 +304,10 @@ public interface IContentRouteIndex
     /// redirect. Drafts are included with their flag; the caller decides.
     /// </summary>
     /// <remarks>
-    /// The default implementation returns an empty list, so that an index written before aliases existed still compiles;
-    /// an index that serves aliases overrides it. The answer is relative to the index as it is now.
+    /// This member is mandatory and has no default implementation: a store that does not implement it fails to compile
+    /// instead of silently exporting no alias pages. The answer is relative to the index as it is now.
     /// </remarks>
     /// <param name="ct">The cancellation token.</param>
     /// <returns>The aliases that resolve to a <see cref="RouteRedirect"/>; empty when there are none.</returns>
-    ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct) =>
-        ValueTask.FromResult<IReadOnlyList<AliasRoute>>([]);
+    ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct);
 }
