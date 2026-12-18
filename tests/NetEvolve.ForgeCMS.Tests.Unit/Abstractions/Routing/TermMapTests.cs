@@ -42,6 +42,39 @@ public class TermMapTests
         _ = await Assert.That(TermMap.Slug(term)).IsEqualTo(expected);
 
     [Test]
+    [Arguments("हिन्दी", "हिन्दी")]
+    [Arguments("हिन्दी भाषा", "हिन्दी-भाषा")]
+    [Arguments("ที่พัก", "ที่พัก")]
+    [Arguments("ที่พัก ไทย", "ที่พัก-ไทย")]
+    [Arguments("a\u0301", "a\u0301")]
+    // A mark without a letter or digit before it is a separator; the mark of a letter after it is kept.
+    [Arguments("a \u0301b", "a-b")]
+    // Format characters (bidi controls, zero-width, soft hyphen) are removed as separators.
+    [Arguments("a\u202Eb\u200Fc\u200Bd\u00ADe", "a-b-c-d-e")]
+    [Arguments("हि\u202Eन्दी", "हि-न्दी")]
+    public async Task Slug_KeepsCombiningMarksOfLetters(string term, string expected) =>
+        _ = await Assert.That(TermMap.Slug(term)).IsEqualTo(expected);
+
+    [Test]
+    [Arguments("\u093F")]
+    [Arguments("\u0E48\u0E34")]
+    [Arguments("\u0301\u0301")]
+    [Arguments("\u202E\u200F")]
+    public async Task Slug_OnlyMarksOrFormatCharacters_IsNull(string term) =>
+        _ = await Assert.That(TermMap.Slug(term)).IsNull();
+
+    [Test]
+    public async Task Build_TermOfOnlyCombiningMarks_IsIgnoredWithWarning()
+    {
+        var map = TermMap.Build([Item("a.md", tags: new List<object?> { "\u093F\u0301", "हिन्दी" })]);
+
+        _ = await Assert.That(map.Terms(TermKind.Tag).Select(t => t.Slug)).IsEquivalentTo(["हिन्दी"]);
+        _ = await Assert
+            .That(map.Warnings.Select(w => (w.Code, w.File)))
+            .IsEquivalentTo([(ContentDiagnosticCodes.InvalidTerm, "a.md")]);
+    }
+
+    [Test]
     [Arguments(null)]
     [Arguments("")]
     [Arguments("   ")]

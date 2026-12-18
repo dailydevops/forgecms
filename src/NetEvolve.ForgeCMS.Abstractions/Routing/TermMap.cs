@@ -52,6 +52,13 @@ public sealed class TermMap
     /// Gets the address form of a term: Unicode normalization form KC, invariant lower case, every run of characters that
     /// are not letters or digits becomes one <c>-</c>, trimmed of <c>-</c>.
     /// </summary>
+    /// <remarks>
+    /// A combining mark (Unicode category Mn or Mc, such as a Devanagari or Thai vowel sign) is kept when it follows a
+    /// letter, a digit or another kept mark, so that terms in such scripts give a complete address. A mark without such a
+    /// base counts as a separator; control and format characters (including bidirectional controls) are always
+    /// separators. A term without any letter or digit, such as one that consists only of combining marks, has no address
+    /// form and is invalid.
+    /// </remarks>
     /// <param name="term">The term as written.</param>
     /// <returns>The slug, or <see langword="null"/> when the term is longer than <see cref="MaxTermLength"/>, is not valid text or has no letter or digit.</returns>
     public static string? Slug(string? term)
@@ -85,6 +92,10 @@ public sealed class TermMap
                 pending = false;
                 _ = builder.Append(Rune.ToLowerInvariant(rune));
             }
+            else if (!pending && builder.Length > 0 && IsCombiningMark(rune))
+            {
+                _ = builder.Append(rune);
+            }
             else
             {
                 pending = true;
@@ -94,6 +105,9 @@ public sealed class TermMap
         // The compatibility mapping can make a text longer; the address stays as bounded as the text.
         return builder.Length is 0 or > MaxTermLength ? null : builder.ToString();
     }
+
+    private static bool IsCombiningMark(Rune rune) =>
+        Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
 
     /// <summary>Builds the map of the given items.</summary>
     /// <param name="items">The publicly listed items; the order does not matter.</param>

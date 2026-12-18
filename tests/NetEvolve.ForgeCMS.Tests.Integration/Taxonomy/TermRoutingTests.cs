@@ -357,6 +357,23 @@ public class TermRoutingTests
     }
 
     [Test]
+    [Arguments("हिन्दी")]
+    [Arguments("ที่พัก")]
+    public async Task CombiningMarkTerm_HasACompleteAddress_LinkedPercentEncoded(string term, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var pages = new List<SeedPage> { new("posts/a.md", "A", "x", Meta(("tags", term)), StandardSite.Day) };
+        await using var host = await StartAsync(pages, ct: ct);
+
+        var overview = await host.GetAsync("/tags/", cancellationToken: ct);
+        var page = await host.GetAsync("/tags/" + Uri.EscapeDataString(term) + "/", cancellationToken: ct);
+
+        _ = await Assert.That(overview.Body).Contains($"href=\"/tags/{Uri.EscapeDataString(term)}/\"");
+        _ = await Assert.That(page.Status).IsEqualTo(200);
+        _ = await Assert.That(page.Body).Contains(">A</a>");
+    }
+
+    [Test]
     public async Task HostComponent_ReplacesTheCoreDefault(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
