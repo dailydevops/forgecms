@@ -23,8 +23,16 @@ public sealed class ForgeTemplate : ComponentBase
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        var component = Resolver.Resolve(Slot)
-            ?? throw new InvalidOperationException($"No component is registered for slot '{Slot.Name}'.");
+        var component = Resolver.Resolve(Slot);
+        if (component is null)
+        {
+            if (Slot.IsDefined(typeof(OptionalSlotAttribute), inherit: false))
+            {
+                return;
+            }
+
+            throw new InvalidOperationException($"No component is registered for slot '{Slot.Name}'.");
+        }
 
         builder.OpenComponent<DynamicComponent>(0);
         builder.AddAttribute(1, nameof(DynamicComponent.Type), component);

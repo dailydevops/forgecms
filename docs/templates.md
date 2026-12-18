@@ -21,6 +21,46 @@ All slots live in `NetEvolve.ForgeCMS.Abstractions.Templates` and derive from `F
 | `ThemeToggle` | `ThemeToggleModel` (`SupportedColorModes`) | The light/dark switch. |
 | `NoteDirective` | `NoteModel` (`Kind`, `Content`) | The `note` directive, see [Directives](directives.md). |
 
+### Optional slots
+
+The twelve slots above are required. The slots below are marked `[OptionalSlot]`: a theme may leave them out, the start does not fail, and `ForgeTemplate` renders nothing for a marked slot that has no component. A theme or `ReplaceTemplate` can still register a component for any of them. Components that the core ships as defaults are written by the feature that owns the slot.
+
+| Slot | Model | What it renders |
+| --- | --- | --- |
+| `Head` | `HeadModel` (`CanonicalUrl`, `Description`, `Alternates`, `Feeds`, `Breadcrumbs`, `Published`, `Authors`) | Additions to the document head. The data is `SiteLayoutModel.Head`; the `hreflang` alternates are `Head.Alternates`. |
+| `Comments` | `CommentsModel` (`PageUrl`, `Title`, `Language`) | The place for comments below a post. A plugin provides the component; without one there are no comments. |
+| `ConsentPlaceholder` | `ConsentPlaceholderModel` | A placeholder for an embed from a third party; nothing is requested before the click. |
+| `FeedTemplate` | `FeedModel` (`Format` is `Atom` or `Rss`) | An Atom or RSS feed. Entries carry a summary only. |
+| `SitemapTemplate` | `SitemapModel` | The XML sitemap. |
+| `TermOverview` | `TermOverviewModel` (`Title`, `Kind`, `Terms`) | The overview of all tags or categories. Term pages themselves use `PostList`. |
+| `AuthorPage` | `AuthorPageModel` (`Author`, `Posts`) | The page of one author. |
+| `AuthorBox` | `AuthorBoxModel` (`Authors`) | The authors of a post. |
+| `PageToc` | `PageTocModel` (`Entries` of `Id`, `Text`, `Level`) | The table of contents. `PageModel.Toc` and `PostModel.Aids.Toc` carry it. |
+| `ReadingTime` | `ReadingTimeModel` (`Minutes`, `WordCount`) | The reading time. |
+| `RelatedPosts` | `RelatedPostsModel` (`Posts`) | Related posts. |
+| `SeriesNavigation` | `SeriesNavigationModel` (`Name`, `Entries`) | The other posts of a series. |
+| `PostNavigation` | `PostNavigationModel` (`Previous`, `Next`) | The previous and next post. |
+| `LanguageSwitcher` | `LanguageSwitcherModel` (`Languages`) | Links to other languages of the page. |
+
+`PostModel` also carries `Url` (site-relative address, `null` when unknown), `Tags` and `Categories` (`TermItem` lists), `Authors` (`AuthorProfile` list; a theme renders `new AuthorBoxModel(Model.Authors)`) and `Comments` (`CommentsModel`, `null` when comments are off); the lists default to empty. `SiteLayoutModel.LanguageSwitcher` is the model of the `LanguageSwitcher` slot, `null` when the site has one language.
+
+`PostModel.Aids` (`ReadingAidsModel`) bundles the reading aids of a post; a member is `null` when the aid does not apply. The default theme registers an empty component for `AuthorBox`, `PageToc`, `ReadingTime`, `RelatedPosts`, `SeriesNavigation`, `PostNavigation` and `LanguageSwitcher`; the feature that owns a slot fills it. It registers none for `Comments` or for the slots the core provides defaults for.
+
+The models validate their input when they are created, also through `with`:
+
+- `AuthorLink.Url` is absolute with the scheme `http`, `https` or `mailto`. `AuthorProfile.Avatar` is a site-relative address (one leading `/`, no `//`, no backslash, no control character). `AuthorProfile.Bio` is plain text; render it encoded.
+- `TocEntry.Level` is 1 to 6, `ReadingTimeModel.Minutes` at least 1.
+- `FeedModel`, `FeedEntry` and `SitemapEntry` addresses are absolute `http` or `https`. Text in `FeedModel` and `FeedEntry` has characters that are invalid in XML 1.0 removed (control characters except tab, line feed and carriage return, U+FFFE, U+FFFF, unpaired surrogates).
+
+#### Consent placeholder contract
+
+A third-party embed (for example a comment widget) must not contact its provider before the visitor agrees, and the Content Security Policy allows only scripts of the site. A plugin therefore supplies its own loader script on the site's origin and describes the embed with `ConsentPlaceholderModel`:
+
+- `ProviderId` matches `^[a-z0-9][a-z0-9-]{0,31}$`; `ProviderName` is the visible name.
+- `LoaderUrl` is the site-relative address of the loader: one leading `/`, no `//`, no backslash, no control character.
+- `Settings` become `data-*` attributes. Names match `^data-[a-z0-9-]{1,48}$`; at most 16 settings, each value at most 256 characters. The component renders them as attributes of the placeholder element and renders `LoaderUrl` as `data-loader`.
+- `PrivacyPolicyUrl` is the only address that may point to a third party (absolute `http` or `https`); the placeholder HTML contains no other third-party address.
+
 Which layout slot a page uses: the `slot` of its front matter, otherwise the `defaultSlot` of its collection. Only `PageLayout` and `PostLayout` are accepted there.
 
 `Content`, `Intro` and similar members are `RenderFragment`s that hold the rendered Markdown. Everything else (titles, summaries, addresses) comes from content and must be rendered as encoded text; Razor does that by default. The `Url` values of `NavigationItem` and `PostCardModel` are site-relative addresses built by the core.
@@ -64,7 +104,7 @@ A theme is a class that implements `IForgeTheme` and registers one component per
 
 - `AddForgeCmsTheme<TTheme>()` needs a public parameterless constructor (`new()`).
 - Exactly one theme must be registered. The start fails for none (`There is no theme registered; call AddForgeCmsTheme<TTheme>().`) and for more than one.
-- The start also fails when a slot defined by ForgeCMS has no component (`No component is registered for the slots: ...`). A theme must cover all twelve slots above. The start fails likewise for a registered directive whose slot has no component, see [Directives](directives.md#your-own-directive). Themes and plugins compile against `NetEvolve.ForgeCMS.Abstractions` only.
+- The start also fails when a slot defined by ForgeCMS has no component (`No component is registered for the slots: ...`). A theme must cover all twelve required slots above; the [optional slots](#optional-slots) may be left out. The start fails likewise for a registered directive whose slot has no component, see [Directives](directives.md#your-own-directive). Themes and plugins compile against `NetEvolve.ForgeCMS.Abstractions` only.
 - Static files of a theme (a Razor class library) are served below `/_content/<assembly name>/` through `MapStaticAssets()`, with fingerprinted addresses.
 
 ### The default theme
