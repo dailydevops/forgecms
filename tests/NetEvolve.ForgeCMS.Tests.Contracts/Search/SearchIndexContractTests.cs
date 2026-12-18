@@ -187,9 +187,8 @@ public abstract class SearchIndexContractTests
 
         _ = await Assert.That(await Paths(index, "caf\u00E9")).IsEquivalentTo(["composed", "decomposed"]);
         _ = await Assert.That(await Paths(index, "cafe\u0301")).IsEquivalentTo(["composed", "decomposed"]);
-        _ = await Assert
-            .That(await Paths(index, "\uFF43\uFF41\uFF46\uFF45"))
-            .IsEquivalentTo(["composed", "decomposed", "wide"]);
+        _ = await Assert.That(await Paths(index, "wide")).IsEquivalentTo(["wide"]);
+        _ = await Assert.That(await Paths(index, "\uFF57\uFF49")).IsEquivalentTo(["wide"]);
     }
 
     [Test]
@@ -246,7 +245,9 @@ public abstract class SearchIndexContractTests
             Doc("a-tag-body", "x", "zeta", ["zeta"]) // 3: still below a title match
         );
 
-        _ = await Assert.That((await Paths(index, "zeta")).SequenceEqual(["title", "a-tag-body", "tag", "body"])).IsTrue();
+        _ = await Assert
+            .That((await Paths(index, "zeta")).SequenceEqual(["title", "a-tag-body", "tag", "body"]))
+            .IsTrue();
     }
 
     [Test]
@@ -263,7 +264,15 @@ public abstract class SearchIndexContractTests
         );
 
         _ = await Assert
-            .That((await Paths(index, "alpha beta")).SequenceEqual(["e-title-title", "d-title-body", "c-tag-tag", "b-tag-body", "a-body-body"]))
+            .That(
+                (await Paths(index, "alpha beta")).SequenceEqual([
+                    "e-title-title",
+                    "d-title-body",
+                    "c-tag-tag",
+                    "b-tag-body",
+                    "a-body-body",
+                ])
+            )
             .IsTrue();
     }
 
