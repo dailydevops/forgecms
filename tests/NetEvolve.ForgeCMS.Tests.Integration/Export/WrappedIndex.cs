@@ -144,4 +144,10 @@ internal sealed class WrappedIndex(IContentRouteIndex inner) : IContentRouteInde
         ct.ThrowIfCancellationRequested();
         return inner.GetAliasesAsync(ct);
     }
+
+    public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.ReEvaluateAsync(at, cancellationToken);
+    }
 }

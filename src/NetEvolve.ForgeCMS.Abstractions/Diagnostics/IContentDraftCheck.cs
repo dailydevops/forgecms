@@ -46,4 +46,17 @@ public interface IContentDraftCheck
         string? permalink,
         CancellationToken ct
     );
+
+    /// <summary>
+    /// Checks the <c>publishAt</c> of a draft with <see cref="PublishAtRules"/>. No side effect, as <see cref="CheckAsync"/>.
+    /// </summary>
+    /// <param name="path">The content path the draft is saved at.</param>
+    /// <param name="publishAt">The <c>publishAt</c> of the draft, or <see langword="null"/> when it has none.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>One <see cref="ContentDiagnosticSeverity.Warning"/> entry <see cref="ContentDiagnosticCodes.InvalidPublishAt"/> when the value is not valid; empty otherwise.</returns>
+    ValueTask<IReadOnlyList<ContentDiagnosticEntry>> CheckPublishAtAsync(
+        ContentPath path,
+        string? publishAt,
+        CancellationToken cancellationToken
+    );
 }
