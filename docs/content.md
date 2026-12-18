@@ -131,7 +131,7 @@ Welcome to the blog.
 | `summary` | text | The text of the card in overviews. Not used when it is not text. | none |
 | `permalink` | text | Moves the page to another address, see [Permalinks](#permalinks). | Ignored with a warning (`InvalidPermalink`). |
 | `slot` | `PageLayout` or `PostLayout` | The layout slot of this page; overrides `defaultSlot`. | Another value: `PageLayout` is used and `UnknownSlot` is reported. |
-| `owner` | text | The stable subject identifier of the signed-in user who owns the item. Set by the server when the item is created through a command, kept on every update; read as `ContentItem.OwnerId`, not part of the metadata. A value that is empty, longer than 256 characters, contains a control or white-space character or is not text reads as no owner, and a warning is logged. | Reads as no owner. |
+| `owner` | text | The stable subject identifier of the signed-in user who owns the item. Set by the server when the item is created through a command, kept on every update; read as `ContentItem.OwnerId`, not part of the metadata. A value that is empty, longer than 256 characters, contains a control or white-space character or is not text reads as no owner, and a warning with the file (code `InvalidOwner`, see [Diagnostics](diagnostics.md)) is reported. | Reads as no owner. |
 | `authors` | | Reserved for the reader-facing author data of the author pages. It is ordinary metadata until then, but an actor without the permission to edit all content cannot set it. | |
 | `cascade` | mapping | Only in `_index.md`: values that apply to every page below, see [Cascade](#cascade). | |
 

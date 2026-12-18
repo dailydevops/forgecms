@@ -21,7 +21,7 @@ public enum CmsRight
     /// <summary>Delete any content.</summary>
     DeleteContent = 4,
 
-    /// <summary>Upload assets.</summary>
+    /// <summary>Upload new assets. Replacing an existing asset needs <see cref="EditAny"/>.</summary>
     UploadAsset = 5,
 
     /// <summary>Delete assets.</summary>

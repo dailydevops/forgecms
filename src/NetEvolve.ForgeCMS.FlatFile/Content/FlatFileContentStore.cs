@@ -259,15 +259,6 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
                 LogDiagnostic(_logger, d.Code, d.Path, d.Line, d.Column, d.Message);
             }
 
-            // ponytail: log only, no diagnostic code yet; a code (and the admin diagnostics entry) needs an owner decision.
-            foreach (var (path, (document, _)) in next.Parsed.OrderBy(p => p.Key, StringComparer.Ordinal))
-            {
-                if (ContentIndex.HasInvalidOwner(document))
-                {
-                    LogInvalidOwner(_logger, ContentDiagnosticText.Clean(path));
-                }
-            }
-
             ContentDiagnosticReporter.ReportAll(
                 _sink,
                 _logger,
@@ -320,12 +311,6 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
             column,
             ContentDiagnosticText.Clean(reason)
         );
-
-    [LoggerMessage(
-        Level = LogLevel.Warning,
-        Message = "The 'owner' value in '{Path}' is not a valid subject identifier; the item is read as having no owner."
-    )]
-    private static partial void LogInvalidOwner(ILogger logger, string path);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Rebuilding the content index failed, keeping the old index.")]
     private static partial void LogRebuildFailed(ILogger logger, Exception exception);

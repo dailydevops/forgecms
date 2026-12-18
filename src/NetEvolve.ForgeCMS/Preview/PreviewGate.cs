@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Preview;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Routing;
 
@@ -42,21 +43,16 @@ internal sealed partial class PreviewGate(ILogger<PreviewGate> logger)
     }
 
     /// <summary>
-    /// Gets whether the request may preview what the draft decision leads to. For a draft page the authorizer decides
-    /// about that item (its owner included); the item is read through the store, and an item that cannot be read means no.
-    /// Other drafts (files beside a page, redirects) carry no item and use the decision without item.
+    /// Gets whether the request may preview a draft. The authorizer decides about the item the draft belongs to (its
+    /// owner included); the item is read through the store. A draft without a determinable item, an item that cannot be
+    /// read and any failure mean no.
     /// </summary>
     /// <param name="context">The current request.</param>
-    /// <param name="inner">The decision for a permitted request.</param>
+    /// <param name="draft">The draft the index reported.</param>
     /// <param name="ct">The cancellation token.</param>
-    internal async ValueTask<bool> MayPreviewAsync(HttpContext context, RouteDecision inner, CancellationToken ct)
+    internal async ValueTask<bool> MayPreviewAsync(HttpContext context, Draft draft, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (inner is not Serve { Target: ContentTarget { Route.Path: var path } })
-        {
-            return await MayPreviewAsync(context, ct).ConfigureAwait(false);
-        }
-
         var authorizer = context.RequestServices.GetService<IPreviewAuthorizer>();
         var store = context.RequestServices.GetService<IContentStore>();
         if (authorizer is null || store is null)
@@ -66,7 +62,27 @@ internal sealed partial class PreviewGate(ILogger<PreviewGate> logger)
 
         try
         {
-            var item = await store.GetAsync(path, ct).ConfigureAwait(false);
+            var path = draft.Item;
+            if (
+                path is null
+                && draft.ViaAddress is { } via
+                && context.RequestServices.GetService<IContentRouteIndex>() is { } index
+            )
+            {
+                path = await index.ResolveAsync(via, ct).ConfigureAwait(false) switch
+                {
+                    PageRoute page => page.Path,
+                    PageAssetRoute file => Draft.PageBeside(file.Path),
+                    _ => null,
+                };
+            }
+
+            if (path is null)
+            {
+                return false;
+            }
+
+            var item = await store.GetAsync(path.Value, ct).ConfigureAwait(false);
             return item is not null && await authorizer.MayPreviewAsync(context, item, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

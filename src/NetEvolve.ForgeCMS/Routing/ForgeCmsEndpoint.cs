@@ -86,7 +86,7 @@ internal sealed partial class ForgeCmsEndpoint(
                     if (
                         await context
                             .RequestServices.GetRequiredService<PreviewGate>()
-                            .MayPreviewAsync(context, draft.Inner, ct)
+                            .MayPreviewAsync(context, draft, ct)
                             .ConfigureAwait(false)
                     )
                     {

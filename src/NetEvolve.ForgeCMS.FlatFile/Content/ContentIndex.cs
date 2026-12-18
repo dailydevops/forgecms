@@ -299,7 +299,18 @@ internal sealed class ContentIndex
 
         try
         {
-            parsed[path] = (FrontMatterReader.Read(Encoding.UTF8.GetString(bytes)), VersionOf(bytes));
+            var document = FrontMatterReader.Read(Encoding.UTF8.GetString(bytes));
+            parsed[path] = (document, VersionOf(bytes));
+            if (HasInvalidOwner(document))
+            {
+                diagnostics.Add(
+                    new(
+                        ContentDiagnostic.InvalidOwner,
+                        $"'{path}' has an 'owner' that is not a valid subject identifier; the item is read as having no owner.",
+                        path
+                    )
+                );
+            }
         }
         catch (FrontMatterException ex)
         {

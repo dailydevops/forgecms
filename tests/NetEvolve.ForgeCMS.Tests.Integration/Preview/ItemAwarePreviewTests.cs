@@ -2,8 +2,10 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.Preview;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Preview;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
 public class ItemAwarePreviewTests
@@ -58,14 +60,42 @@ public class ItemAwarePreviewTests
     }
 
     [Test]
-    public async Task AuthorizerWithoutItemMember_KeepsItsAnswer(CancellationToken ct)
+    [Arguments("/hidden/file.png", 200, "user-me")]
+    [Arguments("/hidden/file.png", 404, "user-other")]
+    [Arguments("/hidden", 301, "user-me")]
+    [Arguments("/hidden", 404, "user-other")]
+    public async Task FileBesideADraftAndFolderRedirect_AreDecidedThroughTheOwnerOfThePage(
+        string path,
+        int status,
+        string owner,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
-        await using var host = await StartAsync(new LegacyAuthorizer(), ct);
+        var (host, _, _) = await PreviewHost.StartAsync(ct, custom: new OwnerAuthorizer());
+        await using var scope = host;
+        await OwnAsync(host, "pages/hidden/index.md", owner, ct);
 
-        var response = await host.GetAsync("/theirs", headers: As, cancellationToken: ct);
+        var response = await host.GetAsync(path, headers: As, cancellationToken: ct);
 
-        _ = await Assert.That(response.Status).IsEqualTo(200);
+        _ = await Assert.That(response.Status).IsEqualTo(status);
+    }
+
+    [Test]
+    public async Task DraftWithoutDeterminableItem_IsNotFoundAndTheAuthorizerIsNotAsked(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var (host, authorizer, _) = await PreviewHost.StartAsync(ct);
+        await using var scope = host;
+        host.Parts.CountingIndex.Override("/loose.png", new PageAssetRoute(new AssetPath("loose.png"), true));
+        host.Parts.CountingIndex.Override("/old", new RouteRedirect("/nowhere", true));
+
+        var file = await host.GetAsync("/loose.png", headers: PreviewHost.Editor, cancellationToken: ct);
+        var redirect = await host.GetAsync("/old", headers: PreviewHost.Editor, cancellationToken: ct);
+
+        _ = await Assert.That(file.Status).IsEqualTo(404);
+        _ = await Assert.That(redirect.Status).IsEqualTo(404);
+        _ = await Assert.That(authorizer!.Calls).IsEqualTo(0);
     }
 
     [Test]
@@ -88,12 +118,6 @@ public class ItemAwarePreviewTests
             ValueTask.FromResult(
                 context.Request.Headers[AsHeader].ToString() is { Length: > 0 } who && item.OwnerId == who
             );
-    }
-
-    private sealed class LegacyAuthorizer : IPreviewAuthorizer
-    {
-        public ValueTask<bool> MayPreviewAsync(HttpContext context, CancellationToken ct) =>
-            ValueTask.FromResult(context.Request.Headers.ContainsKey(AsHeader));
     }
 
     private sealed class ThrowingItemAuthorizer : IPreviewAuthorizer

@@ -28,13 +28,18 @@ public sealed class CommandAuthorizationTests : IDisposable
 
     public void Dispose() => _provider?.Dispose();
 
-    private void Build(ICmsAuthorizer? authorizer, bool registerActor = true, bool spy = false)
+    private void Build(
+        ICmsAuthorizer? authorizer,
+        bool registerActor = true,
+        bool spy = false,
+        IAssetStore? assets = null
+    )
     {
         var services = new ServiceCollection();
         _ = services
             .AddLogging()
             .AddSingleton<IContentStore>(spy ? _spy : _content)
-            .AddSingleton<IAssetStore>(_assets)
+            .AddSingleton(assets ?? _assets)
             .AddSingleton<IEventHandler<ContentChanged>>(_contentEvents)
             .AddSingleton<IEventHandler<AssetChanged>>(_assetEvents)
             .AddForgeCms();
@@ -457,6 +462,114 @@ public sealed class CommandAuthorizationTests : IDisposable
 
         _ = await Assert.That(await _assets.GetAsync(info.Path, default)).IsNotNull();
         _ = await Assert.That(_assetEvents.Events.Single().SubjectId).IsEqualTo(Me);
+    }
+
+    private static SaveAsset Replacement(string path = "img/a.png", AssetVersion? expected = null) =>
+        new(new AssetPath(path), new MemoryStream([9, 9]), "image/png", expected);
+
+    private async Task<AssetInfo> SeedAssetAsync(string path = "img/a.png") =>
+        await _assets.SaveAsync(new AssetPath(path), new MemoryStream([1]), "image/png", null, default);
+
+    private async Task AssertBytesUnchangedAsync(CancellationToken ct, string path = "img/a.png")
+    {
+        ct.ThrowIfCancellationRequested();
+        var handle = (await _assets.GetAsync(new AssetPath(path), default))!;
+        using var buffer = new MemoryStream();
+        await using var stream = await handle.OpenReadAsync(default);
+        await stream.CopyToAsync(buffer);
+        _ = await Assert.That(buffer.ToArray()).IsEquivalentTo(new byte[] { 1 });
+    }
+
+    [Test]
+    public async Task Author_ReplacesExistingAsset_IsRefusedAndBytesStay(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        AsAuthor();
+        var existing = await SeedAssetAsync();
+
+        // without and with an expected version
+        _ = await Assert
+            .That(async () => await SendAsync<SaveAsset, AssetInfo>(Replacement()))
+            .Throws<PermissionDeniedException>();
+        _ = await Assert
+            .That(async () => await SendAsync<SaveAsset, AssetInfo>(Replacement(expected: existing.Version)))
+            .Throws<PermissionDeniedException>();
+
+        await AssertBytesUnchangedAsync(ct);
+        _ = await Assert.That(_assetEvents.Events).IsEmpty();
+    }
+
+    [Test]
+    public async Task Author_UpdateWithExpectedVersionWhereExactPathIsNotFound_IsRefused(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        AsAuthor();
+        var existing = await SeedAssetAsync();
+
+        _ = await Assert
+            .That(async () => await SendAsync<SaveAsset, AssetInfo>(Replacement("img/A.png", existing.Version)))
+            .Throws<PermissionDeniedException>();
+        await AssertBytesUnchangedAsync(ct);
+    }
+
+    [Test]
+    public async Task Author_CreatesAssetInAnotherSpellingOfAnExistingOne_IsRefusedAsPermission(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        // The store of a case-insensitive file system hits the existing file with the other spelling and reports a conflict.
+        Build(FixedRightsAuthorizer.ForAuthor(), assets: new CaseInsensitiveAssetStore(_assets));
+        _ = await SeedAssetAsync();
+
+        _ = await Assert
+            .That(async () => await SendAsync<SaveAsset, AssetInfo>(Replacement("img/A.png")))
+            .Throws<PermissionDeniedException>();
+        await AssertBytesUnchangedAsync(ct);
+    }
+
+    [Test]
+    public async Task Editor_ReplacesExistingAsset_IsAllowed()
+    {
+        AsEditor();
+        var existing = await SeedAssetAsync();
+
+        var info = await SendAsync<SaveAsset, AssetInfo>(Replacement(expected: existing.Version));
+
+        _ = await Assert.That(info.Version).IsNotEqualTo(existing.Version);
+        _ = await Assert.That(_assetEvents.Events.Single().Kind).IsEqualTo(ChangeKind.Updated);
+    }
+
+    [Test]
+    public async Task Editor_CreateOverExistingWithoutVersion_StaysAConflictOfTheStore()
+    {
+        AsEditor();
+        _ = await SeedAssetAsync();
+
+        _ = await Assert
+            .That(async () => await SendAsync<SaveAsset, AssetInfo>(Replacement()))
+            .Throws<AssetConflictException>();
+    }
+
+    // Answers like a case-insensitive file system: the exact lookup is ordinal, a write finds a file in another spelling.
+    private sealed class CaseInsensitiveAssetStore(InMemoryAssetStore inner) : IAssetStore
+    {
+        public ValueTask<AssetHandle?> GetAsync(AssetPath path, CancellationToken ct) => inner.GetAsync(path, ct);
+
+        public ValueTask<PagedResult<AssetInfo>> ListAsync(AssetQuery query, CancellationToken ct) =>
+            inner.ListAsync(query, ct);
+
+        public ValueTask<AssetInfo> SaveAsync(
+            AssetPath path,
+            Stream content,
+            string contentType,
+            AssetVersion? expectedVersion,
+            CancellationToken ct
+        ) =>
+            string.Equals(path.Value, "img/a.png", StringComparison.Ordinal)
+                ? inner.SaveAsync(path, content, contentType, expectedVersion, ct)
+                : throw new AssetConflictException(path);
+
+        public ValueTask DeleteAsync(AssetPath path, AssetVersion expectedVersion, CancellationToken ct) =>
+            inner.DeleteAsync(path, expectedVersion, ct);
     }
 
     // --- editor and admin ---

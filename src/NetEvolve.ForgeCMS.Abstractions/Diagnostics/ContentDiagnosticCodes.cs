@@ -47,4 +47,7 @@ public static class ContentDiagnosticCodes
 
     /// <summary>A page exceeds the directive limits; the rest is rendered as text.</summary>
     public const string DirectiveLimit = "DirectiveLimit";
+
+    /// <summary>The stored <c>owner</c> of a file is not a valid subject identifier; the item reads as having no owner.</summary>
+    public const string InvalidOwner = "InvalidOwner";
 }

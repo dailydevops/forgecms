@@ -24,6 +24,9 @@ public sealed class EditorsMayPreview : IPreviewAuthorizer
 {
     public ValueTask<bool> MayPreviewAsync(HttpContext context, CancellationToken ct) =>
         ValueTask.FromResult(context.User.Identity?.IsAuthenticated == true && context.User.IsInRole("editor"));
+
+    public ValueTask<bool> MayPreviewAsync(HttpContext context, ContentItem item, CancellationToken ct) =>
+        ValueTask.FromResult(context.User.Identity?.IsAuthenticated == true && context.User.IsInRole("editor"));
 }
 ```
 

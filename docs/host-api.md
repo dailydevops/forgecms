@@ -139,7 +139,7 @@ builder.Services.AddForgeCmsAdmin(o =>
 
 ## Draft preview: `IPreviewAuthorizer`
 
-The core asks `IPreviewAuthorizer.MayPreviewAsync(HttpContext, CancellationToken)` only when a request hits a draft. It fails closed: no registered authorizer, an answer of `false` and every exception all mean "not found". The answer is never cached.
+The core asks `IPreviewAuthorizer.MayPreviewAsync(HttpContext, ContentItem, CancellationToken)` only when a request hits a draft. The decision is per item, and an implementation must implement it (there is no default): a draft page is decided through its own item, a file beside a draft page and a redirect of a draft through the page they belong to. Where the core cannot determine that item, it does not ask and answers "not found". The member without item remains on the interface; the core no longer calls it. It fails closed: no registered authorizer, an answer of `false` and every exception all mean "not found". The answer is never cached.
 
 `AddForgeCmsAdmin` registers an authorizer that allows exactly the requests that satisfy the admin policy. A host without the admin, or with its own rule, registers its own:
 
@@ -147,6 +147,9 @@ The core asks `IPreviewAuthorizer.MayPreviewAsync(HttpContext, CancellationToken
 public sealed class EditorsMayPreview : IPreviewAuthorizer
 {
     public ValueTask<bool> MayPreviewAsync(HttpContext context, CancellationToken ct) =>
+        ValueTask.FromResult(context.User.Identity?.IsAuthenticated == true && context.User.IsInRole("editor"));
+
+    public ValueTask<bool> MayPreviewAsync(HttpContext context, ContentItem item, CancellationToken ct) =>
         ValueTask.FromResult(context.User.Identity?.IsAuthenticated == true && context.User.IsInRole("editor"));
 }
 ```
@@ -185,7 +188,7 @@ builder.Services.AddScoped<ICurrentActorService, ActorFromClaims>();
 
 The actor service is asynchronous because the authentication state of an interactive circuit is only available asynchronously; outside a request or circuit it answers `null`. The rules the handlers apply on top of the permissions (drafts, own content, `_index.md`, reserved front matter keys) are described in [Security](security.md#permissions-in-commands).
 
-`IPreviewAuthorizer` has a second member, `MayPreviewAsync(HttpContext, ContentItem, CancellationToken)`, which the core calls for a draft page. Its default implementation answers like the first member, so an existing authorizer keeps its behavior; override it to decide per item, for example by `ContentItem.OwnerId`. Files beside a page and redirects of a draft carry no item and use the first member.
+`IPreviewAuthorizer` has a second member, `MayPreviewAsync(HttpContext, ContentItem, CancellationToken)`, which every implementation must implement (there is no default). The core calls it for a draft page, for a file beside a draft page (the item is the `index.md` beside it) and for a redirect of a draft (the item is the page the redirect leads to); decide per item, for example by `ContentItem.OwnerId`. Where the core cannot determine an item, it answers "not found" without asking.
 
 `ContentQuery` has an optional `OwnerId` that restricts a query to the items of one owner (ordinal comparison).
 

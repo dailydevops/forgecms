@@ -22,9 +22,39 @@ internal sealed class SaveAssetHandler(
         var access = await CommandAccess.ResolveAsync(authorizer, actors, cancellationToken).ConfigureAwait(false);
         await access.RequireAsync(CmsRight.UploadAsset, cancellationToken).ConfigureAwait(false);
 
-        var saved = await store
-            .SaveAsync(command.Path, command.Content, command.ContentType, command.ExpectedVersion, cancellationToken)
-            .ConfigureAwait(false);
+        // The upload right only creates new assets; replacing one needs the edit-any right. Decided before any write.
+        var editAny = await access.HasAsync(CmsRight.EditAny, cancellationToken).ConfigureAwait(false);
+        if (
+            !editAny
+            && (
+                command.ExpectedVersion is not null
+                || await store.GetAsync(command.Path, cancellationToken).ConfigureAwait(false) is not null
+            )
+        )
+        {
+            throw CommandAccess.Denied(CmsRight.EditAny);
+        }
+
+        AssetInfo saved;
+        try
+        {
+            saved = await store
+                .SaveAsync(
+                    command.Path,
+                    command.Content,
+                    command.ContentType,
+                    command.ExpectedVersion,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+        catch (AssetConflictException) when (!editAny)
+        {
+            // The exact-path lookup found nothing, but the store hit an existing asset in another spelling (case-insensitive
+            // file system). The store refuses to create over it; answer like for any other replacement, without revealing it.
+            throw CommandAccess.Denied(CmsRight.EditAny);
+        }
+
         await mediator
             .PublishAsync(
                 new AssetChanged

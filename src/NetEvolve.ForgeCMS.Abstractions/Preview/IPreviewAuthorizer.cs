@@ -41,9 +41,9 @@ public interface IPreviewAuthorizer
     /// <returns><see langword="true"/> only when the request is explicitly permitted to see this item; otherwise <see langword="false"/>.</returns>
     /// <remarks>
     /// The same fail-closed rules as for <see cref="MayPreviewAsync(HttpContext, CancellationToken)"/> apply. The core
-    /// calls this member for a draft page. The default implementation answers like the member without item, so an
-    /// implementation written before this member existed keeps its answer; override it to restrict by item.
+    /// calls this member for every draft: a draft page, a file beside a draft page and a redirect of a draft are decided
+    /// through the item they belong to. There is no default implementation: every implementation decides per item. Where
+    /// the core cannot determine an item, it does not ask and the answer is no.
     /// </remarks>
-    ValueTask<bool> MayPreviewAsync(HttpContext context, ContentItem item, CancellationToken ct) =>
-        item is null ? ValueTask.FromResult(false) : MayPreviewAsync(context, ct);
+    ValueTask<bool> MayPreviewAsync(HttpContext context, ContentItem item, CancellationToken ct);
 }
