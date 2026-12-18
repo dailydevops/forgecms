@@ -1,6 +1,6 @@
 # NetEvolve.ForgeCMS
 
-The ForgeCMS core: the Markdown pipeline with directives, page rendering through replaceable Razor Component slots, routing and redirects, page and fragment caching, draft preview, security headers, response compression, asset delivery, the content diagnostics and the link check, hot reload in Development, and static export.
+The ForgeCMS core: the Markdown pipeline with directives, page rendering through replaceable Razor Component slots, routing and redirects, page and fragment caching, draft preview, security headers, response compression, asset delivery, the content diagnostics and the link check, hot reload in Development, static export and optional static on demand (rendered pages as files, off by default).
 
 The core does not read content itself. It needs a store (for example `NetEvolve.ForgeCMS.FlatFile`) and a theme (for example `NetEvolve.ForgeCMS.Theme.Default`).
 
@@ -58,6 +58,7 @@ These examples were compiled against the current code.
 - [Directives](https://github.com/dailydevops/forgecms/blob/main/docs/directives.md)
 - [Templates and themes](https://github.com/dailydevops/forgecms/blob/main/docs/templates.md)
 - [Static export](https://github.com/dailydevops/forgecms/blob/main/docs/static-export.md)
+- [Static on demand](https://github.com/dailydevops/forgecms/blob/main/docs/static-on-demand.md)
 - [Security](https://github.com/dailydevops/forgecms/blob/main/docs/security.md)
 - [Data flow](https://github.com/dailydevops/forgecms/blob/main/docs/data-flow.md)
 - [Repository README](https://github.com/dailydevops/forgecms/blob/main/README.md)
