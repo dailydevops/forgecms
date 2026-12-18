@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Abstractions.Templates;
 
 using Microsoft.AspNetCore.Components;
+using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 public class ContractDefaultsTests
@@ -74,6 +75,26 @@ public class ContractDefaultsTests
 
         _ = await Assert.That(model.LanguageSwitcher).IsNull();
         _ = await Assert.That((model with { LanguageSwitcher = switcher }).LanguageSwitcher).IsEqualTo(switcher);
+    }
+
+    [Test]
+    public async Task SiteLayoutModel_Search_DefaultsToNullAndCanBeSet()
+    {
+        var nav = new NavigationModel([]);
+        var model = new SiteLayoutModel(
+            "P",
+            "S",
+            "en",
+            Fragment,
+            new HeaderModel("S", nav),
+            new SidebarModel(nav),
+            new FooterModel("S", nav)
+        );
+        var form = new SearchFormModel("/search", "forge");
+
+        _ = await Assert.That(model.Search).IsNull();
+        _ = await Assert.That((model with { Search = form }).Search).IsEqualTo(form);
+        _ = await Assert.That(form.ParameterName).IsEqualTo("q");
     }
 
     [Test]

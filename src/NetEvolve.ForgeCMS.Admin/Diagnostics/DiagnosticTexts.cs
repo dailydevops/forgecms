@@ -88,6 +88,7 @@ internal static class DiagnosticTexts
         R(ContentDiagnosticCodes.DisallowedMediaType, null, "file", "mediaType"),
         R(ContentDiagnosticCodes.AuditWriteFailed, null, "file"),
         R(ContentDiagnosticCodes.SitemapTruncated, null, "limit"),
+        R(ContentDiagnosticCodes.SearchShadowed, null, "address", "file"),
         R(ContentDiagnosticCodes.UnknownLanguage, "suffix", "file", "marker"),
         R(ContentDiagnosticCodes.UnknownLanguage, "folder", "file", "marker"),
         R(ContentDiagnosticCodes.ConflictingLanguage, null, "file", "suffix", "folder"),
