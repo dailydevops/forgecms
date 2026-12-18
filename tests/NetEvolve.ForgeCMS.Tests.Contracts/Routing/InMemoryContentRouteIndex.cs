@@ -27,7 +27,12 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private readonly List<RouteSeedSource> _collections;
     private readonly List<ContentItem> _listed = [];
     private readonly ReservedPrefixSet _reserved;
-    private readonly TermMap _terms;
+    private TermMap _terms = TermMap.Empty;
+    private readonly List<RouteSeedFile> _files;
+    private DateTimeOffset? _at;
+    private Dictionary<string, (ContentId Id, bool IsDraft)> _scheduled = new(StringComparer.Ordinal);
+    private Dictionary<string, (ContentId Id, bool IsDraft)> _announced = new(StringComparer.Ordinal);
+    private DateTimeOffset? _nextDue;
     private readonly string _language;
     private readonly List<AliasRoute> _aliases = [];
     private readonly List<(string Alias, string File)> _aliasFiles = [];
@@ -57,14 +62,34 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         _language = language;
 
         var all = files.ToList();
+        _files = all;
         _collections = collections.ToList();
         if (languages is { Count: > 1 })
         {
             _multi = new LanguageSet(_collections, all, _reserved, languages, language);
-            _terms = TermMap.Empty;
             return;
         }
 
+        Build(null);
+        _announced = _scheduled;
+    }
+
+    // Everything the instant decides is rebuilt from the seed files; the index itself reads no clock.
+    private void Build(DateTimeOffset? at)
+    {
+        _at = at;
+        _routes.Clear();
+        _addresses.Clear();
+        _overviews.Clear();
+        _claims.Clear();
+        _movedFiles.Clear();
+        _assetNames.Clear();
+        _listed.Clear();
+        _aliases.Clear();
+        _aliasFiles.Clear();
+        _scheduled = new(StringComparer.Ordinal);
+        _nextDue = null;
+        var all = _files;
         var claims = new List<Claim>();
         foreach (var collection in _collections)
         {
@@ -995,7 +1020,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             var winner = candidates[0];
             served[group.Key] = winner;
             var meta = Merged(winner.File, winner.Rel, sections);
-            var draft = IsDraft(meta);
+            var draft = IsDraft(meta) || Scheduled(winner.File, meta);
             result.Add(
                 new Claim(
                     group.Key,
@@ -1031,7 +1056,9 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         }
 
         var overviewDirs = served
-            .Values.Where(s => !IsDraft(Merged(s.File, s.Rel, sections)))
+            .Values.Where(s =>
+                !IsDraft(Merged(s.File, s.Rel, sections)) && !Scheduled(s.File, Merged(s.File, s.Rel, sections))
+            )
             .SelectMany(s => slug ? [string.Empty] : DirsUp(Dir(s.Rel)))
             .Distinct(StringComparer.Ordinal);
         foreach (var dir in overviewDirs)
@@ -1092,6 +1119,48 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private static RouteSection? NearestSection(string dir, Dictionary<string, RouteSeedFile> sections) =>
         DirsUp(dir).Where(sections.ContainsKey).Select(d => ToSection(sections[d])).FirstOrDefault();
 
+    // publishAt counts only with draft: false and only from the page's own front matter; an invalid value hides the
+    // page; before the first evaluation (no instant) every scheduled page is hidden.
+    private bool Scheduled(RouteSeedFile file, Dictionary<string, object?> meta)
+    {
+        if (IsDraft(meta) || !file.FrontMatter.TryGetValue("publishAt", out var raw) || raw is null)
+        {
+            return false;
+        }
+
+        if (raw is not string text || !PublishAtRules.TryParse(text, out var instant))
+        {
+            return true;
+        }
+
+        var hidden = _at is not { } at || instant > at;
+        _scheduled[file.Path] = (new ContentId(IdOf(file, meta)), hidden);
+        if (_at is { } now && instant > now && (_nextDue is not { } next || instant < next))
+        {
+            _nextDue = instant;
+        }
+
+        return hidden;
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(_multi is { } set ? set.ReEvaluate(at) : Evaluate(at));
+    }
+
+    private ReEvaluation Evaluate(DateTimeOffset at)
+    {
+        Build(at);
+        var changed = _scheduled
+            .Where(p => _announced.TryGetValue(p.Key, out var before) && before.IsDraft != p.Value.IsDraft)
+            .Select(p => new ScheduledChange(p.Value.Id, new ContentPath(p.Key), !p.Value.IsDraft))
+            .ToList();
+        _announced = _scheduled;
+        return new ReEvaluation(changed, _nextDue);
+    }
+
     private static bool IsDraft(Dictionary<string, object?> meta) => meta.TryGetValue("draft", out var d) && d is true;
 
     private static Guid IdOf(RouteSeedFile file, Dictionary<string, object?> meta) =>
@@ -1129,8 +1198,4 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
 
         return meta;
     }
-
-    /// <inheritdoc/>
-    public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
 }
