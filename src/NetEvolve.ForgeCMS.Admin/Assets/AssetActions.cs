@@ -33,6 +33,9 @@ internal sealed partial class AssetActions(
         "UploadFailed",
         "OneFileOnly",
         "LoadFailed",
+        "DeleteConflict",
+        "DeleteGone",
+        "DeleteFailed",
     ];
 
     internal static string ReasonKey(UploadRejectionReason reason) => $"Rejected{reason}";
@@ -57,6 +60,80 @@ internal sealed partial class AssetActions(
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
             return (false, false);
+        }
+    }
+
+    /// <summary>Whether the current actor may delete assets (admin only); any failure reading the actor means no.</summary>
+    internal async ValueTask<bool> ReadCanDeleteAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            var actor = await actors.GetActorAsync(ct).ConfigureAwait(false);
+            return actor is not null
+                && await authorizer.HasPermissionAsync(actor, CmsRight.DeleteAsset, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Asks which content uses the asset. <see langword="null"/> means unknown: no <see cref="IAssetUsage"/> is registered or the query failed.
+    /// </summary>
+    internal async ValueTask<AssetUsageResult?> FindUsageAsync(AssetPath path, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (services.GetService(typeof(IAssetUsage)) is not IAssetUsage usage)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await usage.FindAsync(path, IAssetUsage.MaxLimit, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            LogFailure(logger, ex.GetType().Name);
+            return null;
+        }
+    }
+
+    /// <summary>Deletes the asset with the version the list showed; needs the delete right, which the core checks again.</summary>
+    internal async Task<AssetActionResult> DeleteAsync(AssetInfo current, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(current);
+        if (!await ReadCanDeleteAsync(ct).ConfigureAwait(false))
+        {
+            return AssetActionResult.Fail("NotPermitted");
+        }
+
+        try
+        {
+            _ = await mediator
+                .SendAsync<DeleteAsset, Void>(new DeleteAsset(current.Path, current.Version), ct)
+                .ConfigureAwait(false);
+            return AssetActionResult.Ok(current.Path);
+        }
+        catch (PermissionDeniedException)
+        {
+            return AssetActionResult.Fail("NotPermitted");
+        }
+        catch (AssetConflictException)
+        {
+            return AssetActionResult.Fail("DeleteConflict");
+        }
+        catch (AssetNotFoundException)
+        {
+            return AssetActionResult.Fail("DeleteGone");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            LogFailure(logger, ex.GetType().Name);
+            return AssetActionResult.Fail("DeleteFailed");
         }
     }
 
