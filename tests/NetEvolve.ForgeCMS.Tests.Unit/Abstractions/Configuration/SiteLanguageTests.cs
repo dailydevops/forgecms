@@ -49,6 +49,16 @@ public class SiteLanguageTests
     }
 
     [Test]
+    public async Task Language_WithoutName_UsesTheTag_AndNullOrBlankTagThrows()
+    {
+        _ = await Assert.That(new SiteLanguage("en-US").Name).IsEqualTo("en-US");
+        _ = await Assert.That(() => new SiteLanguage(null!)).Throws<ArgumentNullException>();
+        _ = await Assert.That(() => new SiteLanguage(" ")).Throws<ArgumentException>();
+        _ = await Assert.That(SiteLanguage.IsValidTag(null)).IsFalse();
+        _ = await Assert.That(SiteLanguage.IsValidTag("de")).IsTrue();
+    }
+
+    [Test]
     public async Task Site_WithoutList_IsSingleLanguage()
     {
         var site = new SiteConfiguration("T", Url, [Collection()]);
