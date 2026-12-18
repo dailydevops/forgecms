@@ -44,6 +44,8 @@ var result = await app.ExportForgeCmsAsync("/var/www/site-export", overwrite: fa
 Console.WriteLine($"{result.Exported.Count} exported, {result.Skipped.Count} skipped, {result.Failed.Count} failed");
 ```
 
+Aliases of published pages are written as small pages with a meta refresh (a static site cannot send `301`); aliases of drafts are not written.
+
 These examples were compiled against the current code.
 
 ## Documentation

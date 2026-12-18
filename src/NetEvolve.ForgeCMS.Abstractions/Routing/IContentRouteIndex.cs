@@ -87,6 +87,23 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// address either; a page that claims the contested address with its permalink is not moved. The collision check compares against the derived addresses, not
 /// against the addresses other pages reach through their own permalinks.
 /// </para>
+/// <para>
+/// Aliases: the front matter key <c>aliases</c> of a page (its own value; a value inherited through <c>cascade</c>
+/// does not count) lists old addresses. The value is a list of strings; a single string counts as a list of one. An
+/// alias has the form of a permalink (see above; <c>/old</c> and <c>/old/</c> are the same alias and one is enough,
+/// the form of the page does not change). A value that is not a string or a list of strings, and every invalid alias,
+/// is ignored with a warning naming file and value (<c>InvalidAlias</c>); the page stays reachable. At most 32 aliases
+/// of a page and 10,000 in total are used; the rest is ignored with a warning (<c>InvalidAlias</c>). Order of
+/// evaluation: real content (a page, an overview, a page-local file) first, then the derived addresses of pages moved
+/// by a permalink, then aliases, then paging. An alias that equals any existing address (served or contested) is dropped
+/// with a warning naming file and value (<c>AliasCollision</c>); the existing address keeps working. When several
+/// pages claim the same alias, the alias address resolves to <see cref="RouteNotFound"/> and one warning names all
+/// files. An alias resolves to a <see cref="RouteRedirect"/> to the canonical address the declaring page is served
+/// at (never to another redirect), with the draft flag of the page: an alias of a draft behaves like the draft itself.
+/// The target is always the declaring page: an author cannot name a target. A page that is not served (a lost
+/// collision) has no alias. Aliases of a draft take part in collision detection. The alias addresses are listed by
+/// <see cref="GetAliasesAsync"/>.
+/// </para>
 /// </remarks>
 public interface IContentRouteIndex
 {
@@ -281,4 +298,17 @@ public interface IContentRouteIndex
         string? permalink,
         CancellationToken ct
     );
+
+    /// <summary>
+    /// Lists every alias that is served, ordered by alias address (ordinal), for a static export that cannot send a
+    /// redirect. Drafts are included with their flag; the caller decides.
+    /// </summary>
+    /// <remarks>
+    /// The default implementation returns an empty list, so that an index written before aliases existed still compiles;
+    /// an index that serves aliases overrides it. The answer is relative to the index as it is now.
+    /// </remarks>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The aliases that resolve to a <see cref="RouteRedirect"/>; empty when there are none.</returns>
+    ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct) =>
+        ValueTask.FromResult<IReadOnlyList<AliasRoute>>([]);
 }

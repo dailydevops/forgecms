@@ -68,6 +68,8 @@ internal sealed partial class StaticExporter(
         await ExportMediaAsync(ct).ConfigureAwait(false);
         await ExportPageFilesAsync(ct).ConfigureAwait(false);
         await ExportThemeAssetsAsync(endpointSources, ct).ConfigureAwait(false);
+        // Last, so that an alias page never takes the place of a file that is already written.
+        await ExportAliasesAsync(ct).ConfigureAwait(false);
         return new ExportResult([.. _exported], [.. _skipped], [.. _failed]);
     }
 
@@ -414,6 +416,64 @@ internal sealed partial class StaticExporter(
 
             using var content = new MemoryStream(bytes, false);
             await WriteFileAsync(file, OutputPaths.Segments(folder)!, content, ct).ConfigureAwait(false);
+            _exported.Add(name);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Fail(name, ex);
+        }
+    }
+
+    // A static site cannot send a 301: every alias becomes a small page that moves the visitor with a meta refresh. The
+    // alias of a draft is not written and not named, so that the export reveals nothing about it.
+    private async Task ExportAliasesAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            foreach (var alias in await index.GetAliasesAsync(ct).ConfigureAwait(false))
+            {
+                if (!alias.IsDraft)
+                {
+                    await ExportAliasAsync(alias, ct).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Fail("aliases", ex);
+        }
+    }
+
+    private async Task ExportAliasAsync(AliasRoute alias, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var name = LogText.Clean(alias.Alias);
+        try
+        {
+            // The site decides: the alias must still resolve to a redirect to the target the index lists.
+            if (
+                reserved.IsReserved(alias.Alias)
+                || reserved.IsReserved(alias.Target)
+                || !RequestPaths.IsAcceptable(alias.Target)
+                || await index.ResolveAsync(alias.Alias, ct).ConfigureAwait(false)
+                    is not RouteRedirect { IsDraft: false } redirect
+                || redirect.Target != alias.Target
+                || OutputPaths.FilePath(_root, alias.Alias) is not { } file
+            )
+            {
+                Skip(name, "it is not a valid output address or not a redirect of the site");
+                return;
+            }
+
+            if (!TryClaim(file))
+            {
+                Skip(name, "another page was already written to the same file");
+                return;
+            }
+
+            using var content = new MemoryStream(AliasPage.Render(alias.Target), false);
+            await WriteFileAsync(file, OutputPaths.Segments(alias.Alias)!, content, ct).ConfigureAwait(false);
             _exported.Add(name);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
