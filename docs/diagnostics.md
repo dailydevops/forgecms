@@ -50,6 +50,7 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `DocumentShadowed` | Published content (a page, a page-local file, an alias, an overview, or a tag or category page or overview) lies at the address of a [document](documents.md) and hides it. `SourcePath` is the file (or the address); the message names the address. It is reported by the same pass as the link codes, after every index rebuild, replaced as a whole, so it disappears when the content does. | The content is served; the document is not. |
 | `InvalidCompanion` | A `.meta.json` companion of an asset is too large, not valid JSON, or has no `contentType` string. The companion is named. | The companion is ignored; the type comes from the extension. The entry is replaced with every asset scan, so it disappears when the companion is fixed or deleted. |
 | `DisallowedMediaType` | A companion names a media type that is not on the allow-list. The companion is named. | The companion is ignored. The entry is replaced with every asset scan, so it disappears when the companion is fixed or deleted. |
+| `AuditWriteFailed` | An [audit](audit.md) entry could not be written (file system error). `SourcePath` is the month file. The entry's non-sensitive fields are in the application log as an error. The entry is replaced by the next successful write, so it disappears when writing works again. | The change itself succeeded; only the audit entry is missing. |
 | `SitemapTruncated` | The site has more than 50,000 addresses, the most one [sitemap](documents.md#feeds-and-sitemap) may hold. `SourcePath` is `/sitemap.xml`. The entry is replaced with every build of the sitemap, so it disappears when the site is small enough again; the log carries the same warning. | `/sitemap.xml` lists the first 50,000 addresses in its fixed order; the rest is left out. |
 | `SearchShadowed` | Published content (a page, a page-local file, an alias, an overview, or a tag or category page or overview) lies at the address of the [search page](search.md#the-search-page-planned). `SourcePath` is the file (or the address); the message names the address and the file. The entry disappears when the content does. | The content is served; the search is off at that address. |
 
@@ -123,6 +124,7 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `InvalidCompanion` | `unreadable` | `file`, `detail` |
 | `InvalidCompanion` | `noContentType` | `file` |
 | `DisallowedMediaType` |  | `file`, `mediaType` |
+| `AuditWriteFailed` |  | `file` |
 | `SitemapTruncated` |  | `limit` |
 | `SearchShadowed` |  | `address`, `file` |
 

@@ -34,11 +34,9 @@ if (export is not null)
 }
 
 // The content root comes from ForgeCms:ContentRoot (environment variable ForgeCms__ContentRoot) and defaults to ./content.
-// The audit directory (used by the audit file store) lies outside the content root and wwwroot; it is ignored by git.
+// The audit directory (used by the audit file store) must lie outside the project directory, the content root and wwwroot.
 builder
-    .Services.AddForgeCms(o =>
-        o.Audit.DataDirectory = Path.Combine(builder.Environment.ContentRootPath, "data", "audit")
-    )
+    .Services.AddForgeCms(o => o.Audit.DataDirectory = Path.Combine(Path.GetTempPath(), "forgecms-sample-audit"))
     .AddFlatFileStore()
     .AddForgeCmsTheme<DefaultTheme>();
 
