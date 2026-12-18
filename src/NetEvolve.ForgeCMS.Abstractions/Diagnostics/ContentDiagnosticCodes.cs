@@ -59,4 +59,13 @@ public static class ContentDiagnosticCodes
 
     /// <summary>Real content lies at the address of a term page or a term overview; the term address is not served.</summary>
     public const string TermAddressCollision = "TermAddressCollision";
+
+    /// <summary>The external link check found that an external link of published content answers <c>404</c> or <c>410</c>.</summary>
+    public const string BrokenExternalLink = "BrokenExternalLink";
+
+    /// <summary>The external link check could not reach an external link in two consecutive runs (network error, time-out, TLS failure, <c>5xx</c>, too many redirects).</summary>
+    public const string UnreachableExternalLink = "UnreachableExternalLink";
+
+    /// <summary>An external link is never requested because the rules do not allow it (for example an IP address as host or a non-public address); the reason is a fixed text.</summary>
+    public const string BlockedExternalLink = "BlockedExternalLink";
 }

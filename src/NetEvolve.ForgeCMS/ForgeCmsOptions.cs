@@ -1,5 +1,7 @@
 namespace NetEvolve.ForgeCMS;
 
+using NetEvolve.ForgeCMS.ExternalLinks;
+
 /// <summary>Options of the ForgeCMS core.</summary>
 public sealed class ForgeCmsOptions
 {
@@ -47,4 +49,10 @@ public sealed class ForgeCmsOptions
     /// value below 1 counts as 1 and a value above 100 as 100.
     /// </summary>
     public int TermPageSize { get; set; } = 10;
+
+    /// <summary>
+    /// Gets the options of the external link check, an optional background service that reports broken external links as
+    /// content diagnostics. It is off by default; see <see cref="ExternalLinkCheckOptions"/>.
+    /// </summary>
+    public ExternalLinkCheckOptions ExternalLinkCheck { get; } = new();
 }
