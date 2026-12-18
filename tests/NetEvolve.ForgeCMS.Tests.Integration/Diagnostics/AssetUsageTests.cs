@@ -219,11 +219,13 @@ public class AssetUsageTests
     {
         ct.ThrowIfCancellationRequested();
         var assets = await LogoAsync(ct);
+        var store = new ToggleStore();
         await using var host = await StartAsync(
             [new SeedPage("pages/a.md", "A", "text")],
-            s => s.AddSingleton<IAssetStore>(assets),
+            s => s.AddSingleton<IContentStore>(store).AddSingleton<IAssetStore>(assets),
             ct
         );
+        store.Inner = host.Parts.Store;
         using var checker = NewChecker(host, TimeSpan.FromMilliseconds(10));
         var usage = checker;
         var logo = new AssetPath("media/logo.png");
@@ -233,8 +235,12 @@ public class AssetUsageTests
         _ = await Assert.That((await usage.FindAsync(logo, 5, ct)).Status).IsEqualTo(AssetUsageStatus.Current);
 
         _ = await host.UpdateBodyAsync("pages/a.md", "![x](/media/logo.png)", ct);
+        // Every pass waits in the store until released, so the one that evaluates the change cannot finish before the assertion, whatever the scheduling.
+        store.Hold = new(TaskCreationOptions.RunContinuationsAsynchronously);
         checker.Request();
+       
         _ = await Assert.That((await usage.FindAsync(logo, 5, ct)).Status).IsEqualTo(AssetUsageStatus.Stale);
+        store.Hold.SetResult();
 
         var until = DateTime.UtcNow.AddSeconds(15);
         AssetUsageResult result;
@@ -328,11 +334,21 @@ public class AssetUsageTests
 
         public string? FailPage { get; init; }
 
+        public TaskCompletionSource? Hold { get; set; }
+
         public ValueTask<ContentItem?> GetAsync(ContentPath path, CancellationToken ct) =>
             path.Value == FailPage ? throw new IOException("boom") : Inner!.GetAsync(path, ct);
 
-        public ValueTask<PagedResult<ContentItem>> QueryAsync(ContentQuery query, CancellationToken ct) =>
-            Fail ? throw new IOException("boom") : Inner!.QueryAsync(query, ct);
+        public async ValueTask<PagedResult<ContentItem>> QueryAsync(ContentQuery query, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (Hold is { } hold)
+            {
+                await hold.Task.WaitAsync(ct);
+            }
+
+            return Fail ? throw new IOException("boom") : await Inner!.QueryAsync(query, ct);
+        }
 
         public ValueTask<ContentItem> SaveAsync(
             ContentItem item,
