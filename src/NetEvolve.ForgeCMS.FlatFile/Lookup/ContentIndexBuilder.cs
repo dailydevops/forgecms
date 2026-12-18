@@ -1,9 +1,11 @@
 namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
 
 using System.Collections;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
@@ -98,6 +100,13 @@ public static partial class ContentIndexBuilder
                         $"Route '{group.Key}' is claimed by several files and is not served: {string.Join(", ", claimants)}.",
                         claimants[0]
                     )
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(
+                            ("kind", "files"),
+                            ("route", group.Key),
+                            ("files", string.Join(", ", claimants))
+                        ),
+                    }
                 );
                 continue;
             }
@@ -111,21 +120,37 @@ public static partial class ContentIndexBuilder
                         LookupWarning.IgnoredPage,
                         $"'{f.RelativePath}' is ignored: '{winner.RelativePath}' serves '{group.Key}'.",
                         f.RelativePath
-                    ))
+                    )
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(
+                            ("kind", "page"),
+                            ("file", f.RelativePath),
+                            ("winner", winner.RelativePath),
+                            ("route", group.Key)
+                        ),
+                    })
             );
 
             var meta = Cascade(winner, sections);
             string? permalink = null;
             if (winner.FrontMatter.TryGetValue("permalink", out var rawPermalink))
             {
-                if (PermalinkRules.Check(rawPermalink, reserved) is { } reason)
+                if (PermalinkRules.CheckKey(rawPermalink, reserved) is { } reasonKey)
                 {
                     warnings.Add(
                         new(
                             LookupWarning.InvalidPermalink,
-                            $"Permalink {PermalinkRules.Show(rawPermalink)} of '{winner.RelativePath}' is ignored: {reason}.",
+                            $"Permalink {PermalinkRules.Show(rawPermalink)} of '{winner.RelativePath}' is ignored: {PermalinkRules.ReasonText(reasonKey)}.",
                             winner.RelativePath
                         )
+                        {
+                            Arguments = ContentDiagnosticArguments.Of(
+                                ("kind", "ignored"),
+                                ("file", winner.RelativePath),
+                                ("value", PermalinkRules.Show(rawPermalink)),
+                                ("reason", reasonKey)
+                            ),
+                        }
                     );
                 }
                 else
@@ -137,14 +162,29 @@ public static partial class ContentIndexBuilder
             var aliases = new List<string>();
             if (winner.FrontMatter.TryGetValue("aliases", out var rawAliases))
             {
-                var problems = new List<string>();
+                var problems = new List<AliasProblem>();
                 aliases = AliasRules.Read(rawAliases, reserved, problems);
                 warnings.AddRange(
                     problems.Select(p => new LookupWarning(
                         LookupWarning.InvalidAlias,
-                        $"{p} in '{winner.RelativePath}'.",
+                        $"{p.Message} in '{winner.RelativePath}'.",
                         winner.RelativePath
-                    ))
+                    )
+                    {
+                        Arguments =
+                            p.Kind == "limit"
+                                ? ContentDiagnosticArguments.Of(
+                                    ("kind", "limit"),
+                                    ("file", winner.RelativePath),
+                                    ("limit", AliasRules.MaxPerPage.ToString(CultureInfo.InvariantCulture))
+                                )
+                                : ContentDiagnosticArguments.Of(
+                                    ("kind", "value"),
+                                    ("file", winner.RelativePath),
+                                    ("value", p.Value ?? string.Empty),
+                                    ("reason", p.Reason ?? string.Empty)
+                                ),
+                    })
                 );
             }
 
@@ -208,6 +248,14 @@ public static partial class ContentIndexBuilder
                             $"'{section.RelativePath}' is ignored: page '{page.RelativePath}' serves '{url}'.",
                             section.RelativePath
                         )
+                        {
+                            Arguments = ContentDiagnosticArguments.Of(
+                                ("kind", "overview"),
+                                ("file", section.RelativePath),
+                                ("winner", page.RelativePath),
+                                ("route", url)
+                            ),
+                        }
                     );
                 }
 

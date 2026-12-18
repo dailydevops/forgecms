@@ -34,4 +34,70 @@
   <data name="DraftBack" xml:space="preserve"><value>Back</value></data>
   <data name="DraftCheckFailed" xml:space="preserve"><value>The check could not be completed. Nothing was saved and your input is kept. Try saving again.</value></data>
   <data name="DraftNotChecked" xml:space="preserve"><value>Links and the permalink are not checked in this installation.</value></data>
+  <data name="Reason.notString" xml:space="preserve"><value>the value is not a string</value></data>
+  <data name="Reason.tooLong" xml:space="preserve"><value>it is longer than 2048 characters</value></data>
+  <data name="Reason.noLeadingSlash" xml:space="preserve"><value>it does not start with '/'</value></data>
+  <data name="Reason.invalidUnicode" xml:space="preserve"><value>it is not valid Unicode</value></data>
+  <data name="Reason.forbiddenCharacter" xml:space="preserve"><value>it contains a backslash, '?', '#', a control, format or white-space character</value></data>
+  <data name="Reason.percentEscape" xml:space="preserve"><value>it contains a percent-encoded sequence</value></data>
+  <data name="Reason.emptySegment" xml:space="preserve"><value>it has an empty segment or more than one trailing slash</value></data>
+  <data name="Reason.dotSegment" xml:space="preserve"><value>it has a dot segment</value></data>
+  <data name="Reason.reserved" xml:space="preserve"><value>it lies below a reserved prefix</value></data>
+  <data name="Reason.notStringOrList" xml:space="preserve"><value>it is not a string or a list of strings</value></data>
+  <data name="Reason.invalidTarget" xml:space="preserve"><value>is not a valid internal target</value></data>
+  <data name="Reason.noPage" xml:space="preserve"><value>does not resolve to a page</value></data>
+  <data name="Reason.noAsset" xml:space="preserve"><value>does not resolve to an asset</value></data>
+  <data name="Reason.invalid" xml:space="preserve"><value>the address is not a valid web address</value></data>
+  <data name="Reason.userInfo" xml:space="preserve"><value>the address contains user information</value></data>
+  <data name="Reason.ipLiteral" xml:space="preserve"><value>the host is an IP address</value></data>
+  <data name="Reason.port" xml:space="preserve"><value>only the ports 80 and 443 are checked</value></data>
+  <data name="Reason.address" xml:space="preserve"><value>the host resolves to an address that is not public</value></data>
+  <data name="Reason.redirect" xml:space="preserve"><value>a redirect leads to an address that is not allowed</value></data>
+  <data name="Diag.InvalidFrontMatter" xml:space="preserve"><value>'{file}' is skipped: {detail}</value></data>
+  <data name="Diag.IgnoredFile.page" xml:space="preserve"><value>'{file}' is ignored: '{winner}' serves '{route}'.</value></data>
+  <data name="Diag.IgnoredFile.overview" xml:space="preserve"><value>'{file}' is ignored: page '{winner}' serves '{route}'.</value></data>
+  <data name="Diag.DuplicateRoute.files" xml:space="preserve"><value>Route '{route}' is claimed by several files and is not served: {files}.</value></data>
+  <data name="Diag.DuplicateRoute.collections" xml:space="preserve"><value>Route '{route}' is claimed by several collections and is not served: {files}.</value></data>
+  <data name="Diag.DuplicateRoute.draft" xml:space="preserve"><value>Another item already has the address '{address}' of this page; it would not be served.</value></data>
+  <data name="Diag.InvalidPermalink.ignored" xml:space="preserve"><value>Permalink {value} of '{file}' is ignored: {reason}.</value></data>
+  <data name="Diag.InvalidPermalink.draft" xml:space="preserve"><value>The permalink is invalid: {reason}.</value></data>
+  <data name="Diag.PermalinkCollision.stored" xml:space="preserve"><value>Address '{address}' is claimed by several files or equals another address and is not served: {files}.</value></data>
+  <data name="Diag.PermalinkCollision.draft" xml:space="preserve"><value>Another item already has the address '{address}'.</value></data>
+  <data name="Diag.PermalinkCollision.draftFile" xml:space="preserve"><value>The page-local file '{file}' would get the address '{address}', which another item already has; it would not be served.</value></data>
+  <data name="Diag.InvalidAlias.value" xml:space="preserve"><value>Alias {value} is ignored in '{file}': {reason}.</value></data>
+  <data name="Diag.InvalidAlias.limit" xml:space="preserve"><value>Aliases beyond the first {limit} are ignored in '{file}'.</value></data>
+  <data name="Diag.InvalidAlias.total" xml:space="preserve"><value>{count} alias(es) of '{file}' are ignored: only {limit} aliases are used in total.</value></data>
+  <data name="Diag.AliasCollision.existing" xml:space="preserve"><value>Alias '{alias}' of '{file}' is dropped: it equals an existing address, which keeps working.</value></data>
+  <data name="Diag.AliasCollision.several" xml:space="preserve"><value>Alias '{alias}' is claimed by several pages and is not served: {files}.</value></data>
+  <data name="Diag.AssetNotMoved.stored" xml:space="preserve"><value>'{file}' does not follow the permalink '{permalink}' of its page and is not served: {reason}.</value></data>
+  <data name="Diag.AssetNotMoved.draft" xml:space="preserve"><value>The page-local file '{file}' does not follow the permalink '{permalink}' and would not be served: {reason}.</value></data>
+  <data name="Diag.SymbolicLink.ignored" xml:space="preserve"><value>'{file}' is a symbolic link and is ignored.</value></data>
+  <data name="Diag.SymbolicLink.blocked" xml:space="preserve"><value>'{file}' is not read: {detail}</value></data>
+  <data name="Diag.MissingFolder" xml:space="preserve"><value>The collection folder '{file}' does not exist.</value></data>
+  <data name="Diag.Unreadable" xml:space="preserve"><value>'{file}' cannot be read: {detail}</value></data>
+  <data name="Diag.InvalidPath" xml:space="preserve"><value>'{file}' is not a valid content path.</value></data>
+  <data name="Diag.BrokenInternalLink.link" xml:space="preserve"><value>Link target '{target}' {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenAssetReference.link" xml:space="preserve"><value>Link target '{target}' {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenAssetReference.image" xml:space="preserve"><value>Image target '{target}' {reason} (line {line} of the content).</value></data>
+  <data name="Diag.UnknownDirective" xml:space="preserve"><value>The directive '{name}' is unknown and rendered as plain text (line {line} of the content).</value></data>
+  <data name="Diag.UnknownSlot.page" xml:space="preserve"><value>The slot '{slot}' is not one of PageLayout and PostLayout; PageLayout is used.</value></data>
+  <data name="Diag.UnknownSlot.collection" xml:space="preserve"><value>The default slot '{slot}' of the collection is not one of PageLayout and PostLayout; PageLayout is used.</value></data>
+  <data name="Diag.DirectiveLimit" xml:space="preserve"><value>The page exceeds {maxDepth} directive levels or {maxDirectives} directives, or contains a directive placeholder that no directive wrote; the rest is rendered as text.</value></data>
+  <data name="Diag.InvalidOwner" xml:space="preserve"><value>'{file}' has an 'owner' that is not a valid subject identifier; the item is read as having no owner.</value></data>
+  <data name="Diag.BrokenExternalLink" xml:space="preserve"><value>External link '{link}' answers {status} (line {line} of the content).</value></data>
+  <data name="Diag.UnreachableExternalLink.status" xml:space="preserve"><value>External link '{link}' was not reachable in the last checks (status {status}) (line {line} of the content).</value></data>
+  <data name="Diag.UnreachableExternalLink.plain" xml:space="preserve"><value>External link '{link}' was not reachable in the last checks (line {line} of the content).</value></data>
+  <data name="Diag.BlockedExternalLink" xml:space="preserve"><value>External link '{link}' is not checked: {reason} (line {line} of the content).</value></data>
+  <data name="Diag.InvalidTerm.notTextOrList" xml:space="preserve"><value>'{key}' must be a text or a list of texts; it is ignored.</value></data>
+  <data name="Diag.InvalidTerm.invalidEntry" xml:space="preserve"><value>The {key} entry '{value}' is empty, longer than {limit} characters or has no letter or digit; it is ignored.</value></data>
+  <data name="Diag.InvalidTerm.notText" xml:space="preserve"><value>A {key} entry is not a text; it is ignored.</value></data>
+  <data name="Diag.TermLimitExceeded.item" xml:space="preserve"><value>'{key}' has more than {limit} entries; the rest is ignored.</value></data>
+  <data name="Diag.TermLimitExceeded.site" xml:space="preserve"><value>The site has more than {limit} distinct {key}; '{name}' and the rest of this file are ignored.</value></data>
+  <data name="Diag.TermSpellingCollision" xml:space="preserve"><value>The {key} entries '{first}' ({firstFile}) and '{second}' ({secondFile}) have the same address '{address}' and are merged.</value></data>
+  <data name="Diag.TermAddressCollision" xml:space="preserve"><value>The address '{address}' is taken by content and is not served as a term address.</value></data>
+  <data name="Diag.InvalidCompanion.tooLarge" xml:space="preserve"><value>'{file}' is larger than {limit} bytes.</value></data>
+  <data name="Diag.InvalidCompanion.unreadable" xml:space="preserve"><value>'{file}' cannot be read: {detail}</value></data>
+  <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>'{file}' has no 'contentType' string.</value></data>
+  <data name="Diag.DisallowedMediaType" xml:space="preserve"><value>'{file}' names the media type '{mediaType}', which is not allowed.</value></data>
+  <data name="NotPermitted" xml:space="preserve"><value>This page is not permitted for your role.</value></data>
 </root>

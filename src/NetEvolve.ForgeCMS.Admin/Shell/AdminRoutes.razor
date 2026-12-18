@@ -1,4 +1,4 @@
-<Router AppAssembly="typeof(AdminApp).Assembly">
+<Router AppAssembly="typeof(AdminApp).Assembly" AdditionalAssemblies="PluginAssemblies">
     <Found Context="routeData">
         <RouteView RouteData="routeData" DefaultLayout="typeof(AdminLayout)" />
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
@@ -13,4 +13,9 @@
 
 @code {
     [Inject] private IStringLocalizer<AdminResources> L { get; set; } = default!;
+
+    [Inject] private IEnumerable<NetEvolve.ForgeCMS.Abstractions.Plugins.ForgePluginRegistration> Plugins { get; set; } = default!;
+
+    // The routable components of the plugins; each plugin checked at registration that its routes are below /plugins/{name}.
+    private IEnumerable<System.Reflection.Assembly> PluginAssemblies => Plugins.SelectMany(p => p.AdminAssemblies).Distinct();
 }

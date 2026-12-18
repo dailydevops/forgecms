@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Markdown;
 
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -168,7 +169,13 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
                             null,
                             null,
                             $"The directive '{u.Name}' is unknown and rendered as plain text (line {u.Line + 1} of the content)."
-                        )),
+                        )
+                        {
+                            Arguments = ContentDiagnosticArguments.Of(
+                                ("name", u.Name),
+                                ("line", (u.Line + 1).ToString(CultureInfo.InvariantCulture))
+                            ),
+                        }),
                 ]
             );
         }

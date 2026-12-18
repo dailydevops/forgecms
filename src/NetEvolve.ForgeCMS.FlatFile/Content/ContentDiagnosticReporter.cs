@@ -19,7 +19,10 @@ internal static partial class ContentDiagnosticReporter
         code is LookupWarning.IgnoredPage or LookupWarning.IgnoredOverview ? ContentDiagnosticCodes.IgnoredFile : code;
 
     internal static ContentDiagnosticEntry ToEntry(ContentDiagnostic d) =>
-        new(ContentDiagnosticSeverity.Warning, CodeOf(d.Code), d.Path, d.Line, d.Column, d.Message);
+        new(ContentDiagnosticSeverity.Warning, CodeOf(d.Code), d.Path, d.Line, d.Column, d.Message)
+        {
+            Arguments = d.Arguments,
+        };
 
     /// <summary>Replaces everything <paramref name="owner"/> reported before.</summary>
     internal static void ReportAll(

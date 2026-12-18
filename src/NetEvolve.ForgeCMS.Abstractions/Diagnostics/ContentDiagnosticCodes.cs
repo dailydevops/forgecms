@@ -54,6 +54,18 @@ public static class ContentDiagnosticCodes
     /// <summary>A page exceeds the directive limits; the rest is rendered as text.</summary>
     public const string DirectiveLimit = "DirectiveLimit";
 
+    /// <summary>A tag or category in the front matter is not usable (empty address form, too long, wrong shape); it is ignored.</summary>
+    public const string InvalidTerm = "InvalidTerm";
+
+    /// <summary>Two spellings of a tag or category give the same address; they are merged into one term.</summary>
+    public const string TermSpellingCollision = "TermSpellingCollision";
+
+    /// <summary>A page or the site has more tags or categories than allowed; the rest is ignored.</summary>
+    public const string TermLimitExceeded = "TermLimitExceeded";
+
+    /// <summary>Real content lies at the address of a term page or a term overview; the term address is not served.</summary>
+    public const string TermAddressCollision = "TermAddressCollision";
+
     /// <summary>The stored <c>owner</c> of a file is not a valid subject identifier; the item reads as having no owner.</summary>
     public const string InvalidOwner = "InvalidOwner";
 
@@ -68,4 +80,10 @@ public static class ContentDiagnosticCodes
 
     /// <summary>Published content (a page, a page-local file, an alias or an overview) lies at the address of a document and hides it; the content is served there.</summary>
     public const string DocumentShadowed = "DocumentShadowed";
+
+    /// <summary>A companion file (<c>.meta.json</c>) of an asset is too large, not valid JSON, or has no <c>contentType</c> string; it is ignored.</summary>
+    public const string InvalidCompanion = "InvalidCompanion";
+
+    /// <summary>A companion file names a media type that is not on the allow-list; it is ignored.</summary>
+    public const string DisallowedMediaType = "DisallowedMediaType";
 }

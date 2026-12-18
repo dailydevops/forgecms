@@ -1,6 +1,8 @@
 @page "/diagnostics"
 @using System.Globalization
 @inject IContentDiagnostics Diagnostics
+@inject ICurrentActorService Actors
+@inject ICmsAuthorizer Authorizer
 @inject IContentStore Store
 @inject ISiteConfigurationProvider Site
 @inject NavigationManager Nav
@@ -8,6 +10,11 @@
 
 <PageTitle>@L["PageTitle", L["DiagnosticsTitle"]]</PageTitle>
 <h1 tabindex="-1">@L["DiagnosticsTitle"]</h1>
+@if (!_allowed)
+{
+    <p role="alert">@L["NotPermitted"]</p>
+    return;
+}
 @if (_dropped > 0)
 {
     <p role="status">@L["Dropped", _dropped]</p>
@@ -38,7 +45,7 @@ else
                     <td>@entry.Code</td>
                     <td>@entry.SourcePath</td>
                     <td>@Position(entry)</td>
-                    <td>@entry.Message</td>
+                    <td>@DiagnosticTexts.Of(L, entry)</td>
                     <td>
                         @if (_links.TryGetValue(entry, out var url))
                         {
@@ -67,8 +74,17 @@ else
 
     private int _pageCount => Math.Max(1, (_entries.Count + PageSize - 1) / PageSize);
 
+    private bool _allowed;
+
     protected override async Task OnInitializedAsync()
     {
+        // The entries are read only for a user with the right; for everyone else the page never touches them.
+        _allowed = (await AdminRights.ReadAsync(Actors, Authorizer)).ViewDiagnostics;
+        if (!_allowed)
+        {
+            return;
+        }
+
         _dropped = Diagnostics.DroppedCount;
         _entries =
         [

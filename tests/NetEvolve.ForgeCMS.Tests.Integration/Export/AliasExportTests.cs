@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
 /// <summary>The static export writes one meta refresh page per alias (WP-212).</summary>
@@ -146,6 +147,17 @@ public class AliasExportTests
             _listed = true;
             return ValueTask.FromResult<IReadOnlyList<AliasRoute>>([new AliasRoute(alias, target, false)]);
         }
+
+        public ValueTask<TermListing?> GetTermItemsAsync(
+            TermKind kind,
+            string slug,
+            int page,
+            int pageSize,
+            CancellationToken ct
+        ) => inner.GetTermItemsAsync(kind, slug, page, pageSize, ct);
+
+        public ValueTask<IReadOnlyList<TermSummary>> GetTermsAsync(TermKind kind, CancellationToken ct) =>
+            inner.GetTermsAsync(kind, ct);
 
         public ValueTask<ContentAddress?> GetAddressAsync(ContentPath path, CancellationToken ct) =>
             inner.GetAddressAsync(path, ct);

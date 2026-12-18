@@ -6,6 +6,7 @@ using System.Text;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Lookup;
 
@@ -133,7 +134,16 @@ internal sealed class ContentIndex
             }
             catch (InvalidContentPathException ex)
             {
-                diagnostics.Add(new(ContentDiagnostic.SymbolicLink, ex.Message, collection.Folder));
+                diagnostics.Add(
+                    new(ContentDiagnostic.SymbolicLink, ex.Message, collection.Folder)
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(
+                            ("kind", "blocked"),
+                            ("file", collection.Folder),
+                            ("detail", ex.Message)
+                        ),
+                    }
+                );
                 continue;
             }
 
@@ -145,6 +155,9 @@ internal sealed class ContentIndex
                         $"The collection folder '{collection.Folder}' does not exist.",
                         collection.Folder
                     )
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(("file", collection.Folder)),
+                    }
                 );
                 continue;
             }
@@ -233,6 +246,9 @@ internal sealed class ContentIndex
             {
                 diagnostics.Add(
                     new(ContentDiagnostic.SymbolicLink, $"'{path}' is a symbolic link and is ignored.", path)
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(("kind", "ignored"), ("file", path)),
+                    }
                 );
             }
             else if (entry is DirectoryInfo child)
@@ -251,7 +267,12 @@ internal sealed class ContentIndex
                 }
                 else
                 {
-                    diagnostics.Add(new(ContentDiagnostic.InvalidPath, $"'{path}' is not a valid content path.", path));
+                    diagnostics.Add(
+                        new(ContentDiagnostic.InvalidPath, $"'{path}' is not a valid content path.", path)
+                        {
+                            Arguments = ContentDiagnosticArguments.Of(("file", path)),
+                        }
+                    );
                 }
             }
             else if (assets is not null && Abstractions.Assets.AssetPath.TryCreate(path, out _))
@@ -288,7 +309,12 @@ internal sealed class ContentIndex
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            diagnostics.Add(new(ContentDiagnostic.Unreadable, $"'{path}' cannot be read: {ex.Message}", path));
+            diagnostics.Add(
+                new(ContentDiagnostic.Unreadable, $"'{path}' cannot be read: {ex.Message}", path)
+                {
+                    Arguments = ContentDiagnosticArguments.Of(("file", path), ("detail", ex.Message)),
+                }
+            );
             if (previous is not null && previous.TryGetValue(path, out var old))
             {
                 parsed[path] = old;
@@ -309,6 +335,9 @@ internal sealed class ContentIndex
                         $"'{path}' has an 'owner' that is not a valid subject identifier; the item is read as having no owner.",
                         path
                     )
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(("file", path)),
+                    }
                 );
             }
         }
@@ -322,6 +351,9 @@ internal sealed class ContentIndex
                     ex.Line,
                     ex.Column
                 )
+                {
+                    Arguments = ContentDiagnosticArguments.Of(("file", path), ("detail", ex.Message)),
+                }
             );
         }
     }
@@ -342,7 +374,9 @@ internal sealed class ContentIndex
         );
         foreach (var warning in result.Warnings)
         {
-            diagnostics.Add(new(warning.Code, warning.Message, prefix + warning.Path));
+            diagnostics.Add(
+                new(warning.Code, warning.Message, prefix + warning.Path) { Arguments = warning.Arguments }
+            );
         }
 
         return result

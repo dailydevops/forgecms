@@ -23,7 +23,7 @@ All slots live in `NetEvolve.ForgeCMS.Abstractions.Templates` and derive from `F
 
 ### Optional slots
 
-The twelve slots above are required. The slots below are marked `[OptionalSlot]`: a theme may leave them out, the start does not fail, and `ForgeTemplate` renders nothing for a marked slot that has no component. A theme or `ReplaceTemplate` can still register a component for any of them. Components that the core ships as defaults are written by the feature that owns the slot.
+The twelve slots above are required. The slots below are marked `[OptionalSlot]`: a theme may leave them out, the start does not fail, and `ForgeTemplate` renders nothing for a marked slot that has no component. A theme or `ReplaceTemplate` can still register a component for any of them. Components that the core ships as defaults are written by the feature that owns the slot (see [Tags and categories](#tags-and-categories)).
 
 | Slot | Model | What it renders |
 | --- | --- | --- |
@@ -41,6 +41,14 @@ The twelve slots above are required. The slots below are marked `[OptionalSlot]`
 | `SeriesNavigation` | `SeriesNavigationModel` (`Name`, `Entries`) | The other posts of a series. |
 | `PostNavigation` | `PostNavigationModel` (`Previous`, `Next`) | The previous and next post. |
 | `LanguageSwitcher` | `LanguageSwitcherModel` (`Languages`) | Links to other languages of the page. |
+
+## Tags and categories
+
+A term page (`/tags/dotnet/`) is rendered with the `PostList` slot and a `PostListModel` (title is the display name of the term, the posts are the term's items, the previous and next addresses are `/tags/dotnet/page/2/` and the term page itself). The overviews (`/tags/`, `/categories/`) use the optional `TermOverview` slot with a `TermOverviewModel` (`Title` is `Tags` or `Categories`, `Terms` are `TermItem` entries with name, relative address and item count, by name).
+
+The core ships a default component for `TermOverview`: a heading and a list of links with the count. It is registered only when neither the theme nor the host registered a component for the slot (the last registration wins as for every slot, and the check runs after all registrations, so the order of the calls does not matter). Until the plugin API registers defaults itself, this is the only slot the core fills this way. The default writes every name and address as encoded text. Names come from front matter and are untrusted: render `TermItem.Name` as text and `TermItem.Url` as an attribute value, never as markup.
+
+`PostModel.Tags` and `PostModel.Categories` hold the terms of a post that have a page, with their address and count; a term that was rejected or has no page is not in the list.
 
 `PostModel` also carries `Url` (site-relative address, `null` when unknown), `Tags` and `Categories` (`TermItem` lists), `Authors` (`AuthorProfile` list; a theme renders `new AuthorBoxModel(Model.Authors)`) and `Comments` (`CommentsModel`, `null` when comments are off); the lists default to empty. `SiteLayoutModel.LanguageSwitcher` is the model of the `LanguageSwitcher` slot, `null` when the site has one language.
 
@@ -95,7 +103,7 @@ builder
     .ReplaceTemplate<PostCard, MyPostCard>();
 ```
 
-- The last registration for a slot wins. The theme's slots are always applied first, so `ReplaceTemplate` wins whatever the order of the calls.
+- The last registration for a slot wins. Four layers apply in a fixed order, the later layer winning: core defaults, the theme, the [plugins](plugins.md) (sorted by name), then the host (`ReplaceTemplate`). `ReplaceTemplate` therefore wins over a plugin and over the theme whatever the order of the calls.
 - The component file needs `@using NetEvolve.ForgeCMS.Abstractions.Templates` (for example in `_Imports.razor`).
 
 ## Themes
@@ -105,6 +113,7 @@ A theme is a class that implements `IForgeTheme` and registers one component per
 - `AddForgeCmsTheme<TTheme>()` needs a public parameterless constructor (`new()`).
 - Exactly one theme must be registered. The start fails for none (`There is no theme registered; call AddForgeCmsTheme<TTheme>().`) and for more than one.
 - The start also fails when a slot defined by ForgeCMS has no component (`No component is registered for the slots: ...`). A theme must cover all twelve required slots above; the [optional slots](#optional-slots) may be left out. The start fails likewise for a registered directive whose slot has no component, see [Directives](directives.md#your-own-directive). Themes and plugins compile against `NetEvolve.ForgeCMS.Abstractions` only.
+- To let [plugins](plugins.md#head-contributions) add to the page head, a theme places `<HeadContributions Model="Model.Head" />` inside its `<head>` (`@using NetEvolve.ForgeCMS.Abstractions.Plugins`). A theme without it shows no head contribution of any plugin. The default theme has it.
 - Static files of a theme (a Razor class library) are served below `/_content/<assembly name>/` through `MapStaticAssets()`, with fingerprinted addresses.
 
 ### The default theme

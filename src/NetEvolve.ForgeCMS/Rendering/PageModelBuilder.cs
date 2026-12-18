@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS.Rendering;
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
@@ -11,6 +12,7 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Markdown.Directives;
 using NetEvolve.ForgeCMS.Routing;
+using NetEvolve.ForgeCMS.Taxonomy;
 
 /// <summary>
 /// Builds the slot model tree of a page: <see cref="SiteLayoutModel"/> with the page, list or not-found slot as its content
@@ -23,6 +25,7 @@ internal sealed partial class PageModelBuilder(
     ISiteConfigurationProvider configuration,
     IMarkdownRenderer markdown,
     DirectiveRegistry directives,
+    IOptions<ForgeCmsOptions> options,
     ILogger<PageModelBuilder> logger
 )
 {
@@ -46,6 +49,8 @@ internal sealed partial class PageModelBuilder(
         {
             ContentTarget c => await ContentAsync(c, site, expander, warnings, ct).ConfigureAwait(false),
             OverviewTarget o => await OverviewAsync(o, site, expander, ct).ConfigureAwait(false),
+            TermTarget t => await TermPageAsync(t, ct).ConfigureAwait(false),
+            TermOverviewTarget t => await TermOverviewAsync(t, ct).ConfigureAwait(false),
             NotFoundTarget n => (null, false, Slot(typeof(NotFound), new NotFoundModel(n.RequestedPath))),
             _ => throw new ArgumentException("Unknown render target.", nameof(target)),
         };
@@ -84,7 +89,9 @@ internal sealed partial class PageModelBuilder(
         var body = expander.Expand(await markdown.RenderAsync(item, ct).ConfigureAwait(false));
         var slot = ContentSlot(route, site.Collections.FirstOrDefault(c => c.Name == route.Collection), warnings);
         ForgeModel model =
-            slot == typeof(PostLayout) ? new PostModel(item.Title, item.Date, body) : new PageModel(item.Title, body);
+            slot == typeof(PostLayout)
+                ? await PostAsync(item, body, ct).ConfigureAwait(false)
+                : new PageModel(item.Title, body);
         return (item.Title, target.IsStart, Slot(slot, model));
     }
 
@@ -111,8 +118,35 @@ internal sealed partial class PageModelBuilder(
             throw new ContentNotFoundException("The page is beyond the last page.");
         }
 
-        var cards = new List<PostCardModel>(listed.Paths.Count);
-        foreach (var path in listed.Paths)
+        var cards = await CardsAsync(listed.Paths, ct).ConfigureAwait(false);
+
+        RenderFragment? intro = null;
+        if (route.Section is { Body: var introBody } && !string.IsNullOrWhiteSpace(introBody))
+        {
+            intro = expander.Expand(await markdown.RenderAsync(introBody, ct).ConfigureAwait(false));
+        }
+
+        var style = collection?.PagingStyle ?? PagingStyle.Path;
+        var segment = collection?.PagingSegment ?? "page";
+        var model = new PostListModel(
+            route.Title,
+            cards,
+            target.Page,
+            pageCount,
+            target.Page > 1 ? Relative(PagingAddresses.Page(style, segment, target.Address, target.Page - 1)) : null,
+            target.Page < pageCount
+                ? Relative(PagingAddresses.Page(style, segment, target.Address, target.Page + 1))
+                : null,
+            intro
+        );
+        return (route.Title, target.IsStart, Slot(typeof(PostList), model));
+    }
+
+    private async ValueTask<List<PostCardModel>> CardsAsync(IReadOnlyList<ContentPath> paths, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var cards = new List<PostCardModel>(paths.Count);
+        foreach (var path in paths)
         {
             // An item removed or hidden since the index answered (the watcher has not caught up yet) is skipped; the
             // total stays as the index gave it, so such a page can be short until the next rebuild.
@@ -136,26 +170,102 @@ internal sealed partial class PageModelBuilder(
             );
         }
 
-        RenderFragment? intro = null;
-        if (route.Section is { Body: var introBody } && !string.IsNullOrWhiteSpace(introBody))
+        return cards;
+    }
+
+    // The tags and categories of a post that have a page: the index decides, so a term only drafts carry gets no link.
+    // The terms are read with the same rules as indexing (see TermMap); a rejected term is left out.
+    private async ValueTask<PostModel> PostAsync(ContentItem item, RenderFragment body, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var own = TermMap.Build([new TermSource(item.Path, item.Title, item.Date, item.Metadata)]);
+        return new PostModel(item.Title, item.Date, body)
         {
-            intro = expander.Expand(await markdown.RenderAsync(introBody, ct).ConfigureAwait(false));
+            Tags = await ItemsAsync(own, TermKind.Tag, ct).ConfigureAwait(false),
+            Categories = await ItemsAsync(own, TermKind.Category, ct).ConfigureAwait(false),
+        };
+    }
+
+    private async ValueTask<List<TermItem>> ItemsAsync(TermMap own, TermKind kind, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var items = new List<TermItem>();
+        foreach (var term in own.Terms(kind))
+        {
+            var listing = await index.GetTermItemsAsync(kind, term.Slug, 1, 1, ct).ConfigureAwait(false);
+            if (listing is not null)
+            {
+                items.Add(
+                    new TermItem(
+                        term.Name,
+                        Relative(AddressEncoder.Path(TermAddresses.Term(kind, term.Slug))),
+                        listing.Items.TotalCount
+                    )
+                );
+            }
         }
 
-        var style = collection?.PagingStyle ?? PagingStyle.Path;
-        var segment = collection?.PagingSegment ?? "page";
+        return items;
+    }
+
+    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> TermPageAsync(
+        TermTarget target,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var route = target.Route;
+        var pageSize = TermPageSize.Of(options.Value);
+        var listing = await index
+            .GetTermItemsAsync(route.Kind, route.Slug, target.Page, pageSize, ct)
+            .ConfigureAwait(false)
+            ?? throw new ContentNotFoundException("The term has no published item.");
+        var pageCount = Math.Max(1, (int)Math.Ceiling(listing.Items.TotalCount / (double)pageSize));
+        if (target.Page > pageCount)
+        {
+            throw new ContentNotFoundException("The page is beyond the last page.");
+        }
+
+        string Address(int page) =>
+            AddressEncoder.Path(
+                page == 1
+                    ? TermAddresses.Term(route.Kind, route.Slug)
+                    : TermAddresses.Page(route.Kind, route.Slug, page)
+            );
+
+        var cards = await CardsAsync(listing.Items.Paths, ct).ConfigureAwait(false);
         var model = new PostListModel(
-            route.Title,
+            listing.Title,
             cards,
             target.Page,
             pageCount,
-            target.Page > 1 ? Relative(PagingAddresses.Page(style, segment, target.Address, target.Page - 1)) : null,
-            target.Page < pageCount
-                ? Relative(PagingAddresses.Page(style, segment, target.Address, target.Page + 1))
-                : null,
-            intro
+            target.Page > 1 ? Relative(Address(target.Page - 1)) : null,
+            target.Page < pageCount ? Relative(Address(target.Page + 1)) : null
         );
-        return (route.Title, target.IsStart, Slot(typeof(PostList), model));
+        return (listing.Title, false, Slot(typeof(PostList), model));
+    }
+
+    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> TermOverviewAsync(
+        TermOverviewTarget target,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var kind = target.Route.Kind;
+        var terms = await index.GetTermsAsync(kind, ct).ConfigureAwait(false);
+        var title = kind == TermKind.Tag ? "Tags" : "Categories";
+        var model = new TermOverviewModel(
+            title,
+            kind,
+            [
+                .. terms.Select(t => new TermItem(
+                    t.Name,
+                    Relative(AddressEncoder.Path(TermAddresses.Term(kind, t.Slug))),
+                    t.Count
+                )),
+            ]
+        );
+        return (title, false, Slot(typeof(TermOverview), model));
     }
 
     private async ValueTask<(NavigationModel Header, NavigationModel Footer, NavigationModel Sidebar)> MenusAsync(
@@ -233,7 +343,8 @@ internal sealed partial class PageModelBuilder(
             LogUnknownSlot(logger, LogText.Clean(value?.ToString()), LogText.Clean(route.Path.Value));
             warnings?.Add(
                 ContentDiagnosticCodes.UnknownSlot,
-                $"The slot '{value}' is not one of PageLayout and PostLayout; PageLayout is used."
+                $"The slot '{value}' is not one of PageLayout and PostLayout; PageLayout is used.",
+                ContentDiagnosticArguments.Of(("kind", "page"), ("slot", value?.ToString() ?? string.Empty))
             );
             return typeof(PageLayout);
         }
@@ -246,7 +357,8 @@ internal sealed partial class PageModelBuilder(
         LogUnknownSlot(logger, LogText.Clean(collection?.DefaultSlot), LogText.Clean(route.Path.Value));
         warnings?.Add(
             ContentDiagnosticCodes.UnknownSlot,
-            $"The default slot '{collection?.DefaultSlot}' of the collection is not one of PageLayout and PostLayout; PageLayout is used."
+            $"The default slot '{collection?.DefaultSlot}' of the collection is not one of PageLayout and PostLayout; PageLayout is used.",
+            ContentDiagnosticArguments.Of(("kind", "collection"), ("slot", collection?.DefaultSlot ?? string.Empty))
         );
         return typeof(PageLayout);
     }

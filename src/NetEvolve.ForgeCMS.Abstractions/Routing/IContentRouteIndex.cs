@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>
 /// Resolves a request path to content and the other way round: the address of a content item and the overview
@@ -39,6 +40,13 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// Route collisions: when more than one file claims a route (the same slug inside a <c>{slug}</c> collection,
 /// or two collections producing the same route), the route resolves to <see cref="RouteNotFound"/> and none of
 /// the files is served. The implementation reports the collision as a warning and keeps serving everything else.
+/// </para>
+/// <para>
+/// Terms: besides content, the index serves the site-wide term addresses as <see cref="TermOverviewRoute"/>
+/// (<c>/tags/</c>, <c>/categories/</c>, only when at least one term has a page) and <see cref="TermRoute"/>
+/// (<c>/tags/&lt;slug&gt;/</c>, <c>/categories/&lt;slug&gt;/</c>); both end with a slash and the form without it is a
+/// <see cref="RouteRedirect"/>. Real content at such an address wins: the term address is not served and indexing
+/// warns (<c>TermAddressCollision</c>). Following pages (<c>/tags/&lt;slug&gt;/page/2/</c>) are not routes of the index.
 /// </para>
 /// <para>
 /// Global assets below <c>/media</c> are not resolved here.
@@ -298,6 +306,40 @@ public interface IContentRouteIndex
         string? permalink,
         CancellationToken ct
     );
+
+    /// <summary>
+    /// Gets one page of the published items of a tag or category and the number of items over all pages. The index owns
+    /// the rules: the term address form and bounds, the merge of spellings and the visibility (see <see cref="TermMap"/>).
+    /// </summary>
+    /// <remarks>
+    /// Listed are exactly the items that <see cref="GetListedItemsAsync"/> lists for some collection (a page with a public
+    /// address that is not a draft), taken from the same set and never from a second rule: newest first, items without a
+    /// date last, then by title. A term that only drafts or hidden items carry has no page. A term whose address is taken by real content (see
+    /// <see cref="ResolveAsync"/>) is not served and has no listing. The answer is relative to the index as it is now.
+    /// </remarks>
+    /// <param name="kind">The kind of the term.</param>
+    /// <param name="slug">The slug as it appears in the address, compared ordinally.</param>
+    /// <param name="page">The 1-based page number.</param>
+    /// <param name="pageSize">The page size, from 1 to 100.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>
+    /// The display name and the requested page; a page beyond the last has no paths but the real total. <see langword="null"/>
+    /// when the term has no published item or the slug is unknown.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="slug"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="page"/> is less than 1, or <paramref name="pageSize"/> is outside 1 to 100.
+    /// </exception>
+    ValueTask<TermListing?> GetTermItemsAsync(TermKind kind, string slug, int page, int pageSize, CancellationToken ct);
+
+    /// <summary>
+    /// Gets the terms of a kind that have a page: slug, display name and number of published items, by name ignoring case.
+    /// A term that only drafts carry, and a term whose address real content owns, is missing.
+    /// </summary>
+    /// <param name="kind">The kind of the terms.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The terms; empty when there are none.</returns>
+    ValueTask<IReadOnlyList<TermSummary>> GetTermsAsync(TermKind kind, CancellationToken ct);
 
     /// <summary>
     /// Lists every alias that is served, ordered by alias address (ordinal), for a static export that cannot send a

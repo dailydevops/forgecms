@@ -5,14 +5,14 @@ This page states what ForgeCMS does for you and what you must do. Read it before
 ## The sample's development sign-in
 
 > [!WARNING]
-> The sample's development sign-in is **not for production**. In `Development` the sample registers `DevelopmentAuthHandler`, which signs **every** request in as the user `dev-user` with the admin role, without any credentials. Anyone who can reach the port can use the admin and see every draft.
+> The sample's development sign-in is **not for production**. In `Development` the sample registers `DevelopmentAuthHandler`, which signs **every** request in as the user `dev-user` with the admin role (in `Development` the setting `Sample:DevelopmentAuth:Role` with `admin`, `editor` or `author` chooses another role), without any credentials. Anyone who can reach the port can use the admin and see every draft.
 
 The sample refuses to run it elsewhere: the handler is registered only when the environment is `Development`, and the configuration key `Sample:DevelopmentAuth:Enabled` makes the start fail in any other environment. Outside `Development` the sample uses a placeholder cookie scheme that nobody can sign in to, so protected requests answer `401` or `403`. Do not copy the handler into your host. Do not start a server with `ASPNETCORE_ENVIRONMENT=Development` or `--environment Development` that is reachable by others.
 
 ## The admin needs a real authentication scheme and a policy
 
 - Register a real authentication scheme (for example OpenID Connect with your identity provider) and a policy that names who may edit, see [Admin](admin.md#authentication-and-policy). There is no default policy and the admin does not start without one.
-- Make the policy specific (a role or a claim that only your editors have). A policy that only requires an authenticated user is rejected by the admin.
+- Map the claims of your identity provider to the roles with `MapRoles`; give people the lowest role that does their work. Make the policy specific (a role or a claim that only your editors have). A policy that only requires an authenticated user is rejected by the admin.
 - Every address below the admin prefix needs the policy, including addresses that do not exist; anonymous callers get `401`, others `403`.
 - Use HTTPS. The admin and the sign-in carry credentials and the antiforgery token.
 - Keep the data protection key ring of the host persistent and protected, as for any ASP.NET Core application that uses antiforgery or cookies.
@@ -37,6 +37,7 @@ Anyone who the preview authorizer permits can read unpublished content. If you r
 - The policy has no nonce and no `'unsafe-inline'`. The default theme needs neither: its stylesheet and scripts are files of the site.
 - A host can only **add** sources through `SecurityHeaderOptions`; it cannot replace the policy. `DefaultSources`, `ScriptSources`, `StyleSources`, `ImageSources` and `FormActionSources` extend the directives of the same name. `FontSources`, `ConnectSources`, `MediaSources` and `FrameSources` create their directive (`'self'` plus your sources) only when you add an entry.
 - A source that is empty or contains white space, a control character, `;` or `,` is ignored with a warning, so a value never adds a directive. A source such as `'unsafe-inline'` is a legal source and is accepted: that is your decision.
+- A [plugin](plugins.md#content-security-policy-sources) may add sources too, but only to `ImageSources`, `FontSources`, `MediaSources`, `ConnectSources` and `FrameSources`, and only as an exact origin `https://host` or `https://host:port`. Anything else is rejected when the plugin is registered, so a plugin can never add a script or style source, a keyword such as `'unsafe-inline'`, a wildcard, `http:`, `data:`, a path or an IP address. Check what a plugin adds before you install it; it is listed in the plugin's README together with the data it sends.
 - A header that is already on the response is kept and a warning is logged. This is the rule for a header your host sets. The admin does not set one with the middleware present: it disables Blazor's own `frame-ancestors 'self'` header, so the policy above applies to the admin responses as well. Call `UseForgeCmsSecurityHeaders()` in every host that maps the admin; without it the admin sends only `Content-Security-Policy: frame-ancestors 'none'`, see [Admin](admin.md#response-headers-of-the-admin-pages).
 
 ## Raw HTML in Markdown
@@ -85,7 +86,9 @@ Every writing command (`SaveContent`, `DeleteContent`, `SaveAsset`, `DeleteAsset
 - **Events carry the subject identifier.** `ContentChanged.SubjectId` and `AssetChanged.SubjectId` name the actor; the file watcher publishes without one.
 - **Preview.** `IPreviewAuthorizer.MayPreviewAsync(HttpContext, ContentItem, CancellationToken)` lets an authorizer decide per draft page, for example only for the owner. There is no default implementation: every authorizer decides per item. A file beside a draft page and a redirect of a draft are decided through the page they belong to; where no page can be determined the answer is "not found".
 
-The admin package registers one authorizer and one actor service that grant everything to a user who passes the admin policy and carries a `sub` (or name identifier) claim, until the role mapping replaces them.
+The admin package registers one authorizer and one actor service. The actor exists only for a user who passes the admin policy, holds a mapped role and carries a `sub` (or name identifier) claim. The authorizer maps the roles to rights (Author, Editor, Admin, see [Admin: Roles](admin.md#roles)) and reads the authentication state on every question, so a change of the state applies to the next command. The admin pages additionally hide what a role cannot do and show an Author only own content; that is convenience, the commands decide.
+
+The admin needs a role mapping (`MapRoles`) in addition to its policy: a signed-in user without a mapped role gets `403` below the prefix, and a missing mapping stops the start. In a Blazor Server circuit the authentication state is the one captured at the start of the circuit; a role removed at the identity provider applies when the host's authentication state provider reports a change or the user signs in again. Plan session lifetimes accordingly.
 
 **Files changed directly on disk or through git bypass all of these checks.** The content root is the trust boundary (see above): the checks protect the commands, not the files.
 

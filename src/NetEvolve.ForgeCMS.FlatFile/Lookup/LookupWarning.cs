@@ -1,11 +1,53 @@
 namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
 
+using System.Runtime.Serialization;
+using System.Text;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
+
 /// <summary>A file that was ignored, or a URL that is not served, because of a conflict with other files.</summary>
 /// <param name="Code">A stable code, see <see cref="IgnoredPage"/>, <see cref="IgnoredOverview"/>, <see cref="DuplicateRoute"/>, <see cref="InvalidPermalink"/> and <see cref="PermalinkCollision"/>.</param>
 /// <param name="Message">A human-readable message.</param>
 /// <param name="Path">The affected file path relative to the collection folder.</param>
 public sealed record LookupWarning(string Code, string Message, string Path)
 {
+    private readonly ContentDiagnosticArguments _arguments = ContentDiagnosticArguments.Empty;
+
+    /// <summary>
+    /// The named values behind <see cref="Message"/> (see the diagnostics documentation), so that a consumer can build a
+    /// localized text; empty when none are given.
+    /// </summary>
+    [IgnoreDataMember]
+    public ContentDiagnosticArguments Arguments
+    {
+        get => _arguments;
+        init => _arguments = value ?? ContentDiagnosticArguments.Empty;
+    }
+
+    // The arguments restate the message, so they are not part of the identity of a warning: two warnings are equal,
+    // print and serialize as before the arguments existed.
+
+    /// <inheritdoc/>
+    public bool Equals(LookupWarning? other) =>
+        other is not null
+        && string.Equals(Code, other.Code, StringComparison.Ordinal)
+        && string.Equals(Message, other.Message, StringComparison.Ordinal)
+        && string.Equals(Path, other.Path, StringComparison.Ordinal);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Code, Message, Path);
+
+    private bool PrintMembers(StringBuilder builder)
+    {
+        _ = builder
+            .Append("Code = ")
+            .Append(Code)
+            .Append(", Message = ")
+            .Append(Message)
+            .Append(", Path = ")
+            .Append(Path);
+        return true;
+    }
+
     /// <summary>A page file lost against a higher ranked page file.</summary>
     public const string IgnoredPage = "IgnoredPage";
 

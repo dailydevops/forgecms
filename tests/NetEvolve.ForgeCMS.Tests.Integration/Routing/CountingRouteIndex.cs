@@ -2,14 +2,19 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>Counts the calls of an <see cref="IContentRouteIndex"/> and can replace what it resolves.</summary>
 internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRouteIndex
 {
     private readonly Dictionary<string, RouteResolution> _overrides = new(StringComparer.Ordinal);
     private int _calls;
+    private int _termCalls;
 
     internal int Calls => Volatile.Read(ref _calls);
+
+    /// <summary>Gets the number of term listing calls, kept apart from <see cref="Calls"/>.</summary>
+    internal int TermCalls => Volatile.Read(ref _termCalls);
 
     /// <summary>Gets or sets a function that changes what <see cref="GetListedItemsAsync"/> answers, for races the in-memory index never produces.</summary>
     internal Func<ListedItems, ListedItems>? ChangeListed { get; set; }
@@ -88,6 +93,26 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
     {
         ct.ThrowIfCancellationRequested();
         return inner.GetProspectiveUnmovedFilesAsync(path, permalink, ct);
+    }
+
+    public ValueTask<TermListing?> GetTermItemsAsync(
+        TermKind kind,
+        string slug,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = Interlocked.Increment(ref _termCalls);
+        return inner.GetTermItemsAsync(kind, slug, page, pageSize, ct);
+    }
+
+    public ValueTask<IReadOnlyList<TermSummary>> GetTermsAsync(TermKind kind, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = Interlocked.Increment(ref _termCalls);
+        return inner.GetTermsAsync(kind, ct);
     }
 
     public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct)

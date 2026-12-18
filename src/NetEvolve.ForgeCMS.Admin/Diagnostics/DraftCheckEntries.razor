@@ -5,7 +5,7 @@
 <ul>
     @foreach (var entry in Entries.Take(MaxShown))
     {
-        <li><strong>@L[$"Severity{entry.Severity}"]</strong>: @entry.Code@Position(entry) - @entry.Message</li>
+        <li><strong>@L[$"Severity{entry.Severity}"]</strong>: @entry.Code@Position(entry) - @DiagnosticTexts.Of(L, entry)</li>
     }
 </ul>
 @if (Entries.Count > MaxShown)

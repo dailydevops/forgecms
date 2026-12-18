@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>
 /// In-memory <see cref="IContentRouteIndex"/> for tests, built from seed collections and files. It implements the
@@ -25,6 +26,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private readonly List<RouteSeedSource> _collections;
     private readonly List<ContentItem> _listed = [];
     private readonly ReservedPrefixSet _reserved;
+    private readonly TermMap _terms;
     private readonly List<AliasRoute> _aliases = [];
     private readonly List<(string Alias, string File)> _aliasFiles = [];
 
@@ -74,6 +76,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         // The publicly listed items: pages with a public address that are not drafts. Sort fields come from the
         // page's own front matter, as the store reads them.
         var seeds = all.ToDictionary(f => f.Path, StringComparer.Ordinal);
+        var termSources = new List<TermSource>();
         foreach (var claim in claims)
         {
             if (
@@ -83,22 +86,76 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             )
             {
                 var front = seeds[claim.File].FrontMatter;
-                _listed.Add(
-                    new ContentItem
-                    {
-                        Id = page.Id,
-                        Collection = page.Collection,
-                        Path = page.Path,
-                        Title =
-                            front.TryGetValue("title", out var title) && title is string text
-                                ? text
-                                : System.IO.Path.GetFileNameWithoutExtension(claim.File),
-                        Date = front.TryGetValue("date", out var date) ? ToDate(date) : null,
-                        Order = front.TryGetValue("order", out var order) ? ToOrder(order) : null,
-                    }
-                );
+                var item = new ContentItem
+                {
+                    Id = page.Id,
+                    Collection = page.Collection,
+                    Path = page.Path,
+                    Title =
+                        front.TryGetValue("title", out var title) && title is string text
+                            ? text
+                            : System.IO.Path.GetFileNameWithoutExtension(claim.File),
+                    Date = front.TryGetValue("date", out var date) ? ToDate(date) : null,
+                    Order = front.TryGetValue("order", out var order) ? ToOrder(order) : null,
+                };
+                _listed.Add(item);
+                termSources.Add(new TermSource(item.Path, item.Title, item.Date, front));
             }
         }
+
+        _terms = TermMap.Build(termSources);
+        AddTermRoutes();
+    }
+
+    // Real content at a term address wins: the term is dropped from the map and not served.
+    private void AddTermRoutes()
+    {
+        bool Taken(string address) => _routes.ContainsKey(address) || _routes.ContainsKey(address.TrimEnd('/'));
+
+        void Serve(string address, RouteResolution route)
+        {
+            _routes[address] = route;
+            _routes[address.TrimEnd('/')] = new RouteRedirect(address, false);
+        }
+
+        foreach (var kind in new[] { TermKind.Tag, TermKind.Category })
+        {
+            var dropped = _terms
+                .Terms(kind)
+                .Where(t => Taken(TermAddresses.Term(kind, t.Slug)))
+                .Select(t => t.Slug)
+                .ToList();
+            _terms.Remove(kind, dropped);
+            foreach (var term in _terms.Terms(kind))
+            {
+                Serve(TermAddresses.Term(kind, term.Slug), new TermRoute(kind, term.Slug, term.Name));
+            }
+
+            if (_terms.Terms(kind).Count > 0 && !Taken(TermAddresses.Overview(kind)))
+            {
+                Serve(TermAddresses.Overview(kind), new TermOverviewRoute(kind));
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<TermListing?> GetTermItemsAsync(
+        TermKind kind,
+        string slug,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(_terms.Listing(kind, slug, page, pageSize));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<TermSummary>> GetTermsAsync(TermKind kind, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(_terms.Terms(kind));
     }
 
     private static DateTimeOffset? ToDate(object? value) =>
@@ -314,6 +371,9 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                     ContentDiagnosticCodes.InvalidPermalink,
                     "The permalink is not a valid site-relative path."
                 )
+                {
+                    Arguments = ContentDiagnosticArguments.Of(("kind", "draft"), ("reason", ReasonOf(permalink))),
+                }
             );
         }
 
@@ -324,6 +384,9 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                     ContentDiagnosticCodes.PermalinkCollision,
                     "Another item already has this address."
                 )
+                {
+                    Arguments = ContentDiagnosticArguments.Of(("kind", "draft"), ("address", Normalize(permalink))),
+                }
                 : PermalinkValidation.Valid
         );
     }
@@ -360,6 +423,9 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                         ContentDiagnosticCodes.DuplicateRoute,
                         "Another item already has the address of this page; it would not be served."
                     )
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(("kind", "draft"), ("address", derived)),
+                    }
                 );
             }
 
@@ -384,6 +450,13 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                                 ContentDiagnosticCodes.PermalinkCollision,
                                 $"The page-local file '{name}' would get the address '{address}', which another item already has; it would not be served."
                             )
+                            {
+                                Arguments = ContentDiagnosticArguments.Of(
+                                    ("kind", "draftFile"),
+                                    ("file", name),
+                                    ("address", address)
+                                ),
+                            }
                         );
                     }
                 }
@@ -425,7 +498,10 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                     .Order(StringComparer.Ordinal)
                     .Take(256)
                     .Where(name => !IsValidPermalink(prefix + "/" + name))
-                    .Select(name => new UnmovedFile(name, "its moved address is not a valid address"))
+                    .Select(name => new UnmovedFile(name, "its moved address is not a valid address")
+                    {
+                        ReasonCode = ReasonOf(prefix + "/" + name),
+                    })
             );
         }
 
@@ -631,6 +707,18 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format
         )
         && !_reserved.IsReserved(Normalize(s));
+
+    // The stable reason key (see the reason keys of the diagnostics documentation) of an invalid permalink, found
+    // independently of the flat-file rules; only used for the arguments of the draft check.
+    private string ReasonOf(string s) =>
+        s.Length > 2048 ? "tooLong"
+        : s.Length == 0 || s[0] != '/' ? "noLeadingSlash"
+        : s.Any(c => c is '\\' or '?' or '#' || char.IsControl(c) || char.IsWhiteSpace(c)) ? "forbiddenCharacter"
+        : PercentEscape().IsMatch(s) ? "percentEscape"
+        : s.Split('/').Skip(1).Any(seg => seg is "." or "..") ? "dotSegment"
+        : s.Length > 1 && Normalize(s)[1..].Split('/').Any(seg => seg.Length == 0) ? "emptySegment"
+        : _reserved.IsReserved(Normalize(s)) ? "reserved"
+        : "forbiddenCharacter";
 
     // One trailing slash means the same as none; the root stays.
     private static string Normalize(string s) => s.Length > 1 && s[^1] == '/' ? s[..^1] : s;

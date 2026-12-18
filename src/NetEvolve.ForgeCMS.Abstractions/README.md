@@ -8,11 +8,12 @@ ForgeCMS is a file-based, Markdown-first content management system for ASP.NET C
 
 - **Content and assets**: `IContentStore`, `IAssetStore`, `ContentItem`, `ContentPath`, `AssetPath`, with typed exceptions for conflicts and missing items.
 - **Configuration**: `SiteConfiguration`, `CollectionDefinition`, `ISiteConfigurationProvider`.
-- **Routing**: `IContentRouteIndex` (including `GetListedItemsAsync`, which an implementation must provide for the publicly listed items of an overview page), the resolutions of an address (page, overview, page-local file, redirect, not found). The index owns the `permalink` and `aliases` rules; `GetAliasesAsync` lists the served aliases (`AliasRoute`) for the static export (a mandatory member, there is no default implementation).
+- **Routing**: `IContentRouteIndex` (including `GetListedItemsAsync`, which an implementation must provide for the publicly listed items of an overview page), the resolutions of an address (page, overview, page-local file, redirect, term page, term overview, not found). The index owns the `permalink` and `aliases` rules; `GetAliasesAsync` lists the served aliases (`AliasRoute`) for the static export (a mandatory member, there is no default implementation). Tags and categories: `GetTermItemsAsync` and `GetTermsAsync` are mandatory members of the index; `TermMap` holds the shared rules (address form, limits, merge of spellings, order) a store can reuse.
 - **Templates**: the slots (`SiteLayout`, `PageLayout`, `PostLayout`, `PostList`, `PostCard`, `Navigation`, `Header`, `Sidebar`, `Footer`, `NotFound`, `ThemeToggle`, `NoteDirective`) and the optional slots marked `[OptionalSlot]` (`Head`, `Comments`, `ConsentPlaceholder`, `FeedTemplate`, `SitemapTemplate`, `TermOverview`, `AuthorPage`, `AuthorBox`, `PageToc`, `ReadingTime`, `RelatedPosts`, `SeriesNavigation`, `PostNavigation`, `LanguageSwitcher`), their models, `ForgeTemplate<TModel>`, `ForgeDirective<TModel>` and `IForgeTheme`.
-- **Diagnostics**: `IContentDiagnostics`, `IContentDraftCheck` and the fixed diagnostic codes.
+- **Diagnostics**: `IContentDiagnostics`, `IContentDraftCheck`, the fixed diagnostic codes and the bounded named `Arguments` of an entry from which a consumer builds a localized text.
 - **Preview**: `IPreviewAuthorizer`, which decides who may see drafts (also per item).
 - **Authorization**: `CmsRight` (the closed list of permissions), `CmsActor` (the stable subject identifier), `ICurrentActorService`, `ICmsAuthorizer` and `PermissionDeniedException`. The writing commands are refused without them; `ContentItem.OwnerId` stores the owner, `ContentChanged.SubjectId` and `AssetChanged.SubjectId` name the actor.
+- **Plugins**: `IForgePlugin`, `IForgePluginBuilder`, `AddForgeCmsPlugin<T>()`, `ConfigureServices` on the builder, `HeadContribution`, `HeadContributions` and `ForgePluginRegistration`, which the core and the admin read. A plugin adds directives, slot components, head contributions, Content Security Policy sources (exact `https` origins only), admin pages and navigation entries; nothing is loaded at run time.
 - **Messaging, Markdown, storage**: change events and commands, `IMarkdownRenderer`, `IMarkdownPipelineConfigurator`, `IProtectedDirectoryProvider`.
 
 ## Minimal usage
@@ -49,6 +50,7 @@ The host registers it with `ReplaceTemplate<PostCard, MyPostCard>()` from the `N
 ## Documentation
 
 - [Templates and themes](https://github.com/dailydevops/forgecms/blob/main/docs/templates.md)
+- [Plugins](https://github.com/dailydevops/forgecms/blob/main/docs/plugins.md)
 - [Directives](https://github.com/dailydevops/forgecms/blob/main/docs/directives.md)
 - [Host API and options](https://github.com/dailydevops/forgecms/blob/main/docs/host-api.md)
 - [Diagnostics](https://github.com/dailydevops/forgecms/blob/main/docs/diagnostics.md)

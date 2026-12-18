@@ -159,6 +159,9 @@ internal sealed partial class ContentDiagnosticsCollector(
                     entry.Column is > 0 ? entry.Column : null,
                     ContentDiagnosticText.Clean(entry.Message)
                 )
+                {
+                    Arguments = ContentDiagnosticArguments.Create(entry.Arguments.Values),
+                }
             );
             kept++;
         }

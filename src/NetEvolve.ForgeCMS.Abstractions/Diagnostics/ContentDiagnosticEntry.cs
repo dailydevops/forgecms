@@ -14,4 +14,17 @@ public sealed record ContentDiagnosticEntry(
     int? Line,
     int? Column,
     string Message
-);
+)
+{
+    private readonly ContentDiagnosticArguments _arguments = ContentDiagnosticArguments.Empty;
+
+    /// <summary>
+    /// The named values behind <see cref="Message"/> (see the table of the codes in the documentation); empty when the
+    /// reporter gives none. A consumer that does not know the code, or misses an argument, shows <see cref="Message"/>.
+    /// </summary>
+    public ContentDiagnosticArguments Arguments
+    {
+        get => _arguments;
+        init => _arguments = value ?? ContentDiagnosticArguments.Empty;
+    }
+}

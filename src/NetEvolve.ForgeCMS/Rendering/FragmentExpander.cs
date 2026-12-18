@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Rendering;
 
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.Logging;
@@ -89,7 +90,11 @@ internal sealed partial class FragmentExpander(
             LogLimit(logger, MaxDepth, MaxDirectives);
             warnings?.Add(
                 ContentDiagnosticCodes.DirectiveLimit,
-                $"The page exceeds {MaxDepth} directive levels or {MaxDirectives} directives, or contains a directive placeholder that no directive wrote; the rest is rendered as text."
+                $"The page exceeds {MaxDepth} directive levels or {MaxDirectives} directives, or contains a directive placeholder that no directive wrote; the rest is rendered as text.",
+                ContentDiagnosticArguments.Of(
+                    ("maxDepth", MaxDepth.ToString(CultureInfo.InvariantCulture)),
+                    ("maxDirectives", MaxDirectives.ToString(CultureInfo.InvariantCulture))
+                )
             );
         }
     }

@@ -123,7 +123,10 @@ public class ContentRootWatcherResilienceTests
         _ = await h.StartAsync(ct);
 
         h.Write("docs/boom.md", Doc);
-        await h.WaitForLogAsync(LogLevel.Warning, "'docs/boom.md'");
+        await h.WaitForLogAsync(
+            LogLevel.Error,
+            "ThrowingHandler failed for the event ContentChanged at 'docs/boom.md'"
+        );
         h.Write("docs/ok.md", Doc);
         var events = await h.Content.WaitAsync(e => e.Any(x => x.Path.Value == "docs/ok.md"), WatcherHarness.Timeout);
 

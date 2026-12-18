@@ -50,6 +50,9 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
                             ContentDiagnosticCodes.InvalidPermalink,
                             $"The permalink is longer than {MaxPermalinkLength} characters."
                         )
+                        {
+                            Arguments = ContentDiagnosticArguments.Of(("kind", "draft"), ("reason", "tooLong")),
+                        }
                         : await index.ValidatePermalinkAsync(path, permalink, ct).ConfigureAwait(false);
                 if (!result.IsValid)
                 {
@@ -63,6 +66,9 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
                                 null,
                                 result.Message ?? "The permalink is invalid."
                             )
+                            {
+                                Arguments = result.Arguments,
+                            }
                         )
                     );
                 }
@@ -80,6 +86,9 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
                 entries.Add(
                     Clean(
                         new(ContentDiagnosticSeverity.Error, collision.Code, path.Value, null, null, collision.Message)
+                        {
+                            Arguments = collision.Arguments,
+                        }
                     )
                 );
             }
@@ -98,6 +107,16 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
                             null,
                             $"The page-local file '{file.FileName}' does not follow the permalink '{usable}' and would not be served: {file.Reason}."
                         )
+                        {
+                            Arguments = file.ReasonCode is null
+                                ? ContentDiagnosticArguments.Empty
+                                : ContentDiagnosticArguments.Of(
+                                    ("kind", "draft"),
+                                    ("file", file.FileName),
+                                    ("permalink", usable ?? string.Empty),
+                                    ("reason", file.ReasonCode)
+                                ),
+                        }
                     )
                 );
             }
@@ -139,6 +158,8 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
             SourcePath = ContentDiagnosticText.Clean(entry.SourcePath),
             Message = ContentDiagnosticText.Clean(entry.Message),
         };
+
+    // The arguments are bounded and cleaned where they are created (ContentDiagnosticArguments), so they need no second pass.
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The draft of '{Path}' could not be checked completely.")]
     private static partial void LogCheckFailed(ILogger logger, string path, Exception exception);

@@ -27,7 +27,10 @@ builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>
 builder.Services.AddAuthentication("Cookies").AddCookie();
 builder.Services.AddAuthorization();
 builder.Services.AddForgeCmsAdmin(o =>
-    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin"))
+    {
+    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin"));
+    o.MapRoles("role", "cms-admin", AdminRole.Admin);
+}
 );
 
 var app = builder.Build();
@@ -74,6 +77,7 @@ Passed to `AddForgeCms(o => ...)`. These options are **not** bound from configur
 | `DisableHtml` | `bool` | `false` | Show raw HTML in Markdown as text instead of rendering it. |
 | `StaticOnDemand.Directory` | `string?` | `null` | Stores rendered pages as files below this directory as a second cache level; off when `null`. See [Static on demand](static-on-demand.md). |
 | `PageCacheDuration` | `TimeSpan?` | `null` | How long a rendered page stays in the in-memory page cache. `null`: until a change invalidates it. A value that is not positive switches the page cache off. |
+| `TermPageSize` | `int` | `10` | Items on one page of a tag or category page. Below 1 counts as 1, above 100 as 100. |
 | `ClientCacheMaxAge` | `TimeSpan` | `0` | `max-age` of rendered pages. At zero the header is `public, max-age=0, must-revalidate` and clients revalidate with the `ETag`. A negative value counts as zero. |
 | `AssetCacheMaxAge` | `TimeSpan` | `0` | `max-age` of delivered assets (`/media` and page-local files). Same default and rule. |
 | `ReservedPrefixes` | `IList<string>` | empty | Request path prefixes of your host (for example `/api`) that ForgeCMS never renders, in addition to the fixed ones. An entry starts with `/`, is not `/`, has no trailing slash and contains no `//`, `?` or `#`; at most 64 entries of at most 2048 characters are accepted, an invalid or surplus entry is ignored with a warning. Read once when the host starts; a later change has no effect. Compared per segment, ignoring case. A permalink at or below a reserved prefix is ignored like any invalid permalink, see [Content](content.md#permalinks). The admin prefix needs no entry. |
@@ -128,12 +132,15 @@ builder.Services.Configure<SecurityHeaderOptions>(o =>
 
 `RequirePolicy(Action<AuthorizationPolicyBuilder>)` sets the one policy that guards the admin. See [Admin](admin.md).
 
+`MapRoles(string claimType, string claimValue, params AdminRole[] roles)` maps a claim to the roles `Author`, `Editor` and `Admin`. At least one call is required; the start fails without one. A signed-in user without a mapped role gets `403`. See [Admin: Roles](admin.md#roles).
+
 `SupportedCultures` (`IList<string>`, default `en` and `de`) lists the languages the admin offers; it matches them against the browser's `Accept-Language` header and falls back to English. Add the name of a language for which you ship texts as satellite assemblies. The list is validated at startup: valid culture names only, at most 32 entries, and `en` is always included; an invalid value stops the start. See [Admin: Language](admin.md#language).
 
 ```csharp
 builder.Services.AddForgeCmsAdmin(o =>
 {
     o.RequirePolicy(p => p.RequireClaim("role", "cms-admin"));
+    o.MapRoles("role", "cms-admin", AdminRole.Admin);
     o.SupportedCultures.Add("fr");
 });
 ```
@@ -142,7 +149,7 @@ builder.Services.AddForgeCmsAdmin(o =>
 
 The core asks `IPreviewAuthorizer.MayPreviewAsync(HttpContext, ContentItem, CancellationToken)` only when a request hits a draft. The decision is per item, and an implementation must implement it (there is no default): a draft page is decided through its own item, a file beside a draft page and a redirect of a draft through the page they belong to. Where the core cannot determine that item, it does not ask and answers "not found". The member without item remains on the interface; the core no longer calls it. It fails closed: no registered authorizer, an answer of `false` and every exception all mean "not found". The answer is never cached.
 
-`AddForgeCmsAdmin` registers an authorizer that allows exactly the requests that satisfy the admin policy. A host without the admin, or with its own rule, registers its own:
+`AddForgeCmsAdmin` registers an authorizer that allows a request only when it satisfies the admin policy and the user holds a mapped role. An Editor and an Admin may preview every draft; an Author only drafts the Author owns (the item's owner equals the subject identifier of the sign-in). The member without item answers yes only for roles that may see all drafts. A host without the admin, or with its own rule, registers its own:
 
 ```csharp
 public sealed class EditorsMayPreview : IPreviewAuthorizer
@@ -163,7 +170,7 @@ The sign-in cookie of the host must be sent to the public addresses of the site,
 
 ## Permissions for commands
 
-The commands `SaveContent`, `DeleteContent`, `SaveAsset` and `DeleteAsset` are refused unless two services are registered: an `ICmsAuthorizer` (does the actor hold this `CmsRight`?) and a scoped `ICurrentActorService` (who is the current actor?). `AddForgeCmsAdmin` registers a built-in pair for the admin, which grants everything to a user who passes the admin policy. A host without the admin, or a host that sends commands from its own code, registers its own pair. Without them every writing command throws `PermissionDeniedException`; there is no setting that turns this off.
+The commands `SaveContent`, `DeleteContent`, `SaveAsset` and `DeleteAsset` are refused unless two services are registered: an `ICmsAuthorizer` (does the actor hold this `CmsRight`?) and a scoped `ICurrentActorService` (who is the current actor?). `AddForgeCmsAdmin` registers a built-in pair for the admin: the actor is the user who passes the admin policy, holds a mapped role and carries a subject identifier; the authorizer maps the roles (see [Admin: Roles](admin.md#roles)) to `CmsRight`. A host without the admin, or a host that sends commands from its own code, registers its own pair. Without them every writing command throws `PermissionDeniedException`; there is no setting that turns this off.
 
 ```csharp
 public sealed class SignedInEditors : ICmsAuthorizer
@@ -209,7 +216,7 @@ These contracts are in `NetEvolve.ForgeCMS.Abstractions` and are documented with
 | --- | --- |
 | `IContentStore` | Read, query, save and delete content items. |
 | `IAssetStore` | Read, list, save and delete assets. |
-| `IContentRouteIndex` | Resolve an address to content and back, and list the publicly listed items of an overview page. An implementation (a store of your own) must implement `GetListedItemsAsync(collection, folder, sort, page, pageSize, ct)`: it returns the paths of one page in the requested order and the number of listed items over all pages. It owns the visibility rules (a draft, a duplicate route or a page without a public address is not listed). `pageSize` is 1 to 100; `folder` follows `ContentQuery.Folder` and `null` lists the whole collection; the order follows the sort rules of `IContentStore`. The exact rules are in the XML comments of the method. The core builds page count, paging links and the static export from the total it returns. The index also owns the alias rules (see [Content](content.md#aliases)): it answers an alias with a `RouteRedirect` to the declaring page and lists the served aliases through `GetAliasesAsync(ct)`, which the static export reads. `GetAliasesAsync` is a mandatory member without a default implementation: a store that does not implement it fails to compile instead of silently exporting no alias pages. |
+| `IContentRouteIndex` | Resolve an address to content and back, and list the publicly listed items of an overview page. An implementation (a store of your own) must implement `GetListedItemsAsync(collection, folder, sort, page, pageSize, ct)`: it returns the paths of one page in the requested order and the number of listed items over all pages. It owns the visibility rules (a draft, a duplicate route or a page without a public address is not listed). `pageSize` is 1 to 100; `folder` follows `ContentQuery.Folder` and `null` lists the whole collection; the order follows the sort rules of `IContentStore`. The exact rules are in the XML comments of the method. The core builds page count, paging links and the static export from the total it returns. The index also owns the alias rules (see [Content](content.md#aliases)): it answers an alias with a `RouteRedirect` to the declaring page and lists the served aliases through `GetAliasesAsync(ct)`, which the static export reads. `GetAliasesAsync` is a mandatory member without a default implementation: a store that does not implement it fails to compile instead of silently exporting no alias pages. It must also implement `GetTermItemsAsync(kind, slug, page, pageSize, ct)` and `GetTermsAsync(kind, ct)` for tags and categories and serve the term addresses (`TermRoute`, `TermOverviewRoute`); both members are mandatory, so a store that lacks them does not compile. `TermMap` in `NetEvolve.ForgeCMS.Abstractions.Routing` implements the shared rules (address form, limits, merge of spellings, order) for a store to reuse; see [Content](content.md#tags-and-categories). |
 | `ISiteConfigurationProvider` | The current `SiteConfiguration`. |
 | `IMarkdownRenderer` | Render Markdown to HTML. |
 | `IMarkdownPipelineConfigurator` | Extend the one Markdig pipeline. |

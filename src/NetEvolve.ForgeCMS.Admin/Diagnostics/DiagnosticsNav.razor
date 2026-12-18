@@ -1,3 +1,33 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@implements IDisposable
 @inject IStringLocalizer<DiagnosticsResources> L
 @inject NavigationManager Nav
-<a href="@($"{Nav.BaseUri}diagnostics")">@L["NavDiagnostics"]</a>
+@inject ICurrentActorService Actors
+@inject ICmsAuthorizer Authorizer
+@inject AuthenticationStateProvider Authentication
+@if (_visible)
+{
+    <a href="@($"{Nav.BaseUri}diagnostics")">@L["NavDiagnostics"]</a>
+}
+
+@code {
+    private bool _visible;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Authentication.AuthenticationStateChanged += OnChanged;
+        await RefreshAsync();
+    }
+
+    // The link follows the role of the current authentication state, also when it changes during the session.
+    private void OnChanged(Task<AuthenticationState> state) => _ = InvokeAsync(async () =>
+    {
+        await RefreshAsync();
+        StateHasChanged();
+    });
+
+    private async Task RefreshAsync() => _visible = (await AdminRights.ReadAsync(Actors, Authorizer)).ViewDiagnostics;
+
+    /// <inheritdoc/>
+    public void Dispose() => Authentication.AuthenticationStateChanged -= OnChanged;
+}

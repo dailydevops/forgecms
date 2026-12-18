@@ -15,6 +15,13 @@ internal sealed class ForgeCmsAdminOptionsValidator : IValidateOptions<ForgeCmsA
             );
         }
 
+        if (options.RoleMappings.Count == 0)
+        {
+            failures.Add(
+                "ForgeCmsAdminOptions.MapRoles must be called at least once: a signed-in user without a mapped role gets no access."
+            );
+        }
+
         if (options.SupportedCultures.Count > ForgeCmsAdminOptions.MaxSupportedCultures)
         {
             failures.Add(

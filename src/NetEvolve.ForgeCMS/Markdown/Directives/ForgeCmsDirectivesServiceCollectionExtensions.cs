@@ -8,6 +8,9 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 internal static class ForgeCmsDirectivesServiceCollectionExtensions
 {
+    /// <summary>The directives the core registers itself; a plugin must not use these names.</summary>
+    internal static readonly IReadOnlyCollection<string> BuiltInNames = ["note"];
+
     internal static IServiceCollection AddForgeMarkdownDirectives(this IServiceCollection services)
     {
         _ = services.AddLogging();
