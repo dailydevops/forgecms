@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.Export;
 
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>Wraps an index; <see cref="BeforeAddress"/> and <see cref="BeforeListed"/> may throw; <see cref="OverrideResolve"/> may replace a resolution.</summary>
 internal sealed class WrappedIndex(IContentRouteIndex inner) : IContentRouteIndex
@@ -84,5 +85,23 @@ internal sealed class WrappedIndex(IContentRouteIndex inner) : IContentRouteInde
     {
         ct.ThrowIfCancellationRequested();
         return inner.GetProspectiveUnmovedFilesAsync(path, permalink, ct);
+    }
+
+    public ValueTask<TermListing?> GetTermItemsAsync(
+        TermKind kind,
+        string slug,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        return inner.GetTermItemsAsync(kind, slug, page, pageSize, ct);
+    }
+
+    public ValueTask<IReadOnlyList<TermSummary>> GetTermsAsync(TermKind kind, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return inner.GetTermsAsync(kind, ct);
     }
 }

@@ -2,6 +2,7 @@
 
 The file-based content and asset store of ForgeCMS. It reads Markdown files with YAML front matter and a `forgecms.yaml` from a content root, watches the folder for changes, resolves addresses (page lookup, permalinks, overviews, paging) and stores page-local files and `media/` assets.
 
+- Tags and categories (`tags`, `categories` in the front matter) are indexed with the route index: the addresses `/tags/`, `/tags/<slug>/` and the same for `categories` are served from the same visible items as the overviews; broken entries produce `InvalidTerm`, `TermSpellingCollision`, `TermLimitExceeded` and `TermAddressCollision` warnings with the file.
 - Broken files are skipped with a warning; only an invalid `forgecms.yaml`, or a content root that does not exist, stops the start.
 - Symbolic links below the content root are ignored; paths cannot leave the root.
 - Writes are atomic; the admin saves Markdown files through this store.
