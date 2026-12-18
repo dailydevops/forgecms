@@ -93,10 +93,18 @@ public class ContentRootWatcherContentTests
         ct.ThrowIfCancellationRequested();
         await using var h = await new WatcherHarness().StartAsync(ct);
 
+        // All writes are on disk before the first signal: a pass can never see half of the burst, however long the
+        // machine stalls between two writes. (Signalling after every write let a stall longer than the debounce
+        // interval split the burst into two passes, which reports a created and then an updated event.)
         for (var i = 0; i < 10; i++)
         {
-            h.Write($"docs/p{i}.md", Doc($"P{i}"));
-            h.Write($"docs/p{i}.md", Doc($"P{i} again"));
+            h.Fixture.Write($"docs/p{i}.md", Doc($"P{i}"));
+            h.Fixture.Write($"docs/p{i}.md", Doc($"P{i} again"));
+        }
+
+        for (var i = 0; i < 20; i++)
+        {
+            h.Trigger();
         }
 
         _ = await SentinelAsync(h, "zz5");
