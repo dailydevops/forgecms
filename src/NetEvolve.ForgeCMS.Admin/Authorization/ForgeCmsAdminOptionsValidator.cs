@@ -22,6 +22,16 @@ internal sealed class ForgeCmsAdminOptionsValidator : IValidateOptions<ForgeCmsA
             );
         }
 
+        if (
+            options.SessionRevalidationInterval < ForgeCmsAdminOptions.MinSessionRevalidationInterval
+            || options.SessionRevalidationInterval > ForgeCmsAdminOptions.MaxSessionRevalidationInterval
+        )
+        {
+            failures.Add(
+                $"ForgeCmsAdminOptions.SessionRevalidationInterval must be between {ForgeCmsAdminOptions.MinSessionRevalidationInterval} and {ForgeCmsAdminOptions.MaxSessionRevalidationInterval}."
+            );
+        }
+
         if (options.SupportedCultures.Count > ForgeCmsAdminOptions.MaxSupportedCultures)
         {
             failures.Add(

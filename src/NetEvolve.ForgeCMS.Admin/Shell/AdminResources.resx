@@ -18,4 +18,6 @@
   <data name="ReconnectFailed" xml:space="preserve"><value>The connection could not be restored.</value></data>
   <data name="ReconnectRejected" xml:space="preserve"><value>The session is no longer available.</value></data>
   <data name="ReconnectReload" xml:space="preserve"><value>Reload the admin</value></data>
+  <data name="SessionEnded" xml:space="preserve"><value>Your sign-in has ended or no longer grants access. Copy any unsaved text now, then sign in again. Nothing more can be saved in this window.</value></data>
+  <data name="SessionSignInAgain" xml:space="preserve"><value>Sign in again</value></data>
 </root>
