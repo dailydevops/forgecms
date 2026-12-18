@@ -235,7 +235,8 @@ public sealed class AuthorMap
                     ContentDiagnosticCodes.InvalidAuthor,
                     $"'{Key}' must be a text or a list of texts; it is ignored.",
                     file,
-                    ("kind", "notTextOrList")
+                    ("kind", "notTextOrList"),
+                    ("key", Key)
                 );
                 return ids;
         }
@@ -266,8 +267,14 @@ public sealed class AuthorMap
                         ? $"The author '{ContentDiagnosticText.Clean(Shorten(text))}' is not an identifier (lower-case letters, digits and '-', at most {TermMap.MaxTermLength} characters); it is ignored."
                         : "An author entry is not a text; it is ignored.",
                     file,
-                    ("kind", entry is string ? "invalidEntry" : "notText"),
-                    ("value", entry is string ? Shorten(text) : string.Empty)
+                    entry is string
+                        ?
+                        [
+                            ("kind", "invalidEntry"),
+                            ("value", Shorten(text)),
+                            ("limit", TermMap.MaxTermLength.ToString(CultureInfo.InvariantCulture)),
+                        ]
+                        : [("kind", "notText"), ("key", Key)]
                 );
                 continue;
             }
@@ -292,7 +299,8 @@ public sealed class AuthorMap
                 ContentDiagnosticCodes.InvalidAuthorProfile,
                 "The file name gives no author identifier, or the file is not directly in the profile folder; the file is ignored.",
                 file,
-                ("kind", "identifier")
+                ("kind", "identifier"),
+                ("file", file)
             );
             return null;
         }
@@ -392,13 +400,7 @@ public sealed class AuthorMap
 
         if (raw is not IEnumerable<object?> list)
         {
-            LinkProblem(
-                sink,
-                file,
-                "shape",
-                string.Empty,
-                "'links' must be a list of title and url pairs; it is ignored."
-            );
+            LinkProblem(sink, file, "shape", "'links' must be a list of title and url pairs; it is ignored.");
             return links;
         }
 
@@ -407,13 +409,7 @@ public sealed class AuthorMap
         {
             if (++seen > MaxLinks)
             {
-                LinkProblem(
-                    sink,
-                    file,
-                    "limit",
-                    string.Empty,
-                    $"A profile has at most {MaxLinks} links; the rest is ignored."
-                );
+                LinkProblem(sink, file, "limit", $"A profile has at most {MaxLinks} links; the rest is ignored.");
                 break;
             }
 
@@ -425,7 +421,6 @@ public sealed class AuthorMap
                     sink,
                     file,
                     "title",
-                    title,
                     $"A link needs a title of 1 to {MaxLinkTitleLength} characters; it is ignored."
                 );
             }
@@ -435,8 +430,8 @@ public sealed class AuthorMap
                     sink,
                     file,
                     "url",
-                    text,
-                    $"The link '{ContentDiagnosticText.Clean(Shorten(text))}' is not an http or https address; it is ignored."
+                    $"The link '{ContentDiagnosticText.Clean(Shorten(text))}' is not an http or https address; it is ignored.",
+                    text
                 );
             }
             else
@@ -464,15 +459,25 @@ public sealed class AuthorMap
         return null;
     }
 
-    private static void LinkProblem(List<TermWarning>? sink, string file, string kind, string value, string message) =>
+    private static void LinkProblem(
+        List<TermWarning>? sink,
+        string file,
+        string kind,
+        string message,
+        string? value = null
+    ) =>
         Add(
             sink,
             ContentDiagnosticCodes.InvalidAuthorLink,
             message,
             file,
-            ("kind", kind),
-            ("value", Shorten(value)),
-            ("limit", kind == "limit" ? MaxLinks.ToString(CultureInfo.InvariantCulture) : string.Empty)
+            kind switch
+            {
+                "shape" => [("kind", kind), ("key", "links")],
+                "limit" => [("kind", kind), ("limit", MaxLinks.ToString(CultureInfo.InvariantCulture))],
+                "title" => [("kind", kind), ("limit", MaxLinkTitleLength.ToString(CultureInfo.InvariantCulture))],
+                _ => [("kind", kind), ("value", Shorten(value))],
+            }
         );
 
     private static bool IsHttp(string text, out Uri url)

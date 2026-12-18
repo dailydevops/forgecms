@@ -97,6 +97,21 @@
   <data name="Diag.TermLimitExceeded.site" xml:space="preserve"><value>The site has more than {limit} distinct {key}; '{name}' and the rest of this file are ignored.</value></data>
   <data name="Diag.TermSpellingCollision" xml:space="preserve"><value>The {key} entries '{first}' ({firstFile}) and '{second}' ({secondFile}) have the same address '{address}' and are merged.</value></data>
   <data name="Diag.TermAddressCollision" xml:space="preserve"><value>The address '{address}' is taken by content and is not served as a term address.</value></data>
+  <data name="Diag.InvalidAuthorProfile.identifier" xml:space="preserve"><value>The file name '{file}' gives no author identifier, or the file is not directly in the profile folder; the file is ignored.</value></data>
+  <data name="Diag.InvalidAuthorProfile.name" xml:space="preserve"><value>The profile needs a 'name' of 1 to {limit} characters; the file is ignored.</value></data>
+  <data name="Diag.InvalidAuthorProfile.field" xml:space="preserve"><value>The '{key}' of the profile is not valid; it is ignored.</value></data>
+  <data name="Diag.InvalidAuthorProfile.duplicate" xml:space="preserve"><value>Another file already is the profile '{id}'; this file is ignored.</value></data>
+  <data name="Diag.InvalidAuthor.notTextOrList" xml:space="preserve"><value>'{key}' must be a text or a list of texts; it is ignored.</value></data>
+  <data name="Diag.InvalidAuthor.invalidEntry" xml:space="preserve"><value>The author '{value}' is not an identifier (lower-case letters, digits and '-', at most {limit} characters); it is ignored.</value></data>
+  <data name="Diag.InvalidAuthor.notText" xml:space="preserve"><value>An entry in '{key}' is not a text; it is ignored.</value></data>
+  <data name="Diag.UnknownAuthor" xml:space="preserve"><value>The author '{id}' has no profile; it is ignored.</value></data>
+  <data name="Diag.InvalidAuthorLink.shape" xml:space="preserve"><value>'{key}' must be a list of title and url pairs; it is ignored.</value></data>
+  <data name="Diag.InvalidAuthorLink.limit" xml:space="preserve"><value>A profile has at most {limit} links; the rest is ignored.</value></data>
+  <data name="Diag.InvalidAuthorLink.title" xml:space="preserve"><value>A link needs a title of 1 to {limit} characters; it is ignored.</value></data>
+  <data name="Diag.InvalidAuthorLink.url" xml:space="preserve"><value>The link '{value}' is not an http or https address; it is ignored.</value></data>
+  <data name="Diag.AuthorLimitExceeded.item" xml:space="preserve"><value>'authors' names more than {limit} authors; the rest is ignored.</value></data>
+  <data name="Diag.AuthorLimitExceeded.site" xml:space="preserve"><value>The site has more than {limit} author profiles; this file and the rest are ignored.</value></data>
+  <data name="Diag.AuthorAddressCollision" xml:space="preserve"><value>The address '{address}' is taken by content and is not served as an author address.</value></data>
   <data name="Diag.DocumentShadowed.file" xml:space="preserve"><value>The document at '{address}' is hidden by the file '{file}', which is served there instead.</value></data>
   <data name="Diag.DocumentShadowed.alias" xml:space="preserve"><value>The document at '{address}' is hidden by an alias of '{target}', which is served there instead.</value></data>
   <data name="Diag.DocumentShadowed.overview" xml:space="preserve"><value>The document at '{address}' is hidden by the overview of the collection '{name}', which is served there instead.</value></data>

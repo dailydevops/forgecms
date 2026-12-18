@@ -43,6 +43,12 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `TermSpellingCollision` | Two spellings of a tag or category give the same address (`C#` and `C`; not `DotNet` and `dotnet`, which differ only in case). Both files and both spellings are named. | The spellings are merged into one term; its name is the spelling of the first file in sorted order. |
 | `TermLimitExceeded` | A page has more than 50 tags or 50 categories, or the site has more than 5,000 distinct tags or categories. The file is named. | The entries beyond the limit are ignored. |
 | `TermAddressCollision` | Real content lies at the address of a term page (`/tags/dotnet/`) or an overview (`/tags/`). The file of the real content is named. | The content wins; that term address is not served, listed or exported. |
+| `InvalidAuthorProfile` | A file in the folder `authors` is not usable as an author profile: its name gives no identifier or it is not directly in the folder, `name` is missing or longer than 100 characters, another file already has the identifier (the first file in ordinal order of the paths wins), or `bio` (1,000 characters) or `avatar` (a site-relative address of at most 500 characters) is not valid. The file is named. | A profile without identifier or name, and a second file with the same identifier, are ignored; an invalid `bio` or `avatar` is left out of the profile. |
+| `InvalidAuthor` | The `authors` value of a page is not a text or a list of texts, an entry is not a text, or it is not an identifier (the slug form, at most 64 characters). The file is named. | The entry (or the whole value) is ignored; the page stays visible. |
+| `UnknownAuthor` | The `authors` of a page name an identifier that has no published profile. The file is named. | The entry is ignored; the page stays visible. |
+| `InvalidAuthorLink` | A link of a profile is not a list entry with a `title` (at most 100 characters) and a `url` that is an absolute `http` or `https` address of at most 500 characters without user information (`mailto:` and every other scheme are not allowed), or the profile has more than 10 links. The file is named. | The link is ignored; the rest of the profile is published. |
+| `AuthorLimitExceeded` | A page names more than 10 authors, or the site has more than 1,000 author profiles (per language). The file is named. | The entries beyond the limit are ignored. |
+| `AuthorAddressCollision` | Real content lies at the address of an author page (`/authors/jane-doe/`) or of the overview (`/authors/`). The file of the real content is named. | The content wins; that author address is not served, listed or exported. |
 | `InvalidOwner` | The `owner` of a content file is not a valid subject identifier (empty, longer than 256 characters, a control or white-space character, or not text). | The item reads as having no owner (only an actor who may edit all content can change it). The entry is replaced when the file is read again, so it appears once per file. |
 | `BrokenExternalLink` | The optional [external link check](#the-external-link-check) found that an external link of published content answers `404` or `410`. | None. |
 | `UnreachableExternalLink` | The external link check could not reach a link in two consecutive runs (network error, time-out, TLS failure, `5xx`, too many redirects, a redirect loop or a redirect from `https` to `http`). | None. |
@@ -110,6 +116,21 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `TermLimitExceeded` | `site` | `key`, `limit`, `name` |
 | `TermSpellingCollision` |  | `key`, `first`, `firstFile`, `second`, `secondFile`, `address` |
 | `TermAddressCollision` |  | `address` |
+| `InvalidAuthorProfile` | `identifier` | `file` |
+| `InvalidAuthorProfile` | `name` | `limit` |
+| `InvalidAuthorProfile` | `field` | `key` |
+| `InvalidAuthorProfile` | `duplicate` | `id` |
+| `InvalidAuthor` | `notTextOrList` | `key` |
+| `InvalidAuthor` | `invalidEntry` | `value`, `limit` |
+| `InvalidAuthor` | `notText` | `key` |
+| `UnknownAuthor` |  | `id` |
+| `InvalidAuthorLink` | `shape` | `key` |
+| `InvalidAuthorLink` | `limit` | `limit` |
+| `InvalidAuthorLink` | `title` | `limit` |
+| `InvalidAuthorLink` | `url` | `value` |
+| `AuthorLimitExceeded` | `item` | `limit` |
+| `AuthorLimitExceeded` | `site` | `limit` |
+| `AuthorAddressCollision` |  | `address` |
 | `InvalidOwner` |  | `file` |
 | `BrokenExternalLink` |  | `link`, `status`, `line` |
 | `UnreachableExternalLink` | `status` | `link`, `status`, `line` |
