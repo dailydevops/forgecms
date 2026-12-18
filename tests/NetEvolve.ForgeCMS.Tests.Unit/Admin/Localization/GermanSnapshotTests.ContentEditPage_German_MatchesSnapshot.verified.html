@@ -1,0 +1,17 @@
+﻿
+<div><h1 tabindex="-1" blazor:elementReference="Guid_1">Neuer Eintrag in blog</h1><p id="required-note">Felder mit der Kennzeichnung (erforderlich) müssen ausgefüllt werden.</p>
+    <form blazor:onsubmit="1" novalidate><div><label for="title">Titel <span>(erforderlich)</span></label>
+            <input id="title" type="text" value="" blazor:oninput="2" required aria-required="true" blazor:elementReference="Guid_2"></input></div><div><label for="slug">Slug <span>(erforderlich)</span></label>
+                <input id="slug" type="text" value="" blazor:oninput="3" required aria-required="true" aria-describedby="slug-hint" blazor:elementReference="Guid_3"></input>
+                <p id="slug-hint">Kleinbuchstaben, Ziffern und einzelne Bindestriche, zum Beispiel mein-erster-beitrag. Er wird zum Dateinamen.</p></div><div><label for="date">Datum (UTC)</label>
+            <input id="date" type="datetime-local" blazor:onchange="4" /></div>
+        <div><label for="draft">Entwurf</label>
+            <input id="draft" type="checkbox" blazor:onchange="5" /></div>
+        <div><label for="permalink">Permalink</label>
+            <input id="permalink" type="text" value="" blazor:oninput="6" aria-describedby="permalink-hint" />
+            <p id="permalink-hint">Optional. Ein Pfad der Website, der mit einem Schrägstrich beginnt, zum Beispiel /ueber-uns. Keine Leerzeichen, Rückwärtsschrägstriche, Fragezeichen oder Rautenzeichen.</p></div>
+        <div><label for="body">Markdown</label>
+            <textarea id="body" rows="20" blazor:oninput="7"></textarea></div>
+        <button type="submit" blazor:elementReference="Guid_4">Speichern</button></form>
+    <h2 id="preview-title">Vorschau</h2>
+    <iframe sandbox title="Vorschau" aria-labelledby="preview-title" srcdoc=""></iframe></div>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+    <data name="NavContent" xml:space="preserve"><value>Inhalte</value></data>
+  <data name="ContentTitle" xml:space="preserve"><value>Inhalte</value></data>
+  <data name="CollectionNotFound" xml:space="preserve"><value>Sammlung nicht gefunden.</value></data>
+  <data name="ItemNotFound" xml:space="preserve"><value>Inhaltseintrag nicht gefunden.</value></data>
+  <data name="New" xml:space="preserve"><value>Neuer Eintrag</value></data>
+  <data name="Filter" xml:space="preserve"><value>Nach Titel oder Pfad filtern</value></data>
+  <data name="DraftsOnly" xml:space="preserve"><value>Nur Entwürfe</value></data>
+  <data name="Empty" xml:space="preserve"><value>Keine Einträge.</value></data>
+  <data name="FieldTitle" xml:space="preserve"><value>Titel</value></data>
+  <data name="Path" xml:space="preserve"><value>Pfad</value></data>
+  <data name="Status" xml:space="preserve"><value>Status</value></data>
+  <data name="Actions" xml:space="preserve"><value>Aktionen</value></data>
+  <data name="Draft" xml:space="preserve"><value>Entwurf</value></data>
+  <data name="Published" xml:space="preserve"><value>Veröffentlicht</value></data>
+  <data name="Publish" xml:space="preserve"><value>Veröffentlichen</value></data>
+  <data name="Unpublish" xml:space="preserve"><value>Zurückziehen</value></data>
+  <data name="Pages" xml:space="preserve"><value>Seiten</value></data>
+  <data name="Previous" xml:space="preserve"><value>Zurück</value></data>
+  <data name="Next" xml:space="preserve"><value>Weiter</value></data>
+  <data name="PageOf" xml:space="preserve"><value>Seite {0} von {1}</value></data>
+  <data name="StatusDeleted" xml:space="preserve"><value>Der Eintrag wurde gelöscht.</value></data>
+  <data name="StatusGone" xml:space="preserve"><value>Der Eintrag existiert nicht mehr.</value></data>
+  <data name="StatusChanged" xml:space="preserve"><value>Der Eintrag wurde von jemand anderem geändert; die Liste wurde neu geladen.</value></data>
+  <data name="ResultCount" xml:space="preserve"><value>{0} Einträge gefunden.</value></data>
+  <data name="ResultCountOne" xml:space="preserve"><value>1 Eintrag gefunden.</value></data>
+  <data name="NowDraft" xml:space="preserve"><value>{0} ist jetzt ein Entwurf.</value></data>
+  <data name="NowPublished" xml:space="preserve"><value>{0} ist jetzt veröffentlicht.</value></data>
+  <data name="NewTitle" xml:space="preserve"><value>Neuer Eintrag in {0}</value></data>
+  <data name="EditTitle" xml:space="preserve"><value>Eintrag in {0} bearbeiten</value></data>
+  <data name="Slug" xml:space="preserve"><value>Slug</value></data>
+  <data name="DateUtc" xml:space="preserve"><value>Datum (UTC)</value></data>
+  <data name="Permalink" xml:space="preserve"><value>Permalink</value></data>
+  <data name="Body" xml:space="preserve"><value>Markdown</value></data>
+  <data name="Save" xml:space="preserve"><value>Speichern</value></data>
+  <data name="Saved" xml:space="preserve"><value>Gespeichert.</value></data>
+  <data name="Delete" xml:space="preserve"><value>Löschen</value></data>
+  <data name="DeleteText" xml:space="preserve"><value>Diesen Eintrag endgültig löschen?</value></data>
+  <data name="DeleteNow" xml:space="preserve"><value>Jetzt löschen</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="Preview" xml:space="preserve"><value>Vorschau</value></data>
+  <data name="TitleRequired" xml:space="preserve"><value>Der Titel ist erforderlich.</value></data>
+  <data name="SlugInvalid" xml:space="preserve"><value>Der Slug darf nur Kleinbuchstaben, Ziffern und einzelne Bindestriche enthalten.</value></data>
+  <data name="Required" xml:space="preserve"><value>(erforderlich)</value></data>
+  <data name="RequiredNote" xml:space="preserve"><value>Felder mit der Kennzeichnung (erforderlich) müssen ausgefüllt werden.</value></data>
+  <data name="SlugHint" xml:space="preserve"><value>Kleinbuchstaben, Ziffern und einzelne Bindestriche, zum Beispiel mein-erster-beitrag. Er wird zum Dateinamen.</value></data>
+  <data name="PermalinkHint" xml:space="preserve"><value>Optional. Ein Pfad der Website, der mit einem Schrägstrich beginnt, zum Beispiel /ueber-uns. Keine Leerzeichen, Rückwärtsschrägstriche, Fragezeichen oder Rautenzeichen.</value></data>
+  <data name="PathExists" xml:space="preserve"><value>Ein Eintrag mit diesem Pfad existiert bereits.</value></data>
+  <data name="DiscardText" xml:space="preserve"><value>Es gibt ungespeicherte Änderungen. Diese Seite verlassen und die Änderungen verwerfen?</value></data>
+  <data name="Stay" xml:space="preserve"><value>Bleiben</value></data>
+  <data name="Discard" xml:space="preserve"><value>Änderungen verwerfen</value></data>
+  <data name="ConflictTitle" xml:space="preserve"><value>Versionskonflikt</value></data>
+  <data name="ConflictText" xml:space="preserve"><value>Der Eintrag wurde von jemand anderem geändert, seit Sie ihn geöffnet haben.</value></data>
+  <data name="ConflictReload" xml:space="preserve"><value>Neu laden</value></data>
+  <data name="ConflictOverwrite" xml:space="preserve"><value>Überschreiben</value></data>
+  <data name="ConflictOverwriteConfirm" xml:space="preserve"><value>Die gespeicherte Version mit Ihren Änderungen überschreiben? Das kann nicht rückgängig gemacht werden.</value></data>
+  <data name="ConflictOverwriteNow" xml:space="preserve"><value>Ja, überschreiben</value></data>
+  <data name="Back" xml:space="preserve"><value>Zurück</value></data>
+  <data name="NotFoundTitle" xml:space="preserve"><value>Nicht gefunden</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} – ForgeCMS-Administration</value></data>
+</root>

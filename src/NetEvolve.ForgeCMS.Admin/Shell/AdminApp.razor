@@ -1,8 +1,10 @@
+@using System.Globalization
+@using System.Text.RegularExpressions
 @using Microsoft.AspNetCore.Components.Web
 @inject IStringLocalizer<AdminResources> L
 @inject NavigationManager Nav
 <!DOCTYPE html>
-<html lang="en">
+<html lang="@Language">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -16,14 +18,37 @@
     @* Blazor's reconnect display: found by id, state set as a class (see admin.css). No script of our own; "Reload" is a plain link. *@
     <div id="components-reconnect-modal" role="status" aria-live="polite">
         <div class="reconnect-box">
-            <p data-state="show">Connection to the server lost. Reconnecting...</p>
-            <p data-state="retrying">Reconnecting failed. Attempt <span id="components-reconnect-current-attempt"></span> of <span id="components-reconnect-max-retries"></span>; next attempt in <span id="components-seconds-to-next-attempt"></span> seconds.</p>
-            <p data-state="paused">The session was paused by the server.</p>
-            <p data-state="failed" class="reconnect-failure">The connection could not be restored.</p>
-            <p data-state="rejected" class="reconnect-failure">The session is no longer available.</p>
-            <p data-state="paused failed rejected"><a href="./">Reload the admin</a></p>
+            <p data-state="show">@L["ReconnectShow"]</p>
+            <p data-state="retrying">@Formatted("ReconnectRetrying", "components-reconnect-current-attempt", "components-reconnect-max-retries", "components-seconds-to-next-attempt")</p>
+            <p data-state="paused">@L["ReconnectPaused"]</p>
+            <p data-state="failed" class="reconnect-failure">@L["ReconnectFailed"]</p>
+            <p data-state="rejected" class="reconnect-failure">@L["ReconnectRejected"]</p>
+            <p data-state="paused failed rejected"><a href="./">@L["ReconnectReload"]</a></p>
         </div>
     </div>
     <script src="_framework/blazor.web.js"></script>
 </body>
 </html>
+
+@code {
+    // The culture the admin's request localization selected (en, de or a host-supplied one).
+    private static string Language => CultureInfo.CurrentUICulture.Name is { Length: > 0 } name ? name : "en";
+
+    // Fills "{0}", "{1}" ... of a resource with empty spans that carry the ids Blazor's reconnect script writes into.
+    // Splitting the format (instead of concatenating pieces) keeps the word order free for each language.
+    private RenderFragment Formatted(string key, params string[] ids) => builder =>
+    {
+        var last = 0;
+        var text = L[key].Value;
+        foreach (var match in Regex.Matches(text, @"\{(\d+)\}").Cast<Match>().Where(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) < ids.Length))
+        {
+            builder.AddContent(0, text[last..match.Index]);
+            builder.OpenElement(1, "span");
+            builder.AddAttribute(2, "id", ids[int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)]);
+            builder.CloseElement();
+            last = match.Index + match.Length;
+        }
+
+        builder.AddContent(3, text[last..]);
+    };
+}
