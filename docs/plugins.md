@@ -1,0 +1,102 @@
+# Plugins
+
+A plugin is a NuGet package that extends ForgeCMS at compile time. It compiles against `NetEvolve.ForgeCMS.Abstractions` only, is added by one `AddXyz()` call on the builder and is checked while that call runs. Nothing is loaded at run time: there is no assembly scanning and no dynamic loading, and a plugin has no HTTP endpoints of its own.
+
+## Writing a plugin
+
+```csharp
+public sealed class WidgetsPlugin : IForgePlugin
+{
+    public string Name => "widgets";
+
+    public void Configure(IForgePluginBuilder plugin) =>
+        plugin
+            .AddDirective<WidgetDirective, DefaultWidget>("widget")
+            .UseTemplate<WidgetBanner, DefaultWidgetBanner>()
+            .AddHeadContribution<WidgetHead>()
+            .AddContentSecurityPolicySource(ForgeContentSecurityPolicyDirective.FrameSource, "https://widgets.example.org")
+            .AddAdminPages<WidgetsPlugin>()
+            .AddAdminNavigationItem("Widgets", "/plugins/widgets/overview");
+}
+
+public static class WidgetsPluginExtensions
+{
+    public static IForgeCmsBuilder AddWidgets(this IForgeCmsBuilder builder) =>
+        builder
+            .ConfigureServices(services => services.AddSingleton<IEventHandler<ContentChanged>, WidgetsCacheFlusher>())
+            .AddForgeCmsPlugin<WidgetsPlugin>();
+}
+```
+
+- `AddForgeCmsPlugin<TPlugin>()` creates the plugin (public parameterless constructor), runs `Configure` once and checks every contribution immediately. A contribution that breaks a rule throws `ArgumentException` there, so the host does not start. Adding the same plugin type twice is ignored.
+- The **name** matches `^[a-z][a-z0-9-]{0,31}$`. It is unique, decides the order in which plugins apply (ordinal) and is the prefix of the plugin's admin addresses.
+- `ConfigureServices(Action<IServiceCollection>)` on the builder runs immediately on the host's service collection. Use it for options, services and Pulse event handlers (`IEventHandler<TEvent>`). Static assets of a plugin (a Razor class library) are served like those of a theme, through `MapStaticAssets()`.
+- A new member of a public interface in Abstractions has no default implementation: a plugin or theme that implements such an interface must implement every member.
+
+## What a plugin can contribute
+
+| Contribution | Method | Rule |
+| --- | --- | --- |
+| Directive | `AddDirective<TSlot, TComponent>(name)` | `TSlot` derives from `ForgeDirective<TModel>` and lives in the plugin's assembly; the name has letters, digits and `-`; the plugin must not use a built-in name (`note`) or a name another plugin uses. `TComponent` inherits the slot and renders it by default. |
+| Slot component | `UseTemplate<TSlot, TComponent>()` | Only for a slot of the plugin's own assembly or an [optional slot](templates.md#optional-slots), never for a required slot of the theme contract. A slot can be filled by one plugin only. |
+| Head contribution | `AddHeadContribution<TComponent>()` | See [below](#head-contributions). |
+| Content Security Policy source | `AddContentSecurityPolicySource(directive, source)` | See [below](#content-security-policy-sources). |
+| Admin pages | `AddAdminPages<TMarker>()` | See [below](#admin-pages). |
+| Navigation entry | `AddAdminNavigationItem(title, path, order)` | See [below](#admin-pages). |
+| Event handler | `ConfigureServices` and `IEventHandler<TEvent>` | An exception in a handler never fails the command, see [below](#event-handlers). |
+
+## Layers and conflicts
+
+Registrations apply in four layers. The later layer wins, and the order of the `AddXyz()` calls on the builder never matters:
+
+1. core defaults (the components the core itself supplies for optional slots),
+2. the theme (`AddForgeCmsTheme<T>()`),
+3. plugins, sorted by name (ordinal),
+4. the host (`ReplaceTemplate<TSlot, TComponent>()` and `AddDirective<T>(name)`).
+
+A plugin can therefore fill an optional slot the theme already filled, and the host can replace both. A host directive with the name of a plugin directive wins.
+
+These conflicts stop the start (`OptionsValidationException` naming the parties):
+
+- two plugins with the same name,
+- two plugins with the same directive name,
+- a plugin directive with a built-in directive name,
+- two plugins that fill the same slot.
+
+## Head contributions
+
+A head contribution is a component deriving from `HeadContribution` (a `ForgeTemplate<HeadModel>`). Any number of contributions render: ordered by plugin name, then by registration order within the plugin. The core renders each one with its own renderer, so a contribution that throws is left out of the page with a logged warning (`The head contribution ... of the plugin ... failed and is left out of the page.`) and the rest of the page and the other contributions are not affected. What a contribution writes through Razor is HTML-encoded like everything else.
+
+A theme shows them by placing `<HeadContributions Model="Model.Head" />` inside its `<head>`; the [default theme](templates.md#the-default-theme) does. Because the failure is only logged, it does not appear in the diagnostics list of the admin: the diagnostic codes describe problems of content files and none fits a failing component.
+
+## Content Security Policy sources
+
+A plugin may only extend `img-src`, `font-src`, `media-src`, `connect-src` and `frame-src` (`ForgeContentSecurityPolicyDirective`). It cannot name a script or style source. Each source is an exact origin, `https://host` or `https://host:port`, and nothing else is accepted. These are rejected when the plugin is registered:
+
+- keywords such as `'unsafe-inline'`, `'self'`, `'nonce-...'`, and `*`,
+- wildcard host names (`https://*.example.org`),
+- other schemes: `http:`, `data:`, `blob:`, `wss:` and a bare scheme such as `https:`,
+- paths, queries, fragments and user info (`https://example.org/`, `https://example.org/a`),
+- IP addresses of every notation: dotted IPv4, decimal, hexadecimal and octal forms, short forms, and IPv6 literals,
+- hosts with empty labels, a trailing dot, labels over 63 or a host over 253 characters, white space, control characters, `;` or `,`,
+- non-ASCII hosts: give an internationalized host name as punycode (`xn--...`),
+- ports that are `0`, over `65535`, or written with leading zeros.
+
+An accepted source is normalized (lower-case host, the default port `443` dropped) and added to `SecurityHeaderOptions` at start without duplicates. The sources of the plugins add to what the host configures; they never replace it. The plugin's README lists the origins it adds and why. See [Security guidance](security.md#content-security-policy).
+
+## Admin pages
+
+When the admin is installed, `AddAdminPages<TMarker>()` makes the routable components (`@page` or `[Route]`) of the assembly of `TMarker` pages of the admin.
+
+- **Every route of that assembly must start with the segments `/plugins/<name>`** (exact case, at a segment boundary: `/plugins/widgetsx` does not count). Any other route makes `AddAdminPages` throw, so the host does not start. Put the pages of a plugin into an assembly that contains no other routable component.
+- The pages are endpoints of the admin's own branch and fall under the admin policy like every admin page: anonymous callers get `401`, callers without the right `403`. Commands a page sends run through the command authorization like everyone else's ([Permissions in commands](security.md#permissions-in-commands)).
+- A navigation entry has a title of 1 to 64 characters without control characters (always HTML-encoded when rendered) and a path below `/plugins/<name>` of at most 128 characters using lower-case letters, digits, `-`, `_` and `/`. Plugin entries follow the built-in entries, ordered by `order`, then by title.
+- Without the admin installed, admin pages and navigation entries are ignored.
+
+## Event handlers
+
+The core publishes an event only after the write it reports has succeeded. A handler that throws is caught at the one place every event passes (the event dispatcher of the core): the failure is logged as an error naming the handler and the event, the other handlers still run, and the command counts as successful. This applies to **all** event handlers, not only those of plugins. It does not hide the failure of the write itself or of the authorization, which happen before the event, and a cancelled request still cancels.
+
+## Data flow
+
+The core itself sends nothing outward. A plugin that contacts a service, loads something from another origin or passes data to a third party must say so: **every plugin states its data flow in its README** (what is sent, to whom, when, and the origins it adds to the Content Security Policy). Operators decide on that statement; see [Data flow](data-flow.md).

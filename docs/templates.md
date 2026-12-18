@@ -95,7 +95,7 @@ builder
     .ReplaceTemplate<PostCard, MyPostCard>();
 ```
 
-- The last registration for a slot wins. The theme's slots are always applied first, so `ReplaceTemplate` wins whatever the order of the calls.
+- The last registration for a slot wins. Four layers apply in a fixed order, the later layer winning: core defaults, the theme, the [plugins](plugins.md) (sorted by name), then the host (`ReplaceTemplate`). `ReplaceTemplate` therefore wins over a plugin and over the theme whatever the order of the calls.
 - The component file needs `@using NetEvolve.ForgeCMS.Abstractions.Templates` (for example in `_Imports.razor`).
 
 ## Themes
@@ -105,6 +105,7 @@ A theme is a class that implements `IForgeTheme` and registers one component per
 - `AddForgeCmsTheme<TTheme>()` needs a public parameterless constructor (`new()`).
 - Exactly one theme must be registered. The start fails for none (`There is no theme registered; call AddForgeCmsTheme<TTheme>().`) and for more than one.
 - The start also fails when a slot defined by ForgeCMS has no component (`No component is registered for the slots: ...`). A theme must cover all twelve required slots above; the [optional slots](#optional-slots) may be left out. The start fails likewise for a registered directive whose slot has no component, see [Directives](directives.md#your-own-directive). Themes and plugins compile against `NetEvolve.ForgeCMS.Abstractions` only.
+- To let [plugins](plugins.md#head-contributions) add to the page head, a theme places `<HeadContributions Model="Model.Head" />` inside its `<head>` (`@using NetEvolve.ForgeCMS.Abstractions.Plugins`). A theme without it shows no head contribution of any plugin. The default theme has it.
 - Static files of a theme (a Razor class library) are served below `/_content/<assembly name>/` through `MapStaticAssets()`, with fingerprinted addresses.
 
 ### The default theme
