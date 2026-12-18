@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
@@ -35,12 +36,18 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     /// <param name="collections">The collections, in configuration order.</param>
     /// <param name="files">The files below the content root.</param>
     /// <param name="reserved">The reserved prefixes; <see langword="null"/> means only the fixed ones.</param>
-    /// <param name="language">The tag of the one language of the site; languages come with the language rules of #263.</param>
+    /// <param name="language">The tag of the default language.</param>
+    /// <param name="languages">
+    /// The content languages in configuration order, or <see langword="null"/>. With fewer than two entries the site is
+    /// single-language and nothing about languages is looked at; otherwise the language rules of
+    /// <see cref="IContentRouteIndex"/> apply and <paramref name="language"/> must be an entry.
+    /// </param>
     public InMemoryContentRouteIndex(
         IEnumerable<RouteSeedSource> collections,
         IEnumerable<RouteSeedFile> files,
         ReservedPrefixSet? reserved = null,
-        string language = "en"
+        string language = "en",
+        IReadOnlyList<SiteLanguage>? languages = null
     )
     {
         ArgumentNullException.ThrowIfNull(collections);
@@ -51,6 +58,13 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
 
         var all = files.ToList();
         _collections = collections.ToList();
+        if (languages is { Count: > 1 })
+        {
+            _multi = new LanguageSet(_collections, all, _reserved, languages, language);
+            _terms = TermMap.Empty;
+            return;
+        }
+
         var claims = new List<Claim>();
         foreach (var collection in _collections)
         {
@@ -152,6 +166,11 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     )
     {
         ct.ThrowIfCancellationRequested();
+        if (_multi is not null)
+        {
+            return GetLocalizedTermItemsAsync(kind, _multi.Default.Tag, slug, page, pageSize, ct);
+        }
+
         return ValueTask.FromResult(_terms.Listing(kind, slug, page, pageSize));
     }
 
@@ -159,6 +178,11 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     public ValueTask<IReadOnlyList<TermSummary>> GetTermsAsync(TermKind kind, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (_multi is not null)
+        {
+            return GetLocalizedTermsAsync(kind, _multi.Default.Tag, ct);
+        }
+
         return ValueTask.FromResult(_terms.Terms(kind));
     }
 
@@ -195,6 +219,11 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     )
     {
         ct.ThrowIfCancellationRequested();
+        if (_multi is not null)
+        {
+            return GetLocalizedListedItemsAsync(collection, _multi.Default.Tag, folder, sort, page, pageSize, ct);
+        }
+
         ArgumentNullException.ThrowIfNull(collection);
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
@@ -283,6 +312,10 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (_multi is not null)
+        {
+            return GetAliasesLanguagesAsync(ct);
+        }
 
         return ValueTask.FromResult<IReadOnlyList<AliasRoute>>(_aliases);
     }
@@ -344,6 +377,10 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     public ValueTask<ContentAddress?> GetAddressAsync(ContentPath path, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (_multi is not null)
+        {
+            return GetAddressLanguagesAsync(path, ct);
+        }
 
         return ValueTask.FromResult(_addresses.GetValueOrDefault(path.Value));
     }
@@ -352,20 +389,39 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     public ValueTask<string?> GetOverviewAddressAsync(string collection, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (_multi is not null)
+        {
+            return GetLocalizedOverviewAddressAsync(collection, _multi.Default.Tag, ct);
+        }
+
         ArgumentNullException.ThrowIfNull(collection);
 
         return ValueTask.FromResult(_overviews.GetValueOrDefault(collection));
     }
 
     /// <inheritdoc/>
-    public ValueTask<string?> GetLocalizedOverviewAddressAsync(string collection, string language, CancellationToken ct)
+    public async ValueTask<string?> GetLocalizedOverviewAddressAsync(
+        string collection,
+        string language,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(collection);
         ArgumentNullException.ThrowIfNull(language);
 
-        return string.Equals(language, _language, StringComparison.Ordinal)
-            ? GetOverviewAddressAsync(collection, ct)
-            : ValueTask.FromResult<string?>(null);
+        if (_multi is null)
+        {
+            return string.Equals(language, _language, StringComparison.Ordinal)
+                ? _overviews.GetValueOrDefault(collection)
+                : null;
+        }
+
+        return
+            _multi.Inner(language) is { } inner
+            && await inner.GetOverviewAddressAsync(collection, ct).ConfigureAwait(false) is { } address
+            ? _multi.Prefixed(_multi.Find(language)!, address)
+            : null;
     }
 
     /// <inheritdoc/>
@@ -381,6 +437,11 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(language);
+        if (_multi is not null)
+        {
+            return GetListedLanguagesAsync(collection, language, folder, sort, page, pageSize, ct);
+        }
+
         if (string.Equals(language, _language, StringComparison.Ordinal))
         {
             return GetListedItemsAsync(collection, folder, sort, page, pageSize, ct);
@@ -398,11 +459,84 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(address);
+        if (_multi is not null)
+        {
+            return GetVersionsLanguagesAsync(address, ct);
+        }
 
         IReadOnlyList<LanguageVersion> versions = _routes.GetValueOrDefault(address) is PageRoute page
             ? [new(_language, address, page.IsDraft)]
             : [];
         return ValueTask.FromResult(versions);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<TermListing?> GetLocalizedTermItemsAsync(
+        TermKind kind,
+        string language,
+        string slug,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(language);
+        ArgumentNullException.ThrowIfNull(slug);
+        if (_multi is not null)
+        {
+            return _multi.Inner(language) is { } inner
+                ? RealTermItemsAsync(inner, kind, language, slug, page, pageSize, ct)
+                : ValueTask.FromResult<TermListing?>(null);
+        }
+
+        return string.Equals(language, _language, StringComparison.Ordinal)
+            ? GetTermItemsAsync(kind, slug, page, pageSize, ct)
+            : ValueTask.FromResult<TermListing?>(null);
+    }
+
+    private async ValueTask<TermListing?> RealTermItemsAsync(
+        InMemoryContentRouteIndex inner,
+        TermKind kind,
+        string language,
+        string slug,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var listing = await inner.GetTermItemsAsync(kind, slug, page, pageSize, ct).ConfigureAwait(false);
+        return listing is null
+            ? null
+            : listing with
+            {
+                Items = new ListedItems(
+                    [.. listing.Items.Paths.Select(p => _multi!.Real(language, p))],
+                    listing.Items.TotalCount
+                ),
+            };
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<TermSummary>> GetLocalizedTermsAsync(
+        TermKind kind,
+        string language,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(language);
+        if (_multi is not null)
+        {
+            return _multi.Inner(language) is { } inner
+                ? inner.GetTermsAsync(kind, ct)
+                : ValueTask.FromResult<IReadOnlyList<TermSummary>>([]);
+        }
+
+        return string.Equals(language, _language, StringComparison.Ordinal)
+            ? GetTermsAsync(kind, ct)
+            : ValueTask.FromResult<IReadOnlyList<TermSummary>>([]);
     }
 
     /// <inheritdoc/>
@@ -413,6 +547,12 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     )
     {
         ct.ThrowIfCancellationRequested();
+        if (_multi is not null)
+        {
+            ArgumentNullException.ThrowIfNull(permalink);
+            return ValidateLanguagesAsync(path, permalink, ct);
+        }
+
         ArgumentNullException.ThrowIfNull(permalink);
 
         if (!IsValidPermalink(permalink))
@@ -455,6 +595,10 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     )
     {
         ct.ThrowIfCancellationRequested();
+        if (_multi is not null)
+        {
+            return CollisionsLanguagesAsync(path, permalink, ct);
+        }
 
         var collisions = new List<AddressCollision>();
         var collection = _collections.FirstOrDefault(c =>
@@ -526,6 +670,10 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     )
     {
         ct.ThrowIfCancellationRequested();
+        if (_multi is not null)
+        {
+            return UnmovedLanguagesAsync(path, permalink, ct);
+        }
 
         var unmoved = new List<UnmovedFile>();
         var collection = _collections.FirstOrDefault(c =>
@@ -564,6 +712,10 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     public ValueTask<string?> GetProspectiveAddressAsync(ContentPath path, string? permalink, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (_multi is not null)
+        {
+            return ProspectiveLanguagesAsync(path, permalink, ct);
+        }
 
         var collection = _collections.FirstOrDefault(c =>
             path.Value.StartsWith(c.Folder + "/", StringComparison.Ordinal)
@@ -789,6 +941,12 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     public ValueTask<RouteResolution> ResolveAsync(string requestPath, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (_multi is not null)
+        {
+            ArgumentNullException.ThrowIfNull(requestPath);
+            return ResolveLanguagesAsync(requestPath, ct);
+        }
+
         ArgumentNullException.ThrowIfNull(requestPath);
 
         return ValueTask.FromResult(_routes.GetValueOrDefault(requestPath) ?? RouteNotFound.Instance);

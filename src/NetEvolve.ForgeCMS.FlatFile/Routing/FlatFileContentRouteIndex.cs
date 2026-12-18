@@ -149,6 +149,45 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     }
 
     /// <inheritdoc/>
+    public ValueTask<TermListing?> GetLocalizedTermItemsAsync(
+        TermKind kind,
+        string language,
+        string slug,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(language);
+        ArgumentNullException.ThrowIfNull(slug);
+        if (IsOnlyLanguage(language))
+        {
+            return GetTermItemsAsync(kind, slug, page, pageSize, ct);
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, CollectionDefinition.MaxPageSize);
+        return ValueTask.FromResult<TermListing?>(null);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<TermSummary>> GetLocalizedTermsAsync(
+        TermKind kind,
+        string language,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(language);
+
+        return IsOnlyLanguage(language)
+            ? GetTermsAsync(kind, ct)
+            : ValueTask.FromResult<IReadOnlyList<TermSummary>>([]);
+    }
+
+    /// <inheritdoc/>
     public ValueTask<IReadOnlyList<LanguageVersion>> GetLanguageVersionsAsync(string address, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

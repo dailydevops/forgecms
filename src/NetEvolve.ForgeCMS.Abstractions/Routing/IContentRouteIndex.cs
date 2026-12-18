@@ -132,8 +132,14 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 /// serving the default page at a prefixed address is the core's decision
 /// (<see cref="SiteConfiguration.MissingTranslation"/>), made with <see cref="GetLanguageVersionsAsync"/>. The members
 /// without language (<see cref="GetOverviewAddressAsync"/>, <see cref="GetListedItemsAsync"/>) mean the
-/// default language; <see cref="GetLocalizedOverviewAddressAsync"/> and <see cref="GetLocalizedListedItemsAsync"/> name one. <see cref="GetTermItemsAsync"/> and <see cref="GetTermsAsync"/> take only items of the default
-/// language into account (open question, see the issue). A file whose suffix or folder looks like a language but names none is reported
+/// default language; <see cref="GetLocalizedOverviewAddressAsync"/> and <see cref="GetLocalizedListedItemsAsync"/> name one. <see cref="GetTermItemsAsync"/> and <see cref="GetTermsAsync"/> are the term members of the default language;
+/// <see cref="GetLocalizedTermItemsAsync"/> and <see cref="GetLocalizedTermsAsync"/> name one. Terms are per language:
+/// <c>/de/tags/&lt;slug&gt;/</c> lists German items only and a tag exists in a language when a published item of that
+/// language carries it. Page-local files of a folder page are served in every language that has a page in that folder
+/// (the suffix layout shares the folder: <c>/docs/guide/pic.png</c> and <c>/de/docs/guide/pic.png</c>); a file in a
+/// language folder (<c>de/pages/docs/guide/pic.png</c>) is served for its own language only and wins over a shared file
+/// of the same name. <see cref="ValidatePermalinkAsync"/> reports a permalink of the default language that starts with
+/// the prefix of another language as invalid with the code <c>LanguagePrefixCollision</c>. A file whose suffix or folder looks like a language but names none is reported
 /// (<c>UnknownLanguage</c>), a file with two different markers is ignored (<c>ConflictingLanguage</c>).
 /// </para>
 /// </remarks>
@@ -431,4 +437,34 @@ public interface IContentRouteIndex
     /// <returns>The versions; empty when the address is not the address of a served page (an alias, a redirect, an overview, a term and an unknown address are not).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="address"/> is <see langword="null"/>.</exception>
     ValueTask<IReadOnlyList<LanguageVersion>> GetLanguageVersionsAsync(string address, CancellationToken ct);
+
+    /// <summary>
+    /// Gets one page of the published items of a tag or category in one language: the rules of
+    /// <see cref="GetTermItemsAsync"/> applied to the files of that language only.
+    /// </summary>
+    /// <param name="kind">The kind of the term.</param>
+    /// <param name="language">A <see cref="SiteLanguage.Tag"/>, compared ordinally.</param>
+    /// <param name="slug">The slug as it appears in the address, compared ordinally.</param>
+    /// <param name="page">The 1-based page number.</param>
+    /// <param name="pageSize">The page size, from 1 to 100.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The term and the requested page; <see langword="null"/> when the term has no published item in that language, the slug or the language is unknown.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="language"/> or <paramref name="slug"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> is less than 1, or <paramref name="pageSize"/> is outside 1 to 100.</exception>
+    ValueTask<TermListing?> GetLocalizedTermItemsAsync(
+        TermKind kind,
+        string language,
+        string slug,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    );
+
+    /// <summary>Gets the terms of a kind that have a page in one language, see <see cref="GetTermsAsync"/>.</summary>
+    /// <param name="kind">The kind of the terms.</param>
+    /// <param name="language">A <see cref="SiteLanguage.Tag"/>, compared ordinally.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The terms; empty when there are none or the language is unknown.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="language"/> is <see langword="null"/>.</exception>
+    ValueTask<IReadOnlyList<TermSummary>> GetLocalizedTermsAsync(TermKind kind, string language, CancellationToken ct);
 }

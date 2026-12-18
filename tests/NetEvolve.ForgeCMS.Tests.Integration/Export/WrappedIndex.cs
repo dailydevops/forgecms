@@ -70,6 +70,21 @@ internal sealed class WrappedIndex(IContentRouteIndex inner) : IContentRouteInde
     public ValueTask<IReadOnlyList<LanguageVersion>> GetLanguageVersionsAsync(string address, CancellationToken ct) =>
         inner.GetLanguageVersionsAsync(address, ct);
 
+    public ValueTask<TermListing?> GetLocalizedTermItemsAsync(
+        TermKind kind,
+        string language,
+        string slug,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    ) => inner.GetLocalizedTermItemsAsync(kind, language, slug, page, pageSize, ct);
+
+    public ValueTask<IReadOnlyList<TermSummary>> GetLocalizedTermsAsync(
+        TermKind kind,
+        string language,
+        CancellationToken ct
+    ) => inner.GetLocalizedTermsAsync(kind, language, ct);
+
     public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
         ContentPath path,
         string permalink,
