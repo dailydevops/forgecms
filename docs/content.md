@@ -170,6 +170,7 @@ Welcome to the blog.
 | `summary` | text | The text of the card in overviews. Not used when it is not text. | none |
 | `permalink` | text | Moves the page to another address, see [Permalinks](#permalinks). | Ignored with a warning (`InvalidPermalink`). |
 | `aliases` | text or list of text | Old addresses of the page that answer `301` to its current address, see [Aliases](#aliases). | The value or the item is ignored with a warning (`InvalidAlias`). |
+| `publishAt` | date or date-time (ISO 8601) | The page becomes visible at that instant, see [Scheduled publishing](#scheduled-publishing). Only with `draft: false`, only from the page's own front matter. | The page stays hidden like a draft; a warning (`InvalidPublishAt`) names file and value. |
 | `slot` | `PageLayout` or `PostLayout` | The layout slot of this page; overrides `defaultSlot`. | Another value: `PageLayout` is used and `UnknownSlot` is reported. |
 | `tags` | list of texts or one text | The tags of the page, see [Tags and categories](#tags-and-categories). | Ignored with a warning (`InvalidTerm`). |
 | `categories` | list of texts or one text | The categories of the page. | Ignored with a warning (`InvalidTerm`). |
@@ -179,7 +180,7 @@ Welcome to the blog.
 
 Every other key is kept in the metadata of the item (available to your code through `IContentStore`, `ContentItem.Metadata`). The core and the default theme do not interpret it; for example `showToc` has no effect.
 
-An existing free-text `author: Jane Doe` is ordinary metadata and is never read as an owner; such a file counts as content without owner (it can only be edited by an actor who may edit all content). Actors without that permission cannot set `cascade`, `slot`, `permalink`, `owner`, `author` or `authors`, see [Security](security.md#permissions-in-commands).
+An existing free-text `author: Jane Doe` is ordinary metadata and is never read as an owner; such a file counts as content without owner (it can only be edited by an actor who may edit all content). Actors without that permission cannot set `cascade`, `slot`, `permalink`, `publishAt`, `owner`, `author` or `authors`, see [Security](security.md#permissions-in-commands).
 
 A value that is empty (`title:`) counts as not set. A file with invalid front matter is skipped, see [Broken files](#broken-files).
 
@@ -206,6 +207,20 @@ The nearest `_index.md` wins over a farther one, and a value in the page's own f
 A page with `draft: true` is published nowhere. For every request the draft answers like an address that does not exist (`404` with the not-found page), also its page-local files and the redirects to it. Only a request that the registered `IPreviewAuthorizer` permits sees the draft, rendered with a preview notice and with `Cache-Control: no-store, private`. The admin registers an authorizer that allows exactly the requests that satisfy the admin policy. See [Admin](admin.md) and [Security](security.md).
 
 Drafts are not listed in overviews, not exported ([Static export](static-export.md)) and do not create overviews.
+
+## Scheduled publishing
+
+`publishAt` publishes a page at a given instant. The value is ISO 8601: a date (`2027-03-01`, meaning 00:00 UTC) or a date with time (`2027-03-01T09:30`, `2027-03-01T09:30:15`, with fractional seconds), each with an optional offset (`Z`, `+02:00`). Without an offset the value is UTC. The value is at most 64 characters long.
+
+- **Only with `draft: false`.** A page with `draft: true` stays a draft, whatever `publishAt` says; so does a page whose section cascades `draft: true` (the page's own `draft: false` wins over the cascade, as always).
+- **Only from the page itself.** `publishAt` is read from the front matter of the page, never from a `cascade`; it travels to no other page.
+- **Before the instant** the page behaves like a draft everywhere: `404` for the public, in no overview or term list, not exported, and its page-local files and aliases too. A request that `IPreviewAuthorizer` permits sees it as a draft. At and after the instant it is published.
+- **Invalid values.** A value that is not valid hides the page like a draft and is reported (`InvalidPublishAt`, with file and value); the draft check of the admin reports it before saving.
+- **No manual invalidation.** The route index reads no clock. A background service of the core (`TimeProvider`) names the instant: it evaluates once at start (so a page that came due while the host was down is published at start), then sleeps until the next due instant, at most 24 hours at a time, and wakes no timer while nothing is scheduled. For every page that became visible, or is hidden again because the clock went back, it raises the existing `ContentChanged` event (kind `Updated`, no subject), so the page cache, the static pages, the documents and the term pages follow. A failed evaluation is logged and repeated after 30 seconds; it never stops the host. A change of a file on disk (hand edit, git pull) is evaluated against the current time of the host when the file watcher rebuilds the index.
+- **Cost of the shortcut.** Every evaluation rebuilds the route table (unchanged files are not parsed again) and every `ContentChanged` triggers one, because a change may have scheduled a page.
+- **Static export** is a snapshot: it contains what is due at the moment of the export.
+- **Who may schedule.** `publishAt` is one of the keys an actor without the right to edit all content cannot set: an Author cannot schedule, an Editor and an Admin can (see [Security](security.md#permissions-in-commands)).
+- **Audit.** A scheduled publication appears in the audit log as a change without a subject (see [Security](security.md#audit-log)).
 
 ## Permalinks
 

@@ -67,6 +67,8 @@
   <data name="Diag.InvalidAlias.value" xml:space="preserve"><value>Der Alias {value} wird in „{file}“ ignoriert: {reason}.</value></data>
   <data name="Diag.InvalidAlias.limit" xml:space="preserve"><value>Aliase nach den ersten {limit} werden in „{file}“ ignoriert.</value></data>
   <data name="Diag.InvalidAlias.total" xml:space="preserve"><value>{count} Alias(e) von „{file}“ werden ignoriert: Insgesamt werden nur {limit} Aliase verwendet.</value></data>
+  <data name="Diag.InvalidPublishAt.stored" xml:space="preserve"><value>Das publishAt {value} von „{file}“ ist kein gültiges ISO-8601-Datum oder keine gültige Uhrzeit; die Seite bleibt wie ein Entwurf verborgen.</value></data>
+  <data name="Diag.InvalidPublishAt.draft" xml:space="preserve"><value>Das publishAt {value} ist kein gültiges ISO-8601-Datum und keine gültige Uhrzeit; die Seite bleibt wie ein Entwurf verborgen.</value></data>
   <data name="Diag.AliasCollision.existing" xml:space="preserve"><value>Der Alias „{alias}“ von „{file}“ entfällt: Er entspricht einer vorhandenen Adresse, die weiter funktioniert.</value></data>
   <data name="Diag.AliasCollision.several" xml:space="preserve"><value>Der Alias „{alias}“ wird von mehreren Seiten beansprucht und nicht ausgeliefert: {files}.</value></data>
   <data name="Diag.AssetNotMoved.stored" xml:space="preserve"><value>„{file}“ folgt dem Permalink „{permalink}“ seiner Seite nicht und wird nicht ausgeliefert: {reason}.</value></data>

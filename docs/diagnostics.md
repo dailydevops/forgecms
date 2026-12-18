@@ -24,6 +24,7 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `InvalidPermalink` | A `permalink` breaks the rules in [Content](content.md#permalinks). | The permalink is ignored; the page stays at its derived address. |
 | `PermalinkCollision` | A permalink or the new address of a moved file collides with another address. | The address answers `404`; the pages are not moved. |
 | `InvalidAlias` | An `aliases` value or item breaks the rules in [Content](content.md#aliases), or a limit (32 per page, 10,000 in total) is exceeded. | The value is ignored; the page stays reachable. |
+| `InvalidPublishAt` | A `publishAt` is not a valid ISO 8601 date or time (see [Scheduled publishing](content.md#scheduled-publishing)). The draft check of the admin reports it as a warning before saving. | The page stays hidden like a draft. |
 | `AliasCollision` | An alias equals an existing address, or several pages claim the same alias. | An alias equal to an existing address is dropped; an alias claimed by several pages answers `404`. |
 | `AssetNotMoved` | A page-local file cannot follow the permalink of its page. | The file is not served. |
 | `UnknownLanguage` | With a language list: a file name suffix (`about.fr.md`) or a folder above a collection folder (`fr/pages/about.md`) looks like a language marker but names no configured language. | The file is served as before; the suffix stays part of the name, the folder is not a collection folder. |
@@ -78,6 +79,8 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `InvalidAlias` | `value` | `file`, `value`, `reason` |
 | `InvalidAlias` | `limit` | `file`, `limit` |
 | `InvalidAlias` | `total` | `file`, `count`, `limit` |
+| `InvalidPublishAt` | `stored` | `file`, `value` |
+| `InvalidPublishAt` | `draft` | `file`, `value` |
 | `AliasCollision` | `existing` | `alias`, `file` |
 | `AliasCollision` | `several` | `alias`, `files` |
 | `UnknownLanguage` | `suffix` | `file`, `marker` |
