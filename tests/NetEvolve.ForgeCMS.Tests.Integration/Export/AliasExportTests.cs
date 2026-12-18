@@ -141,6 +141,12 @@ public class AliasExportTests
                 ? ValueTask.FromResult<RouteResolution>(new RouteRedirect(target, false))
                 : inner.ResolveAsync(requestPath, ct);
 
+        public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return inner.ReEvaluateAsync(at, cancellationToken);
+        }
+
         public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();

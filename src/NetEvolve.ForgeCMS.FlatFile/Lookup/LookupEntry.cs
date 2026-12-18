@@ -20,6 +20,10 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// The valid <c>aliases</c> of a page from its own front matter, normalized (no trailing slash), without duplicates;
 /// empty for every other entry. Collisions are decided by the route index.
 /// </param>
+/// <param name="PublishAt">
+/// The valid <c>publishAt</c> of a page from its own front matter when the page is not a draft, or
+/// <see langword="null"/>. <see cref="IsDraft"/> is set while this instant lies after the evaluated instant.
+/// </param>
 public sealed record LookupEntry(
     string Route,
     LookupEntryKind Kind,
@@ -29,5 +33,6 @@ public sealed record LookupEntry(
     IReadOnlyDictionary<string, object?> Metadata,
     LookupSection? Section,
     string? Permalink = null,
-    IReadOnlyList<string>? Aliases = null
+    IReadOnlyList<string>? Aliases = null,
+    DateTimeOffset? PublishAt = null
 );

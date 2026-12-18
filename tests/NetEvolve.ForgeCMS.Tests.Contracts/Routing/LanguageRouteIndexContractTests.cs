@@ -515,4 +515,30 @@ public abstract class LanguageRouteIndexContractTests
             _ = await Assert.That(warnings.Any(w => w.Code == code && w.File == file)).IsTrue();
         }
     }
+
+    [Test]
+    public async Task PublishAt_LocalizedMembers_FollowTheInstant()
+    {
+        var due = new DateTimeOffset(2027, 3, 1, 9, 0, 0, TimeSpan.Zero);
+        var index = await Make(
+            [F("posts/a.de.md", ("publishAt", "2027-03-01T09:00:00Z"), ("tags", "news")), F("posts/b.md")],
+            [Posts]
+        );
+
+        var before = await index.GetLocalizedListedItemsAsync("posts", "de", null, null, 1, 10, default);
+        var termsBefore = await index.GetLocalizedTermsAsync(TermKind.Tag, "de", default);
+        var versionsBefore = await index.GetLanguageVersionsAsync("/de/posts/a", default);
+        var result = await index.ReEvaluateAsync(due, default);
+        var after = await index.GetLocalizedListedItemsAsync("posts", "de", null, null, 1, 10, default);
+        var termsAfter = await index.GetLocalizedTermsAsync(TermKind.Tag, "de", default);
+        var versionsAfter = await index.GetLanguageVersionsAsync("/de/posts/a", default);
+
+        _ = await Assert.That(before.Paths).IsEmpty();
+        _ = await Assert.That(termsBefore).IsEmpty();
+        _ = await Assert.That(versionsBefore.Single(v => v.Language == "de").IsDraft).IsTrue();
+        _ = await Assert.That(result.Changed.Select(c => c.Path.Value)).IsEquivalentTo(["posts/a.de.md"]);
+        _ = await Assert.That(after.Paths.Count).IsEqualTo(1);
+        _ = await Assert.That(termsAfter.Select(t => t.Slug)).IsEquivalentTo(["news"]);
+        _ = await Assert.That(versionsAfter.Single(v => v.Language == "de").IsDraft).IsFalse();
+    }
 }

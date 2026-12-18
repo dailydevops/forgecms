@@ -517,5 +517,8 @@ public class ContentDraftCheckTests
 
         public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct) =>
             ValueTask.FromResult<IReadOnlyList<AliasRoute>>([]);
+
+        public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(new ReEvaluation([], null));
     }
 }
