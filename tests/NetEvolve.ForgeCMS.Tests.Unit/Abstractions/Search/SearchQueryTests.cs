@@ -44,6 +44,40 @@ public class SearchQueryTests
     }
 
     [Test]
+    public async Task Equality_IsByTermsAndPaging()
+    {
+        var query = Create("a b", 2, 20);
+
+        _ = await Assert.That(query.Equals((object)Create("A B", 2, 20))).IsTrue();
+        _ = await Assert.That(query.GetHashCode()).IsEqualTo(Create("a  b", 2, 20).GetHashCode());
+        _ = await Assert.That(query.Equals((SearchQuery?)null)).IsFalse();
+        _ = await Assert.That(query.Equals((object)"a b")).IsFalse();
+        _ = await Assert.That(query).IsNotEqualTo(Create("a b", 2, 21));
+        _ = await Assert.That(query).IsNotEqualTo(Create("b a", 2, 20));
+    }
+
+    [Test]
+    public async Task ResultModels_CarryTheirValues()
+    {
+        var part = new SearchSnippetPart("text", true);
+        var item = new SearchResultItem(new Uri("/p", UriKind.Relative), "T", [part], null);
+        var model = new SearchResultsModel("q", SearchQueryError.Empty, SearchIndexState.Building, [item], 1, 1, 1);
+        var hit = new SearchHit(new NetEvolve.ForgeCMS.Abstractions.Content.ContentPath("p"), "T", [part], null);
+        var result = new SearchResult([hit], 1, SearchIndexState.Ready);
+
+        _ = await Assert.That(model with { Page = 2 }).IsNotEqualTo(model);
+        _ = await Assert.That(model.PreviousPageUrl).IsNull();
+        _ = await Assert.That(model.NextPageUrl).IsNull();
+        _ = await Assert.That(model.Results[0].Snippet[0]).IsEqualTo(part);
+        _ = await Assert.That(item with { Title = "U" }).IsNotEqualTo(item);
+        _ = await Assert.That(result.Hits[0].Path.Value).IsEqualTo("p");
+        _ = await Assert.That(model.ToString()).Contains("Query");
+        _ = await Assert.That(item.ToString()).Contains("Title");
+        _ = await Assert.That(item.GetHashCode()).IsEqualTo((item with { }).GetHashCode());
+        _ = await Assert.That(model.GetHashCode()).IsEqualTo((model with { }).GetHashCode());
+    }
+
+    [Test]
     public async Task TryCreate_SameTermsInOtherCase_AreEqualQueries()
     {
         _ = await Assert.That(Create("fOrGe")).IsEqualTo(Create("FORGE"));
