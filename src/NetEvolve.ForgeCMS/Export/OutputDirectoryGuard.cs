@@ -64,9 +64,11 @@ internal static class OutputDirectoryGuard
         }
 
         // Every existing part of the path, up to the root; a dangling link counts, parts that do not exist yet do not.
-        var current = Path.GetPathRoot(full) ?? string.Empty;
+        // A full path always has a root, so the span form needs no null fallback.
+        var rootLength = Path.GetPathRoot(full.AsSpan()).Length;
+        var current = full[..rootLength];
         foreach (
-            var part in full[current.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
+            var part in full[rootLength..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
         )
         {
             current = Path.Combine(current, part);
