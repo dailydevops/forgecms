@@ -164,7 +164,7 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
             return ValueTask.FromResult<IReadOnlyList<ContentDiagnosticEntry>>([]);
         }
 
-        var value = ContentDiagnosticText.Clean(publishAt);
+        var value = $"'{ContentDiagnosticText.Clean(publishAt)}'";
         return ValueTask.FromResult<IReadOnlyList<ContentDiagnosticEntry>>([
             Clean(
                 new(
@@ -173,7 +173,7 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
                     path.Value,
                     null,
                     null,
-                    $"The publishAt value '{value}' is not a valid ISO 8601 date or time; the page stays hidden like a draft."
+                    $"The publishAt value {value} is not a valid ISO 8601 date or time; the page stays hidden like a draft."
                 )
                 {
                     Arguments = ContentDiagnosticArguments.Of(

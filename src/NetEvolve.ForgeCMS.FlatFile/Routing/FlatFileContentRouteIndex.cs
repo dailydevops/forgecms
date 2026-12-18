@@ -34,7 +34,12 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly ReservedPrefixSet? _reserved;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
         new Dictionary<string, (FrontMatterDocument, string)>();
-    private volatile RouteTable _table = new([], [], [], [], [], [], [], TermMap.Empty);
+    private volatile RouteTable _table = new([], [], [], [], [], [], [], TermMap.Empty, [], null);
+
+    // The instant publishAt is evaluated against; null until the first evaluation, so scheduled pages are hidden.
+    private readonly object _gate = new();
+    private DateTimeOffset? _now;
+    private Dictionary<string, (ContentId Id, bool IsDraft)> _announced = [];
 
     /// <summary>Initializes a new instance of the <see cref="FlatFileContentRouteIndex"/> class and builds the route table.</summary>
     /// <param name="guard">The path guard of the content root.</param>
@@ -73,6 +78,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         _sink = sink;
         _reserved = reserved;
         _ = Rebuild();
+        _announced = _table.Scheduled;
     }
 
     /// <inheritdoc/>
@@ -459,24 +465,70 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     /// Scans the content root again and swaps the route table. A failed rebuild keeps the old table and logs the
     /// failure. Used by the file watcher (WP-112).
     /// </summary>
+    /// <param name="at">
+    /// The current instant that <c>publishAt</c> is evaluated against, or <see langword="null"/> to keep the instant
+    /// of the last evaluation. The index reads no clock.
+    /// </param>
     /// <returns><see langword="true"/> when the new table was applied.</returns>
-    internal bool Rebuild()
+    internal bool Rebuild(DateTimeOffset? at = null)
     {
-        try
+        lock (_gate)
         {
-            var kept = new Dictionary<string, (FrontMatterDocument, string)>(StringComparer.Ordinal);
-            var found = new List<ContentDiagnostic>();
-            _table = Build(kept, found);
-            _parsed = kept;
-            ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.RouteOwner, found);
-            ContentDiagnosticReporter.Rebuilt(_sink, _logger);
-            return true;
+            if (at is not null)
+            {
+                _now = at;
+            }
+
+            try
+            {
+                var kept = new Dictionary<string, (FrontMatterDocument, string)>(StringComparer.Ordinal);
+                var found = new List<ContentDiagnostic>();
+                _table = Build(kept, found);
+                _parsed = kept;
+                ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.RouteOwner, found);
+                ContentDiagnosticReporter.Rebuilt(_sink, _logger);
+                return true;
+            }
+            catch (Exception ex)
+                when (ex
+                        is IOException
+                            or UnauthorizedAccessException
+                            or InvalidOperationException
+                            or AggregateException
+                )
+            {
+                LogRebuildFailed(_logger, ex);
+                return false;
+            }
         }
-        catch (Exception ex)
-            when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or AggregateException)
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Cost: a rebuild of the route table (the files are re-read only when their version changed). Changes are
+    /// measured against the state the previous call returned, not against the table before this call, so a rebuild of
+    /// the file watcher in between does not swallow a change. A failed rebuild throws, so the caller can retry.
+    /// </remarks>
+    public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        lock (_gate)
         {
-            LogRebuildFailed(_logger, ex);
-            return false;
+            if (!Rebuild(at))
+            {
+                throw new InvalidOperationException("Rebuilding the route index failed; the old index is kept.");
+            }
+
+            var table = _table;
+            var changed = table
+                .Scheduled.Where(p =>
+                    _announced.TryGetValue(p.Key, out var before) && before.IsDraft != p.Value.IsDraft
+                )
+                .Select(p => new ScheduledChange(p.Value.Id, new ContentPath(p.Key), !p.Value.IsDraft))
+                .ToList();
+            _announced = table.Scheduled;
+            return ValueTask.FromResult(new ReEvaluation(changed, table.NextDue));
         }
     }
 
@@ -636,6 +688,21 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             }
         }
 
+        // The pages that wait for, or have passed, their publishAt, and the earliest instant that is still ahead.
+        var scheduled = new Dictionary<string, (ContentId Id, bool IsDraft)>(StringComparer.Ordinal);
+        DateTimeOffset? nextDue = null;
+        foreach (var claim in claims)
+        {
+            if (claim.Result is PageRoute { } scheduledPage && claim.Entry.PublishAt is { } due)
+            {
+                scheduled[claim.File] = (scheduledPage.Id, scheduledPage.IsDraft);
+                if (_now is { } now && due > now && (nextDue is not { } earliest || due < earliest))
+                {
+                    nextDue = due;
+                }
+            }
+        }
+
         var served = CanonicalForms.Routes(routes);
         var terms = TermMap.Build(termSources);
         AddTermRoutes(served, claimed, terms, found);
@@ -660,7 +727,9 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             ),
             listed,
             aliasList,
-            terms
+            terms,
+            scheduled,
+            nextDue
         );
     }
 
@@ -981,7 +1050,9 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         Dictionary<string, string[]> Files,
         Dictionary<string, List<ContentItem>> Listed,
         IReadOnlyList<AliasRoute> Aliases,
-        TermMap Terms
+        TermMap Terms,
+        Dictionary<string, (ContentId Id, bool IsDraft)> Scheduled,
+        DateTimeOffset? NextDue
     );
 
     private List<Claim> Claims(
@@ -1037,7 +1108,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 p.Key.EndsWith("/_index.md", StringComparison.Ordinal) ? p.Value.Document.Body : string.Empty
             ))
             .Concat(assets.Select(a => new LookupFile(a[prefix.Length..])));
-        var entries = ContentIndexBuilder.Build(collection, lookup, _reserved).Entries;
+        var entries = ContentIndexBuilder.Build(collection, lookup, _reserved, _now).Entries;
 
         // An asset is a draft when the index.md page beside it is.
         var draftFolders = entries
@@ -1090,8 +1161,4 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 return new SectionOverviewRoute(collection.Name, new ContentPath(folder), entry.Title, section);
         }
     }
-
-    /// <inheritdoc/>
-    public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
 }

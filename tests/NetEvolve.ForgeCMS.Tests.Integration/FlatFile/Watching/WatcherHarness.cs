@@ -129,6 +129,7 @@ internal sealed class WatcherHarness : IAsyncDisposable
             _foreignAssetStore ? null : (FlatFileAssetStore)Services.GetRequiredService<IAssetStore>(),
             Services.GetRequiredService<IOptions<FlatFileOptions>>(),
             Services.GetRequiredService<IServiceScopeFactory>(),
+            Services.GetRequiredService<TimeProvider>(),
             Services.GetRequiredService<ILogger<ContentRootWatcher>>()
         )
         {

@@ -40,6 +40,7 @@ internal sealed partial class ContentRootWatcher : BackgroundService
     private readonly FlatFileAssetStore? _assets;
     private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<ContentRootWatcher> _logger;
+    private readonly TimeProvider _time;
     private readonly TimeSpan _debounce;
     private readonly AssetSnapshot _snapshot;
     private Session? _session;
@@ -55,6 +56,7 @@ internal sealed partial class ContentRootWatcher : BackgroundService
     /// <param name="assets">The asset store, or <see langword="null"/> when another asset store is registered (assets are then not watched).</param>
     /// <param name="options">The options.</param>
     /// <param name="scopes">The scope factory the events are published from.</param>
+    /// <param name="time">The clock; its current instant is handed to the route index, which reads no clock itself.</param>
     /// <param name="logger">The logger.</param>
     public ContentRootWatcher(
         PathGuard guard,
@@ -64,6 +66,7 @@ internal sealed partial class ContentRootWatcher : BackgroundService
         FlatFileAssetStore? assets,
         IOptions<FlatFileOptions> options,
         IServiceScopeFactory scopes,
+        TimeProvider time,
         ILogger<ContentRootWatcher> logger
     )
     {
@@ -73,6 +76,7 @@ internal sealed partial class ContentRootWatcher : BackgroundService
         ArgumentNullException.ThrowIfNull(routes);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(scopes);
+        ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(logger);
 
         _guard = guard;
@@ -81,6 +85,7 @@ internal sealed partial class ContentRootWatcher : BackgroundService
         _routes = routes;
         _assets = assets;
         _scopes = scopes;
+        _time = time;
         _logger = logger;
         _debounce = options.Value.WatchDebounce;
         _snapshot = new AssetSnapshot(guard);
@@ -340,7 +345,7 @@ internal sealed partial class ContentRootWatcher : BackgroundService
 
         var stampsBefore = ContentStability.Capture(root, unreadable);
         unstable |= !_content.Rebuild();
-        unstable |= !_routes.Rebuild();
+        unstable |= !_routes.Rebuild(_time.GetUtcNow());
         _assets?.Rebuild();
         foreach (var path in ContentStability.Changed(stampsBefore, ContentStability.Capture(root, unreadable)))
         {
