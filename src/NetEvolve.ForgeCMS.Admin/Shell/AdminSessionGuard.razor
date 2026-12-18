@@ -1,0 +1,39 @@
+@using NetEvolve.ForgeCMS.Admin.Authorization
+@implements IDisposable
+@inject IStringLocalizer<AdminResources> L
+@inject IServiceProvider Services
+@inject NavigationManager Nav
+
+@if (_session?.IsRevoked == true)
+{
+    @* No redirect and no exception: the page and the text of an editor stay in place. target="_top" keeps the Blazor router from intercepting the click, so it is a full page load. *@
+    <div role="alert" class="session-ended">
+        <p>@L["SessionEnded"]</p>
+        <a href="@Nav.BaseUri" target="_top">@L["SessionSignInAgain"]</a>
+    </div>
+}
+
+@code {
+    // Optional: a layout rendered without the admin registration (for example a component test) has no session to guard.
+    private AdminSessionState? _session;
+
+    protected override void OnInitialized()
+    {
+        _session = Services.GetService(typeof(AdminSessionState)) as AdminSessionState;
+        if (_session is not null)
+        {
+            _session.Changed += Refresh;
+        }
+    }
+
+    private void Refresh(object? sender, EventArgs e) => _ = InvokeAsync(StateHasChanged);
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (_session is not null)
+        {
+            _session.Changed -= Refresh;
+        }
+    }
+}

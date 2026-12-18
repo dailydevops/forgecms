@@ -18,4 +18,6 @@
   <data name="ReconnectFailed" xml:space="preserve"><value>Die Verbindung konnte nicht wiederhergestellt werden.</value></data>
   <data name="ReconnectRejected" xml:space="preserve"><value>Die Sitzung ist nicht mehr verfügbar.</value></data>
   <data name="ReconnectReload" xml:space="preserve"><value>Administration neu laden</value></data>
+  <data name="SessionEnded" xml:space="preserve"><value>Ihre Anmeldung ist beendet oder gewährt keinen Zugriff mehr. Bitte kopieren Sie nicht gespeicherten Text jetzt und melden Sie sich dann erneut an. In diesem Fenster kann nichts mehr gespeichert werden.</value></data>
+  <data name="SessionSignInAgain" xml:space="preserve"><value>Erneut anmelden</value></data>
 </root>
