@@ -39,7 +39,11 @@ public sealed class EventHandlerFailurePathTests
 
         await scope.ServiceProvider.GetRequiredService<IMediator>().PublishAsync(message, ct);
 
-        return logs.Entries.Single(e => e.Level == LogLevel.Error).Message;
+        return logs
+            .Entries.Single(e =>
+                e.Level == LogLevel.Error && e.Message.Contains("failed for the event", StringComparison.Ordinal)
+            )
+            .Message;
     }
 
     [Test]
