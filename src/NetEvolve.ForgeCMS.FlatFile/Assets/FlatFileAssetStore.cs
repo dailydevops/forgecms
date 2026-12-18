@@ -365,7 +365,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
 
     private void ReadMediaCompanions(ConcurrentBag<ContentDiagnostic> found)
     {
-        foreach (var media in ScanMedia())
+        foreach (var media in ScanMedia(report: false))
         {
             try
             {
@@ -592,7 +592,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
     }
 
     // Files below media/ without hidden entries, links and forbidden names; links are reported.
-    private List<string> ScanMedia()
+    private List<string> ScanMedia(bool report = true)
     {
         var result = new List<string>();
         string root;
@@ -602,28 +602,31 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         }
         catch (InvalidContentPathException ex)
         {
-            Log(
-                new(ContentDiagnostic.SymbolicLink, ex.Message, MediaFolder)
-                {
-                    Arguments = ContentDiagnosticArguments.Of(
-                        ("kind", "blocked"),
-                        ("file", MediaFolder),
-                        ("detail", ex.Message)
-                    ),
-                }
-            );
+            if (report)
+            {
+                    Log(
+                        new(ContentDiagnostic.SymbolicLink, ex.Message, MediaFolder)
+                        {
+                            Arguments = ContentDiagnosticArguments.Of(
+                                ("kind", "blocked"),
+                                ("file", MediaFolder),
+                                ("detail", ex.Message)
+                            ),
+                        }
+                    );
+            }
             return result;
         }
 
         if (Directory.Exists(root))
         {
-            Walk(new DirectoryInfo(root), MediaFolder, result);
+            Walk(new DirectoryInfo(root), MediaFolder, result, report);
         }
 
         return result;
     }
 
-    private void Walk(DirectoryInfo directory, string relative, List<string> result)
+    private void Walk(DirectoryInfo directory, string relative, List<string> result, bool report)
     {
         foreach (var entry in directory.EnumerateFileSystemInfos())
         {
@@ -635,16 +638,19 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
 
             if (PathGuard.IsLink(entry))
             {
-                Log(
-                    new(ContentDiagnostic.SymbolicLink, $"'{path}' is a symbolic link and is ignored.", path)
-                    {
-                        Arguments = ContentDiagnosticArguments.Of(("kind", "ignored"), ("file", path)),
-                    }
-                );
+                if (report)
+                {
+                        Log(
+                            new(ContentDiagnostic.SymbolicLink, $"'{path}' is a symbolic link and is ignored.", path)
+                            {
+                                Arguments = ContentDiagnosticArguments.Of(("kind", "ignored"), ("file", path)),
+                            }
+                        );
+                }
             }
             else if (entry is DirectoryInfo child)
             {
-                Walk(child, path, result);
+                Walk(child, path, result, report);
             }
             else if (!AssetNames.IsForbidden(path) && AssetPath.TryCreate(path, out _))
             {
