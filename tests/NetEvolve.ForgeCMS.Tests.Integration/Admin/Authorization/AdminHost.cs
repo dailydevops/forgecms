@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Admin.Authorization;
+using NetEvolve.ForgeCMS.Admin.Roles;
 using NetEvolve.ForgeCMS.Admin.Shell;
 
 internal static class AdminHost
@@ -36,7 +37,11 @@ internal static class AdminHost
     }
 
     public static Action<ForgeCmsAdminOptions> RequireAdminRole { get; } =
-        o => o.RequirePolicy(p => p.RequireClaim("role", RequiredRole));
+        o =>
+        {
+            o.RequirePolicy(p => p.RequireClaim("role", RequiredRole));
+            o.MapRoles("role", RequiredRole, AdminRole.Admin);
+        };
 
     public static HttpClient ClientFor(WebApplication app, string? role)
     {

@@ -1,15 +1,15 @@
 namespace NetEvolve.ForgeCMS.Admin.Authorization;
 
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
+using NetEvolve.ForgeCMS.Admin.Roles;
 
 /// <summary>
 /// Reads the actor from the authentication state of the current circuit or request, on the server. The user must pass
-/// the admin policy and carry a usable subject identifier (<c>sub</c>, else the name identifier claim). Everything else
+/// the admin policy (including the role mapping) and carry a usable subject identifier (<c>sub</c>, else the name identifier claim). Everything else
 /// answers no actor: outside a circuit or request scope the authentication state is not available and the call
 /// fails closed.
 /// </summary>
@@ -57,8 +57,8 @@ internal sealed partial class AdminActorService(
             }
 
             var result = await authorization.AuthorizeAsync(user, null, policy).ConfigureAwait(false);
-            var subject = (user.FindFirst("sub") ?? user.FindFirst(ClaimTypes.NameIdentifier))?.Value;
-            _actor = result.Succeeded && CmsActor.IsValidSubjectId(subject) ? new CmsActor(subject!) : null;
+            var subject = AdminRoles.Subject(user);
+            _actor = result.Succeeded && subject is not null ? new CmsActor(subject) : null;
             return _actor;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

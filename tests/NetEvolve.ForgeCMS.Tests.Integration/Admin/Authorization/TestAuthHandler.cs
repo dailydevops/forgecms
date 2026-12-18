@@ -30,7 +30,11 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
         }
 
         var identity = new ClaimsIdentity(
-            [new Claim(ClaimTypes.Name, "synthetic-user"), new Claim("role", role.ToString())],
+            [
+                new Claim(ClaimTypes.Name, "synthetic-user"),
+                new Claim("sub", "synthetic-user"),
+                new Claim("role", role.ToString()),
+            ],
             SchemeName
         );
         return Task.FromResult(

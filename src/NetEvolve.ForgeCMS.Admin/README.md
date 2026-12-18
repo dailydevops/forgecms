@@ -24,8 +24,14 @@ builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>
 builder.Services.AddAuthentication("Cookies").AddCookie();
 builder.Services.AddAuthorization();
 builder.Services.AddForgeCmsAdmin(o =>
-    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin"))
-);
+{
+    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin", "cms-editor", "cms-author"));
+    o.MapRoles("role", "cms-admin", AdminRole.Admin);
+    o.MapRoles("role", "cms-editor", AdminRole.Editor);
+    o.MapRoles("role", "cms-author", AdminRole.Author);
+});
+
+The policy lets users in; `MapRoles` decides what they may do (Author, Editor, Admin), see the admin documentation.
 
 var app = builder.Build();
 
