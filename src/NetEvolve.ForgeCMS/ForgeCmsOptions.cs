@@ -41,4 +41,10 @@ public sealed class ForgeCmsOptions
     /// with a warning when it is <see langword="true"/>), neither the endpoint nor the script is available.
     /// </summary>
     public bool? EnableHotReload { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of items on one page of a tag or category page (<c>/tags/dotnet/</c>). The default is 10. A
+    /// value below 1 counts as 1 and a value above 100 as 100.
+    /// </summary>
+    public int TermPageSize { get; set; } = 10;
 }

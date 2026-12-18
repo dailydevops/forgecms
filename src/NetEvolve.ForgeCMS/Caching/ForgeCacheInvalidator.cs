@@ -38,6 +38,7 @@ internal sealed partial class ForgeCacheInvalidator(
                 PageCacheKeys.Content(message.ContentId),
                 PageCacheKeys.Section(path),
                 collection is null ? PageCacheKeys.All : PageCacheKeys.Collection(collection.Name),
+                PageCacheKeys.Terms,
             ];
         }
 

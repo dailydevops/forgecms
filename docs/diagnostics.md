@@ -33,6 +33,10 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `UnknownDirective` | A directive is not registered (reported when the page is rendered). | Rendered as text. |
 | `UnknownSlot` | The `slot` of a page or the `defaultSlot` of a collection is not `PageLayout` or `PostLayout` (reported when the page is rendered). | `PageLayout` is used. |
 | `DirectiveLimit` | A page exceeds the directive limits (reported when the page is rendered). | The rest is rendered as text. |
+| `InvalidTerm` | A `tags` or `categories` value is not a text or a list of texts, an entry is not a text, is empty after the address form is built (no letter or digit), or is longer than 64 characters. The file is named. | The entry (or the whole value) is ignored; the rest of the page is unaffected. |
+| `TermSpellingCollision` | Two spellings of a tag or category give the same address (`C#` and `C`; not `DotNet` and `dotnet`, which differ only in case). Both files and both spellings are named. | The spellings are merged into one term; its name is the spelling of the first file in sorted order. |
+| `TermLimitExceeded` | A page has more than 50 tags or 50 categories, or the site has more than 5,000 distinct tags or categories. The file is named. | The entries beyond the limit are ignored. |
+| `TermAddressCollision` | Real content lies at the address of a term page (`/tags/dotnet/`) or an overview (`/tags/`). The file of the real content is named. | The content wins; that term address is not served, listed or exported. |
 | `InvalidCompanion` | A `.meta.json` companion of an asset is too large, not valid JSON, or has no `contentType` string. | The companion is ignored; the type comes from the extension. |
 | `DisallowedMediaType` | A companion names a media type that is not on the allow-list. | The companion is ignored. |
 

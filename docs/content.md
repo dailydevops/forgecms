@@ -108,6 +108,32 @@ The route index decides what is listed, not the core: it returns the paths of th
 
 Page 1 is the overview address itself; `/posts/page/1` and `?page=1` answer `301` to it. A page number that is zero, has a leading zero or sign, is not a number, or lies beyond the last page (counted over the listed items only) answers `404`. The pager links use `rel="prev"` and `rel="next"`.
 
+## Tags and categories
+
+The front matter keys `tags` and `categories` group content. Each is a list of texts (`tags: [dotnet, Web API]`) or one text, which counts as one term (`categories: News`, not split at commas). Any other shape, and any entry that is not a text, is ignored with an `InvalidTerm` warning that names the file.
+
+Tags and categories are site-wide: they come from every collection, and a term page shows the items of all collections. ForgeCMS serves them at fixed addresses. All of them end with a slash; the form without it answers `301` to the form with it.
+
+| Address | Shows |
+| --- | --- |
+| `/tags/` and `/categories/` | The overview: every term with its number of items. Not paged. Served only when at least one term has a page. |
+| `/tags/<slug>/` and `/categories/<slug>/` | The published items with that term, newest first, items without a date last, then by title. |
+| `/tags/<slug>/page/2/` | The following pages, 10 items per page (`ForgeCmsOptions.TermPageSize`, 1 to 100). `page/1/` answers `301` to the term page; a page beyond the last, a number with a leading zero or sign, or a word other than `page` answers `404`. |
+
+The words `tags` and `categories` are not reserved: a page of yours at one of these addresses wins (see below).
+
+**Address form (slug).** The text is normalized to Unicode form KC, lower-cased with the invariant culture, every run of characters that are not letters or digits becomes one `-`, and `-` at either end is removed: `Web API` becomes `web-api`, `Ärger` becomes `ärger`. An entry is ignored with `InvalidTerm` when it is longer than 64 characters, when the result is empty, or when the result is longer than 64 characters (some characters grow under normalization). The address form of a term is its identity: spellings with the same form are one term. The display name is the spelling in the first file in the ordinal order of the paths; `TermSpellingCollision` is reported only when spellings differ in more than case, and names both files and spellings.
+
+**Limits.** At most 50 tags and 50 categories per page and 5,000 distinct tags and 5,000 distinct categories per site; the rest is ignored with `TermLimitExceeded`.
+
+**What is listed.** Exactly the items an overview lists (see [Sections and overviews](#sections-and-overviews)): published, with a public address, from any collection. The index applies the same rule to both, so a draft, an item hidden by a cascade and an item whose address is claimed twice are neither listed nor counted. A term that only such items carry has no page (`404`, indistinguishable from an unknown term) and is missing from the overview. A page that shows a post (`PostModel.Tags`, `PostModel.Categories`) lists only the terms that have a page; a rejected term, or one whose address real content owns, has no entry.
+
+**Real content wins.** When a content item already lives at a term address (for example `tags/dotnet.md`, or an automatic section overview of a folder `tags/`), that item is served, the term address is dropped (the term is not listed in the overview or counted) and `TermAddressCollision` names the file.
+
+**Caching and export.** A change to any content clears every cached term page and overview. The [static export](static-export.md) writes the overviews, the term pages and their following pages.
+
+The lists are read from the front matter of the item itself, not from a `cascade`. The default component of the overview is described in [Templates](templates.md#tags-and-categories).
+
 ## Front matter
 
 A Markdown file may start with a YAML block between two lines that contain only `---`. The first line of the file must be the opening `---`. A byte order mark is accepted. Without front matter the whole file is the body.
@@ -131,9 +157,11 @@ Welcome to the blog.
 | `summary` | text | The text of the card in overviews. Not used when it is not text. | none |
 | `permalink` | text | Moves the page to another address, see [Permalinks](#permalinks). | Ignored with a warning (`InvalidPermalink`). |
 | `slot` | `PageLayout` or `PostLayout` | The layout slot of this page; overrides `defaultSlot`. | Another value: `PageLayout` is used and `UnknownSlot` is reported. |
+| `tags` | list of texts or one text | The tags of the page, see [Tags and categories](#tags-and-categories). | Ignored with a warning (`InvalidTerm`). |
+| `categories` | list of texts or one text | The categories of the page. | Ignored with a warning (`InvalidTerm`). |
 | `cascade` | mapping | Only in `_index.md`: values that apply to every page below, see [Cascade](#cascade). | |
 
-Every other key is kept in the metadata of the item (available to your code through `IContentStore`, `ContentItem.Metadata`). The core and the default theme do not interpret it; for example `tags` or `showToc` have no effect.
+Every other key is kept in the metadata of the item (available to your code through `IContentStore`, `ContentItem.Metadata`). The core and the default theme do not interpret it; for example `showToc` has no effect.
 
 A value that is empty (`title:`) counts as not set. A file with invalid front matter is skipped, see [Broken files](#broken-files).
 

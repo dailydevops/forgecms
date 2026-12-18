@@ -12,6 +12,7 @@ Console.WriteLine($"{result.Exported.Count} exported, {result.Skipped.Count} ski
 ## What is written
 
 - Every published page and every overview, as `<address>/index.html` below the output directory (`/about` becomes `about/index.html`, the root `index.html`). Only publicly listed items count for the overview pages, as on the running site, so the export writes exactly the overview pages the site serves. Follow-up pages of an overview are written for `paging: path` (`blog/page/2/index.html`). A collection that pages with a query string (`paging: query`) exports its first page only; the follow-up pages are skipped with a warning.
+- The overviews of tags and categories (`tags/index.html`, `categories/index.html`), every term page and its following pages (`tags/dotnet/page/2/index.html`), exactly the addresses the site serves: a term that only drafts carry is not written, and an address that real content owns holds that content. A following page that real content owns is skipped (listed in `Skipped`). Terms use `ForgeCmsOptions.TermPageSize`.
 - The files below `/media` and the page-local files of published pages, at the addresses the site serves them at, read only through the asset store.
 - The files of the theme below `/_content`, at their plain and their fingerprinted addresses, taken from the endpoints of `MapStaticAssets()`. A host without them gets one warning.
 
