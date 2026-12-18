@@ -112,6 +112,30 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 /// collision) has no alias. Aliases of a draft take part in collision detection. The alias addresses are listed by
 /// <see cref="GetAliasesAsync"/>.
 /// </para>
+/// <para>
+/// Languages: a site with a language list (<see cref="SiteConfiguration.Languages"/>, at least two entries) has one
+/// route table per language, all in this index; a site without a list or with one entry is a single-language site and
+/// nothing below applies to it. The language of a file comes from its path: a file name suffix equal to a configured
+/// tag (<c>about.de.md</c>, <c>index.de.md</c>, <c>_index.de.md</c>; the suffix is the last dotted part of the name,
+/// compared ignoring case) or a language folder, the first segment of the path equal to a configured tag, directly
+/// above the collection folder (<c>de/pages/about.md</c>). A marker counts only when it equals a configured language;
+/// a file without a marker belongs to the default language. Both forms give the same address, the one a store author
+/// sees is the language-neutral path (<c>pages/about.md</c>) plus the language. The default language has no address
+/// prefix; every other language has <see cref="SiteLanguage.Prefix"/> as first segment (<c>/de/about</c>,
+/// <c>/de/</c> for the root, <c>/de</c> redirects to <c>/de/</c>). Permalinks and aliases are language-relative: the
+/// index adds the prefix, and writing it into a permalink is not necessary. The prefix of a language is not available
+/// to the default language: an address of the default language (derived, permalink, alias) whose first segment equals
+/// the prefix of another language is not served and reported (<c>LanguagePrefixCollision</c>). Collision and
+/// ranking rules (duplicate routes, permalink and alias collisions, <c>index.md</c> over a single file) apply inside
+/// one language only; files of different languages never collide. Section files (<c>_index.md</c>, cascade) apply to
+/// their own language only. Every lookup below is exact per language: the index never falls back to another language;
+/// serving the default page at a prefixed address is the core's decision
+/// (<see cref="SiteConfiguration.MissingTranslation"/>), made with <see cref="GetLanguageVersionsAsync"/>. The members
+/// without language (<see cref="GetOverviewAddressAsync"/>, <see cref="GetListedItemsAsync"/>) mean the
+/// default language; <see cref="GetLocalizedOverviewAddressAsync"/> and <see cref="GetLocalizedListedItemsAsync"/> name one. <see cref="GetTermItemsAsync"/> and <see cref="GetTermsAsync"/> take only items of the default
+/// language into account (open question, see the issue). A file whose suffix or folder looks like a language but names none is reported
+/// (<c>UnknownLanguage</c>), a file with two different markers is ignored (<c>ConflictingLanguage</c>).
+/// </para>
 /// </remarks>
 public interface IContentRouteIndex
 {
@@ -352,4 +376,59 @@ public interface IContentRouteIndex
     /// <param name="ct">The cancellation token.</param>
     /// <returns>The aliases that resolve to a <see cref="RouteRedirect"/>; empty when there are none.</returns>
     ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct);
+
+    /// <summary>Gets the overview address of a collection in one language.</summary>
+    /// <remarks>
+    /// The address of the collection root with the prefix of the language: <c>/posts/</c> for the default language,
+    /// <c>/de/posts/</c> for <c>de</c> (<c>/de/</c> for a collection at the site root). Like the member without a
+    /// language it names the address whether or not content is currently served there.
+    /// </remarks>
+    /// <param name="collection">The name of the collection, compared ordinally and case-sensitively.</param>
+    /// <param name="language">A <see cref="SiteLanguage.Tag"/>, compared ordinally.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The address, or <see langword="null"/> when no collection has that name or the site has no such language.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="collection"/> or <paramref name="language"/> is <see langword="null"/>.</exception>
+    ValueTask<string?> GetLocalizedOverviewAddressAsync(string collection, string language, CancellationToken ct);
+
+    /// <summary>
+    /// Gets one page of the publicly listed items of an overview in one language: the rules of
+    /// <see cref="GetListedItemsAsync"/> applied to the
+    /// files of that language only. There is no mixed list.
+    /// </summary>
+    /// <param name="collection">The name of the collection, compared ordinally and case-sensitively.</param>
+    /// <param name="language">A <see cref="SiteLanguage.Tag"/>, compared ordinally.</param>
+    /// <param name="folder">The language-neutral folder whose overview is listed, or <see langword="null"/> for the whole collection.</param>
+    /// <param name="sort">The sort order, or <see langword="null"/> for <c>Order</c> ascending.</param>
+    /// <param name="page">The 1-based page number.</param>
+    /// <param name="pageSize">The page size, from 1 to 100.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The paths of the requested page and the total; no paths and a total of 0 for an unknown collection or language.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="collection"/> or <paramref name="language"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> is less than 1, or <paramref name="pageSize"/> is outside 1 to 100.</exception>
+    ValueTask<ListedItems> GetLocalizedListedItemsAsync(
+        string collection,
+        string language,
+        ContentPath? folder,
+        ContentSort? sort,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Gets the language versions of the page served at an address: the page itself and its translations.
+    /// </summary>
+    /// <remarks>
+    /// The versions of a page are the files with the same language-neutral path (<c>pages/about.md</c>,
+    /// <c>pages/about.de.md</c> and <c>de/pages/about.md</c> belong together), each with the address it has in its own
+    /// language (a permalink may differ per language). Every version that is served is listed, drafts with their
+    /// flag; a file that is not served (lost collision, ignored) is not listed. Ordered as <see cref="SiteConfiguration.Languages"/>.
+    /// The caller filters: the language switcher and <c>hreflang</c> take only versions that are not drafts, a draft
+    /// translation counts as missing for visitors. A single-language site yields the one version.
+    /// </remarks>
+    /// <param name="address">The canonical address of a page in any language, including a language prefix.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The versions; empty when the address is not the address of a served page (an alias, a redirect, an overview, a term and an unknown address are not).</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="address"/> is <see langword="null"/>.</exception>
+    ValueTask<IReadOnlyList<LanguageVersion>> GetLanguageVersionsAsync(string address, CancellationToken ct);
 }

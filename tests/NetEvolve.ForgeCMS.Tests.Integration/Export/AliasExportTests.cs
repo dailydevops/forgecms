@@ -174,6 +174,27 @@ public class AliasExportTests
             CancellationToken ct
         ) => inner.GetListedItemsAsync(collection, folder, sort, page, pageSize, ct);
 
+        public ValueTask<string?> GetLocalizedOverviewAddressAsync(
+            string collection,
+            string language,
+            CancellationToken ct
+        ) => inner.GetLocalizedOverviewAddressAsync(collection, language, ct);
+
+        public ValueTask<ListedItems> GetLocalizedListedItemsAsync(
+            string collection,
+            string language,
+            ContentPath? folder,
+            ContentSort? sort,
+            int page,
+            int pageSize,
+            CancellationToken ct
+        ) => inner.GetLocalizedListedItemsAsync(collection, language, folder, sort, page, pageSize, ct);
+
+        public ValueTask<IReadOnlyList<LanguageVersion>> GetLanguageVersionsAsync(
+            string address,
+            CancellationToken ct
+        ) => inner.GetLanguageVersionsAsync(address, ct);
+
         public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
             ContentPath path,
             string permalink,

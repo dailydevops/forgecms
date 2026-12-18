@@ -80,6 +80,10 @@ internal static class DiagnosticTexts
         R(ContentDiagnosticCodes.InvalidCompanion, "unreadable", "file", "detail"),
         R(ContentDiagnosticCodes.InvalidCompanion, "noContentType", "file"),
         R(ContentDiagnosticCodes.DisallowedMediaType, null, "file", "mediaType"),
+        R(ContentDiagnosticCodes.UnknownLanguage, "suffix", "file", "marker"),
+        R(ContentDiagnosticCodes.UnknownLanguage, "folder", "file", "marker"),
+        R(ContentDiagnosticCodes.ConflictingLanguage, null, "file", "suffix", "folder"),
+        R(ContentDiagnosticCodes.LanguagePrefixCollision, null, "file", "address", "prefix"),
     ];
 
     /// <summary>The stable reason keys; the resource of each is <c>Reason.&lt;key&gt;</c>.</summary>

@@ -27,6 +27,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private readonly List<ContentItem> _listed = [];
     private readonly ReservedPrefixSet _reserved;
     private readonly TermMap _terms;
+    private readonly string _language;
     private readonly List<AliasRoute> _aliases = [];
     private readonly List<(string Alias, string File)> _aliasFiles = [];
 
@@ -34,16 +35,19 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     /// <param name="collections">The collections, in configuration order.</param>
     /// <param name="files">The files below the content root.</param>
     /// <param name="reserved">The reserved prefixes; <see langword="null"/> means only the fixed ones.</param>
+    /// <param name="language">The tag of the one language of the site; languages come with the language rules of #263.</param>
     public InMemoryContentRouteIndex(
         IEnumerable<RouteSeedSource> collections,
         IEnumerable<RouteSeedFile> files,
-        ReservedPrefixSet? reserved = null
+        ReservedPrefixSet? reserved = null,
+        string language = "en"
     )
     {
         ArgumentNullException.ThrowIfNull(collections);
         ArgumentNullException.ThrowIfNull(files);
 
         _reserved = reserved ?? ReservedPrefixSet.Default;
+        _language = language;
 
         var all = files.ToList();
         _collections = collections.ToList();
@@ -351,6 +355,54 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         ArgumentNullException.ThrowIfNull(collection);
 
         return ValueTask.FromResult(_overviews.GetValueOrDefault(collection));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<string?> GetLocalizedOverviewAddressAsync(string collection, string language, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(language);
+
+        return string.Equals(language, _language, StringComparison.Ordinal)
+            ? GetOverviewAddressAsync(collection, ct)
+            : ValueTask.FromResult<string?>(null);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<ListedItems> GetLocalizedListedItemsAsync(
+        string collection,
+        string language,
+        ContentPath? folder,
+        ContentSort? sort,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(language);
+        if (string.Equals(language, _language, StringComparison.Ordinal))
+        {
+            return GetListedItemsAsync(collection, folder, sort, page, pageSize, ct);
+        }
+
+        ArgumentNullException.ThrowIfNull(collection);
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, 100);
+        return ValueTask.FromResult(new ListedItems([], 0));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<LanguageVersion>> GetLanguageVersionsAsync(string address, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(address);
+
+        IReadOnlyList<LanguageVersion> versions = _routes.GetValueOrDefault(address) is PageRoute page
+            ? [new(_language, address, page.IsDraft)]
+            : [];
+        return ValueTask.FromResult(versions);
     }
 
     /// <inheritdoc/>

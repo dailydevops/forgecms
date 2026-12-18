@@ -109,6 +109,57 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         return ValueTask.FromResult(_table.Overviews.GetValueOrDefault(collection));
     }
 
+    // Languages come with the loader (#264): until then every site is a single-language site and the one language
+    // is the default language of the configuration.
+    private bool IsOnlyLanguage(string language) =>
+        string.Equals(language, _configuration.Current.Language, StringComparison.Ordinal);
+
+    /// <inheritdoc/>
+    public ValueTask<string?> GetLocalizedOverviewAddressAsync(string collection, string language, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(language);
+
+        return IsOnlyLanguage(language) ? GetOverviewAddressAsync(collection, ct) : ValueTask.FromResult<string?>(null);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<ListedItems> GetLocalizedListedItemsAsync(
+        string collection,
+        string language,
+        ContentPath? folder,
+        ContentSort? sort,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(language);
+        if (IsOnlyLanguage(language))
+        {
+            return GetListedItemsAsync(collection, folder, sort, page, pageSize, ct);
+        }
+
+        ArgumentNullException.ThrowIfNull(collection);
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, CollectionDefinition.MaxPageSize);
+        return ValueTask.FromResult(new ListedItems([], 0));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<LanguageVersion>> GetLanguageVersionsAsync(string address, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(address);
+
+        IReadOnlyList<LanguageVersion> versions = _table.Routes.GetValueOrDefault(address) is PageRoute page
+            ? [new(_configuration.Current.Language, address, page.IsDraft)]
+            : [];
+        return ValueTask.FromResult(versions);
+    }
+
     /// <inheritdoc/>
     /// <remarks>
     /// Cost: the listed items of every collection are kept from the build, so a call reads no file. It filters the

@@ -37,6 +37,13 @@ public sealed record ContentItem
     /// <summary>Gets the Markdown body.</summary>
     public string Body { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Gets the tag of the language of the item (<see cref="Configuration.SiteLanguage.Tag"/>), or <see langword="null"/>
+    /// when the site has no language list. The store derives it from the path (file suffix or language folder, see
+    /// <see cref="IContentStore"/>); a value set by a caller is ignored on save.
+    /// </summary>
+    public string? Language { get; init; }
+
     /// <summary>Gets the version, or <see langword="null"/> when the item is not saved yet.</summary>
     public ContentVersion? Version { get; init; }
 }
