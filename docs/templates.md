@@ -42,6 +42,8 @@ The twelve slots above are required. The slots below are marked `[OptionalSlot]`
 | `PostNavigation` | `PostNavigationModel` (`Previous`, `Next`) | The previous and next post. |
 | `LanguageSwitcher` | `LanguageSwitcherModel` (`Languages`) | Links to other languages of the page. |
 
+`PostModel` also carries `Url` (site-relative address, `null` when unknown), `Tags` and `Categories` (`TermItem` lists), `Authors` (`AuthorProfile` list; a theme renders `new AuthorBoxModel(Model.Authors)`) and `Comments` (`CommentsModel`, `null` when comments are off); the lists default to empty. `SiteLayoutModel.LanguageSwitcher` is the model of the `LanguageSwitcher` slot, `null` when the site has one language.
+
 `PostModel.Aids` (`ReadingAidsModel`) bundles the reading aids of a post; a member is `null` when the aid does not apply. The default theme registers an empty component for `AuthorBox`, `PageToc`, `ReadingTime`, `RelatedPosts`, `SeriesNavigation`, `PostNavigation` and `LanguageSwitcher`; the feature that owns a slot fills it. It registers none for `Comments` or for the slots the core provides defaults for.
 
 The models validate their input when they are created, also through `with`:

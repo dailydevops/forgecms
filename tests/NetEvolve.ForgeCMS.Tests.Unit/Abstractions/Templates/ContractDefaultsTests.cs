@@ -21,6 +21,62 @@ public class ContractDefaultsTests
     }
 
     [Test]
+    public async Task PostModel_PositionalConstruction_HasDefaultsForNewMembers()
+    {
+        var model = new PostModel("T", null, Fragment);
+
+        _ = await Assert.That(model.Url).IsNull();
+        _ = await Assert.That(model.Tags).IsEmpty();
+        _ = await Assert.That(model.Categories).IsEmpty();
+        _ = await Assert.That(model.Authors).IsEmpty();
+        _ = await Assert.That(model.Comments).IsNull();
+    }
+
+    [Test]
+    public async Task PostModel_NewMembers_CanBeSet()
+    {
+        var url = new Uri("/posts/a/", UriKind.Relative);
+        var tag = new TermItem("a", new Uri("/tags/a/", UriKind.Relative));
+        var author = new AuthorProfile("N", new Uri("/authors/n/", UriKind.Relative));
+        var comments = new CommentsModel(new Uri("https://example.org/posts/a/"), "T", "en");
+        var model = new PostModel("T", null, Fragment)
+        {
+            Url = url,
+            Tags = [tag],
+            Categories = [tag],
+            Authors = [author],
+            Comments = comments,
+        };
+
+        _ = await Assert.That(model.Url).IsEqualTo(url);
+        _ = await Assert.That(model.Tags).Contains(tag);
+        _ = await Assert.That(model.Categories).Contains(tag);
+        _ = await Assert.That(new AuthorBoxModel(model.Authors).Authors).Contains(author);
+        _ = await Assert.That(model.Comments).IsEqualTo(comments);
+    }
+
+    [Test]
+    public async Task SiteLayoutModel_LanguageSwitcher_DefaultsToNullAndCanBeSet()
+    {
+        var nav = new NavigationModel([]);
+        var model = new SiteLayoutModel(
+            "P",
+            "S",
+            "en",
+            Fragment,
+            new HeaderModel("S", nav),
+            new SidebarModel(nav),
+            new FooterModel("S", nav)
+        );
+        var switcher = new LanguageSwitcherModel([
+            new LanguageLink("en", "English", new Uri("/", UriKind.Relative), true),
+        ]);
+
+        _ = await Assert.That(model.LanguageSwitcher).IsNull();
+        _ = await Assert.That((model with { LanguageSwitcher = switcher }).LanguageSwitcher).IsEqualTo(switcher);
+    }
+
+    [Test]
     public async Task PageModel_PositionalConstruction_HasNoToc() =>
         _ = await Assert.That(new PageModel("T", Fragment).Toc).IsNull();
 
