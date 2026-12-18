@@ -38,8 +38,8 @@ public static class ForgeCmsAdminServiceCollectionExtensions
             ServiceDescriptor.Singleton<IValidateOptions<ForgeCmsAdminOptions>, ForgeCmsAdminOptionsValidator>()
         );
         services.TryAddSingleton<IPreviewAuthorizer, AdminPreviewAuthorizer>();
-        // Until the role mapping replaces them: a user who passes the admin policy may do everything. A host registers its own first.
-        services.TryAddSingleton<ICmsAuthorizer, AdminAuthorizer>();
+        // The role mapping decides the rights. Scoped: it reads the authentication state of the current circuit or request. A host registers its own first.
+        services.TryAddScoped<ICmsAuthorizer, AdminAuthorizer>();
         services.TryAddScoped<ICurrentActorService, AdminActorService>();
         _ = services.AddForgeAdminRoles().AddForgeAdminAssets().AddForgeAdminWorkflow().AddForgeAdminAudit();
         return services;

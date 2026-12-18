@@ -63,4 +63,6 @@
   <data name="Back" xml:space="preserve"><value>Zurück</value></data>
   <data name="NotFoundTitle" xml:space="preserve"><value>Nicht gefunden</value></data>
   <data name="PageTitle" xml:space="preserve"><value>{0} – ForgeCMS-Administration</value></data>
+  <data name="NotPermitted" xml:space="preserve"><value>Diese Aktion ist für Ihre Rolle nicht erlaubt.</value></data>
+  <data name="ReadOnly" xml:space="preserve"><value>Dieser Eintrag ist für Ihre Rolle schreibgeschützt.</value></data>
 </root>

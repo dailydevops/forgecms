@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Admin.Authorization;
+using NetEvolve.ForgeCMS.Admin.Roles;
 using NetEvolve.ForgeCMS.Admin.Shell;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.Http;
@@ -45,6 +46,11 @@ if (!development && builder.Configuration.GetValue<bool>(DevelopmentAuthHandler.
     );
 }
 
+if (development && DevelopmentAuthHandler.RoleClaimFor(builder.Configuration[DevelopmentAuthHandler.RoleKey]) is null)
+{
+    throw new InvalidOperationException($"'{DevelopmentAuthHandler.RoleKey}' must be admin, editor or author.");
+}
+
 var authentication = builder.Services.AddAuthentication(development ? DevelopmentAuthHandler.SchemeName : "Cookies");
 if (development)
 {
@@ -74,8 +80,20 @@ else
 
 builder.Services.AddAuthorization();
 builder.Services.AddForgeCmsAdmin(o =>
-    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", DevelopmentAuthHandler.AdminRole))
-);
+{
+    o.RequirePolicy(p =>
+        p.RequireAuthenticatedUser()
+            .RequireClaim(
+                "role",
+                DevelopmentAuthHandler.AdminRole,
+                DevelopmentAuthHandler.EditorRole,
+                DevelopmentAuthHandler.AuthorRole
+            )
+    );
+    o.MapRoles("role", DevelopmentAuthHandler.AdminRole, AdminRole.Admin);
+    o.MapRoles("role", DevelopmentAuthHandler.EditorRole, AdminRole.Editor);
+    o.MapRoles("role", DevelopmentAuthHandler.AuthorRole, AdminRole.Author);
+});
 
 var app = builder.Build();
 

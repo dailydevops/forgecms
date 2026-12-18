@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>
 /// In-memory <see cref="IContentRouteIndex"/> for tests, built from seed collections and files. It implements the
@@ -25,6 +26,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private readonly List<RouteSeedSource> _collections;
     private readonly List<ContentItem> _listed = [];
     private readonly ReservedPrefixSet _reserved;
+    private readonly TermMap _terms;
     private readonly List<AliasRoute> _aliases = [];
     private readonly List<(string Alias, string File)> _aliasFiles = [];
 
@@ -74,6 +76,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         // The publicly listed items: pages with a public address that are not drafts. Sort fields come from the
         // page's own front matter, as the store reads them.
         var seeds = all.ToDictionary(f => f.Path, StringComparer.Ordinal);
+        var termSources = new List<TermSource>();
         foreach (var claim in claims)
         {
             if (
@@ -83,22 +86,76 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             )
             {
                 var front = seeds[claim.File].FrontMatter;
-                _listed.Add(
-                    new ContentItem
-                    {
-                        Id = page.Id,
-                        Collection = page.Collection,
-                        Path = page.Path,
-                        Title =
-                            front.TryGetValue("title", out var title) && title is string text
-                                ? text
-                                : System.IO.Path.GetFileNameWithoutExtension(claim.File),
-                        Date = front.TryGetValue("date", out var date) ? ToDate(date) : null,
-                        Order = front.TryGetValue("order", out var order) ? ToOrder(order) : null,
-                    }
-                );
+                var item = new ContentItem
+                {
+                    Id = page.Id,
+                    Collection = page.Collection,
+                    Path = page.Path,
+                    Title =
+                        front.TryGetValue("title", out var title) && title is string text
+                            ? text
+                            : System.IO.Path.GetFileNameWithoutExtension(claim.File),
+                    Date = front.TryGetValue("date", out var date) ? ToDate(date) : null,
+                    Order = front.TryGetValue("order", out var order) ? ToOrder(order) : null,
+                };
+                _listed.Add(item);
+                termSources.Add(new TermSource(item.Path, item.Title, item.Date, front));
             }
         }
+
+        _terms = TermMap.Build(termSources);
+        AddTermRoutes();
+    }
+
+    // Real content at a term address wins: the term is dropped from the map and not served.
+    private void AddTermRoutes()
+    {
+        bool Taken(string address) => _routes.ContainsKey(address) || _routes.ContainsKey(address.TrimEnd('/'));
+
+        void Serve(string address, RouteResolution route)
+        {
+            _routes[address] = route;
+            _routes[address.TrimEnd('/')] = new RouteRedirect(address, false);
+        }
+
+        foreach (var kind in new[] { TermKind.Tag, TermKind.Category })
+        {
+            var dropped = _terms
+                .Terms(kind)
+                .Where(t => Taken(TermAddresses.Term(kind, t.Slug)))
+                .Select(t => t.Slug)
+                .ToList();
+            _terms.Remove(kind, dropped);
+            foreach (var term in _terms.Terms(kind))
+            {
+                Serve(TermAddresses.Term(kind, term.Slug), new TermRoute(kind, term.Slug, term.Name));
+            }
+
+            if (_terms.Terms(kind).Count > 0 && !Taken(TermAddresses.Overview(kind)))
+            {
+                Serve(TermAddresses.Overview(kind), new TermOverviewRoute(kind));
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<TermListing?> GetTermItemsAsync(
+        TermKind kind,
+        string slug,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(_terms.Listing(kind, slug, page, pageSize));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<TermSummary>> GetTermsAsync(TermKind kind, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(_terms.Terms(kind));
     }
 
     private static DateTimeOffset? ToDate(object? value) =>

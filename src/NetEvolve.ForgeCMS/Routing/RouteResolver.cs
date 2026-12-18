@@ -32,6 +32,11 @@ internal sealed partial class RouteResolver(
         // not at all, slashes at the end are cut (several slashes, a paging address) and the rest is looked up once.
         var address = path;
         var resolution = await index.ResolveAsync(address, ct).ConfigureAwait(false);
+        if (resolution is RouteNotFound && await TermPagedAsync(path, query, ct).ConfigureAwait(false) is { } termPage)
+        {
+            return termPage;
+        }
+
         var trailing = false;
         if (resolution is RouteNotFound && path.Length > 1 && path[^1] == '/')
         {
@@ -44,6 +49,8 @@ internal sealed partial class RouteResolver(
         {
             PageRoute { IsDraft: false } page => new Serve(new ContentTarget(page, address == "/")),
             SectionOverviewRoute overview => Overview(overview, address, query),
+            TermRoute term => new Serve(new TermTarget(term, 1)),
+            TermOverviewRoute termOverview => new Serve(new TermOverviewTarget(termOverview)),
             PageRoute { IsDraft: true } page => new Draft(
                 new Serve(new ContentTarget(page, address == "/") { IsPreview = true }),
                 page.Path
@@ -151,6 +158,48 @@ internal sealed partial class RouteResolver(
         return page == 1
             ? new Moved(AddressEncoder.Path(baseAddress) + AddressEncoder.Query(query))
             : new Serve(new OverviewTarget(overview, baseAddress, page, baseAddress == "/"));
+    }
+
+    // A following page of a term page, /tags/dotnet/page/2/. Unlike the pages of an overview its canonical form ends with
+    // a slash; the form without it moves there. Null when the address has not this shape or its base is no term page, so
+    // that the generic rules answer (a draft-only term is then not found, exactly like an unknown one).
+    private async ValueTask<RouteDecision?> TermPagedAsync(string path, IQueryCollection query, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var hasSlash = path.Length > 1 && path[^1] == '/';
+        var plain = hasSlash ? path[..^1] : path;
+        var numberAt = plain.LastIndexOf('/', StringComparison.Ordinal);
+        var segmentAt = numberAt < 1 ? -1 : plain.LastIndexOf('/', numberAt - 1, StringComparison.Ordinal);
+        if (
+            segmentAt < 1
+            || plain[(segmentAt + 1)..numberAt] != TermAddresses.PagingSegment
+            || !PageNumber.TryParse(plain[(numberAt + 1)..], out var page)
+        )
+        {
+            return null;
+        }
+
+        var baseAddress = plain[..(segmentAt + 1)];
+        if (await index.ResolveAsync(baseAddress, ct).ConfigureAwait(false) is not TermRoute term)
+        {
+            return null;
+        }
+
+        if (page == 1)
+        {
+            return new Moved(AddressEncoder.Path(baseAddress) + AddressEncoder.Query(query));
+        }
+
+        if (!PageNumber.FitsOffset(page, CollectionDefinition.MaxPageSize))
+        {
+            return Missing.Instance;
+        }
+
+        return hasSlash
+            ? new Serve(new TermTarget(term, page))
+            : new Moved(
+                AddressEncoder.Path($"{baseAddress}{TermAddresses.PagingSegment}/{page}/") + AddressEncoder.Query(query)
+            );
     }
 
     private CollectionDefinition? Find(string name) =>

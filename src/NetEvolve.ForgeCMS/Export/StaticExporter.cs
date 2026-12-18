@@ -5,14 +5,17 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Storage;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Assets;
 using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Routing;
+using NetEvolve.ForgeCMS.Taxonomy;
 
 /// <summary>
 /// Enumerates the published routes, renders them through <see cref="IPageRenderer"/> and writes the files; copies the
@@ -28,6 +31,7 @@ internal sealed partial class StaticExporter(
     IConfiguration hostConfiguration,
     IHostEnvironment environment,
     IServiceProvider provider,
+    IOptions<ForgeCmsOptions> options,
     ILogger<StaticExporter> logger
 )
 {
@@ -65,6 +69,7 @@ internal sealed partial class StaticExporter(
             await ExportSectionOverviewsAsync(collection, ct).ConfigureAwait(false);
         }
 
+        await ExportTermsAsync(ct).ConfigureAwait(false);
         await ExportMediaAsync(ct).ConfigureAwait(false);
         await ExportPageFilesAsync(ct).ConfigureAwait(false);
         await ExportThemeAssetsAsync(endpointSources, ct).ConfigureAwait(false);
@@ -230,6 +235,71 @@ internal sealed partial class StaticExporter(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             Fail(name, ex);
+        }
+    }
+
+    // The overviews of tags and categories, every term page and its following pages, exactly as the site serves them:
+    // an address that real content owns resolves to something else and is not written here.
+    private async Task ExportTermsAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var pageSize = TermPageSize.Of(options.Value);
+        foreach (var kind in new[] { TermKind.Tag, TermKind.Category })
+        {
+            var word = TermAddresses.Word(kind);
+            try
+            {
+                var overview = TermAddresses.Overview(kind);
+                if (await index.ResolveAsync(overview, ct).ConfigureAwait(false) is TermOverviewRoute route)
+                {
+                    await WriteAsync(overview, new TermOverviewTarget(route), ct).ConfigureAwait(false);
+                }
+
+                foreach (var term in await index.GetTermsAsync(kind, ct).ConfigureAwait(false))
+                {
+                    await ExportTermAsync(kind, term.Slug, pageSize, ct).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                Fail(word, ex);
+            }
+        }
+    }
+
+    private async Task ExportTermAsync(TermKind kind, string slug, int pageSize, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var address = TermAddresses.Term(kind, slug);
+        try
+        {
+            if (
+                await index.ResolveAsync(address, ct).ConfigureAwait(false) is not TermRoute route
+                || route.Kind != kind
+                || route.Slug != slug
+                || await index.GetTermItemsAsync(kind, slug, 1, pageSize, ct).ConfigureAwait(false) is not { } first
+            )
+            {
+                return;
+            }
+
+            await WriteAsync(address, new TermTarget(route, 1), ct).ConfigureAwait(false);
+            var pageCount = Math.Max(1, (int)Math.Ceiling(first.Items.TotalCount / (double)pageSize));
+            for (var page = 2; page <= pageCount; page++)
+            {
+                var pageAddress = TermAddresses.Page(kind, slug, page);
+                if (await index.ResolveAsync(pageAddress, ct).ConfigureAwait(false) is not RouteNotFound)
+                {
+                    Skip(LogText.Clean(pageAddress), "a content item owns this address");
+                    continue;
+                }
+
+                await WriteAsync(pageAddress, new TermTarget(route, page), ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Fail(LogText.Clean(address), ex);
         }
     }
 
