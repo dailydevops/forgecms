@@ -130,6 +130,7 @@ Welcome to the blog.
 | `id` | GUID | A stable identifier. | `'id' must be a GUID.` |
 | `summary` | text | The text of the card in overviews. Not used when it is not text. | none |
 | `permalink` | text | Moves the page to another address, see [Permalinks](#permalinks). | Ignored with a warning (`InvalidPermalink`). |
+| `aliases` | text or list of text | Old addresses of the page that answer `301` to its current address, see [Aliases](#aliases). | The value or the item is ignored with a warning (`InvalidAlias`). |
 | `slot` | `PageLayout` or `PostLayout` | The layout slot of this page; overrides `defaultSlot`. | Another value: `PageLayout` is used and `UnknownSlot` is reported. |
 | `cascade` | mapping | Only in `_index.md`: values that apply to every page below, see [Cascade](#cascade). | |
 
@@ -189,6 +190,31 @@ A conflict never crashes the site and never serves a random winner.
 
 - **Duplicate route.** Several files of a `{slug}` collection with the same slug, or two collections that produce the same address: that address answers `404`, no file is served there, one warning (`DuplicateRoute`) names every file. Everything else keeps working. The files stay readable by path (the admin can edit them).
 - **Permalink collision.** A permalink that another page also claims, or that equals the address of another page, overview or page-local file: that address answers `404`, no claimant is served there, one warning (`PermalinkCollision`) names every file. The pages whose permalink collided are not moved; they stay at their derived addresses and those do not redirect. Drafts take part in the check, so publishing a draft later cannot silently change another page.
+
+## Aliases
+
+`aliases` in the front matter of a page lists old addresses. A request to an old address answers `301` to the current address of the page, so that links and bookmarks keep working:
+
+```yaml
+---
+title: About us
+aliases:
+  - /company
+  - /old/about/
+---
+```
+
+The key is read from the page's own front matter; a value inherited through `cascade` does not count. The target is always the page that declares the alias. An author cannot name a target, so there are no external redirects and no chains: when the page has a `permalink`, the alias goes straight to it. For a page from an `index.md` the target ends with a slash (`/docs/guide/`), as everywhere.
+
+- **Form.** The same rules as for a [permalink](#permalinks), unchanged: exactly one leading `/`, at most 2048 characters, at most one trailing slash, no empty, `.` or `..` segment, none of `\ ? #`, no control, format or white-space character, no percent-encoded sequence, and not at or below a reserved prefix (the fixed ones and `ForgeCmsOptions.ReservedPrefixes`). `/old` and `/old/` are the same alias; the form of the page does not change.
+- **Type.** A list of text, or a single text (one alias). Anything else, and every item that is not text, is ignored.
+- **Limits.** At most 32 aliases per page and 10,000 in the whole site (pages in the ordinal order of their path); the rest is ignored.
+- **Answer.** `301` only, the query string is kept (re-encoded), `Location` never names a host, and the answer is never stored in the page cache. Only `GET` and `HEAD` are redirected, like every other redirect.
+- **Order.** Real content (a page, an overview, a page-local file) comes first, then the derived addresses of pages moved by a permalink, then aliases, then paging. An alias that equals any existing address is dropped with a warning (`AliasCollision`, naming file and value); the existing address keeps working. When two pages claim the same alias, that address answers `404` and one warning (`AliasCollision`) names all files.
+- **Invalid values.** An invalid alias is ignored with a warning (`InvalidAlias`, naming file and value); the page stays reachable. Aliases beyond a limit are ignored with a warning (`InvalidAlias`).
+- **Drafts.** The alias of a draft behaves like the draft: for the public it answers the same `404` as an unknown address and reveals nothing; a request that may see drafts is redirected to the draft. Aliases of drafts take part in collision detection, so that publishing a draft later cannot silently change another page, and they are not exported.
+
+`IContentRouteIndex.GetAliasesAsync` lists the aliases that are served (alias, target, draft flag); the static export uses it, see [Static export](static-export.md). A page that is not served (for example after a duplicate route) has no aliases. The rules live in the route index of the store, not in the request pipeline.
 
 ## Broken files
 

@@ -8,7 +8,7 @@ File-based, Markdown-first content management system for ASP.NET Core, built fro
 ## What Milestone 1 ships
 
 - **Content as files.** Pages and posts are Markdown files with YAML front matter below a content root. A `forgecms.yaml` file defines the site and its collections. Changes to files are picked up while the application runs. See [Site configuration](docs/site-configuration.md) and [Content](docs/content.md).
-- **Page lookup and permalinks.** The address of a page follows its file path or is set with a `permalink`. Overviews are generated and paged. Conflicts never crash the site; they are skipped and reported. See [Content](docs/content.md).
+- **Page lookup and permalinks.** The address of a page follows its file path or is set with a `permalink`. Overviews are generated and paged. Conflicts never crash the site; they are skipped and reported. Old addresses listed in `aliases` answer `301` to the page; the static export writes a meta refresh page for each. See [Content](docs/content.md).
 - **Razor Component templates.** Every part of a page is a slot that a theme fills and that you can replace with your own component. Markdown directives (`:::note{kind="tip"}`) render through the same slots. A default theme with light and dark mode is included. See [Templates](docs/templates.md) and [Directives](docs/directives.md).
 - **Administration UI.** List, create, edit and delete content, check a draft before saving, and read the content diagnostics. The admin needs an authentication scheme and a policy from the host. See [Admin](docs/admin.md).
 - **Drafts and preview.** Drafts answer "not found" to everyone, except to requests your host allows to preview them.
