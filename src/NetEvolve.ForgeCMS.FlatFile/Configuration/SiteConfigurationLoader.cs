@@ -4,13 +4,15 @@ using System.Globalization;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
 /// <summary>Loads and validates <c>forgecms.yaml</c> from the content root and keeps the last valid configuration.</summary>
 public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
 {
-    private static readonly string[] SiteKeys = ["title", "baseUrl", "language"];
+    private static readonly string[] SiteKeys = ["title", "baseUrl", "language", "languages", "missingTranslation"];
+    private static readonly string[] LanguageKeys = ["code", "name"];
     private static readonly string[] CollectionKeys =
     [
         "name",
@@ -26,17 +28,26 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
 
     private readonly string _filePath;
     private readonly ILogger<SiteConfigurationLoader> _logger;
+    private readonly ReservedPrefixSet? _reserved;
     private volatile SiteConfiguration? _current;
 
     /// <summary>Initializes a new instance of the <see cref="SiteConfigurationLoader"/> class.</summary>
     /// <param name="contentRoot">The content root that contains <c>forgecms.yaml</c>.</param>
     /// <param name="logger">The logger.</param>
-    public SiteConfigurationLoader(string contentRoot, ILogger<SiteConfigurationLoader> logger)
+    /// <param name="reserved">
+    /// The reserved prefixes the core registers, against which the prefixes of the languages are checked; <see langword="null"/> means only the fixed ones.
+    /// </param>
+    public SiteConfigurationLoader(
+        string contentRoot,
+        ILogger<SiteConfigurationLoader> logger,
+        ReservedPrefixSet? reserved = null
+    )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(contentRoot);
         ArgumentNullException.ThrowIfNull(logger);
         _filePath = Path.Combine(contentRoot, "forgecms.yaml");
         _logger = logger;
+        _reserved = reserved;
     }
 
     /// <summary>Gets the last valid configuration.</summary>
@@ -160,6 +171,8 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
             }
         }
 
+        var languages = ParseLanguages(siteValues, language);
+        var missingTranslation = ParseMissingTranslation(siteValues, languages);
         var definitions = new List<CollectionDefinition>();
         var names = new HashSet<string>(StringComparer.Ordinal);
         var folders = new HashSet<string>(StringComparer.Ordinal);
@@ -176,10 +189,146 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
                 throw Fail(node, $"Duplicate collection folder '{definition.Folder}'.");
             }
 
+            var first = definition.Folder.Split('/', 2)[0];
+            if (languages.Any(l => string.Equals(l.Prefix, first, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw Fail(
+                    node,
+                    $"The folder '{definition.Folder}' of collection '{definition.Name}' starts with the language prefix '{first}'; a language folder would be ambiguous."
+                );
+            }
+
             definitions.Add(definition);
         }
 
-        return new SiteConfiguration(title, baseUrl, definitions, sections, language);
+        return new SiteConfiguration(title, baseUrl, definitions, sections, language, languages, missingTranslation);
+    }
+
+    private List<SiteLanguage> ParseLanguages(
+        Dictionary<string, KeyValuePair<YamlNode, YamlNode>> siteValues,
+        string defaultLanguage
+    )
+    {
+        var result = new List<SiteLanguage>();
+        if (!siteValues.TryGetValue("languages", out var entry))
+        {
+            return result;
+        }
+
+        if (entry.Value is not YamlSequenceNode list)
+        {
+            throw Fail(entry.Value, "'languages' must be a list of language tags or of '{ code, name }' entries.");
+        }
+
+        if (list.Children.Count == 0)
+        {
+            throw Fail(list, "'languages' must not be an empty list; leave it out for a site with one language.");
+        }
+
+        if (list.Children.Count > SiteConfiguration.MaxLanguages)
+        {
+            throw Fail(list, $"'languages' has more than {SiteConfiguration.MaxLanguages} entries.");
+        }
+
+        var prefixes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in list.Children)
+        {
+            var language = ParseLanguage(node);
+            if (!prefixes.Add(language.Prefix))
+            {
+                throw Fail(node, $"The language '{language.Tag}' is listed twice (tags are compared ignoring case).");
+            }
+
+            result.Add(language);
+        }
+
+        if (!result.Any(l => string.Equals(l.Tag, defaultLanguage, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw Fail(
+                list,
+                $"'languages' does not contain the default language '{defaultLanguage}'; set 'site.language' to one of the listed languages."
+            );
+        }
+
+        if (result.Count > 1)
+        {
+            foreach (var (language, node) in result.Zip(list.Children))
+            {
+                if (
+                    !string.Equals(language.Tag, defaultLanguage, StringComparison.OrdinalIgnoreCase)
+                    && (_reserved ?? ReservedPrefixSet.Default).IsReserved("/" + language.Prefix)
+                )
+                {
+                    throw Fail(
+                        node,
+                        $"The prefix '/{language.Prefix}' of the language '{language.Tag}' is a reserved path prefix of the host."
+                    );
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private SiteLanguage ParseLanguage(YamlNode node)
+    {
+        string? name = null;
+        var codeNode = node;
+        var nameNode = node;
+        string code;
+        switch (node)
+        {
+            case YamlScalarNode { Value: { } text }:
+                code = text;
+                break;
+            case YamlMappingNode map:
+                var values = Values(map, LanguageKeys);
+                (code, codeNode) = Required(map, values, "code");
+                if (values.TryGetValue("name", out var nameEntry))
+                {
+                    name = Scalar(nameEntry);
+                    nameNode = nameEntry.Value;
+                }
+
+                break;
+            default:
+                throw Fail(node, "A language must be a tag such as 'de' or a mapping with 'code' and 'name'.");
+        }
+
+        if (!SiteLanguage.IsValidTag(code))
+        {
+            throw Fail(codeNode, $"'{code}' is not a valid language tag (for example 'de' or 'en-US').");
+        }
+
+        try
+        {
+            return new SiteLanguage(code, name);
+        }
+        catch (ArgumentException ex)
+        {
+            throw Fail(nameNode, $"The name of the language '{code}' is not valid: {ex.Message}", ex);
+        }
+    }
+
+    private MissingTranslationMode ParseMissingTranslation(
+        Dictionary<string, KeyValuePair<YamlNode, YamlNode>> siteValues,
+        List<SiteLanguage> languages
+    )
+    {
+        if (!siteValues.TryGetValue("missingTranslation", out var entry))
+        {
+            return MissingTranslationMode.Fallback;
+        }
+
+        var mode = Scalar(entry).ToUpperInvariant() switch
+        {
+            "FALLBACK" => MissingTranslationMode.Fallback,
+            "NOTFOUND" => MissingTranslationMode.NotFound,
+            _ => throw Fail(entry.Value, "'missingTranslation' must be 'fallback' or 'notFound'."),
+        };
+        return languages.Count < 2
+            ? throw Fail(entry.Key, "'missingTranslation' has no effect without 'languages' with at least two entries.")
+            : mode;
     }
 
     private CollectionDefinition ParseCollection(YamlNode node)
