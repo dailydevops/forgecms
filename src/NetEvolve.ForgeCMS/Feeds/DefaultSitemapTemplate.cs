@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Components.Rendering;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>
-/// The core default of the <see cref="SitemapTemplate"/> slot: a <c>urlset</c> of the sitemap protocol. Every address and
+/// The core default of the <see cref="SitemapTemplate"/> slot: a <c>urlset</c> of the sitemap protocol; dates are written in UTC. Every address and
 /// date is added as a string, which the renderer encodes; the only markup string is the fixed XML declaration.
 /// </summary>
 internal sealed class DefaultSitemapTemplate : SitemapTemplate
@@ -27,7 +27,10 @@ internal sealed class DefaultSitemapTemplate : SitemapTemplate
             if (entry.LastModified is { } modified)
             {
                 builder.OpenElement(6, "lastmod");
-                builder.AddContent(7, modified.ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture));
+                builder.AddContent(
+                    7,
+                    modified.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)
+                );
                 builder.CloseElement();
             }
 

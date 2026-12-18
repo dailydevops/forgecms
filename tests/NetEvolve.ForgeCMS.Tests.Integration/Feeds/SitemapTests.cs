@@ -80,7 +80,7 @@ public class SitemapTests
         SeedPage[] pages =
         [
             new("posts/updated.md", "U", "x", Meta(("updated", "2026-04-01")), StandardSite.Day),
-            new("posts/time.md", "T", "x", Meta(("updated", "2026-05-02T10:30:00+02:00")), StandardSite.Day),
+            new("posts/time.md", "T", "x", Meta(("updated", "2026-05-02T08:30:00Z")), StandardSite.Day),
             new("posts/dated.md", "D", "x", null, StandardSite.Day.AddDays(2)),
             new("posts/invalid.md", "I", "x", Meta(("updated", "not a date")), StandardSite.Day.AddDays(3)),
             new("posts/typed.md", "Y", "x", Meta(("updated", new DateTimeOffset(2026, 6, 7, 0, 0, 0, TimeSpan.Zero)))),
@@ -92,11 +92,11 @@ public class SitemapTests
         var urls = FeedsHost.Urls(body).ToDictionary(FeedsHost.Loc, FeedsHost.LastMod);
 
         _ = await Assert.That(FeedsHost.ValidateSitemap(body)).IsEmpty();
-        _ = await Assert.That(urls[Abs("/posts/updated")]).IsEqualTo("2026-04-01T00:00:00+00:00");
-        _ = await Assert.That(urls[Abs("/posts/time")]).IsEqualTo("2026-05-02T10:30:00+02:00");
-        _ = await Assert.That(urls[Abs("/posts/dated")]).IsEqualTo("2026-03-03T00:00:00+00:00");
-        _ = await Assert.That(urls[Abs("/posts/invalid")]).IsEqualTo("2026-03-04T00:00:00+00:00");
-        _ = await Assert.That(urls[Abs("/posts/typed")]).IsEqualTo("2026-06-07T00:00:00+00:00");
+        _ = await Assert.That(urls[Abs("/posts/updated")]).IsEqualTo("2026-04-01T00:00:00Z");
+        _ = await Assert.That(urls[Abs("/posts/time")]).IsEqualTo("2026-05-02T08:30:00Z");
+        _ = await Assert.That(urls[Abs("/posts/dated")]).IsEqualTo("2026-03-03T00:00:00Z");
+        _ = await Assert.That(urls[Abs("/posts/invalid")]).IsEqualTo("2026-03-04T00:00:00Z");
+        _ = await Assert.That(urls[Abs("/posts/typed")]).IsEqualTo("2026-06-07T00:00:00Z");
         _ = await Assert.That(urls[Abs("/plain")]).IsNull();
     }
 

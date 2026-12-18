@@ -78,7 +78,10 @@ public class DocumentExportTests
 
         var result = await host.ExportAsync(cancellationToken: ct);
 
-        _ = await Assert.That(result.Exported.TakeLast(2).ToArray()).IsEquivalentTo(["/robots.txt", "/sitemap.xml"]);
+        // The core documents (feeds, sitemap) are written with the test documents; the test sitemap replaces the core one.
+        _ = await Assert
+            .That(result.Exported.TakeLast(4).ToArray())
+            .IsEquivalentTo(["/feed.xml", "/rss.xml", "/robots.txt", "/sitemap.xml"]);
         _ = await Assert
             .That(result.Exported.ToList().IndexOf("/gone"))
             .IsLessThan(result.Exported.ToList().IndexOf("/robots.txt"));
