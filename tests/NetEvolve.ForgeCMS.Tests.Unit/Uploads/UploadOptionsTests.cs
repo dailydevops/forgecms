@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS.Tests.Unit.Uploads;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using NetEvolve.ForgeCMS.Uploads;
 
@@ -66,5 +67,15 @@ public class UploadOptionsTests
         _ = await Assert
             .That(() => provider.GetRequiredService<IOptions<ForgeCmsOptions>>().Value)
             .Throws<OptionsValidationException>();
+    }
+
+    [Test]
+    public async Task AddForgeCms_RegistersUploadLimitsFromTheOptions()
+    {
+        var services = new ServiceCollection();
+        _ = services.AddLogging().AddForgeCms(o => o.Uploads.MaxBytes = 12345);
+        using var provider = services.BuildServiceProvider();
+
+        _ = await Assert.That(provider.GetRequiredService<IUploadLimits>().MaxBytes).IsEqualTo(12345L);
     }
 }
