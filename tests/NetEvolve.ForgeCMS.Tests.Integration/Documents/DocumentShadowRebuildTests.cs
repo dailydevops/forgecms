@@ -9,6 +9,7 @@ public class DocumentShadowRebuildTests
 {
     private static async Task<bool> EventuallyAsync(Func<bool> condition, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var until = DateTime.UtcNow + WatcherHarness.Timeout;
         while (DateTime.UtcNow < until)
         {
