@@ -294,11 +294,11 @@ public sealed class AuditRecorderTests : IDisposable
     }
 
     [Test]
-    public async Task WithoutHostStore_TheInMemoryStoreIsRegistered()
+    public async Task WithoutHostStore_TheFileStoreIsRegistered()
     {
         var resolved = Build();
 
-        _ = await Assert.That(resolved).IsTypeOf<InMemoryAuditStore>();
+        _ = await Assert.That(resolved).IsTypeOf<FileAuditStore>();
     }
 
     [Test]
