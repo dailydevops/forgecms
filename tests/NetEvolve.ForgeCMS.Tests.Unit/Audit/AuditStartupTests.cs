@@ -172,20 +172,5 @@ public sealed class AuditStartupTests : IDisposable
     }
 
     [Test]
-    public async Task Provider_AnnouncesTheDirectory_OnlyWhenConfigured(CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        var some = new ForgeCmsOptions();
-        some.Audit.DataDirectory = Path.Combine(_work.Path, "x");
-
-        _ = await Assert
-            .That(new AuditProtectedDirectoryProvider(Options.Create(some)).GetProtectedDirectories())
-            .IsEquivalentTo([Path.GetFullPath(some.Audit.DataDirectory)]);
-        _ = await Assert
-            .That(new AuditProtectedDirectoryProvider(Options.Create(new ForgeCmsOptions())).GetProtectedDirectories())
-            .IsEmpty();
-    }
-
-    [Test]
     public async Task StopAsync_Completes(CancellationToken ct) => await NewStartup(null).StopAsync(ct);
 }

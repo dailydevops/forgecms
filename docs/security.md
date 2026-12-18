@@ -100,9 +100,11 @@ The core writes one audit entry for every successful change of content or assets
 
 - **Recorded:** time (UTC), the stable subject identifier of the actor, the source (`Admin` or `FileSystem`), the action, the kind and path of the target, the target id and the new version.
 - **Not recorded:** IP address, user agent, name, e-mail address, content, and refused attempts or sign-ins. A change made directly on disk or through git has no subject and source `FileSystem`; so does every change of `forgecms.yaml`.
-- **The subject identifier is personal data.** It is a pseudonym (for example the `sub` claim), but whoever holds the identity provider's user list can link it to a person. Treat the log accordingly. How a durable store removes or anonymizes the entries of a subject is described with that store.
-- **No tamper protection.** The contract has no way to change or delete an entry, but whoever can write to the storage of a store can. There is no hash chain.
-- **The in-memory default is not a log.** It keeps the newest 10,000 entries and loses them on restart. Register a durable `IAuditStore` if you need a record.
+- **The subject identifier is personal data.** It is a pseudonym (for example the `sub` claim), but whoever holds the identity provider's user list can link it to a person. Treat the log accordingly; [Audit log](audit.md#limits-you-should-know) describes how to erase the entries of one subject.
+- **No tamper protection** beyond append only and file permissions: the contract has no way to change or delete an entry, but whoever can write to the audit directory can. There is no hash chain.
+- **The audit directory is mandatory and protected.** The host does not start without `Audit.DataDirectory`, nor when it lies inside the content root, the web root, the static on demand directory or a store directory, or is reached through a symbolic link. No route serves it, the export and static on demand refuse it, and on Unix directory and files are owner only. Keep it out of backups and shares that other people read.
+- **A failed write never fails a change.** The error log holds the non-sensitive fields and the diagnostic `AuditWriteFailed` shows it in the admin.
+- **Nothing is deleted** unless you set `Audit.RetentionMonths`; then only whole month files.
 
 ## Compression and caching
 

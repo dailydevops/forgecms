@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Audit;
-using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.Export;
 
 /// <summary>
@@ -41,9 +40,10 @@ internal sealed class AuditStartup(IOptions<ForgeCmsOptions> options, IAuditStor
             "The audit log",
             provider.GetRequiredService<IConfiguration>(),
             environment,
-            new WithoutAuditProvider(provider),
+            provider,
             nameof(AuditOptions.DataDirectory),
-            Guarded(environment)
+            Guarded(environment),
+            isAuditDirectory: true
         );
         if (store is FileAuditStore file)
         {
@@ -70,28 +70,5 @@ internal sealed class AuditStartup(IOptions<ForgeCmsOptions> options, IAuditStor
         }
 
         return guarded;
-    }
-
-    /// <summary>
-    /// The audit directory announces itself as protected, which must not refuse the audit directory itself: the guard
-    /// sees the other providers only. A host without any other store still passes (a provider without directories).
-    /// </summary>
-    private sealed class WithoutAuditProvider(IServiceProvider inner) : IServiceProvider
-    {
-        public object? GetService(Type serviceType) =>
-            serviceType == typeof(IEnumerable<IProtectedDirectoryProvider>)
-                ? (IEnumerable<IProtectedDirectoryProvider>)
-                    [
-                        .. inner
-                            .GetServices<IProtectedDirectoryProvider>()
-                            .Where(p => p is not AuditProtectedDirectoryProvider),
-                        new NoDirectories(),
-                    ]
-                : inner.GetService(serviceType);
-    }
-
-    private sealed class NoDirectories : IProtectedDirectoryProvider
-    {
-        public IReadOnlyCollection<string> GetProtectedDirectories() => [];
     }
 }
