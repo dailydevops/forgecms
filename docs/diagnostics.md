@@ -43,6 +43,7 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `BrokenExternalLink` | The optional [external link check](#the-external-link-check) found that an external link of published content answers `404` or `410`. | None. |
 | `UnreachableExternalLink` | The external link check could not reach a link in two consecutive runs (network error, time-out, TLS failure, `5xx`, too many redirects, a redirect loop or a redirect from `https` to `http`). | None. |
 | `BlockedExternalLink` | The external link check never requests the link: user information, an IP address as host, a port other than 80 and 443, a host that resolves to a non-public address, or a redirect to such a target. The message names a fixed reason. | None. |
+| `DocumentShadowed` | Published content (a page, a page-local file, an alias, an overview, or a tag or category page or overview) lies at the address of a [document](documents.md) and hides it. `SourcePath` is the file (or the address); the message names the address. It is reported by the same pass as the link codes, after every index rebuild, replaced as a whole, so it disappears when the content does. | The content is served; the document is not. |
 | `InvalidCompanion` | A `.meta.json` companion of an asset is too large, not valid JSON, or has no `contentType` string. | The companion is ignored; the type comes from the extension. |
 | `DisallowedMediaType` | A companion names a media type that is not on the allow-list. | The companion is ignored. |
 
@@ -102,6 +103,10 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `UnreachableExternalLink` | `status` | `link`, `status`, `line` |
 | `UnreachableExternalLink` | `plain` | `link`, `line` |
 | `BlockedExternalLink` |  | `link`, `reason`, `line` |
+| `DocumentShadowed` | `file` | `address`, `file` |
+| `DocumentShadowed` | `alias` | `address`, `target` |
+| `DocumentShadowed` | `overview` | `address`, `name` |
+| `DocumentShadowed` | `term` | `address` |
 | `InvalidCompanion` | `tooLarge` | `file`, `limit` |
 | `InvalidCompanion` | `unreadable` | `file`, `detail` |
 | `InvalidCompanion` | `noContentType` | `file` |

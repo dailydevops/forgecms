@@ -72,7 +72,7 @@ Everything below the content root is data an editor or an upload can control, so
 - **Paths.** Content and asset paths are validated: no absolute path, no `..`, no backslash, no symbolic link below the root. Request paths never reach the file system directly; they are only looked up in what was indexed.
 - **Assets.** Markdown, YAML, companion and dot files are never served, so your sources and `forgecms.yaml` stay private. Only types on the allow-list are served inline; everything else, including SVG, is delivered as a download with `X-Content-Type-Options: nosniff`. There is no content sniffing: a file named `x.png` is served as `image/png` whatever its bytes are. The upload size limit is `FlatFileOptions.MaxAssetBytes`.
 - **The content root is the trust boundary.** Whoever can write files there controls the site. Do not make the content root writable for people you do not trust, and do not place secrets in it. A symbolic link inside the content root is ignored; the root itself may be a link.
-- **Static export.** The output directory must not be, contain or lie inside the content root, the application directory or the host's content root path. Nothing is ever deleted. See [Static export](static-export.md).
+- **Static export.** The output directory must not be, contain or lie inside the content root, the application directory or the host's content root path. It must not be a symbolic link or junction or have one anywhere on its path; it is refused, not resolved. Nothing is ever deleted. See [Static export](static-export.md).
 
 ## Permissions in commands
 
@@ -94,7 +94,7 @@ The admin needs a role mapping (`MapRoles`) in addition to its policy: a signed-
 
 ## Compression and caching
 
-- Responses are compressed (Brotli or gzip) only for the page endpoint and for static asset endpoints. Admin pages and every other dynamic response are never compressed, to avoid BREACH-style attacks on pages that carry tokens.
+- Responses are compressed (Brotli or gzip) only for the page endpoint (documents included, see [Documents](documents.md)) and for static asset endpoints. Admin pages and every other dynamic response are never compressed, to avoid BREACH-style attacks on pages that carry tokens.
 - Also never compressed: responses with `Set-Cookie`, with an existing `Content-Encoding`, with `no-store`, with a status other than 200, requests with an `Authorization` header, and requests of authenticated users (the draft preview included).
 - Compressed responses carry `Vary: Accept-Encoding` and a weak `ETag`.
 - Pages and assets are revalidated on every request by default (`max-age=0, must-revalidate`). Raise `ClientCacheMaxAge` and `AssetCacheMaxAge` only when stale pages for that long are acceptable.
