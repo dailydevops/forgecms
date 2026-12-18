@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Assets;
 using System.Globalization;
 using Bunit;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Admin.Assets;
 using NetEvolve.ForgeCMS.Tests.Unit.Admin.Roles;
@@ -230,5 +231,70 @@ public class AssetsPageTests
         var cut = host.Roles.Context.Render<AssetsNav>();
 
         _ = await Assert.That(cut.Find("a").GetAttribute("href")).EndsWith("assets");
+    }
+
+    [Test]
+    public async Task List_StoreFailure_ShowsAMessageNotTheException()
+    {
+        using var host = new AssetHost(RoleHost.AuthorClaim);
+        var faulty = new FaultyAssetStore(host.Roles.Assets)
+        {
+            OnList = new InvalidOperationException("secret detail"),
+        };
+        _ = host.Roles.Context.Services.AddSingleton<IAssetStore>(faulty);
+
+        var cut = Render(host);
+
+        var alert = cut.Find("[role=alert]").TextContent;
+        _ = await Assert.That(alert).Contains("could not be loaded");
+        _ = await Assert.That(cut.Markup).DoesNotContain("secret detail");
+    }
+
+    [Test]
+    public async Task List_PreviousButton_GoesBackAPage()
+    {
+        using var host = new AssetHost(RoleHost.AuthorClaim);
+        for (var i = 0; i < AssetsPage.PageSize + 5; i++)
+        {
+            _ = await Seed(host, $"media/f{i:000}.png");
+        }
+
+        var cut = Render(host);
+        await cut.FindAll("nav button")[^1].ClickAsync();
+        _ = await Assert.That(cut.FindAll("tbody tr").Count).IsEqualTo(5);
+
+        await cut.FindAll("nav button")[0].ClickAsync();
+
+        _ = await Assert.That(cut.FindAll("tbody tr").Count).IsEqualTo(AssetsPage.PageSize);
+    }
+
+    [Test]
+    public async Task Upload_MoreThanOneFile_IsRefusedAndStoresNothing()
+    {
+        using var host = new AssetHost(RoleHost.AuthorClaim);
+        var cut = Render(host);
+
+        await cut.InvokeAsync(() =>
+            cut.FindComponent<InputFile>()
+                .UploadFiles(
+                    InputFileContent.CreateFromBinary(AssetHost.Png, "a.png"),
+                    InputFileContent.CreateFromBinary(AssetHost.Png, "b.png")
+                )
+        );
+
+        _ = await Assert.That(cut.Find("[role=alert]").TextContent).Contains("exactly one file");
+        _ = await Assert.That(await host.StoredPathsAsync()).IsEmpty();
+    }
+
+    [Test]
+    public async Task List_CancelledStore_IsNotShownAsAnAlert()
+    {
+        using var host = new AssetHost(RoleHost.AuthorClaim);
+        var faulty = new FaultyAssetStore(host.Roles.Assets) { OnList = new OperationCanceledException() };
+        _ = host.Roles.Context.Services.AddSingleton<IAssetStore>(faulty);
+
+        var cut = Render(host);
+
+        _ = await Assert.That(cut.FindAll("[role=alert]")).IsEmpty();
     }
 }
