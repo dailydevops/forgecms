@@ -90,9 +90,19 @@ Every writing command (`SaveContent`, `DeleteContent`, `SaveAsset`, `DeleteAsset
 
 The admin package registers one authorizer and one actor service. The actor exists only for a user who passes the admin policy, holds a mapped role and carries a `sub` (or name identifier) claim. The authorizer maps the roles to rights (Author, Editor, Admin, see [Admin: Roles](admin.md#roles)) and reads the authentication state on every question, so a change of the state applies to the next command. Every mapped role reads all content and previews all drafts; the admin pages additionally hide what a role cannot do (an Author gets foreign items read-only); that is convenience, the commands decide.
 
-The admin needs a role mapping (`MapRoles`) in addition to its policy: a signed-in user without a mapped role gets `403` below the prefix, and a missing mapping stops the start. In a Blazor Server circuit the authentication state is the one captured at the start of the circuit; a role removed at the identity provider applies when the host's authentication state provider reports a change or the user signs in again. Plan session lifetimes accordingly.
+The admin needs a role mapping (`MapRoles`) in addition to its policy: a signed-in user without a mapped role gets `403` below the prefix, and a missing mapping stops the start. In a Blazor Server circuit the authentication state is the one captured at the start of the circuit; a role removed at the identity provider applies when the host's authentication state provider reports a change or the user signs in again. A host that registers an `IAdminSignInValidator` makes the admin recheck every open circuit (default every 5 minutes, 1 minute to 1 hour, option `SessionRevalidationInterval`); `null`, an error, no answer within 30 seconds, another subject, a failed policy or a missing role then revoke the session (fail closed): commands are refused and a notice asks the user to sign in again. Worst case until a removal takes effect: the interval plus 30 seconds. Pages already open stay readable until reload. Without a validator nothing is rechecked. The public draft preview and the sign-out endpoint are plain HTTP requests that only the host's cookie validation covers. See [Admin: Open sessions](admin.md#open-sessions).
 
 **Files changed directly on disk or through git bypass all of these checks.** The content root is the trust boundary (see above): the checks protect the commands, not the files.
+
+## Audit log
+
+The core writes one audit entry for every successful change of content or assets and for every change of `forgecms.yaml` that the file watcher reports (see [Host API](host-api.md#audit-log-iauditstore)).
+
+- **Recorded:** time (UTC), the stable subject identifier of the actor, the source (`Admin` or `FileSystem`), the action, the kind and path of the target, the target id and the new version.
+- **Not recorded:** IP address, user agent, name, e-mail address, content, and refused attempts or sign-ins. A change made directly on disk or through git has no subject and source `FileSystem`; so does every change of `forgecms.yaml`.
+- **The subject identifier is personal data.** It is a pseudonym (for example the `sub` claim), but whoever holds the identity provider's user list can link it to a person. Treat the log accordingly. How a durable store removes or anonymizes the entries of a subject is described with that store.
+- **No tamper protection.** The contract has no way to change or delete an entry, but whoever can write to the storage of a store can. There is no hash chain.
+- **The in-memory default is not a log.** It keeps the newest 10,000 entries and loses them on restart. Register a durable `IAuditStore` if you need a record.
 
 ## Compression and caching
 

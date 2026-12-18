@@ -13,6 +13,8 @@ The administration UI of ForgeCMS, an interactive Blazor Server application moun
 
 The admin brings no sign-in. The host registers an authentication scheme and a policy; **without a policy the start fails** and a policy that only requires an authenticated user is rejected. Every address below the prefix needs the policy first.
 
+An open admin circuit keeps the sign-in it started with. By default the admin does not recheck it: a role removed at the identity provider applies after a reload or a new sign-in. Register an `IAdminSignInValidator` (scoped) to have the admin ask the host every `SessionRevalidationInterval` (default 5 minutes, 1 minute to 1 hour); `null`, an error, a 30 second timeout, another subject, a failed policy or a missing role revoke the session, refuse every command and show a notice to sign in again. Pages already open stay readable until reload, the worst case is the interval plus 30 seconds, and the public draft preview and sign-out are plain HTTP requests covered only by the host's cookie validation. See the [documentation](../../docs/admin.md#open-sessions).
+
 ## Minimal usage
 
 ```csharp

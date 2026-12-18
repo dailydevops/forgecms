@@ -66,7 +66,30 @@ Admin includes Editor and Editor includes Author. The rights (`CmsRight`) behind
 
 The enforcement lives in the command handlers of the core, which ask the admin's authorizer; the admin only hides what the role cannot do (the publish switch and permalink field, delete buttons, the diagnostics page and its link) and shows a note when a command is refused. Every mapped role reads all content: the collection list shows every item to every role. For an Author, an item opens read-only (no save, publish or delete action) unless it is an own draft without a reserved key; that covers items of others, items without owner, own published items and own drafts with a reserved key. Handlers that are reached anyway do nothing in a read-only form, and the commands refuse every write the role may not do. Every mapped role previews all drafts on the public site, including files beside them and redirects of them.
 
-The roles are read from the authentication state on every action and never kept beyond it. In a Blazor Server circuit that state is the sign-in captured when the circuit started; ASP.NET Core does not renew it by itself. A role removed at the identity provider therefore applies when the host's `AuthenticationStateProvider` reports the change (for example a revalidating provider, which raises `AuthenticationStateChanged`) or when the user signs in again. A host that needs a shorter delay registers such a provider.
+The roles are read from the authentication state on every action and never kept beyond it. In a Blazor Server circuit that state is the sign-in captured when the circuit started; ASP.NET Core does not renew it by itself. By default the admin does not recheck it: a role removed at the identity provider applies only when the user loads the admin again or signs in again. To shorten that, register an `IAdminSignInValidator` (see [Open sessions](#open-sessions)).
+
+### Open sessions
+
+The host registers an `IAdminSignInValidator` (scoped or singleton) to make the admin recheck the sign-in of every open circuit:
+
+```csharp
+builder.Services.AddScoped<IAdminSignInValidator, MyCookieRevalidator>();
+
+builder.Services.AddForgeCmsAdmin(o =>
+{
+    // ...
+    o.SessionRevalidationInterval = TimeSpan.FromMinutes(5); // default; 1 minute to 1 hour
+});
+```
+
+`ValueTask<ClaimsPrincipal?> RevalidateAsync(ClaimsPrincipal current, CancellationToken cancellationToken)` returns `null` when the sign-in ended, otherwise the user to use from now on (refreshed claims). The admin never trusts the result blindly: it runs the admin policy and the role mapping on the returned user again (the same rule that guards the entry) and requires the same subject (`sub`, else the name identifier claim). A new role applies to the next command, a lowered one too.
+
+- **Timer.** One per circuit, started when the circuit opens and stopped when it closes. State changes and reconnects do not reset it. It uses the registered `TimeProvider` (the system clock unless the host registered another).
+- **Fail closed.** `null`, an exception, no answer within 30 seconds (fixed), another subject, a failed policy or a missing role end the session. A provider that cannot take a new state (it does not implement `IHostEnvironmentAuthenticationStateProvider`, as the standard `ServerAuthenticationStateProvider` and the revalidating providers derived from it do) cannot apply a refreshed sign-in either, so the session ends at the first check. Logs carry the exception type only, never claims or messages.
+- **End of the session.** The circuit is marked as revoked: from then on the actor service answers no actor and the authorizer grants no right, so every command and every admin handler is refused, and the authentication state is set to anonymous where the provider allows it. A notice (English and German) asks the user to copy unsaved text and sign in again, with a plain link that loads the page again. There is no automatic redirect and no deliberate exception, so text in an open editor stays in the page. The host's `AuthenticationStateProvider` is never registered or replaced by the admin.
+- **Residual.** Pages that are already open stay readable until the user reloads; only writes and further commands are refused. The worst case between a removal at the identity provider and the effect is the interval plus the 30 second timeout.
+- **Without a validator** no timer runs and nothing changes. The public draft preview and the sign-out endpoint are plain HTTP requests, not circuit actions: only the host's own cookie validation covers them.
+- **Not proven by the tests:** the end of a real circuit and a reconnect need a browser. The tests drive the circuit handler directly with a controllable clock.
 
 The stored owner is the stable subject identifier (`sub`, else the name identifier claim). A sign-in without one cannot write. Files changed directly on disk or through git bypass all checks.
 
