@@ -17,7 +17,16 @@ using NetEvolve.ForgeCMS.Routing;
 /// For a redirect: the address it leads to. The item is then the page served there, looked up only when a preview
 /// authorizer exists, so that a draft redirect costs an unauthorized request no more than an unknown address.
 /// </param>
-internal sealed record Draft(RouteDecision Inner, ContentPath? Item, string? ViaAddress = null) : RouteDecision
+/// <param name="Otherwise">
+/// What a request without the permission gets instead of the not-found page: the document at an address where a draft
+/// hides nothing from the public; <see langword="null"/> everywhere else.
+/// </param>
+internal sealed record Draft(
+    RouteDecision Inner,
+    ContentPath? Item,
+    string? ViaAddress = null,
+    RouteDecision? Otherwise = null
+) : RouteDecision
 {
     /// <summary>A page-local file belongs to the <c>index.md</c> beside it; <see langword="null"/> when it has no folder.</summary>
     internal static ContentPath? PageBeside(AssetPath file)

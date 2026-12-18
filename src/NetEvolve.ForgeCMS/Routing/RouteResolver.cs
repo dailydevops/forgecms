@@ -44,17 +44,25 @@ internal sealed partial class RouteResolver(
 
         // Real content wins. Only for the exact registered address, and only when nothing published lives there (a draft
         // does not count for the public), the document is served.
+        Serve? fallback = null;
         if (!trailing && documents.Find(path) is { } document)
         {
             if (DocumentRegistry.IsFree(resolution))
             {
-                return new Serve(new DocumentTarget(document));
+                // A draft may hide the document from a visitor who may preview exactly that draft; everybody else gets the document.
+                fallback = new Serve(new DocumentTarget(document));
+                if (resolution is RouteNotFound)
+                {
+                    return fallback;
+                }
             }
-
-            var file = LogText.Clean(Describe(resolution));
-            if (documents.FirstShadow(path, file))
+            else
             {
-                LogShadowed(logger, LogText.Clean(path), file);
+                var file = LogText.Clean(Describe(resolution));
+                if (documents.FirstShadow(path, file))
+                {
+                    LogShadowed(logger, LogText.Clean(path), file);
+                }
             }
         }
 
@@ -79,6 +87,15 @@ internal sealed partial class RouteResolver(
         };
 
         // A redirect already names the final address; a served page found only after cutting slashes moves to that address.
+        if (fallback is not null)
+        {
+            return decision switch
+            {
+                Draft draft => draft with { Otherwise = fallback },
+                _ => fallback,
+            };
+        }
+
         var moved = trailing ? new Moved(AddressEncoder.Path(address) + AddressEncoder.Query(query)) : null;
         return decision switch
         {

@@ -94,6 +94,10 @@ internal sealed partial class ForgeCmsEndpoint(
                     {
                         await PreviewAsync(context, draft.Inner, path, isHead, ct).ConfigureAwait(false);
                     }
+                    else if (draft.Otherwise is Serve otherwise)
+                    {
+                        await ServeAsync(context, otherwise.Target, path, isHead, ct).ConfigureAwait(false);
+                    }
                     else
                     {
                         await NotFoundAsync(response, path, isHead, ct).ConfigureAwait(false);
