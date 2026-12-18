@@ -14,6 +14,7 @@
         @* The one blocking script: it sets the color mode before the first paint, so a visitor never sees the wrong mode flash. *@
         <script src="@Asset("theme.js")"></script>
     }
+    <HeadContributions Model="Model.Head" />
 </head>
 <body class="forge-body">
     @if (Model.IsPreview)

@@ -10,6 +10,11 @@
         <a href="@Nav.BaseUri">@L["NavDashboard"]</a>
         <NetEvolve.ForgeCMS.Admin.Content.ContentNav />
         <NetEvolve.ForgeCMS.Admin.Diagnostics.DiagnosticsNav />
+        @* Plugin entries: the title is plain text, encoded by Razor; the path was checked at registration. *@
+        @foreach (var item in PluginNavigation)
+        {
+            <a href="@($"{Nav.BaseUri}{item.Path.TrimStart('/')}")">@item.Title</a>
+        }
     </nav>
     <AuthorizeView>
         <Authorized>
@@ -26,6 +31,15 @@
 
 @code {
     private readonly NetEvolve.ForgeCMS.Admin.Content.ModalState _modal = new();
+
+    [Inject] private IEnumerable<NetEvolve.ForgeCMS.Abstractions.Plugins.ForgePluginRegistration> Plugins { get; set; } = default!;
+
+    private IEnumerable<NetEvolve.ForgeCMS.Abstractions.Plugins.ForgeAdminNavigationItem> PluginNavigation =>
+        Plugins
+            .OrderBy(p => p.Name, StringComparer.Ordinal)
+            .SelectMany(p => p.AdminNavigation)
+            .OrderBy(i => i.Order)
+            .ThenBy(i => i.Title, StringComparer.Ordinal);
 
     protected override void OnInitialized() => _modal.Changed += Refresh;
 

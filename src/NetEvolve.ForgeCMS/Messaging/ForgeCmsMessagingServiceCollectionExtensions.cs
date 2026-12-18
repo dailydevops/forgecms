@@ -6,5 +6,7 @@ using NetEvolve.Pulse;
 internal static class ForgeCmsMessagingServiceCollectionExtensions
 {
     internal static IServiceCollection AddForgeMessaging(this IServiceCollection services) =>
-        services.AddPulse().AddNetEvolveForgeCMSPulseHandlers();
+        services
+            .AddPulse(static c => c.UseDefaultEventDispatcher<ForgeEventDispatcher>())
+            .AddNetEvolveForgeCMSPulseHandlers();
 }
