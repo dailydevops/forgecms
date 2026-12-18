@@ -39,6 +39,13 @@ internal static class LocalizedSite
                 "Deutsch stellen",
                 StandardSite.Meta(("permalink", "/stellen"))
             ),
+            new SeedPage(
+                "pages/projects.md",
+                "Projects",
+                "English projects",
+                StandardSite.Meta(("permalink", "/work"))
+            ),
+            new SeedPage("pages/projects.de.md", "Projekte", "Deutsch projekte"),
             new SeedPage("pages/secret.md", "Secret", "hidden", StandardSite.Meta(("draft", true))),
             new SeedPage("de/pages/impressum.md", "Impressum", "Deutsch impressum"),
             new SeedPage("pages/docs/guide/index.md", "Guide", "![pic](pic.png)"),

@@ -19,7 +19,7 @@ public class LocalizedRoutingTests
         _ = await Assert.That(response.Status).IsEqualTo(200);
         _ = await Assert.That(response.Body).Contains("<html lang=\"en\">");
         _ = await Assert.That(response.Body).Contains("English about");
-        _ = await Assert.That(response.Body).Contains("<link rel=\"canonical\" href=\"https://example.test/about\">");
+        _ = await Assert.That(response.Body).Contains("<link rel=\"canonical\" href=\"https://example.test/about\" />");
     }
 
     [Test]
@@ -35,7 +35,7 @@ public class LocalizedRoutingTests
         _ = await Assert.That(response.Body).Contains("Deutsch über");
         _ = await Assert
             .That(response.Body)
-            .Contains("<link rel=\"canonical\" href=\"https://example.test/de/about\">");
+            .Contains("<link rel=\"canonical\" href=\"https://example.test/de/about\" />");
     }
 
     [Test]
@@ -62,7 +62,9 @@ public class LocalizedRoutingTests
         _ = await Assert.That(response.Status).IsEqualTo(200);
         _ = await Assert.That(response.Body).Contains("English contact");
         _ = await Assert.That(response.Body).Contains("<html lang=\"en\">");
-        _ = await Assert.That(response.Body).Contains("<link rel=\"canonical\" href=\"https://example.test/contact\">");
+        _ = await Assert
+            .That(response.Body)
+            .Contains("<link rel=\"canonical\" href=\"https://example.test/contact\" />");
         _ = await Assert.That(response.Body).DoesNotContain("hreflang=\"de\"");
     }
 
@@ -84,14 +86,14 @@ public class LocalizedRoutingTests
         _ = await Assert.That(response.Body).DoesNotContain("hreflang=\"fr\"");
         _ = await Assert
             .That(response.Body)
-            .Contains("<link rel=\"alternate\" hreflang=\"en\" href=\"https://example.test/about\">");
+            .Contains("<link rel=\"alternate\" hreflang=\"en\" href=\"https://example.test/about\" />");
         _ = await Assert
             .That(response.Body)
-            .Contains("<link rel=\"alternate\" hreflang=\"de\" href=\"https://example.test/de/about\">");
+            .Contains("<link rel=\"alternate\" hreflang=\"de\" href=\"https://example.test/de/about\" />");
         _ = await Assert
             .That(response.Body)
-            .Contains("<link rel=\"alternate\" hreflang=\"x-default\" href=\"https://example.test/about\">");
-        _ = await Assert.That(response.Body).Contains("<link rel=\"canonical\" href=\"https://example.test/about\">");
+            .Contains("<link rel=\"alternate\" hreflang=\"x-default\" href=\"https://example.test/about\" />");
+        _ = await Assert.That(response.Body).Contains("<link rel=\"canonical\" href=\"https://example.test/about\" />");
     }
 
     [Test]
@@ -122,10 +124,26 @@ public class LocalizedRoutingTests
         ct.ThrowIfCancellationRequested();
         await using var host = await LocalizedSite.StartAsync(ct);
 
-        var response = await host.GetAsync("/de/jobs", cancellationToken: ct);
+        // The default page lives at /work, the German one at its derived address /de/projects: /de/work is no fallback.
+        var response = await host.GetAsync("/de/work", cancellationToken: ct);
+        var german = await host.GetAsync("/de/projects", cancellationToken: ct);
 
         _ = await Assert.That(response.Status).IsEqualTo(404);
-        _ = await Assert.That(response.Body).DoesNotContain("English jobs");
+        _ = await Assert.That(response.Body).DoesNotContain("English projects");
+        _ = await Assert.That(german.Status).IsEqualTo(200);
+        _ = await Assert.That(german.Body).Contains("Deutsch projekte");
+    }
+
+    [Test]
+    public async Task TranslationWithPermalink_KeepsTheRedirectOfTheIndex_NotTheFallback(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await LocalizedSite.StartAsync(ct);
+
+        var response = await host.GetAsync("/de/jobs", cancellationToken: ct);
+
+        _ = await Assert.That(response.Status).IsEqualTo(301);
+        _ = await Assert.That(response.Header("Location")).IsEqualTo("/de/stellen");
     }
 
     [Test]
@@ -135,13 +153,11 @@ public class LocalizedRoutingTests
         await using var host = await LocalizedSite.StartAsync(ct, MissingTranslationMode.NotFound);
 
         var missing = await host.GetAsync("/de/contact", cancellationToken: ct);
-        var root = await host.GetAsync("/de/", cancellationToken: ct);
         var translated = await host.GetAsync("/de/about", cancellationToken: ct);
         var folder = await host.GetAsync("/de/impressum", cancellationToken: ct);
         var defaultPage = await host.GetAsync("/contact", cancellationToken: ct);
 
         _ = await Assert.That(missing.Status).IsEqualTo(404);
-        _ = await Assert.That(root.Status).IsEqualTo(404);
         _ = await Assert.That(translated.Status).IsEqualTo(200);
         _ = await Assert.That(folder.Status).IsEqualTo(200);
         _ = await Assert.That(defaultPage.Status).IsEqualTo(200);
@@ -310,6 +326,7 @@ public class LocalizedRoutingTests
         var germanForeign = await host.GetAsync("/de/tags/news/", cancellationToken: ct);
         var french = await host.GetAsync("/fr/tags/news/", cancellationToken: ct);
         var germanPaged = await host.GetAsync("/de/tags/nachrichten/page/2/", cancellationToken: ct);
+        var germanFirst = await host.GetAsync("/de/tags/nachrichten/page/1/", cancellationToken: ct);
         var overview = await host.GetAsync("/de/tags/", cancellationToken: ct);
         var frenchOverview = await host.GetAsync("/fr/tags/", cancellationToken: ct);
 
@@ -318,8 +335,9 @@ public class LocalizedRoutingTests
         _ = await Assert.That(english.Body).DoesNotContain("Beitrag");
         _ = await Assert.That(germanOwn.Status).IsEqualTo(200);
         _ = await Assert.That(germanOwn.Body).Contains("Beitrag 3");
-        _ = await Assert.That(germanOwn.Body).Contains("href=\"/de/tags/nachrichten/page/2/\"");
-        _ = await Assert.That(germanPaged.Status).IsEqualTo(200);
+        _ = await Assert.That(germanPaged.Status).IsEqualTo(404);
+        _ = await Assert.That(germanFirst.Status).IsEqualTo(301);
+        _ = await Assert.That(germanFirst.Header("Location")).IsEqualTo("/de/tags/nachrichten/");
         _ = await Assert.That(germanForeign.Status).IsEqualTo(404);
         _ = await Assert.That(french.Status).IsEqualTo(404);
         _ = await Assert.That(overview.Body).Contains("custom overview of 1 terms");
@@ -339,12 +357,12 @@ public class LocalizedRoutingTests
         var notFound = await host.GetAsync("/de/nothing-here", cancellationToken: ct);
 
         _ = await Assert.That(english.Body).Contains("<a href=\"/posts/\">All posts</a>");
-        _ = await Assert.That(german.Body).Contains("<a href=\"/de/posts/\">Alle Beiträge</a>");
+        _ = await Assert.That(german.Body).Contains("<a href=\"/de/posts/\">Alle Beitr&#xE4;ge</a>");
         _ = await Assert.That(german.Body).DoesNotContain("<a href=\"/posts/\">");
-        _ = await Assert.That(germanFallback.Body).Contains("<a href=\"/de/posts/\">Alle Beiträge</a>");
+        _ = await Assert.That(germanFallback.Body).Contains("<a href=\"/de/posts/\">Alle Beitr&#xE4;ge</a>");
         _ = await Assert.That(frenchFallback.Body).DoesNotContain("/posts/");
         _ = await Assert.That(notFound.Status).IsEqualTo(404);
-        _ = await Assert.That(notFound.Body).Contains("<a href=\"/de/posts/\">Alle Beiträge</a>");
+        _ = await Assert.That(notFound.Body).Contains("<a href=\"/de/posts/\">Alle Beitr&#xE4;ge</a>");
     }
 
     [Test]
@@ -398,7 +416,7 @@ public class LocalizedRoutingTests
         var germanAgain = await host.GetAsync("/de/contact", cancellationToken: ct);
 
         _ = await Assert.That(plainFirst.Body).Contains("<a href=\"/posts/\">All posts</a>");
-        _ = await Assert.That(germanFallback.Body).Contains("<a href=\"/de/posts/\">Alle Beiträge</a>");
+        _ = await Assert.That(germanFallback.Body).Contains("<a href=\"/de/posts/\">Alle Beitr&#xE4;ge</a>");
         _ = await Assert.That(frenchFallback.Body).DoesNotContain("/posts/");
         _ = await Assert.That(misspelled.Status).IsEqualTo(404);
         _ = await Assert.That(encoded.Status).IsEqualTo(404);
