@@ -24,6 +24,10 @@ public sealed record ContentQuery
     /// <param name="Folder">
     /// The folder whose section overview is listed, or <see langword="null"/> for the whole collection.
     /// </param>
+    /// <param name="OwnerId">
+    /// Restricts the result to items of this owner (ordinal comparison), or <see langword="null"/> for no restriction.
+    /// Items without owner never match a non-<see langword="null"/> value.
+    /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="Page"/> or <paramref name="PageSize"/> is less than 1.</exception>
     public ContentQuery(
         string Collection,
@@ -31,7 +35,8 @@ public sealed record ContentQuery
         bool IncludeDrafts = false,
         ContentSort? Sort = null,
         int Page = 1,
-        ContentPath? Folder = null
+        ContentPath? Folder = null,
+        string? OwnerId = null
     )
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(Page, 1);
@@ -43,6 +48,7 @@ public sealed record ContentQuery
         this.Page = Page;
         this.PageSize = PageSize;
         this.Folder = Folder;
+        this.OwnerId = OwnerId;
     }
 
     /// <summary>Gets the collection to query.</summary>
@@ -64,4 +70,7 @@ public sealed record ContentQuery
     /// Gets the folder whose section overview is listed, or <see langword="null"/> for the whole collection.
     /// </summary>
     public ContentPath? Folder { get; }
+
+    /// <summary>Gets the owner the result is restricted to, or <see langword="null"/> for no restriction.</summary>
+    public string? OwnerId { get; }
 }

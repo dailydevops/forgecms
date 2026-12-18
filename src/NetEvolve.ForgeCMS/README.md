@@ -44,6 +44,8 @@ var result = await app.ExportForgeCmsAsync("/var/www/site-export", overwrite: fa
 Console.WriteLine($"{result.Exported.Count} exported, {result.Skipped.Count} skipped, {result.Failed.Count} failed");
 ```
 
+The writing commands (`SaveContent`, `DeleteContent`, `SaveAsset`, `DeleteAsset`) check permissions in their handlers and are refused without a registered `ICmsAuthorizer` and `ICurrentActorService`; the admin package registers a built-in pair, a host that sends commands itself registers its own (see Host API).
+
 These examples were compiled against the current code.
 
 ## Documentation

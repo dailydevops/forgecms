@@ -2,9 +2,11 @@ namespace NetEvolve.ForgeCMS.Tests.Unit.Messaging;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
+using NetEvolve.ForgeCMS.Tests.Contracts.Authorization;
 using NetEvolve.ForgeCMS.Tests.Contracts.Content;
 using NetEvolve.Pulse;
 using NetEvolve.Pulse.Extensibility;
@@ -22,6 +24,9 @@ public class MessagingHandlerTests
         var services = new ServiceCollection();
         _ = services
             .AddLogging()
+            // Test setup: these tests are about the store and event behavior, not about permissions.
+            .AddSingleton<ICmsAuthorizer>(FixedRightsAuthorizer.AllowAll)
+            .AddSingleton<ICurrentActorService>(new FixedActorService())
             .AddSingleton<IContentStore>(_content)
             .AddSingleton<IAssetStore>(_assets)
             .AddSingleton<IEventHandler<ContentChanged>>(_contentEvents)

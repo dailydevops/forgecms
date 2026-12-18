@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Preview;
 using NetEvolve.ForgeCMS.Admin.Assets;
 using NetEvolve.ForgeCMS.Admin.Audit;
@@ -37,6 +38,9 @@ public static class ForgeCmsAdminServiceCollectionExtensions
             ServiceDescriptor.Singleton<IValidateOptions<ForgeCmsAdminOptions>, ForgeCmsAdminOptionsValidator>()
         );
         services.TryAddSingleton<IPreviewAuthorizer, AdminPreviewAuthorizer>();
+        // Until the role mapping replaces them: a user who passes the admin policy may do everything. A host registers its own first.
+        services.TryAddSingleton<ICmsAuthorizer, AdminAuthorizer>();
+        services.TryAddScoped<ICurrentActorService, AdminActorService>();
         _ = services.AddForgeAdminRoles().AddForgeAdminAssets().AddForgeAdminWorkflow().AddForgeAdminAudit();
         return services;
     }

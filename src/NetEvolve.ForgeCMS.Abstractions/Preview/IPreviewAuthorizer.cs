@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Abstractions.Preview;
 
 using Microsoft.AspNetCore.Http;
+using NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>
 /// Decides whether the current request may see unpublished content (drafts). The core asks this contract and
@@ -32,4 +33,17 @@ public interface IPreviewAuthorizer
     /// <param name="ct">The cancellation token.</param>
     /// <returns><see langword="true"/> only when the request is explicitly permitted; otherwise <see langword="false"/>.</returns>
     ValueTask<bool> MayPreviewAsync(HttpContext context, CancellationToken ct);
+
+    /// <summary>Answers whether the request may preview one unpublished item, for example only the drafts of its owner.</summary>
+    /// <param name="context">The current request. A <see langword="null"/> context answers <see langword="false"/>.</param>
+    /// <param name="item">The draft the request asks for, including <see cref="ContentItem.OwnerId"/>. A <see langword="null"/> item answers <see langword="false"/>.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns><see langword="true"/> only when the request is explicitly permitted to see this item; otherwise <see langword="false"/>.</returns>
+    /// <remarks>
+    /// The same fail-closed rules as for <see cref="MayPreviewAsync(HttpContext, CancellationToken)"/> apply. The core
+    /// calls this member for a draft page. The default implementation answers like the member without item, so an
+    /// implementation written before this member existed keeps its answer; override it to restrict by item.
+    /// </remarks>
+    ValueTask<bool> MayPreviewAsync(HttpContext context, ContentItem item, CancellationToken ct) =>
+        item is null ? ValueTask.FromResult(false) : MayPreviewAsync(context, ct);
 }

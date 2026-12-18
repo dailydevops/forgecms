@@ -592,6 +592,76 @@ public abstract class ContentStoreContractTests
             .Throws<ContentNotFoundException>();
     }
 
+    [Test]
+    public async Task Save_OwnerId_RoundTripsThroughGetAndQuery()
+    {
+        var store = CreateStore();
+        var saved = await store.SaveAsync(Item(Docs, "a.md", "A") with { OwnerId = "user-1" }, null, default);
+
+        var loaded = await store.GetAsync(saved.Path, default);
+        var queried = (await store.QueryAsync(new ContentQuery(Docs, 10), default)).Items.Single();
+
+        _ = await Assert.That(saved.OwnerId).IsEqualTo("user-1");
+        _ = await Assert.That(loaded!.OwnerId).IsEqualTo("user-1");
+        _ = await Assert.That(queried.OwnerId).IsEqualTo("user-1");
+    }
+
+    [Test]
+    public async Task Save_UpdateKeepsOwnerIdOfTheSavedItem()
+    {
+        var store = CreateStore();
+        var first = await store.SaveAsync(Item(Docs, "a.md", "A") with { OwnerId = "user-1" }, null, default);
+
+        var second = await store.SaveAsync(first with { Title = "B" }, first.Version, default);
+
+        _ = await Assert.That((await store.GetAsync(second.Path, default))!.OwnerId).IsEqualTo("user-1");
+    }
+
+    [Test]
+    public async Task Get_ItemWithoutOwner_HasNoOwnerId()
+    {
+        var store = CreateStore();
+        var saved = await store.SaveAsync(Item(Docs, "a.md", "A"), null, default);
+
+        _ = await Assert.That((await store.GetAsync(saved.Path, default))!.OwnerId).IsNull();
+    }
+
+    [Test]
+    public async Task Query_OwnerFilter_ReturnsOnlyItemsOfThatOwner()
+    {
+        var store = CreateStore();
+        _ = await store.SaveAsync(Item(Docs, "a.md", "A") with { OwnerId = "user-1" }, null, default);
+        _ = await store.SaveAsync(Item(Docs, "b.md", "B") with { OwnerId = "user-2" }, null, default);
+        _ = await store.SaveAsync(Item(Docs, "c.md", "C"), null, default);
+        _ = await store.SaveAsync(Item(Docs, "d.md", "D") with { OwnerId = "USER-1" }, null, default);
+
+        var own = await store.QueryAsync(new ContentQuery(Docs, 10, OwnerId: "user-1"), default);
+        var none = await store.QueryAsync(new ContentQuery(Docs, 10, OwnerId: "user-9"), default);
+        var all = await store.QueryAsync(new ContentQuery(Docs, 10), default);
+
+        _ = await Assert.That(Paths(own)).IsEquivalentTo(["docs/a.md"]);
+        _ = await Assert.That(own.TotalCount).IsEqualTo(1);
+        _ = await Assert.That(none.TotalCount).IsEqualTo(0);
+        _ = await Assert.That(all.TotalCount).IsEqualTo(4);
+    }
+
+    [Test]
+    public async Task Query_OwnerFilter_CombinesWithDraftFilter()
+    {
+        var store = CreateStore();
+        _ = await store.SaveAsync(Item(Docs, "a.md", "A", draft: true) with { OwnerId = "user-1" }, null, default);
+        _ = await store.SaveAsync(Item(Docs, "b.md", "B") with { OwnerId = "user-1" }, null, default);
+
+        var withoutDrafts = await store.QueryAsync(new ContentQuery(Docs, 10, OwnerId: "user-1"), default);
+        var withDrafts = await store.QueryAsync(
+            new ContentQuery(Docs, 10, IncludeDrafts: true, OwnerId: "user-1"),
+            default
+        );
+
+        _ = await Assert.That(Paths(withoutDrafts)).IsEquivalentTo(["docs/b.md"]);
+        _ = await Assert.That(withDrafts.TotalCount).IsEqualTo(2);
+    }
+
     private static ContentItem Item(
         string collection,
         string file,

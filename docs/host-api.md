@@ -157,6 +157,38 @@ builder.Services.AddSingleton<IPreviewAuthorizer, EditorsMayPreview>();
 
 The sign-in cookie of the host must be sent to the public addresses of the site, not only to the admin prefix: the cookie must cover the whole site (`Path=/`, which is the default of ASP.NET Core cookie authentication). Otherwise an editor who is signed in to the admin still sees the drafts as "not found".
 
+## Permissions for commands
+
+The commands `SaveContent`, `DeleteContent`, `SaveAsset` and `DeleteAsset` are refused unless two services are registered: an `ICmsAuthorizer` (does the actor hold this `CmsRight`?) and a scoped `ICurrentActorService` (who is the current actor?). `AddForgeCmsAdmin` registers a built-in pair for the admin, which grants everything to a user who passes the admin policy. A host without the admin, or a host that sends commands from its own code, registers its own pair. Without them every writing command throws `PermissionDeniedException`; there is no setting that turns this off.
+
+```csharp
+public sealed class SignedInEditors : ICmsAuthorizer
+{
+    public ValueTask<bool> HasPermissionAsync(CmsActor actor, CmsRight permission, CancellationToken ct) =>
+        ValueTask.FromResult(true);
+}
+
+public sealed class ActorFromClaims(IHttpContextAccessor accessor) : ICurrentActorService
+{
+    public ValueTask<CmsActor?> GetActorAsync(CancellationToken ct)
+    {
+        var sub = accessor.HttpContext?.User.FindFirst("sub")?.Value;
+        return ValueTask.FromResult(CmsActor.IsValidSubjectId(sub) ? new CmsActor(sub!) : null);
+    }
+}
+```
+
+```csharp
+builder.Services.AddSingleton<ICmsAuthorizer, SignedInEditors>();
+builder.Services.AddScoped<ICurrentActorService, ActorFromClaims>();
+```
+
+The actor service is asynchronous because the authentication state of an interactive circuit is only available asynchronously; outside a request or circuit it answers `null`. The rules the handlers apply on top of the permissions (drafts, own content, `_index.md`, reserved front matter keys) are described in [Security](security.md#permissions-in-commands).
+
+`IPreviewAuthorizer` has a second member, `MayPreviewAsync(HttpContext, ContentItem, CancellationToken)`, which the core calls for a draft page. Its default implementation answers like the first member, so an existing authorizer keeps its behavior; override it to decide per item, for example by `ContentItem.OwnerId`. Files beside a page and redirects of a draft carry no item and use the first member.
+
+`ContentQuery` has an optional `OwnerId` that restricts a query to the items of one owner (ordinal comparison).
+
 ## Hot reload
 
 In `Development` (and unless `EnableHotReload` is `false`) the page endpoint appends a small same-origin script, `/_forgecms/reload.js`, to every page. It opens an event stream at `/_forgecms/reload` and reloads the page when content, assets or the configuration change. Outside `Development` neither the script nor the stream exists; both addresses are reserved and answer `404`.

@@ -131,9 +131,13 @@ Welcome to the blog.
 | `summary` | text | The text of the card in overviews. Not used when it is not text. | none |
 | `permalink` | text | Moves the page to another address, see [Permalinks](#permalinks). | Ignored with a warning (`InvalidPermalink`). |
 | `slot` | `PageLayout` or `PostLayout` | The layout slot of this page; overrides `defaultSlot`. | Another value: `PageLayout` is used and `UnknownSlot` is reported. |
+| `owner` | text | The stable subject identifier of the signed-in user who owns the item. Set by the server when the item is created through a command, kept on every update; read as `ContentItem.OwnerId`, not part of the metadata. A value that is empty, longer than 256 characters, contains a control or white-space character or is not text reads as no owner, and a warning is logged. | Reads as no owner. |
+| `authors` | | Reserved for the reader-facing author data of the author pages. It is ordinary metadata until then, but an actor without the permission to edit all content cannot set it. | |
 | `cascade` | mapping | Only in `_index.md`: values that apply to every page below, see [Cascade](#cascade). | |
 
 Every other key is kept in the metadata of the item (available to your code through `IContentStore`, `ContentItem.Metadata`). The core and the default theme do not interpret it; for example `tags` or `showToc` have no effect.
+
+An existing free-text `author: Jane Doe` is ordinary metadata and is never read as an owner; such a file counts as content without owner (it can only be edited by an actor who may edit all content). Actors without that permission cannot set `cascade`, `slot`, `permalink`, `owner`, `author` or `authors`, see [Security](security.md#permissions-in-commands).
 
 A value that is empty (`title:`) counts as not set. A file with invalid front matter is skipped, see [Broken files](#broken-files).
 

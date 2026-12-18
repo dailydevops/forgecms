@@ -61,6 +61,22 @@ Everything below the content root is data an editor or an upload can control, so
 - **The content root is the trust boundary.** Whoever can write files there controls the site. Do not make the content root writable for people you do not trust, and do not place secrets in it. A symbolic link inside the content root is ignored; the root itself may be a link.
 - **Static export.** The output directory must not be, contain or lie inside the content root, the application directory or the host's content root path. Nothing is ever deleted. See [Static export](static-export.md).
 
+## Permissions in commands
+
+Every writing command (`SaveContent`, `DeleteContent`, `SaveAsset`, `DeleteAsset`) checks the permission itself, in its handler and before it touches a store. Whoever holds a mediator cannot bypass it.
+
+- **Fail closed.** Without a registered `ICmsAuthorizer`, without a registered `ICurrentActorService`, with an actor service that answers no actor or throws, and with an authorizer that throws, the command is refused with `PermissionDeniedException`. This also holds for hosts without the admin package; they register their own authorizer and actor service, see [Host API](host-api.md#permissions-for-commands).
+- **The actor comes from the server.** `ICurrentActorService` reads the authentication of the current request or circuit. It is never a field of a command, a header or a form value. The actor carries only the stable subject identifier of the sign-in (for example the `sub` claim), never a name or an e-mail address.
+- **The closed list of permissions** (`CmsRight`): `CreateDraft`, `EditOwn`, `EditAny`, `Publish`, `DeleteContent`, `UploadAsset`, `DeleteAsset`, `ViewDiagnostics`, `ManageSettings`. The core asks the authorizer for exactly these; mapping roles to them is the job of the authorizer.
+- **Rules for an actor without `EditAny`.** New items only as drafts (publishing needs `Publish`); updates only of existing own drafts, never of published content, never of content of others or without an owner; no `_index.md` (the file name is compared without regard to case); none of the front matter keys `cascade`, `slot`, `permalink`, `owner`, `author`, `authors` at the top level (compared without regard to case), because they could publish whole sections, take over addresses or forge ownership. A create never overwrites an existing item. An update whose exact path finds no item is refused, so another spelling of a path on a case-insensitive file system cannot reach an existing file. Deleting an own draft is covered by `EditOwn`; deleting anything else needs `DeleteContent`.
+- **The owner is set by the server.** On create it is the subject identifier of the actor; on update the stored owner is kept; a value sent by the client is ignored. Content without owner (existing files, files written by hand) counts as foreign.
+- **Events carry the subject identifier.** `ContentChanged.SubjectId` and `AssetChanged.SubjectId` name the actor; the file watcher publishes without one.
+- **Preview.** `IPreviewAuthorizer.MayPreviewAsync(HttpContext, ContentItem, CancellationToken)` lets an authorizer decide per draft page, for example only for the owner. The default implementation answers like the member without item.
+
+The admin package registers one authorizer and one actor service that grant everything to a user who passes the admin policy and carries a `sub` (or name identifier) claim, until the role mapping replaces them.
+
+**Files changed directly on disk or through git bypass all of these checks.** The content root is the trust boundary (see above): the checks protect the commands, not the files.
+
 ## Compression and caching
 
 - Responses are compressed (Brotli or gzip) only for the page endpoint and for static asset endpoints. Admin pages and every other dynamic response are never compressed, to avoid BREACH-style attacks on pages that carry tokens.

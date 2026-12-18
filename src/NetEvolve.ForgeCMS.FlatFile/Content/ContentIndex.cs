@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.FlatFile.Content;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
@@ -51,6 +52,21 @@ internal sealed class ContentIndex
         hash[8] = (byte)((hash[8] & 0x3F) | 0x80);
         return new Guid(hash[..16], bigEndian: true);
     }
+
+    /// <summary>The front matter key of the stored owner.</summary>
+    internal const string OwnerKey = "owner";
+
+    /// <summary>Reads the owner of a file: a valid subject identifier, or <see langword="null"/> when absent or invalid.</summary>
+    internal static string? OwnerOf(FrontMatterDocument document) =>
+        document.Metadata.TryGetValue(OwnerKey, out var value)
+        && value is string text
+        && CmsActor.IsValidSubjectId(text)
+            ? text
+            : null;
+
+    /// <summary>Tells whether a file has an <c>owner</c> entry that is not usable as a subject identifier.</summary>
+    internal static bool HasInvalidOwner(FrontMatterDocument document) =>
+        document.Metadata.TryGetValue(OwnerKey, out var value) && value is not null && OwnerOf(document) is null;
 
     public static string VersionOf(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
@@ -173,6 +189,7 @@ internal sealed class ContentIndex
     ) =>
         new()
         {
+            OwnerId = OwnerOf(document),
             Id = new ContentId(document.Id ?? DeriveId(path)),
             Collection = collection,
             Path = new ContentPath(path),
@@ -180,7 +197,12 @@ internal sealed class ContentIndex
             Date = document.Date,
             Order = document.Order,
             Draft = document.Draft,
-            Metadata = document.Metadata,
+            // The owner is its own property; an existing free-text "author" stays ordinary metadata.
+            Metadata = document.Metadata.ContainsKey(OwnerKey)
+                ? document
+                    .Metadata.Where(p => p.Key != OwnerKey)
+                    .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal)
+                : document.Metadata,
             Body = withBody ? document.Body : string.Empty,
             Version = new ContentVersion(version),
         };
