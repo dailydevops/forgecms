@@ -1,0 +1,165 @@
+@page "/assets"
+@inject IAssetStore Store
+@inject AssetActions Actions
+@inject NavigationManager Nav
+@inject IStringLocalizer<AssetResources> L
+
+<PageTitle>@L["PageTitle", L["AssetsTitle"]]</PageTitle>
+<h1 tabindex="-1">@L["AssetsTitle"]</h1>
+<p role="status">@_status</p>
+@if (_error is not null)
+{
+    <p role="alert">@L[_error]</p>
+}
+@if (_canUpload)
+{
+    <div>
+        <label for="upload-file">@L["Upload"]</label>
+        <InputFile id="upload-file" OnChange="OnUpload" accept=".png,.jpg,.jpeg,.gif,.webp,.avif,.pdf" />
+    </div>
+}
+@if (_items.Count == 0)
+{
+    <p>@L["Empty"]</p>
+}
+else
+{
+    <table>
+        <caption>@L["AssetsTitle"]</caption>
+        <thead>
+            <tr>
+                <th scope="col">@L["Preview"]</th>
+                <th scope="col">@L["Path"]</th>
+                <th scope="col">@L["Type"]</th>
+                <th scope="col">@L["Size"]</th>
+                @if (_canReplace)
+                {
+                    <th scope="col">@L["Actions"]</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @for (var i = 0; i < _items.Count; i++)
+            {
+                var item = _items[i];
+                var id = $"replace-{i}";
+                <tr @key="item.Path.Value">
+                    <td>
+                        @if (IsImage(item.ContentType))
+                        {
+                            <img src="@PublicAddress(item)" alt="@item.Path.Value" width="64" />
+                        }
+                    </td>
+                    <td>@item.Path.Value</td>
+                    <td>@item.ContentType</td>
+                    <td>@L["SizeBytes", item.Length]</td>
+                    @if (_canReplace)
+                    {
+                        <td>
+                            <label for="@id">@L["Replace", item.Path.Value]</label>
+                            <InputFile id="@id" OnChange="e => OnReplace(item, e)" accept=".png,.jpg,.jpeg,.gif,.webp,.avif,.pdf" />
+                        </td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+    <nav aria-label="@L["Pages"]">
+        <button type="button" disabled="@(_page <= 1)" @onclick="Previous">@L["Previous"]</button>
+        <span>@L["PageOf", _page, _pageCount]</span>
+        <button type="button" disabled="@(_page >= _pageCount)" @onclick="Next">@L["Next"]</button>
+    </nav>
+}
+
+@code {
+    internal const int PageSize = 20;
+
+    private static readonly HashSet<string> ImageTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif",
+    };
+
+    private List<AssetInfo> _items = [];
+    private bool _canUpload;
+    private bool _canReplace;
+    private int _page = 1;
+    private int _total;
+    private string _status = string.Empty;
+    private string? _error;
+
+    private int _pageCount => Math.Max(1, (_total + PageSize - 1) / PageSize);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    // Only images get a preview, as <img>; the address is built from encoded segments, never from raw text.
+    private static bool IsImage(string contentType) => ImageTypes.Contains(contentType);
+
+    private static string PublicAddress(AssetInfo item) =>
+        "/" + string.Join('/', item.Path.Value.Split('/').Select(Uri.EscapeDataString));
+
+    private async Task LoadAsync()
+    {
+        (_canUpload, _canReplace) = await Actions.ReadRightsAsync(default);
+        _items = [];
+        _total = 0;
+        if (!_canUpload && !_canReplace)
+        {
+            // Not an admin actor, or the actor could not be read: nothing is listed.
+            return;
+        }
+
+        try
+        {
+            var result = await Store.ListAsync(new AssetQuery(PageSize, "media/", null, _page), default);
+            _items = [.. result.Items];
+            _total = result.TotalCount;
+            _page = Math.Min(_page, _pageCount);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            _error = "LoadFailed";
+        }
+    }
+
+    private async Task OnUpload(InputFileChangeEventArgs e) =>
+        await RunAsync(e, file => Actions.UploadAsync(file.Name, file.Size, max => file.OpenReadStream(max), default), "Uploaded");
+
+    private async Task OnReplace(AssetInfo item, InputFileChangeEventArgs e) =>
+        await RunAsync(e, file => Actions.ReplaceAsync(item, file.Size, max => file.OpenReadStream(max), default), "Replaced");
+
+    private async Task RunAsync(InputFileChangeEventArgs e, Func<IBrowserFile, Task<AssetActionResult>> action, string done)
+    {
+        _status = string.Empty;
+        _error = null;
+        // One file per action, also for a call that was not made by the page.
+        if (e.FileCount != 1)
+        {
+            _error = "OneFileOnly";
+            return;
+        }
+
+        var result = await action(e.File);
+        if (result.IsSuccess)
+        {
+            _status = L[done, result.Path!.Value.Value];
+        }
+        else
+        {
+            _error = result.ErrorKey;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task Previous()
+    {
+        _page--;
+        await LoadAsync();
+    }
+
+    private async Task Next()
+    {
+        _page++;
+        await LoadAsync();
+    }
+}

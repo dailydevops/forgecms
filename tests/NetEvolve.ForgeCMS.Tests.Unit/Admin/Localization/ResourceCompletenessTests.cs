@@ -46,13 +46,18 @@ public partial class ResourceCompletenessTests
     private static string German(string neutral) => Path.ChangeExtension(neutral, ".de.resx");
 
     [Test]
-    public async Task Discovery_FindsTheThreeResourceFiles()
+    public async Task Discovery_FindsTheFourResourceFiles()
     {
         var names = NeutralFiles().Select(f => Path.GetFileName(f)!).ToArray();
 
         _ = await Assert
             .That(names)
-            .IsEquivalentTo(["AdminResources.resx", "ContentResources.resx", "DiagnosticsResources.resx"]);
+            .IsEquivalentTo([
+                "AdminResources.resx",
+                "AssetResources.resx",
+                "ContentResources.resx",
+                "DiagnosticsResources.resx",
+            ]);
     }
 
     [Test]
