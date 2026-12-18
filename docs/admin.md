@@ -57,13 +57,14 @@ Admin includes Editor and Editor includes Author. The rights (`CmsRight`) behind
 | Edit and delete own drafts | yes | yes | yes |
 | Upload a new asset | yes | yes | yes |
 | Publish, change published content | no | yes | yes |
-| Edit and delete all content, see all drafts | no | yes | yes |
+| Read all content, including drafts and their preview | yes | yes | yes |
+| Edit and delete all content | no | yes | yes |
 | `_index.md`, the keys `cascade`, `slot`, `permalink`, `owner`, `author`, `authors` | no | yes | yes |
 | Replace an existing asset | no | yes | yes |
 | Diagnostics page | no | yes | yes |
 | Delete an asset, settings, migration | no | no | yes |
 
-The enforcement lives in the command handlers of the core, which ask the admin's authorizer; the admin only hides what the role cannot do (the publish switch and permalink field, delete buttons, the diagnostics page and its link) and shows a note when a command is refused. An Author sees only own content: the collection list is queried with the owner filter, and an item of someone else, or one without owner, answers like an unknown item. An own published item opens read-only for an Author, and so does an own draft that carries one of the reserved keys. Drafts are previewed on the public site by an Editor and an Admin (all drafts) and by an Author (own drafts only, including files beside them and redirects of them).
+The enforcement lives in the command handlers of the core, which ask the admin's authorizer; the admin only hides what the role cannot do (the publish switch and permalink field, delete buttons, the diagnostics page and its link) and shows a note when a command is refused. Every mapped role reads all content: the collection list shows every item to every role. For an Author, an item opens read-only (no save, publish or delete action) unless it is an own draft without a reserved key; that covers items of others, items without owner, own published items and own drafts with a reserved key. Handlers that are reached anyway do nothing in a read-only form, and the commands refuse every write the role may not do. Every mapped role previews all drafts on the public site, including files beside them and redirects of them.
 
 The roles are read from the authentication state on every action and never kept beyond it. In a Blazor Server circuit that state is the sign-in captured when the circuit started; ASP.NET Core does not renew it by itself. A role removed at the identity provider therefore applies when the host's `AuthenticationStateProvider` reports the change (for example a revalidating provider, which raises `AuthenticationStateChanged`) or when the user signs in again. A host that needs a shorter delay registers such a provider.
 

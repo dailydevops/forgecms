@@ -95,6 +95,10 @@
   <data name="Diag.TermLimitExceeded.site" xml:space="preserve"><value>The site has more than {limit} distinct {key}; '{name}' and the rest of this file are ignored.</value></data>
   <data name="Diag.TermSpellingCollision" xml:space="preserve"><value>The {key} entries '{first}' ({firstFile}) and '{second}' ({secondFile}) have the same address '{address}' and are merged.</value></data>
   <data name="Diag.TermAddressCollision" xml:space="preserve"><value>The address '{address}' is taken by content and is not served as a term address.</value></data>
+  <data name="Diag.DocumentShadowed.file" xml:space="preserve"><value>The document at '{address}' is hidden by the file '{file}', which is served there instead.</value></data>
+  <data name="Diag.DocumentShadowed.alias" xml:space="preserve"><value>The document at '{address}' is hidden by an alias of '{target}', which is served there instead.</value></data>
+  <data name="Diag.DocumentShadowed.overview" xml:space="preserve"><value>The document at '{address}' is hidden by the overview of the collection '{name}', which is served there instead.</value></data>
+  <data name="Diag.DocumentShadowed.term" xml:space="preserve"><value>The document at '{address}' is hidden by a tag or category page, which is served there instead.</value></data>
   <data name="Diag.InvalidCompanion.tooLarge" xml:space="preserve"><value>'{file}' is larger than {limit} bytes.</value></data>
   <data name="Diag.InvalidCompanion.unreadable" xml:space="preserve"><value>'{file}' cannot be read: {detail}</value></data>
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>'{file}' has no 'contentType' string.</value></data>

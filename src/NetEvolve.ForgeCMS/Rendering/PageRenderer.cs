@@ -5,9 +5,11 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Diagnostics;
+using NetEvolve.ForgeCMS.Documents;
 
 /// <summary>Runs <see cref="HtmlRenderer"/> on the root slot <see cref="SiteLayout"/>.</summary>
 internal sealed partial class PageRenderer(
@@ -25,6 +27,11 @@ internal sealed partial class PageRenderer(
     private async ValueTask<byte[]> RenderAsync(RenderTarget target, bool withProvider, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (target is DocumentTarget document)
+        {
+            return await RenderDocumentAsync(document.Document, ct).ConfigureAwait(false);
+        }
+
         var warnings = target is ContentTarget content ? new RenderWarnings(content.Route.Path.Value) : null;
         var model = await builder.BuildAsync(target, ct, warnings).ConfigureAwait(false);
         var parameters = ParameterView.FromDictionary(
@@ -46,6 +53,37 @@ internal sealed partial class PageRenderer(
                 .ConfigureAwait(false);
             Report(warnings);
             return Encoding.UTF8.GetBytes(html);
+        }
+    }
+
+    // A document has no layout and no root component provider: nothing but the slot, rendered as it is.
+    private async ValueTask<byte[]> RenderDocumentAsync(DocumentDefinition document, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (services.GetRequiredService<IForgeTemplateResolver>().Resolve(document.Slot) is null)
+        {
+            throw new ContentNotFoundException("No component is registered for the slot of the document.");
+        }
+
+        var model = await document.CreateModel(services, ct).ConfigureAwait(false);
+        var parameters = ParameterView.FromDictionary(
+            new Dictionary<string, object?>
+            {
+                [nameof(ForgeTemplate.Slot)] = document.Slot,
+                [nameof(ForgeTemplate.Model)] = model,
+            }
+        );
+        var renderer = new HtmlRenderer(services, loggers);
+        await using (renderer.ConfigureAwait(false))
+        {
+            var text = await renderer
+                .Dispatcher.InvokeAsync(async () =>
+                    (
+                        await renderer.RenderComponentAsync<ForgeTemplate>(parameters).ConfigureAwait(false)
+                    ).ToHtmlString()
+                )
+                .ConfigureAwait(false);
+            return Encoding.UTF8.GetBytes(text);
         }
     }
 

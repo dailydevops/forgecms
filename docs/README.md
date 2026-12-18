@@ -11,6 +11,7 @@ Documentation for Milestone 1. The quick start is in the [repository README](../
 | [Host API and options](host-api.md) | Registration, request pipeline, every option, draft preview, hot reload |
 | [Admin](admin.md) | What the admin does, authentication and policy |
 | [Diagnostics](diagnostics.md) | Diagnostic codes, where to read them, the draft check |
+| [Documents](documents.md) | Addresses without layout (sitemap, feeds, `robots.txt`): rules, headers, cache, export |
 | [Static export](static-export.md) | Writing the published site as static files |
 | [Static on demand](static-on-demand.md) | Storing rendered pages as files, the directory rules, what is never written |
 | [Data flow](data-flow.md) | What is stored, what is sent, cookies and browser storage |

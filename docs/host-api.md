@@ -149,7 +149,7 @@ builder.Services.AddForgeCmsAdmin(o =>
 
 The core asks `IPreviewAuthorizer.MayPreviewAsync(HttpContext, ContentItem, CancellationToken)` only when a request hits a draft. The decision is per item, and an implementation must implement it (there is no default): a draft page is decided through its own item, a file beside a draft page and a redirect of a draft through the page they belong to. Where the core cannot determine that item, it does not ask and answers "not found". The member without item remains on the interface; the core no longer calls it. It fails closed: no registered authorizer, an answer of `false` and every exception all mean "not found". The answer is never cached.
 
-`AddForgeCmsAdmin` registers an authorizer that allows a request only when it satisfies the admin policy and the user holds a mapped role. An Editor and an Admin may preview every draft; an Author only drafts the Author owns (the item's owner equals the subject identifier of the sign-in). The member without item answers yes only for roles that may see all drafts. A host without the admin, or with its own rule, registers its own:
+`AddForgeCmsAdmin` registers an authorizer that allows a request only when it satisfies the admin policy and the user holds a mapped role. Every mapped role (Author, Editor, Admin) may preview every draft, whoever owns it; a signed-in user without a mapped role and an anonymous visitor may not. The member without item answers the same way. A host without the admin, or with its own rule, registers its own:
 
 ```csharp
 public sealed class EditorsMayPreview : IPreviewAuthorizer

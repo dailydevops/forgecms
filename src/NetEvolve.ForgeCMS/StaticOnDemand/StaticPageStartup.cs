@@ -42,8 +42,7 @@ internal sealed partial class StaticPageStartup(
                 environment,
                 provider,
                 nameof(StaticOnDemandOptions.Directory),
-                WebRoots(environment),
-                rejectLinkedPath: true
+                WebRoots(environment)
             )
         );
         return Task.CompletedTask;

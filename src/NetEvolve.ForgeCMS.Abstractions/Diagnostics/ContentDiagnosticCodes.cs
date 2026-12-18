@@ -78,6 +78,9 @@ public static class ContentDiagnosticCodes
     /// <summary>An external link is never requested because the rules do not allow it (for example an IP address as host or a non-public address); the reason is a fixed text.</summary>
     public const string BlockedExternalLink = "BlockedExternalLink";
 
+    /// <summary>Published content (a page, a page-local file, an alias or an overview) lies at the address of a document and hides it; the content is served there.</summary>
+    public const string DocumentShadowed = "DocumentShadowed";
+
     /// <summary>A companion file (<c>.meta.json</c>) of an asset is too large, not valid JSON, or has no <c>contentType</c> string; it is ignored.</summary>
     public const string InvalidCompanion = "InvalidCompanion";
 
