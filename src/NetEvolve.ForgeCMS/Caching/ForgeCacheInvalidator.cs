@@ -8,7 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.Pulse.Extensibility;
 
 /// <summary>
-/// Clears the page cache by tag when content, assets or configuration change. Changed content clears its page, the
+/// Clears the page cache by tag when content, assets or configuration change. Changed content clears its page, the documents, the
 /// overviews and menus of its collection and the pages its section files cascade into; changed configuration and assets
 /// clear everything.
 /// </summary>
@@ -37,6 +37,7 @@ internal sealed partial class ForgeCacheInvalidator(
             [
                 PageCacheKeys.Content(message.ContentId),
                 PageCacheKeys.Section(path),
+                PageCacheKeys.Documents,
                 collection is null ? PageCacheKeys.All : PageCacheKeys.Collection(collection.Name),
             ];
         }

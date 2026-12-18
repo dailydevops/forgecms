@@ -11,6 +11,7 @@ using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Assets;
 using NetEvolve.ForgeCMS.Caching;
+using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Rendering;
 
@@ -24,6 +25,7 @@ internal sealed partial class ForgeCmsEndpoint(
     ILogger<ForgeCmsEndpoint> logger
 )
 {
+    private const string HtmlType = "text/html; charset=utf-8";
     private const string NoStore = "no-store";
     private const string PreviewNoStore = "no-store, private";
 
@@ -155,7 +157,8 @@ internal sealed partial class ForgeCmsEndpoint(
             return;
         }
 
-        await WriteHtmlAsync(response, StatusCodes.Status200OK, body, isHead, ct).ConfigureAwait(false);
+        var contentType = target is DocumentTarget document ? document.Document.ContentType.Header() : HtmlType;
+        await WriteHtmlAsync(response, StatusCodes.Status200OK, body, isHead, ct, contentType).ConfigureAwait(false);
     }
 
     // A permitted request sees a draft: never read from or written to the page cache, no validators, no 304.
@@ -228,12 +231,13 @@ internal sealed partial class ForgeCmsEndpoint(
         int status,
         byte[] body,
         bool isHead,
-        CancellationToken ct
+        CancellationToken ct,
+        string contentType = HtmlType
     )
     {
         ct.ThrowIfCancellationRequested();
         response.StatusCode = status;
-        response.ContentType = "text/html; charset=utf-8";
+        response.ContentType = contentType;
         response.ContentLength = body.Length;
         if (!isHead)
         {
