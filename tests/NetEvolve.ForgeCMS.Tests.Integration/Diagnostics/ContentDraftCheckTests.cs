@@ -478,5 +478,8 @@ public class ContentDraftCheckTests
 
         public ValueTask<IReadOnlyList<TermSummary>> GetTermsAsync(TermKind kind, CancellationToken ct) =>
             ValueTask.FromResult<IReadOnlyList<TermSummary>>([]);
+
+        public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct) =>
+            ValueTask.FromResult<IReadOnlyList<AliasRoute>>([]);
     }
 }

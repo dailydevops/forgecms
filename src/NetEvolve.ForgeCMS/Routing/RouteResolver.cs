@@ -52,12 +52,16 @@ internal sealed partial class RouteResolver(
             TermRoute term => new Serve(new TermTarget(term, 1)),
             TermOverviewRoute termOverview => new Serve(new TermOverviewTarget(termOverview)),
             PageRoute { IsDraft: true } page => new Draft(
-                new Serve(new ContentTarget(page, address == "/") { IsPreview = true })
+                new Serve(new ContentTarget(page, address == "/") { IsPreview = true }),
+                page.Path
             ),
             PageAssetRoute { IsDraft: false } file when !trailing => new ServeAsset(file.Path),
-            PageAssetRoute { IsDraft: true } file when !trailing => new Draft(new ServeAsset(file.Path)),
+            PageAssetRoute { IsDraft: true } file when !trailing => new Draft(
+                new ServeAsset(file.Path),
+                Draft.PageBeside(file.Path)
+            ),
             RouteRedirect { IsDraft: false } redirect => Redirect(redirect, address, query),
-            RouteRedirect { IsDraft: true } redirect => Hidden(Redirect(redirect, address, query)),
+            RouteRedirect { IsDraft: true } redirect => Hidden(Redirect(redirect, address, query), redirect),
             RouteNotFound => await PagedAsync(address, query, ct).ConfigureAwait(false),
             // Drafts and drafted files look like unknown addresses.
             _ => Missing.Instance,
@@ -68,13 +72,15 @@ internal sealed partial class RouteResolver(
         return decision switch
         {
             Serve when moved is not null => moved,
-            Draft { Inner: Serve } when moved is not null => new Draft(moved),
+            Draft { Inner: Serve } draft when moved is not null => draft with { Inner = moved },
             _ => decision,
         };
     }
 
-    // A draft only reveals itself to a permitted request; a rejected redirect stays plainly not found.
-    private static RouteDecision Hidden(RouteDecision decision) => decision is Missing ? decision : new Draft(decision);
+    // A draft only reveals itself to a permitted request; a rejected redirect stays plainly not found. The redirect belongs
+    // to the item its target resolves to; the gate looks that up, and only for a request that may ask at all.
+    private static RouteDecision Hidden(RouteDecision decision, RouteRedirect redirect) =>
+        decision is Missing ? decision : new Draft(decision, null, redirect.Target);
 
     private RouteDecision Overview(SectionOverviewRoute overview, string address, IQueryCollection query)
     {

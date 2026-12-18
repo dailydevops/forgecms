@@ -27,6 +27,8 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private readonly List<ContentItem> _listed = [];
     private readonly ReservedPrefixSet _reserved;
     private readonly TermMap _terms;
+    private readonly List<AliasRoute> _aliases = [];
+    private readonly List<(string Alias, string File)> _aliasFiles = [];
 
     /// <summary>Initializes a new instance of the <see cref="InMemoryContentRouteIndex"/> class.</summary>
     /// <param name="collections">The collections, in configuration order.</param>
@@ -64,7 +66,12 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         }
 
         ApplyPermalinks(claims);
+        ApplyAliases(claims);
         MakeFoldersEndWithASlash();
+        // The listing names the canonical form of the target, which exists only now.
+        _aliases.AddRange(
+            _aliasFiles.Select(a => new AliasRoute(a.Alias, _addresses[a.File].Address, _addresses[a.File].IsDraft))
+        );
 
         // The publicly listed items: pages with a public address that are not drafts. Sort fields come from the
         // page's own front matter, as the store reads them.
@@ -260,7 +267,74 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             _ => true,
         };
 
-    private sealed record Claim(string Route, RouteResolution Result, string File, string? Permalink = null);
+    private sealed record Claim(
+        string Route,
+        RouteResolution Result,
+        string File,
+        string? Permalink = null,
+        List<string>? Aliases = null
+    );
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult<IReadOnlyList<AliasRoute>>(_aliases);
+    }
+
+    // Written independently of the flat-file store: valid aliases of the first 32 values, in ordinal order of the
+    // files until 10,000 are used; an existing address (served or contested) wins; several pages: not served.
+    private void ApplyAliases(List<Claim> claims)
+    {
+        var wanted = new List<(string Alias, string File)>();
+        foreach (var claim in claims.OrderBy(c => c.File, StringComparer.Ordinal))
+        {
+            if (claim.Aliases is { } aliases && _addresses.ContainsKey(claim.File))
+            {
+                wanted.AddRange(aliases.Select(a => (a, claim.File)).Take(10_000 - wanted.Count));
+            }
+        }
+
+        foreach (
+            var group in wanted
+                .GroupBy(w => w.Alias, StringComparer.Ordinal)
+                .OrderBy(g => g.Key, StringComparer.Ordinal)
+        )
+        {
+            var exists =
+                _routes.ContainsKey(group.Key)
+                || _claims.Any(c => c.Route == group.Key || c.Permalink == group.Key)
+                || _movedFiles.Any(m => m.Address == group.Key);
+            if (exists || group.Select(g => g.File).Distinct().Count() > 1)
+            {
+                continue;
+            }
+
+            var file = group.First().File;
+            var address = _addresses[file];
+            _routes[group.Key] = new RouteRedirect(address.Address, address.IsDraft);
+            _aliasFiles.Add((group.Key, file));
+        }
+    }
+
+    private List<string> AliasesOf(object? value)
+    {
+        var items = value switch
+        {
+            string s => [s],
+            IEnumerable<object?> list => list,
+            _ => Enumerable.Empty<object?>(),
+        };
+        return
+        [
+            .. items
+                .Take(32)
+                .Where(IsValidPermalink)
+                .Select(i => Normalize((string)i!))
+                .Distinct(StringComparer.Ordinal),
+        ];
+    }
 
     /// <inheritdoc/>
     public ValueTask<ContentAddress?> GetAddressAsync(ContentPath path, CancellationToken ct)
@@ -695,7 +769,8 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
                     winner.File.Path,
                     winner.File.FrontMatter.TryGetValue("permalink", out var permalink) && IsValidPermalink(permalink)
                         ? Normalize((string)permalink!)
-                        : null
+                        : null,
+                    winner.File.FrontMatter.TryGetValue("aliases", out var aliases) ? AliasesOf(aliases) : null
                 )
             );
 

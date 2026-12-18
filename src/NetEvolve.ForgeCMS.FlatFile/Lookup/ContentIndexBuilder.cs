@@ -134,6 +134,20 @@ public static partial class ContentIndexBuilder
                 }
             }
 
+            var aliases = new List<string>();
+            if (winner.FrontMatter.TryGetValue("aliases", out var rawAliases))
+            {
+                var problems = new List<string>();
+                aliases = AliasRules.Read(rawAliases, reserved, problems);
+                warnings.AddRange(
+                    problems.Select(p => new LookupWarning(
+                        LookupWarning.InvalidAlias,
+                        $"{p} in '{winner.RelativePath}'.",
+                        winner.RelativePath
+                    ))
+                );
+            }
+
             var name = NameOf(winner.RelativePath)[..^3];
             var dir = DirOf(winner.RelativePath);
             var isRoot = name == "index" && dir.Length == 0;
@@ -151,7 +165,8 @@ public static partial class ContentIndexBuilder
                     IsDraft(meta),
                     meta,
                     SectionFor(dir),
-                    permalink
+                    permalink,
+                    aliases
                 )
             );
 

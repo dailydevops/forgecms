@@ -16,7 +16,12 @@ internal static class PreviewHost
         RoutingHost Host,
         TestPreviewAuthorizer? Authorizer,
         RecordingAssetStore Assets
-    )> StartAsync(CancellationToken ct, bool withAuthorizer = true, IReadOnlyList<SeedPage>? extraPages = null)
+    )> StartAsync(
+        CancellationToken ct,
+        bool withAuthorizer = true,
+        IReadOnlyList<SeedPage>? extraPages = null,
+        IPreviewAuthorizer? custom = null
+    )
     {
         ct.ThrowIfCancellationRequested();
         var authorizer = withAuthorizer ? new TestPreviewAuthorizer() : null;
@@ -51,7 +56,11 @@ internal static class PreviewHost
                 _ = s.Configure<ForgeTemplateOptions>(o =>
                     o.Registrations.Add(r => r.Use<SiteLayout, PreviewSiteLayout>())
                 );
-                if (authorizer is not null)
+                if (custom is not null)
+                {
+                    _ = s.AddSingleton(custom);
+                }
+                else if (authorizer is not null)
                 {
                     _ = s.AddSingleton<IPreviewAuthorizer>(authorizer);
                 }

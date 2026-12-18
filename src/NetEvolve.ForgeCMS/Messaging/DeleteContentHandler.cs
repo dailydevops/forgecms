@@ -1,21 +1,38 @@
 namespace NetEvolve.ForgeCMS.Messaging;
 
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.Pulse.Extensibility;
 using NetEvolve.Pulse.Extensibility.Attributes;
 
 [PulseHandler]
-internal sealed class DeleteContentHandler(IContentStore store, IMediator mediator)
-    : ICommandHandler<DeleteContent, Void>
+internal sealed class DeleteContentHandler(
+    IContentStore store,
+    IMediator mediator,
+    ICmsAuthorizer? authorizer = null,
+    ICurrentActorService? actors = null
+) : ICommandHandler<DeleteContent, Void>
 {
     public async Task<Void> HandleAsync(DeleteContent command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
         cancellationToken.ThrowIfCancellationRequested();
 
+        var access = await CommandAccess.ResolveAsync(authorizer, actors, cancellationToken).ConfigureAwait(false);
+        var deleteAny = await access.HasAsync(CmsRight.DeleteContent, cancellationToken).ConfigureAwait(false);
+        if (!deleteAny)
+        {
+            await access.RequireAsync(CmsRight.EditOwn, cancellationToken).ConfigureAwait(false);
+        }
+
         // The store delete returns nothing, so read the id first. A missing item makes DeleteAsync throw.
         var existing = await store.GetAsync(command.Path, cancellationToken).ConfigureAwait(false);
+        if (!deleteAny && !(existing is { Draft: true } && existing.OwnerId == access.Actor.SubjectId))
+        {
+            throw CommandAccess.Denied(CmsRight.DeleteContent);
+        }
+
         await store.DeleteAsync(command.Path, command.ExpectedVersion, cancellationToken).ConfigureAwait(false);
         await mediator
             .PublishAsync(
@@ -24,6 +41,7 @@ internal sealed class DeleteContentHandler(IContentStore store, IMediator mediat
                     ContentId = existing!.Id,
                     Path = command.Path,
                     Kind = ChangeKind.Deleted,
+                    SubjectId = access.Actor.SubjectId,
                 },
                 cancellationToken
             )

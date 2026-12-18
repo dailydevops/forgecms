@@ -583,4 +583,103 @@ public class FlatFileContentStoreTests
 
         public SiteConfiguration Current => Broken ? throw new InvalidOperationException("broken") : _current;
     }
+
+    [Test]
+    public async Task Save_OwnerId_IsWrittenAsOwnerKeyAndLiftedOutOfMetadata(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+
+        var saved = await fixture.Store.SaveAsync(
+            Item("docs/a.md") with
+            {
+                OwnerId = "user-1",
+            },
+            null,
+            cancellationToken
+        );
+        var loaded = await fixture.Store.GetAsync(P("docs/a.md"), cancellationToken);
+
+        _ = await Assert.That(fixture.Read("docs/a.md")).Contains("owner: user-1");
+        _ = await Assert.That(saved.OwnerId).IsEqualTo("user-1");
+        _ = await Assert.That(loaded!.OwnerId).IsEqualTo("user-1");
+        _ = await Assert.That(loaded.Metadata.ContainsKey("owner")).IsFalse();
+    }
+
+    [Test]
+    public async Task Save_OwnerEntryInMetadata_IsNotWritten(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        var forged = Item("docs/a.md") with { Metadata = new Dictionary<string, object?> { ["owner"] = "intruder" } };
+
+        _ = await fixture.Store.SaveAsync(forged, null, cancellationToken);
+
+        _ = await Assert.That(fixture.Read("docs/a.md")).DoesNotContain("owner");
+        _ = await Assert.That((await fixture.Store.GetAsync(P("docs/a.md"), cancellationToken))!.OwnerId).IsNull();
+    }
+
+    [Test]
+    public async Task Save_InvalidOwnerId_Throws(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+
+        _ = await Assert
+            .That(async () =>
+                await fixture.Store.SaveAsync(Item("docs/a.md") with { OwnerId = "a b" }, null, cancellationToken)
+            )
+            .Throws<ArgumentException>();
+        _ = await Assert.That(File.Exists(Path.Combine(fixture.Root, "docs/a.md"))).IsFalse();
+    }
+
+    [Test]
+    public async Task Read_FileWithoutOwner_HasNoOwnerId(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/a.md", "---\ntitle: A\n---\nBody\n");
+
+        var loaded = await fixture.Store.GetAsync(P("docs/a.md"), cancellationToken);
+
+        _ = await Assert.That(loaded!.OwnerId).IsNull();
+        _ = await Assert.That(fixture.Warnings.Any(w => w.Contains("owner", StringComparison.Ordinal))).IsFalse();
+    }
+
+    [Test]
+    public async Task Read_FreeTextAuthor_StaysMetadataAndIsNotTheOwner(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/a.md", "---\ntitle: A\nauthor: Jane Doe\n---\nBody\n");
+
+        var loaded = await fixture.Store.GetAsync(P("docs/a.md"), cancellationToken);
+
+        _ = await Assert.That(loaded!.OwnerId).IsNull();
+        _ = await Assert.That(loaded.Metadata["author"]).IsEqualTo("Jane Doe");
+    }
+
+    [Test]
+    [Arguments("owner: a b")]
+    [Arguments("owner: 12345")]
+    [Arguments("owner: [x]")]
+    [Arguments("owner: \"a\\tb\"")]
+    [Arguments("TOOLONG")]
+    public async Task Read_InvalidOwner_ReadsAsNoOwnerAndLogsWarning(string line)
+    {
+        line = line == "TOOLONG" ? "owner: " + new string('x', 257) : line;
+        using var fixture = new FlatFileFixture();
+        fixture.Write("docs/a.md", $"---\ntitle: A\n{line}\n---\nBody\n");
+
+        var loaded = await fixture.Store.GetAsync(P("docs/a.md"), default);
+
+        _ = await Assert.That(loaded!.OwnerId).IsNull();
+        _ = await Assert
+            .That(
+                fixture.Warnings.Any(w =>
+                    w.Contains("owner", StringComparison.Ordinal) && w.Contains("docs/a.md", StringComparison.Ordinal)
+                )
+            )
+            .IsTrue();
+    }
 }

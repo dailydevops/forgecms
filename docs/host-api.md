@@ -140,7 +140,7 @@ builder.Services.AddForgeCmsAdmin(o =>
 
 ## Draft preview: `IPreviewAuthorizer`
 
-The core asks `IPreviewAuthorizer.MayPreviewAsync(HttpContext, CancellationToken)` only when a request hits a draft. It fails closed: no registered authorizer, an answer of `false` and every exception all mean "not found". The answer is never cached.
+The core asks `IPreviewAuthorizer.MayPreviewAsync(HttpContext, ContentItem, CancellationToken)` only when a request hits a draft. The decision is per item, and an implementation must implement it (there is no default): a draft page is decided through its own item, a file beside a draft page and a redirect of a draft through the page they belong to. Where the core cannot determine that item, it does not ask and answers "not found". The member without item remains on the interface; the core no longer calls it. It fails closed: no registered authorizer, an answer of `false` and every exception all mean "not found". The answer is never cached.
 
 `AddForgeCmsAdmin` registers an authorizer that allows exactly the requests that satisfy the admin policy. A host without the admin, or with its own rule, registers its own:
 
@@ -148,6 +148,9 @@ The core asks `IPreviewAuthorizer.MayPreviewAsync(HttpContext, CancellationToken
 public sealed class EditorsMayPreview : IPreviewAuthorizer
 {
     public ValueTask<bool> MayPreviewAsync(HttpContext context, CancellationToken ct) =>
+        ValueTask.FromResult(context.User.Identity?.IsAuthenticated == true && context.User.IsInRole("editor"));
+
+    public ValueTask<bool> MayPreviewAsync(HttpContext context, ContentItem item, CancellationToken ct) =>
         ValueTask.FromResult(context.User.Identity?.IsAuthenticated == true && context.User.IsInRole("editor"));
 }
 ```
@@ -157,6 +160,38 @@ builder.Services.AddSingleton<IPreviewAuthorizer, EditorsMayPreview>();
 ```
 
 The sign-in cookie of the host must be sent to the public addresses of the site, not only to the admin prefix: the cookie must cover the whole site (`Path=/`, which is the default of ASP.NET Core cookie authentication). Otherwise an editor who is signed in to the admin still sees the drafts as "not found".
+
+## Permissions for commands
+
+The commands `SaveContent`, `DeleteContent`, `SaveAsset` and `DeleteAsset` are refused unless two services are registered: an `ICmsAuthorizer` (does the actor hold this `CmsRight`?) and a scoped `ICurrentActorService` (who is the current actor?). `AddForgeCmsAdmin` registers a built-in pair for the admin, which grants everything to a user who passes the admin policy. A host without the admin, or a host that sends commands from its own code, registers its own pair. Without them every writing command throws `PermissionDeniedException`; there is no setting that turns this off.
+
+```csharp
+public sealed class SignedInEditors : ICmsAuthorizer
+{
+    public ValueTask<bool> HasPermissionAsync(CmsActor actor, CmsRight permission, CancellationToken ct) =>
+        ValueTask.FromResult(true);
+}
+
+public sealed class ActorFromClaims(IHttpContextAccessor accessor) : ICurrentActorService
+{
+    public ValueTask<CmsActor?> GetActorAsync(CancellationToken ct)
+    {
+        var sub = accessor.HttpContext?.User.FindFirst("sub")?.Value;
+        return ValueTask.FromResult(CmsActor.IsValidSubjectId(sub) ? new CmsActor(sub!) : null);
+    }
+}
+```
+
+```csharp
+builder.Services.AddSingleton<ICmsAuthorizer, SignedInEditors>();
+builder.Services.AddScoped<ICurrentActorService, ActorFromClaims>();
+```
+
+The actor service is asynchronous because the authentication state of an interactive circuit is only available asynchronously; outside a request or circuit it answers `null`. The rules the handlers apply on top of the permissions (drafts, own content, `_index.md`, reserved front matter keys) are described in [Security](security.md#permissions-in-commands).
+
+`IPreviewAuthorizer` has a second member, `MayPreviewAsync(HttpContext, ContentItem, CancellationToken)`, which every implementation must implement (there is no default). The core calls it for a draft page, for a file beside a draft page (the item is the `index.md` beside it) and for a redirect of a draft (the item is the page the redirect leads to); decide per item, for example by `ContentItem.OwnerId`. Where the core cannot determine an item, it answers "not found" without asking.
+
+`ContentQuery` has an optional `OwnerId` that restricts a query to the items of one owner (ordinal comparison).
 
 ## Hot reload
 
@@ -174,7 +209,7 @@ These contracts are in `NetEvolve.ForgeCMS.Abstractions` and are documented with
 | --- | --- |
 | `IContentStore` | Read, query, save and delete content items. |
 | `IAssetStore` | Read, list, save and delete assets. |
-| `IContentRouteIndex` | Resolve an address to content and back, and list the publicly listed items of an overview page. An implementation (a store of your own) must implement `GetListedItemsAsync(collection, folder, sort, page, pageSize, ct)`: it returns the paths of one page in the requested order and the number of listed items over all pages. It owns the visibility rules (a draft, a duplicate route or a page without a public address is not listed). `pageSize` is 1 to 100; `folder` follows `ContentQuery.Folder` and `null` lists the whole collection; the order follows the sort rules of `IContentStore`. The exact rules are in the XML comments of the method. The core builds page count, paging links and the static export from the total it returns. It must also implement `GetTermItemsAsync(kind, slug, page, pageSize, ct)` and `GetTermsAsync(kind, ct)` for tags and categories and serve the term addresses (`TermRoute`, `TermOverviewRoute`); both members are mandatory, so a store that lacks them does not compile. `TermMap` in `NetEvolve.ForgeCMS.Abstractions.Routing` implements the shared rules (address form, limits, merge of spellings, order) for a store to reuse; see [Content](content.md#tags-and-categories). |
+| `IContentRouteIndex` | Resolve an address to content and back, and list the publicly listed items of an overview page. An implementation (a store of your own) must implement `GetListedItemsAsync(collection, folder, sort, page, pageSize, ct)`: it returns the paths of one page in the requested order and the number of listed items over all pages. It owns the visibility rules (a draft, a duplicate route or a page without a public address is not listed). `pageSize` is 1 to 100; `folder` follows `ContentQuery.Folder` and `null` lists the whole collection; the order follows the sort rules of `IContentStore`. The exact rules are in the XML comments of the method. The core builds page count, paging links and the static export from the total it returns. The index also owns the alias rules (see [Content](content.md#aliases)): it answers an alias with a `RouteRedirect` to the declaring page and lists the served aliases through `GetAliasesAsync(ct)`, which the static export reads. `GetAliasesAsync` is a mandatory member without a default implementation: a store that does not implement it fails to compile instead of silently exporting no alias pages. It must also implement `GetTermItemsAsync(kind, slug, page, pageSize, ct)` and `GetTermsAsync(kind, ct)` for tags and categories and serve the term addresses (`TermRoute`, `TermOverviewRoute`); both members are mandatory, so a store that lacks them does not compile. `TermMap` in `NetEvolve.ForgeCMS.Abstractions.Routing` implements the shared rules (address form, limits, merge of spellings, order) for a store to reuse; see [Content](content.md#tags-and-categories). |
 | `ISiteConfigurationProvider` | The current `SiteConfiguration`. |
 | `IMarkdownRenderer` | Render Markdown to HTML. |
 | `IMarkdownPipelineConfigurator` | Extend the one Markdig pipeline. |

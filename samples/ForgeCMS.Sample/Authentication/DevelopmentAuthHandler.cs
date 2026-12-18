@@ -21,7 +21,7 @@ internal sealed class DevelopmentAuthHandler(
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var identity = new ClaimsIdentity(
-            [new Claim(ClaimTypes.Name, "dev-user"), new Claim("role", AdminRole)],
+            [new Claim(ClaimTypes.Name, "dev-user"), new Claim("sub", "dev-user"), new Claim("role", AdminRole)],
             SchemeName
         );
         return Task.FromResult(

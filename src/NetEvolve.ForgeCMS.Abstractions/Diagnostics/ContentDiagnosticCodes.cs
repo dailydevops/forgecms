@@ -18,6 +18,12 @@ public static class ContentDiagnosticCodes
     /// <summary>A permalink or the address of a moved file collides with another address; it is not served.</summary>
     public const string PermalinkCollision = "PermalinkCollision";
 
+    /// <summary>An <c>aliases</c> value is invalid, or beyond the limits, and is ignored; the page stays reachable.</summary>
+    public const string InvalidAlias = "InvalidAlias";
+
+    /// <summary>An alias equals an existing address or is claimed by several pages; it is not served as an alias.</summary>
+    public const string AliasCollision = "AliasCollision";
+
     /// <summary>A page-local file cannot follow the permalink of its page and is not served.</summary>
     public const string AssetNotMoved = "AssetNotMoved";
 
@@ -59,6 +65,9 @@ public static class ContentDiagnosticCodes
 
     /// <summary>Real content lies at the address of a term page or a term overview; the term address is not served.</summary>
     public const string TermAddressCollision = "TermAddressCollision";
+
+    /// <summary>The stored <c>owner</c> of a file is not a valid subject identifier; the item reads as having no owner.</summary>
+    public const string InvalidOwner = "InvalidOwner";
 
     /// <summary>The external link check found that an external link of published content answers <c>404</c> or <c>410</c>.</summary>
     public const string BrokenExternalLink = "BrokenExternalLink";

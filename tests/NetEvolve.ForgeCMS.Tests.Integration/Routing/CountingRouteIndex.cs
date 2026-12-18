@@ -114,4 +114,10 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
         _ = Interlocked.Increment(ref _termCalls);
         return inner.GetTermsAsync(kind, ct);
     }
+
+    public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return inner.GetAliasesAsync(ct);
+    }
 }

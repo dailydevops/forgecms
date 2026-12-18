@@ -11,7 +11,7 @@ using TUnit.Assertions.Enums;
 /// To run it against an implementation, derive a concrete test class and override <see cref="CreateAsync"/>;
 /// TUnit runs the inherited tests. Each test builds its own index from the given collections and files.
 /// </summary>
-public abstract class RouteIndexContractTests
+public abstract partial class RouteIndexContractTests
 {
     private static readonly RouteSeedSource Pages = new("pages", "pages", "/{path}");
     private static readonly RouteSeedSource Posts = new("posts", "posts", "/posts/{slug}");

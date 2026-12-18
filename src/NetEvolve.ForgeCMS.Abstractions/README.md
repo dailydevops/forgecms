@@ -8,10 +8,11 @@ ForgeCMS is a file-based, Markdown-first content management system for ASP.NET C
 
 - **Content and assets**: `IContentStore`, `IAssetStore`, `ContentItem`, `ContentPath`, `AssetPath`, with typed exceptions for conflicts and missing items.
 - **Configuration**: `SiteConfiguration`, `CollectionDefinition`, `ISiteConfigurationProvider`.
-- **Routing**: `IContentRouteIndex` (including `GetListedItemsAsync`, which an implementation must provide for the publicly listed items of an overview page), the resolutions of an address (page, overview, page-local file, redirect, term page, term overview, not found). Tags and categories: `GetTermItemsAsync` and `GetTermsAsync` are mandatory members of the index; `TermMap` holds the shared rules (address form, limits, merge of spellings, order) a store can reuse.
+- **Routing**: `IContentRouteIndex` (including `GetListedItemsAsync`, which an implementation must provide for the publicly listed items of an overview page), the resolutions of an address (page, overview, page-local file, redirect, term page, term overview, not found). The index owns the `permalink` and `aliases` rules; `GetAliasesAsync` lists the served aliases (`AliasRoute`) for the static export (a mandatory member, there is no default implementation). Tags and categories: `GetTermItemsAsync` and `GetTermsAsync` are mandatory members of the index; `TermMap` holds the shared rules (address form, limits, merge of spellings, order) a store can reuse.
 - **Templates**: the slots (`SiteLayout`, `PageLayout`, `PostLayout`, `PostList`, `PostCard`, `Navigation`, `Header`, `Sidebar`, `Footer`, `NotFound`, `ThemeToggle`, `NoteDirective`) and the optional slots marked `[OptionalSlot]` (`Head`, `Comments`, `ConsentPlaceholder`, `FeedTemplate`, `SitemapTemplate`, `TermOverview`, `AuthorPage`, `AuthorBox`, `PageToc`, `ReadingTime`, `RelatedPosts`, `SeriesNavigation`, `PostNavigation`, `LanguageSwitcher`), their models, `ForgeTemplate<TModel>`, `ForgeDirective<TModel>` and `IForgeTheme`.
 - **Diagnostics**: `IContentDiagnostics`, `IContentDraftCheck` and the fixed diagnostic codes.
-- **Preview**: `IPreviewAuthorizer`, which decides who may see drafts.
+- **Preview**: `IPreviewAuthorizer`, which decides who may see drafts (also per item).
+- **Authorization**: `CmsRight` (the closed list of permissions), `CmsActor` (the stable subject identifier), `ICurrentActorService`, `ICmsAuthorizer` and `PermissionDeniedException`. The writing commands are refused without them; `ContentItem.OwnerId` stores the owner, `ContentChanged.SubjectId` and `AssetChanged.SubjectId` name the actor.
 - **Messaging, Markdown, storage**: change events and commands, `IMarkdownRenderer`, `IMarkdownPipelineConfigurator`, `IProtectedDirectoryProvider`.
 
 ## Minimal usage
@@ -22,6 +23,9 @@ Implement a contract, for example the decision who may preview drafts. The core 
 public sealed class EditorsMayPreview : IPreviewAuthorizer
 {
     public ValueTask<bool> MayPreviewAsync(HttpContext context, CancellationToken ct) =>
+        ValueTask.FromResult(context.User.Identity?.IsAuthenticated == true && context.User.IsInRole("editor"));
+
+    public ValueTask<bool> MayPreviewAsync(HttpContext context, ContentItem item, CancellationToken ct) =>
         ValueTask.FromResult(context.User.Identity?.IsAuthenticated == true && context.User.IsInRole("editor"));
 }
 ```
