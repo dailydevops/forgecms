@@ -106,7 +106,6 @@ public class AssetsPageTests
     [Test]
     [Arguments(RoleHost.AuthorClaim)]
     [Arguments(RoleHost.EditorClaim)]
-    [Arguments(RoleHost.AdminClaim)]
     public async Task NoDeleteActionIsRendered(string role)
     {
         using var host = new AssetHost(role);

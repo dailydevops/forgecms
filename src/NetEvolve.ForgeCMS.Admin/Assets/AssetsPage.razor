@@ -11,6 +11,10 @@
 {
     <p role="alert">@L[_error]</p>
 }
+@if (_pending is not null)
+{
+    <AssetDeleteDialog Item="_pending" Usage="_usage" OnCancel="CancelDelete" OnConfirm="ConfirmDeleteAsync" />
+}
 @if (_canUpload)
 {
     <div>
@@ -32,7 +36,7 @@ else
                 <th scope="col">@L["Path"]</th>
                 <th scope="col">@L["Type"]</th>
                 <th scope="col">@L["Size"]</th>
-                @if (_canReplace)
+                @if (_canReplace || _canDelete)
                 {
                     <th scope="col">@L["Actions"]</th>
                 }
@@ -53,11 +57,18 @@ else
                     <td>@item.Path.Value</td>
                     <td>@item.ContentType</td>
                     <td>@L["SizeBytes", item.Length]</td>
-                    @if (_canReplace)
+                    @if (_canReplace || _canDelete)
                     {
                         <td>
+                        @if (_canReplace)
+                        {
                             <label for="@id">@L["Replace", item.Path.Value]</label>
                             <InputFile id="@id" OnChange="e => OnReplace(item, e)" accept=".png,.jpg,.jpeg,.gif,.webp,.avif,.pdf" />
+                        }
+                        @if (_canDelete)
+                        {
+                            <button type="button" @onclick="() => OpenDeleteAsync(item)">@L["Delete", item.Path.Value]</button>
+                        }
                         </td>
                     }
                 </tr>
@@ -82,6 +93,9 @@ else
     private List<AssetInfo> _items = [];
     private bool _canUpload;
     private bool _canReplace;
+    private bool _canDelete;
+    private AssetInfo? _pending;
+    private AssetUsageResult? _usage;
     private int _page = 1;
     private int _total;
     private string _status = string.Empty;
@@ -100,9 +114,10 @@ else
     private async Task LoadAsync()
     {
         (_canUpload, _canReplace) = await Actions.ReadRightsAsync(default);
+        _canDelete = await Actions.ReadCanDeleteAsync(default);
         _items = [];
         _total = 0;
-        if (!_canUpload && !_canReplace)
+        if (!_canUpload && !_canReplace && !_canDelete)
         {
             // Not an admin actor, or the actor could not be read: nothing is listed.
             return;
@@ -142,6 +157,47 @@ else
         if (result.IsSuccess)
         {
             _status = L[done, result.Path!.Value.Value];
+        }
+        else
+        {
+            _error = result.ErrorKey;
+        }
+
+        await LoadAsync();
+    }
+
+    // The handlers do nothing unless the dialog is open (or, for opening, the actor may delete); the action checks the right again.
+    internal async Task OpenDeleteAsync(AssetInfo item)
+    {
+        if (!_canDelete || _pending is not null)
+        {
+            return;
+        }
+
+        _status = string.Empty;
+        _error = null;
+        _usage = await Actions.FindUsageAsync(item.Path, default);
+        _pending = item;
+    }
+
+    internal void CancelDelete()
+    {
+        _pending = null;
+        _usage = null;
+    }
+
+    internal async Task ConfirmDeleteAsync()
+    {
+        if (_pending is not { } item)
+        {
+            return;
+        }
+
+        CancelDelete();
+        var result = await Actions.DeleteAsync(item, default);
+        if (result.IsSuccess)
+        {
+            _status = L["Deleted", item.Path.Value];
         }
         else
         {
