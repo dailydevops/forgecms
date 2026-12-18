@@ -103,6 +103,7 @@
   <data name="Diag.InvalidCompanion.unreadable" xml:space="preserve"><value>„{file}“ kann nicht gelesen werden: {detail}</value></data>
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>„{file}“ hat keine Zeichenkette „contentType“.</value></data>
   <data name="Diag.DisallowedMediaType" xml:space="preserve"><value>„{file}“ nennt den Medientyp „{mediaType}“, der nicht erlaubt ist.</value></data>
+  <data name="Diag.AuditWriteFailed" xml:space="preserve"><value>Ein Audit-Eintrag konnte nicht nach „{file}“ geschrieben werden; die Änderung wurde gespeichert. Der Eintrag steht im Anwendungsprotokoll.</value></data>
   <data name="Diag.SitemapTruncated" xml:space="preserve"><value>Die Sitemap nennt nur die ersten {limit} Adressen; die Site hat mehr.</value></data>
   <data name="Diag.UnknownLanguage.suffix" xml:space="preserve"><value>„{file}“ endet auf „.{marker}“, aber „{marker}“ ist keine konfigurierte Sprache; die Endung bleibt Teil des Dateinamens.</value></data>
   <data name="Diag.UnknownLanguage.folder" xml:space="preserve"><value>„{file}“ liegt im Ordner „{marker}“, aber „{marker}“ ist keine konfigurierte Sprache; die Datei wird nicht als Übersetzung ausgeliefert.</value></data>

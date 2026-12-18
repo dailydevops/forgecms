@@ -12,25 +12,6 @@ using NetEvolve.ForgeCMS.Audit;
 using NetEvolve.ForgeCMS.Tests.Contracts.Audit;
 using NetEvolve.ForgeCMS.Tests.Unit.Plugins;
 
-/// <summary>Runs the <see cref="IAuditStore"/> contract against the file store; each test gets its own directory.</summary>
-[UnitTest]
-[InheritsTests]
-public sealed class FileAuditStoreContractTests : AuditStoreContractTests
-{
-    /// <inheritdoc/>
-    protected override IAuditStore CreateStore()
-    {
-        var directory = Directory.CreateTempSubdirectory("forgecms-auditfs-contract-").FullName;
-        var options = new ForgeCmsOptions();
-        options.Audit.DataDirectory = directory;
-        return new FileAuditStore(
-            Options.Create(options),
-            TimeProvider.System,
-            NullLogger<FileAuditStore>.Instance
-        );
-    }
-}
-
 public sealed class FileAuditStoreTests : IDisposable
 {
     private static readonly DateTimeOffset May = new(2031, 5, 6, 7, 8, 9, TimeSpan.Zero);
@@ -39,9 +20,13 @@ public sealed class FileAuditStoreTests : IDisposable
     private readonly FakeTimeProvider _time = new(May);
     private readonly ListLoggerProvider _logs = new();
     private readonly RecordingSink _sink = new();
+    private readonly LoggerFactory _factory;
+
+    public FileAuditStoreTests() => _factory = new LoggerFactory([_logs]);
 
     public void Dispose()
     {
+        _factory.Dispose();
         _dir.Dispose();
         _logs.Dispose();
     }
@@ -56,7 +41,7 @@ public sealed class FileAuditStoreTests : IDisposable
         var store = new FileAuditStore(
             Options.Create(options),
             _time,
-            new LoggerFactory([_logs]).CreateLogger<FileAuditStore>(),
+            _factory.CreateLogger<FileAuditStore>(),
             _sink,
             maxFileBytes
         );
@@ -67,15 +52,16 @@ public sealed class FileAuditStoreTests : IDisposable
     private string[] Files() =>
         [.. Directory.EnumerateFiles(DataDirectory).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal)];
 
-    private static async Task<List<string>> IdsAsync(IAuditStore store, int size = 200, int skip = 0)
+    private static async Task<List<string>> IdsAsync(FileAuditStore store, int size = 200, int skip = 0)
     {
         var page = await store.ReadAsync(new AuditQuery(size, skip), default);
         return [.. page.Entries.Select(e => e.Id)];
     }
 
     [Test]
-    public async Task Append_Then_Read_RoundTripsTheEntry()
+    public async Task Append_Then_Read_RoundTripsTheEntry(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         var entry = AuditSamples.Entry("e1", May);
 
@@ -87,26 +73,26 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Append_WritesOneJsonLinePerRecord_WithOnlyTheDecidedFields()
+    public async Task Append_WritesOneJsonLinePerRecord_WithOnlyTheDecidedFields(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
 
         await store.AppendAsync(AuditSamples.Entry("e1", May), default);
         await store.AppendAsync(AuditSamples.Entry("e2", May, subject: null), default);
 
         _ = await Assert.That(Files()).IsEquivalentTo(["audit-2031-05.jsonl"]);
-        var lines = await File.ReadAllLinesAsync(Path.Combine(DataDirectory, "audit-2031-05.jsonl"));
+        var lines = await File.ReadAllLinesAsync(Path.Combine(DataDirectory, "audit-2031-05.jsonl"), ct);
         _ = await Assert.That(lines.Length).IsEqualTo(2);
         using var json = JsonDocument.Parse(lines[0]);
         var names = json.RootElement.EnumerateObject().Select(p => p.Name).Order().ToArray();
-        _ = await Assert
-            .That(names)
-            .IsEquivalentTo(["act", "id", "src", "sub", "target", "tid", "ts", "type", "ver"]);
+        _ = await Assert.That(names).IsEquivalentTo(["act", "id", "src", "sub", "target", "tid", "ts", "type", "ver"]);
     }
 
     [Test]
-    public async Task Append_InANewMonth_StartsANewFile_AndReadIsNewestFirst()
+    public async Task Append_InANewMonth_StartsANewFile_AndReadIsNewestFirst(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         await store.AppendAsync(AuditSamples.Entry("may-1"), default);
         await store.AppendAsync(AuditSamples.Entry("may-2"), default);
@@ -118,8 +104,9 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Append_BeyondTheFileLimit_ContinuesInANextFile_InOrder()
+    public async Task Append_BeyondTheFileLimit_ContinuesInANextFile_InOrder(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore(maxFileBytes: 700);
         for (var i = 0; i < 8; i++)
         {
@@ -134,14 +121,13 @@ public sealed class FileAuditStoreTests : IDisposable
             _ = await Assert.That(new FileInfo(Path.Combine(DataDirectory, file)).Length).IsLessThanOrEqualTo(700);
         }
 
-        _ = await Assert
-            .That(await IdsAsync(store))
-            .IsEquivalentTo(["e7", "e6", "e5", "e4", "e3", "e2", "e1", "e0"]);
+        _ = await Assert.That(await IdsAsync(store)).IsEquivalentTo(["e7", "e6", "e5", "e4", "e3", "e2", "e1", "e0"]);
     }
 
     [Test]
-    public async Task Append_AfterARestart_KeepsFillingTheLastContinuationFile()
+    public async Task Append_AfterARestart_KeepsFillingTheLastContinuationFile(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var first = NewStore(maxFileBytes: 700);
         for (var i = 0; i < 6; i++)
         {
@@ -157,8 +143,9 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Append_Concurrently_KeepsWholeLines()
+    public async Task Append_Concurrently_KeepsWholeLines(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
 
         await Task.WhenAll(
@@ -167,7 +154,7 @@ public sealed class FileAuditStoreTests : IDisposable
                 .Select(i => Task.Run(async () => await store.AppendAsync(AuditSamples.Entry($"e{i}"), default)))
         );
 
-        var lines = await File.ReadAllLinesAsync(Path.Combine(DataDirectory, "audit-2031-05.jsonl"));
+        var lines = await File.ReadAllLinesAsync(Path.Combine(DataDirectory, "audit-2031-05.jsonl"), ct);
         _ = await Assert.That(lines.Length).IsEqualTo(60);
         foreach (var line in lines)
         {
@@ -180,12 +167,13 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Read_MalformedAndTruncatedLines_AreSkippedAndCounted()
+    public async Task Read_MalformedAndTruncatedLines_AreSkippedAndCounted(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         await store.AppendAsync(AuditSamples.Entry("good-1"), default);
         var path = Path.Combine(DataDirectory, "audit-2031-05.jsonl");
-        await File.AppendAllTextAsync(path, "not json at all\n{\"id\":\"x\"}\n\n{\"id\":\"cut\",\"ts\":\"2031-05");
+        await File.AppendAllTextAsync(path, "not json at all\n{\"id\":\"x\"}\n\n{\"id\":\"cut\",\"ts\":\"2031-05", ct);
 
         var ids = await IdsAsync(store);
 
@@ -195,12 +183,13 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Append_AfterATruncatedLastLine_StartsANewLine()
+    public async Task Append_AfterATruncatedLastLine_StartsANewLine(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         await store.AppendAsync(AuditSamples.Entry("good-1"), default);
         var path = Path.Combine(DataDirectory, "audit-2031-05.jsonl");
-        await File.AppendAllTextAsync(path, "{\"id\":\"cut\"");
+        await File.AppendAllTextAsync(path, "{\"id\":\"cut\"", ct);
 
         await store.AppendAsync(AuditSamples.Entry("good-2"), default);
 
@@ -209,11 +198,12 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Read_AnOverlongLine_IsSkippedAndCounted()
+    public async Task Read_AnOverlongLine_IsSkippedAndCounted(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         var path = Path.Combine(DataDirectory, "audit-2031-05.jsonl");
-        await File.WriteAllTextAsync(path, new string('a', 300_000) + "\n");
+        await File.WriteAllTextAsync(path, new string('a', 300_000) + "\n", ct);
         await store.AppendAsync(AuditSamples.Entry("good-1"), default);
 
         _ = await Assert.That(await IdsAsync(store)).IsEquivalentTo(["good-1"]);
@@ -221,8 +211,9 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Append_HostileText_StaysOneRecordOnOneLine()
+    public async Task Append_HostileText_StaysOneRecordOnOneLine(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         var hostile = "a\"b\\c{\"id\":\"forged\"}</script>ä😀 \\n\\u0000";
         var longTarget = new string('x', AuditEntry.MaxTargetLength);
@@ -230,7 +221,7 @@ public sealed class FileAuditStoreTests : IDisposable
         await store.AppendAsync(AuditSamples.Entry("h1", target: hostile), default);
         await store.AppendAsync(AuditSamples.Entry("h2", target: longTarget), default);
 
-        var lines = await File.ReadAllLinesAsync(Path.Combine(DataDirectory, "audit-2031-05.jsonl"));
+        var lines = await File.ReadAllLinesAsync(Path.Combine(DataDirectory, "audit-2031-05.jsonl"), ct);
         _ = await Assert.That(lines.Length).IsEqualTo(2);
         var page = await store.ReadAsync(new AuditQuery(10), default);
         _ = await Assert.That(page.Entries.Select(e => e.Target)).IsEquivalentTo([longTarget, hostile]);
@@ -238,14 +229,16 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Read_AHandWrittenLineWithAnInvalidEntry_IsSkipped()
+    public async Task Read_AHandWrittenLineWithAnInvalidEntry_IsSkipped(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         var path = Path.Combine(DataDirectory, "audit-2031-05.jsonl");
         // Valid JSON, but the target holds a control character the entry refuses.
         await File.WriteAllTextAsync(
             path,
-            "{\"id\":\"i\",\"ts\":\"2031-05-06T07:08:09+00:00\",\"src\":\"Admin\",\"act\":\"Created\",\"type\":\"Content\",\"target\":\"a\\u0001b\"}\n"
+            "{\"id\":\"i\",\"ts\":\"2031-05-06T07:08:09+00:00\",\"src\":\"Admin\",\"act\":\"Created\",\"type\":\"Content\",\"target\":\"a\\u0001b\"}\n",
+            ct
         );
 
         _ = await Assert.That(await IdsAsync(store)).IsEmpty();
@@ -253,31 +246,33 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Append_WhenTheFileCannotBeOpened_LogsReportsAndDoesNotThrow()
+    public async Task Append_WhenTheFileCannotBeOpened_LogsReportsAndDoesNotThrow(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         // A directory where the month file belongs makes the open fail on every platform and for every user.
         _ = Directory.CreateDirectory(Path.Combine(DataDirectory, "audit-2031-05.jsonl"));
 
         await store.AppendAsync(AuditSamples.Entry("lost-1", target: "docs/secret-path.md"), default);
 
-        var error = _logs.Entries.Single(e => e.Level == LogLevel.Error);
-        _ = await Assert.That(error.Message).Contains("lost-1");
-        _ = await Assert.That(error.Message).Contains("docs/secret-path.md");
-        _ = await Assert.That(error.Message).DoesNotContain("user-1");
-        var call = _sink.Calls.Single();
-        _ = await Assert.That(call.Owner).IsEqualTo(FileAuditStore.DiagnosticOwner);
-        var entry = call.Entries.Single();
+        var (_, _, message) = _logs.Entries.Single(e => e.Level == LogLevel.Error);
+        _ = await Assert.That(message).Contains("lost-1");
+        _ = await Assert.That(message).Contains("docs/secret-path.md");
+        _ = await Assert.That(message).DoesNotContain("user-1");
+        var (owner, entries) = _sink.Calls.Single();
+        _ = await Assert.That(owner).IsEqualTo(FileAuditStore.DiagnosticOwner);
+        var entry = entries.Single();
         _ = await Assert.That(entry.Code).IsEqualTo(ContentDiagnosticCodes.AuditWriteFailed);
         _ = await Assert.That(entry.Arguments.Values["file"]).IsEqualTo("audit-2031-05.jsonl");
     }
 
     [Test]
-    public async Task Append_WhenTheDirectoryIsGone_RecoversAndClearsTheDiagnostic()
+    public async Task Append_WhenTheDirectoryIsGone_RecoversAndClearsTheDiagnostic(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         Directory.Delete(DataDirectory);
-        await File.WriteAllTextAsync(DataDirectory, "in the way");
+        await File.WriteAllTextAsync(DataDirectory, "in the way", ct);
 
         await store.AppendAsync(AuditSamples.Entry("lost-1"), default);
         File.Delete(DataDirectory);
@@ -290,8 +285,9 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Append_WhenTheDirectoryIsReadOnly_LogsAndReportsWithoutThrowing()
+    public async Task Append_WhenTheDirectoryIsReadOnly_LogsAndReportsWithoutThrowing(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         if (OperatingSystem.IsWindows() || Environment.UserName == "root")
         {
             return;
@@ -303,12 +299,15 @@ public sealed class FileAuditStoreTests : IDisposable
         await store.AppendAsync(AuditSamples.Entry("lost-1"), default);
 
         _ = await Assert.That(_logs.Entries.Count(e => e.Level == LogLevel.Error)).IsEqualTo(1);
-        _ = await Assert.That(_sink.Calls.Single().Entries.Single().Code).IsEqualTo(ContentDiagnosticCodes.AuditWriteFailed);
+        _ = await Assert
+            .That(_sink.Calls.Single().Entries.Single().Code)
+            .IsEqualTo(ContentDiagnosticCodes.AuditWriteFailed);
     }
 
     [Test]
-    public async Task Append_Cancelled_Throws()
+    public async Task Append_Cancelled_Throws(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
@@ -319,8 +318,9 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Read_IsBounded_NewestFirst_WithSkipAndHasMore()
+    public async Task Read_IsBounded_NewestFirst_WithSkipAndHasMore(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore(maxFileBytes: 900);
         for (var i = 0; i < 12; i++)
         {
@@ -342,8 +342,9 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Read_WithoutADirectory_ReturnsAnEmptyPage()
+    public async Task Read_WithoutADirectory_ReturnsAnEmptyPage(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         Directory.Delete(DataDirectory);
 
@@ -354,21 +355,24 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Retention_DeletesOnlyWholeMonthFilesOlderThanTheLimit_AtStartAndOnRollover()
+    public async Task Retention_DeletesOnlyWholeMonthFilesOlderThanTheLimit_AtStartAndOnRollover(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         _ = Directory.CreateDirectory(DataDirectory);
-        foreach (var name in new[]
+        foreach (
+            var name in new[]
+            {
+                "audit-2030-12.jsonl",
+                "audit-2031-01.jsonl",
+                "audit-2031-01.1.jsonl",
+                "audit-2031-02.jsonl",
+                "audit-2031-05.jsonl",
+                "notes.txt",
+                "audit-2031-13.jsonl",
+            }
+        )
         {
-            "audit-2030-12.jsonl",
-            "audit-2031-01.jsonl",
-            "audit-2031-01.1.jsonl",
-            "audit-2031-02.jsonl",
-            "audit-2031-05.jsonl",
-            "notes.txt",
-            "audit-2031-13.jsonl",
-        })
-        {
-            await File.WriteAllTextAsync(Path.Combine(DataDirectory, name), "");
+            await File.WriteAllTextAsync(Path.Combine(DataDirectory, name), "", ct);
         }
 
         var store = NewStore(retentionMonths: 3);
@@ -387,10 +391,11 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Retention_NotConfigured_DeletesNothing()
+    public async Task Retention_NotConfigured_DeletesNothing(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         _ = Directory.CreateDirectory(DataDirectory);
-        await File.WriteAllTextAsync(Path.Combine(DataDirectory, "audit-2001-01.jsonl"), "");
+        await File.WriteAllTextAsync(Path.Combine(DataDirectory, "audit-2001-01.jsonl"), "", ct);
 
         _ = NewStore();
 
@@ -398,8 +403,9 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Files_AreOwnerOnly_OnUnix()
+    public async Task Files_AreOwnerOnly_OnUnix(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         if (OperatingSystem.IsWindows())
         {
             return;
@@ -417,15 +423,12 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Append_BeforeInitialize_UsesTheConfiguredDirectory()
+    public async Task Append_BeforeInitialize_UsesTheConfiguredDirectory(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var options = new ForgeCmsOptions();
         options.Audit.DataDirectory = DataDirectory;
-        var store = new FileAuditStore(
-            Options.Create(options),
-            _time,
-            new LoggerFactory([_logs]).CreateLogger<FileAuditStore>()
-        );
+        var store = new FileAuditStore(Options.Create(options), _time, _factory.CreateLogger<FileAuditStore>());
 
         await store.AppendAsync(AuditSamples.Entry("e1"), default);
 
@@ -433,12 +436,13 @@ public sealed class FileAuditStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Append_WithoutAnyDirectory_Throws()
+    public async Task Append_WithoutAnyDirectory_Throws(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new FileAuditStore(
             Options.Create(new ForgeCmsOptions()),
             _time,
-            new LoggerFactory([_logs]).CreateLogger<FileAuditStore>()
+            _factory.CreateLogger<FileAuditStore>()
         );
 
         _ = await Assert

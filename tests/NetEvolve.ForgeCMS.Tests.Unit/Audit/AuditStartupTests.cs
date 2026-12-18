@@ -45,16 +45,20 @@ public sealed class AuditStartupTests : IDisposable
         _ = services
             .AddSingleton<IHostEnvironment>(new FakeEnvironment(ContentRoot))
             .AddSingleton<IConfiguration>(new ConfigurationBuilder().Build())
-            .AddSingleton<IProtectedDirectoryProvider, AuditProtectedDirectoryProvider>(_ => new(
-                Options.Create(options)
-            ));
+            .AddSingleton<IProtectedDirectoryProvider, AuditProtectedDirectoryProvider>(_ =>
+                new(Options.Create(options))
+            );
         foreach (var other in others)
         {
             _ = services.AddSingleton(other);
         }
 
         var provider = services.BuildServiceProvider();
-        var store = new FileAuditStore(Options.Create(options), TimeProvider.System, NullLogger<FileAuditStore>.Instance);
+        var store = new FileAuditStore(
+            Options.Create(options),
+            TimeProvider.System,
+            NullLogger<FileAuditStore>.Instance
+        );
         return new AuditStartup(Options.Create(options), store, provider);
     }
 
@@ -65,19 +69,23 @@ public sealed class AuditStartupTests : IDisposable
     [Arguments(null)]
     [Arguments("")]
     [Arguments("   ")]
-    public async Task Start_WithoutADirectory_FailsWithAClearMessage(string? directory)
+    public async Task Start_WithoutADirectory_FailsWithAClearMessage(string? directory, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var startup = NewStartup(directory);
 
-        var exception = await Assert.That(async () => await startup.StartAsync(default)).Throws<InvalidOperationException>();
+        var exception = await Assert
+            .That(async () => await startup.StartAsync(default))
+            .Throws<InvalidOperationException>();
 
         _ = await Assert.That(exception!.Message).Contains("Audit.DataDirectory");
         _ = await Assert.That(exception.Message).Contains("audit log");
     }
 
     [Test]
-    public async Task Start_WithAFreshDirectory_CreatesItAndPassesTheCheck()
+    public async Task Start_WithAFreshDirectory_CreatesItAndPassesTheCheck(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var directory = Path.Combine(NewOutside(), "audit");
         try
         {
@@ -92,32 +100,36 @@ public sealed class AuditStartupTests : IDisposable
     }
 
     [Test]
-    public async Task Start_InsideTheContentRoot_Fails()
+    public async Task Start_InsideTheContentRoot_Fails(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var startup = NewStartup(Path.Combine(ContentRoot, "audit"));
 
         _ = await Assert.That(async () => await startup.StartAsync(default)).Throws<ArgumentException>();
     }
 
     [Test]
-    public async Task Start_ContainingTheContentRoot_Fails()
+    public async Task Start_ContainingTheContentRoot_Fails(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var startup = NewStartup(_work.Path);
 
         _ = await Assert.That(async () => await startup.StartAsync(default)).Throws<ArgumentException>();
     }
 
     [Test]
-    public async Task Start_InsideTheWebRoot_Fails()
+    public async Task Start_InsideTheWebRoot_Fails(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var startup = NewStartup(Path.Combine(ContentRoot, "wwwroot", "audit"));
 
         _ = await Assert.That(async () => await startup.StartAsync(default)).Throws<ArgumentException>();
     }
 
     [Test]
-    public async Task Start_InsideTheStaticOnDemandDirectory_Fails()
+    public async Task Start_InsideTheStaticOnDemandDirectory_Fails(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var cache = NewOutside();
         var startup = NewStartup(Path.Combine(cache, "audit"), o => o.StaticOnDemand.Directory = cache);
 
@@ -125,8 +137,9 @@ public sealed class AuditStartupTests : IDisposable
     }
 
     [Test]
-    public async Task Start_InsideAStoreDirectory_Fails()
+    public async Task Start_InsideAStoreDirectory_Fails(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewOutside();
         var startup = NewStartup(Path.Combine(store, "audit"), null, new FixedProvider(store));
 
@@ -134,8 +147,9 @@ public sealed class AuditStartupTests : IDisposable
     }
 
     [Test]
-    public async Task Start_ThroughASymbolicLink_Fails()
+    public async Task Start_ThroughASymbolicLink_Fails(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var real = Directory.CreateDirectory(Path.Combine(_work.Path, "real")).FullName;
         var link = Path.Combine(_work.Path, "link");
         _ = Directory.CreateSymbolicLink(link, real);
@@ -148,8 +162,9 @@ public sealed class AuditStartupTests : IDisposable
     [Arguments(0)]
     [Arguments(-1)]
     [Arguments(1201)]
-    public async Task Start_WithAnInvalidRetention_Fails(int months)
+    public async Task Start_WithAnInvalidRetention_Fails(int months, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var directory = Path.Combine(NewOutside(), "audit");
         var startup = NewStartup(directory, o => o.Audit.RetentionMonths = months);
 
@@ -157,8 +172,9 @@ public sealed class AuditStartupTests : IDisposable
     }
 
     [Test]
-    public async Task Provider_AnnouncesTheDirectory_OnlyWhenConfigured()
+    public async Task Provider_AnnouncesTheDirectory_OnlyWhenConfigured(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var some = new ForgeCmsOptions();
         some.Audit.DataDirectory = Path.Combine(_work.Path, "x");
 
@@ -171,5 +187,5 @@ public sealed class AuditStartupTests : IDisposable
     }
 
     [Test]
-    public async Task StopAsync_Completes() => await NewStartup(null).StopAsync(default);
+    public async Task StopAsync_Completes(CancellationToken ct) => await NewStartup(null).StopAsync(ct);
 }
