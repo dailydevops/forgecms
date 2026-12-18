@@ -198,10 +198,10 @@ public class AdminRoleEntranceTests
     public static IEnumerable<(string? Role, string? Subject, string? Owner, bool Draft, bool Expected)> Previews() =>
         [
             (Author, "me", "me", true, true),
-            (Author, "me", "other", true, false),
-            (Author, "me", null, true, false),
-            (Author, "me", "me", false, false),
-            (Author, null, "me", true, false),
+            (Author, "me", "other", true, true),
+            (Author, "me", null, true, true),
+            (Author, "me", "me", false, true),
+            (Author, null, "me", true, true),
             (Editor, "me", "other", true, true),
             (Editor, "me", null, true, true),
             (Admin, "me", "other", true, true),
@@ -221,7 +221,7 @@ public class AdminRoleEntranceTests
     ) => _ = await Assert.That(await MayPreviewAsync(role, subject, Draft(owner, draft), ct)).IsEqualTo(expected);
 
     [Test]
-    public async Task Preview_WithoutItem_IsAllowedOnlyForRolesThatSeeAllDrafts(CancellationToken ct)
+    public async Task Preview_WithoutItem_IsAllowedForEveryMappedRole(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var services = new ServiceCollection();
@@ -243,7 +243,7 @@ public class AdminRoleEntranceTests
                     ct
                 );
 
-        _ = await Assert.That(await AskAsync(Author)).IsFalse();
+        _ = await Assert.That(await AskAsync(Author)).IsTrue();
         _ = await Assert.That(await AskAsync(Editor)).IsTrue();
         _ = await Assert.That(await AskAsync(Viewer)).IsFalse();
     }

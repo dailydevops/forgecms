@@ -262,9 +262,9 @@ else
         }
 
         var item = ContentPath.TryCreate(Path, out var path) ? await Store.GetAsync(path, default) : null;
-        if (item is null || !_rights.CanSee(item))
+        if (item is null || _rights.Actor is null)
         {
-            // A foreign item answers exactly like an unknown one.
+            // Without a mapped role (no actor) nothing is shown; the answer is the one for an unknown item.
             _notFound = true;
             return;
         }
@@ -377,6 +377,12 @@ else
 
     private async Task SaveCoreAsync()
     {
+        // A read-only form offers no save; a call that reaches the handler anyway does nothing (the command would refuse it too).
+        if (_readOnly)
+        {
+            return;
+        }
+
         _error = _errorField = _status = null;
         _checkFailed = false;
         _blocked = null;
@@ -561,6 +567,11 @@ else
 
     private async Task OverwriteAsync()
     {
+        if (_readOnly)
+        {
+            return;
+        }
+
         var stored = await Store.GetAsync(_loaded!.Path, default);
         if (stored is null)
         {
@@ -590,6 +601,11 @@ else
 
     private void AskDelete()
     {
+        if (_loaded is null || !_rights.CanDelete(_loaded))
+        {
+            return;
+        }
+
         _confirmDelete = true;
         _focus = () => _cancelDelete;
     }
@@ -602,6 +618,12 @@ else
 
     private async Task DeleteAsync()
     {
+        if (_loaded is null || !_rights.CanDelete(_loaded))
+        {
+            _confirmDelete = false;
+            return;
+        }
+
         _confirmDelete = false;
         _focus = null;
         try
