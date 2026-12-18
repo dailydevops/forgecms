@@ -652,7 +652,9 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
 
             var table = _table;
             var changed = table
-                .Scheduled.Where(p => _announced.TryGetValue(p.Key, out var before) && before.IsDraft != p.Value.IsDraft)
+                .Scheduled.Where(p =>
+                    _announced.TryGetValue(p.Key, out var before) && before.IsDraft != p.Value.IsDraft
+                )
                 .Select(p => new ScheduledChange(p.Value.Id, new ContentPath(p.Key), !p.Value.IsDraft))
                 .ToList();
             _announced = table.Scheduled;
@@ -1129,7 +1131,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         DateTimeOffset? NextDue
     )
     {
-        internal static LanguageTable Empty { get; } = new(null, [], [], [], [], [], [], [], TermMap.Empty, [], [], [], null);
+        internal static LanguageTable Empty { get; } =
+            new(null, [], [], [], [], [], [], [], TermMap.Empty, [], [], [], null);
     }
 
     private sealed record RouteTable(
