@@ -23,9 +23,10 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// </para>
 /// <para>
 /// <b>Limits.</b> At most <see cref="SearchLimits.MaxDocuments"/> documents are held; a document with a new path beyond
-/// that is ignored, the replacement of an existing path never is. Per document the body is cut at
-/// <see cref="SearchLimits.MaxBodyLength"/> characters (a surrogate pair is never split) and only the first
-/// <see cref="SearchLimits.MaxTags"/> tags are used. A query scores at most <see cref="SearchLimits.MaxCandidates"/>
+/// that is ignored, the replacement of an existing path never is. Per document the title is cut at
+/// <see cref="SearchLimits.MaxTitleLength"/> characters, the body at <see cref="SearchLimits.MaxBodyLength"/>
+/// characters and each tag at <see cref="SearchLimits.MaxTagLength"/> characters (a surrogate pair is never split),
+/// and only the first <see cref="SearchLimits.MaxTags"/> tags are used. A query scores at most <see cref="SearchLimits.MaxCandidates"/>
 /// matching documents: the first ones in ascending ordinal path order; the others are neither scored nor counted.
 /// The core logs the warnings about dropped documents or truncated text; the index does not.
 /// </para>

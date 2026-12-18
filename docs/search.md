@@ -47,7 +47,9 @@ Ties are ordered by **date** (newest first, compared as instants; documents with
 | Page, page size | 100, 50 | `InvalidPaging` |
 | Documents in the index | 50,000 | A document with a further path is not added (the core logs a warning). Replacing an existing path always works. |
 | Body of a document | 262,144 characters | The text is cut at the limit, never inside a surrogate pair (the core logs a warning). |
-| Tags of a document | 50 | Only the first 50 are indexed. |
+| Title of a document | 512 characters | The text is cut at the limit, never inside a surrogate pair. |
+| One tag | 64 characters | The tag is cut at the limit, never inside a surrogate pair; the other tags are not affected. |
+| Tags of a document | 50 | Only the first 50 are indexed (each is cut as above). |
 | Candidates per query | 10,000 | Only the first 10,000 matching documents in ascending ordinal path order are scored and counted; `TotalCount` is at most 10,000. |
 | Snippet | 240 characters | The excerpt is cut at the limit. |
 

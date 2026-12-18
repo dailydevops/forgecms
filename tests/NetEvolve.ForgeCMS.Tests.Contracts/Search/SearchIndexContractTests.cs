@@ -592,6 +592,80 @@ public abstract class SearchIndexContractTests
         _ = await Assert.That(await Paths(index, $"tag{SearchLimits.MaxTags + 4}x")).IsEmpty();
     }
 
+    [Test]
+    public async Task Limit_Title_IsCutAtMaxTitleLength()
+    {
+        var atLimit = new string(' ', SearchLimits.MaxTitleLength - 6) + "needle";
+        var over = new string(' ', SearchLimits.MaxTitleLength - 6) + "needleXtail";
+        var index = await ReadyAsync(Create(), Doc("exact", atLimit, "body"), Doc("over", over + " beyond", "body"));
+
+        _ = await Assert.That(await Paths(index, "needle")).IsEquivalentTo(["exact", "over"]);
+        _ = await Assert.That(await Paths(index, "needleXtail")).IsEmpty();
+        _ = await Assert.That(await Paths(index, "beyond")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Limit_Title_OneOverTheLimitIsCut()
+    {
+        var index = await ReadyAsync(
+            Create(),
+            Doc("a", new string(' ', SearchLimits.MaxTitleLength - 2) + "xy", ""),
+            Doc("b", new string(' ', SearchLimits.MaxTitleLength - 1) + "xy", "")
+        );
+
+        _ = await Assert.That(await Paths(index, "xy")).IsEquivalentTo(["a"]);
+        _ = await Assert.That(await Paths(index, "x")).IsEquivalentTo(["a", "b"]);
+    }
+
+    [Test]
+    public async Task Limit_Title_ASurrogatePairAtTheBoundaryIsNeverSplit()
+    {
+        const string pair = "\U00010400";
+        var index = await ReadyAsync(
+            Create(),
+            Doc("whole", new string(' ', SearchLimits.MaxTitleLength - 2) + pair, ""),
+            Doc("split", new string(' ', SearchLimits.MaxTitleLength - 1) + pair, "")
+        );
+
+        _ = await Assert.That(await Paths(index, pair)).IsEquivalentTo(["whole"]);
+    }
+
+    [Test]
+    public async Task Limit_Tag_IsCutAtMaxTagLength()
+    {
+        var pad = new string(' ', SearchLimits.MaxTagLength - 6);
+        var index = await ReadyAsync(
+            Create(),
+            Doc("exact", "x", "", [pad + "needle"]),
+            Doc("over", "x", "", [pad + "needleXtail"])
+        );
+
+        _ = await Assert.That(await Paths(index, "needle")).IsEquivalentTo(["exact", "over"]);
+        _ = await Assert.That(await Paths(index, "needleX")).IsEmpty();
+        _ = await Assert.That(await Paths(index, "tail")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Limit_Tag_AnOverLongTagDoesNotAffectTheValidOnes()
+    {
+        var tags = new[] { "first", new string('z', SearchLimits.MaxTagLength) + " hidden", "third" };
+        var index = await ReadyAsync(Create(), Doc("a", "x", "", tags));
+
+        _ = await Assert.That(await Paths(index, "first third")).IsEquivalentTo(["a"]);
+        _ = await Assert.That(await Paths(index, "hidden")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Limit_Tag_ASurrogatePairAtTheBoundaryIsNeverSplit()
+    {
+        const string pair = "\U00010400";
+        var whole = new string(' ', SearchLimits.MaxTagLength - 2) + pair;
+        var split = new string(' ', SearchLimits.MaxTagLength - 1) + pair;
+        var index = await ReadyAsync(Create(), Doc("whole", "x", "", [whole]), Doc("split", "x", "", [split]));
+
+        _ = await Assert.That(await Paths(index, pair)).IsEquivalentTo(["whole"]);
+    }
+
     // ---- snippets --------------------------------------------------------------------------------------------
 
     private static string Joined(SearchHit hit) => string.Concat(hit.Snippet.Select(p => p.Text));

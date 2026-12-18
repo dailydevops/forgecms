@@ -257,18 +257,23 @@ public sealed class InMemorySearchIndex : ISearchIndex
         internal Entry(SearchDocument document)
         {
             Document = document;
-            Body =
-                document.Body.Length > SearchLimits.MaxBodyLength
-                    ? document.Body[..SearchLimits.MaxBodyLength]
-                    : document.Body;
-            if (Body.Length > 0 && char.IsHighSurrogate(Body[^1]) && Body.Length == SearchLimits.MaxBodyLength)
+            Body = Cut(document.Body, SearchLimits.MaxBodyLength);
+            TitleWords = Words(Cut(document.Title, SearchLimits.MaxTitleLength));
+            TagWords =
+            [
+                .. document.Tags.Take(SearchLimits.MaxTags).SelectMany(t => Words(Cut(t, SearchLimits.MaxTagLength))),
+            ];
+            BodyWords = Words(Body);
+        }
+
+        private static string Cut(string text, int max)
+        {
+            if (text.Length <= max)
             {
-                Body = Body[..^1];
+                return text;
             }
 
-            TitleWords = Words(document.Title);
-            TagWords = [.. document.Tags.Take(SearchLimits.MaxTags).SelectMany(Words)];
-            BodyWords = Words(Body);
+            return char.IsHighSurrogate(text[max - 1]) ? text[..(max - 1)] : text[..max];
         }
 
         internal SearchDocument Document { get; }
