@@ -13,6 +13,7 @@ ForgeCMS is a file-based, Markdown-first content management system for ASP.NET C
 - **Diagnostics**: `IContentDiagnostics`, `IContentDraftCheck` and the fixed diagnostic codes.
 - **Preview**: `IPreviewAuthorizer`, which decides who may see drafts (also per item).
 - **Authorization**: `CmsRight` (the closed list of permissions), `CmsActor` (the stable subject identifier), `ICurrentActorService`, `ICmsAuthorizer` and `PermissionDeniedException`. The writing commands are refused without them; `ContentItem.OwnerId` stores the owner, `ContentChanged.SubjectId` and `AssetChanged.SubjectId` name the actor.
+- **Plugins**: `IForgePlugin`, `IForgePluginBuilder`, `AddForgeCmsPlugin<T>()`, `ConfigureServices` on the builder, `HeadContribution`, `HeadContributions` and `ForgePluginRegistration`, which the core and the admin read. A plugin adds directives, slot components, head contributions, Content Security Policy sources (exact `https` origins only), admin pages and navigation entries; nothing is loaded at run time.
 - **Messaging, Markdown, storage**: change events and commands, `IMarkdownRenderer`, `IMarkdownPipelineConfigurator`, `IProtectedDirectoryProvider`.
 
 ## Minimal usage
@@ -49,6 +50,7 @@ The host registers it with `ReplaceTemplate<PostCard, MyPostCard>()` from the `N
 ## Documentation
 
 - [Templates and themes](https://github.com/dailydevops/forgecms/blob/main/docs/templates.md)
+- [Plugins](https://github.com/dailydevops/forgecms/blob/main/docs/plugins.md)
 - [Directives](https://github.com/dailydevops/forgecms/blob/main/docs/directives.md)
 - [Host API and options](https://github.com/dailydevops/forgecms/blob/main/docs/host-api.md)
 - [Diagnostics](https://github.com/dailydevops/forgecms/blob/main/docs/diagnostics.md)
