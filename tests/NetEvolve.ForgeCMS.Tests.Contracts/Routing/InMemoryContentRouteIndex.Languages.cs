@@ -114,6 +114,23 @@ public sealed partial class InMemoryContentRouteIndex
             }
         }
 
+        internal ReEvaluation ReEvaluate(DateTimeOffset at)
+        {
+            var changed = new List<ScheduledChange>();
+            DateTimeOffset? next = null;
+            foreach (var (tag, inner) in _inner)
+            {
+                var result = inner.Evaluate(at);
+                changed.AddRange(result.Changed.Select(c => c with { Path = Real(tag, c.Path) }));
+                if (result.NextDue is { } due && (next is not { } current || due < current))
+                {
+                    next = due;
+                }
+            }
+
+            return new ReEvaluation(changed, next);
+        }
+
         internal List<(string Code, string File)> Warnings { get; } = [];
 
         internal IReadOnlyList<SiteLanguage> Languages { get; }

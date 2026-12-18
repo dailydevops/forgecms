@@ -67,6 +67,8 @@
   <data name="Diag.InvalidAlias.value" xml:space="preserve"><value>Alias {value} is ignored in '{file}': {reason}.</value></data>
   <data name="Diag.InvalidAlias.limit" xml:space="preserve"><value>Aliases beyond the first {limit} are ignored in '{file}'.</value></data>
   <data name="Diag.InvalidAlias.total" xml:space="preserve"><value>{count} alias(es) of '{file}' are ignored: only {limit} aliases are used in total.</value></data>
+  <data name="Diag.InvalidPublishAt.stored" xml:space="preserve"><value>The publishAt {value} of '{file}' is not a valid ISO 8601 date or time; the page stays hidden like a draft.</value></data>
+  <data name="Diag.InvalidPublishAt.draft" xml:space="preserve"><value>The publishAt {value} of '{file}' is not a valid ISO 8601 date or time; the page stays hidden like a draft.</value></data>
   <data name="Diag.AliasCollision.existing" xml:space="preserve"><value>Alias '{alias}' of '{file}' is dropped: it equals an existing address, which keeps working.</value></data>
   <data name="Diag.AliasCollision.several" xml:space="preserve"><value>Alias '{alias}' is claimed by several pages and is not served: {files}.</value></data>
   <data name="Diag.AssetNotMoved.stored" xml:space="preserve"><value>'{file}' does not follow the permalink '{permalink}' of its page and is not served: {reason}.</value></data>

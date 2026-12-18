@@ -24,6 +24,10 @@ public static partial class ContentIndexBuilder
     /// <param name="collection">The collection definition.</param>
     /// <param name="files">The files below the collection folder, with already parsed front matter.</param>
     /// <param name="reserved">The reserved prefixes (fixed and host) a permalink must not lie below; <see langword="null"/> means only the fixed ones.</param>
+    /// <param name="at">
+    /// The instant <c>publishAt</c> is evaluated against; <see langword="null"/> means "not evaluated yet", and a page
+    /// with a valid <c>publishAt</c> is hidden like a draft.
+    /// </param>
     /// <returns>
     /// The route table and the warnings for ignored files. A URL that several pages of a <c>{slug}</c> collection
     /// claim is left out of the table and reported as <see cref="LookupWarning.DuplicateRoute"/>.
@@ -31,7 +35,8 @@ public static partial class ContentIndexBuilder
     public static ContentIndexResult Build(
         CollectionDefinition collection,
         IEnumerable<LookupFile> files,
-        ReservedPrefixSet? reserved = null
+        ReservedPrefixSet? reserved = null,
+        DateTimeOffset? at = null
     )
     {
         ArgumentNullException.ThrowIfNull(collection);
@@ -44,6 +49,7 @@ public static partial class ContentIndexBuilder
             .ToDictionary(f => DirOf(f.RelativePath), StringComparer.Ordinal);
         var warnings = new List<LookupWarning>();
         var entries = new List<LookupEntry>();
+        var hiddenPages = new HashSet<string>(StringComparer.Ordinal);
 
         string Fill(string value) => FillPattern(pattern, value);
 
@@ -159,6 +165,42 @@ public static partial class ContentIndexBuilder
                 }
             }
 
+            // publishAt counts only with draft: false and only from the page's own front matter (never the cascade).
+            var draft = IsDraft(meta);
+            var invalidPublishAt = false;
+            DateTimeOffset? publishAt = null;
+            if (winner.FrontMatter.TryGetValue("publishAt", out var rawPublishAt) && rawPublishAt is not null)
+            {
+                if (rawPublishAt is string text && PublishAtRules.TryParse(text, out var instant))
+                {
+                    publishAt = draft ? null : instant;
+                }
+                else
+                {
+                    invalidPublishAt = true;
+                    warnings.Add(
+                        new(
+                            LookupWarning.InvalidPublishAt,
+                            $"The publishAt {PermalinkRules.Show(rawPublishAt)} of '{winner.RelativePath}' is not a valid ISO 8601 date or time; the page stays hidden like a draft.",
+                            winner.RelativePath
+                        )
+                        {
+                            Arguments = ContentDiagnosticArguments.Of(
+                                ("kind", "stored"),
+                                ("file", winner.RelativePath),
+                                ("value", PermalinkRules.Show(rawPublishAt))
+                            ),
+                        }
+                    );
+                }
+            }
+
+            var hidden = draft || invalidPublishAt || (publishAt is { } due && (at is not { } now || due > now));
+            if (hidden)
+            {
+                _ = hiddenPages.Add(winner.RelativePath);
+            }
+
             var aliases = new List<string>();
             if (winner.FrontMatter.TryGetValue("aliases", out var rawAliases))
             {
@@ -202,11 +244,12 @@ public static partial class ContentIndexBuilder
                     LookupEntryKind.Page,
                     Full(winner.RelativePath),
                     TitleOf(meta, fallback, isRoot),
-                    IsDraft(meta),
+                    hidden,
                     meta,
                     SectionFor(dir),
                     permalink,
-                    aliases
+                    aliases,
+                    publishAt
                 )
             );
 
@@ -231,7 +274,7 @@ public static partial class ContentIndexBuilder
         }
 
         var overviewDirs = served
-            .Values.Where(f => !IsDraft(Cascade(f, sections)))
+            .Values.Where(f => !hiddenPages.Contains(f.RelativePath))
             .SelectMany(f => isSlug ? [string.Empty] : Ancestors(DirOf(f.RelativePath)))
             .Distinct(StringComparer.Ordinal);
         foreach (var dir in overviewDirs)

@@ -39,6 +39,8 @@ internal static class DiagnosticTexts
         R(ContentDiagnosticCodes.InvalidAlias, "value", "file", "value", "reason"),
         R(ContentDiagnosticCodes.InvalidAlias, "limit", "file", "limit"),
         R(ContentDiagnosticCodes.InvalidAlias, "total", "file", "count", "limit"),
+        R(ContentDiagnosticCodes.InvalidPublishAt, "stored", "file", "value"),
+        R(ContentDiagnosticCodes.InvalidPublishAt, "draft", "file", "value"),
         R(ContentDiagnosticCodes.AliasCollision, "existing", "alias", "file"),
         R(ContentDiagnosticCodes.AliasCollision, "several", "alias", "files"),
         R(ContentDiagnosticCodes.AssetNotMoved, "stored", "file", "permalink", "reason"),

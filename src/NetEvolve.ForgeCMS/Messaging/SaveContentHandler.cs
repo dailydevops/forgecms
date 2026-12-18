@@ -15,7 +15,16 @@ internal sealed class SaveContentHandler(
 ) : ICommandHandler<SaveContent, ContentItem>
 {
     // Front matter keys that decide visibility, addresses and ownership; only an actor who may edit all content sets them.
-    private static readonly string[] ReservedKeys = ["cascade", "slot", "permalink", "owner", "author", "authors"];
+    private static readonly string[] ReservedKeys =
+    [
+        "cascade",
+        "slot",
+        "permalink",
+        "owner",
+        "author",
+        "authors",
+        "publishAt",
+    ];
 
     public async Task<ContentItem> HandleAsync(SaveContent command, CancellationToken cancellationToken)
     {

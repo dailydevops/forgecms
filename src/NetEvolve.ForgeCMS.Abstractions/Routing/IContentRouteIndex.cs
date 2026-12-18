@@ -467,4 +467,22 @@ public interface IContentRouteIndex
     /// <returns>The terms; empty when there are none or the language is unknown.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="language"/> is <see langword="null"/>.</exception>
     ValueTask<IReadOnlyList<TermSummary>> GetLocalizedTermsAsync(TermKind kind, string language, CancellationToken ct);
+
+    /// <summary>
+    /// Evaluates the <c>publishAt</c> of every page against the given instant and returns what changed. The index
+    /// reads no clock: the caller names the instant. Until the first call a page with a valid <c>publishAt</c> is
+    /// hidden like a draft; after a call a page is visible when its instant is at or before <paramref name="at"/>.
+    /// </summary>
+    /// <remarks>
+    /// <c>publishAt</c> takes effect only with <c>draft: false</c> and is read from the front matter of the page itself,
+    /// never from a <c>cascade</c>; a <c>draft: true</c> from a cascade still wins. Before its instant a page is flagged
+    /// as a draft in every result (routes, addresses, aliases, listings, terms, language versions, page-local files).
+    /// A value that is not valid (<see cref="PublishAtRules.TryParse"/>) hides the page like a draft and is reported
+    /// (<c>InvalidPublishAt</c>). <see cref="ReEvaluation.Changed"/> names the pages whose visibility differs from
+    /// what the previous call returned, in both directions; the first call compares with the state at construction.
+    /// </remarks>
+    /// <param name="at">The instant to evaluate against.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The changed pages and the next instant at which a page becomes visible.</returns>
+    ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken);
 }
