@@ -234,6 +234,9 @@ public sealed class TermMap
                         $"'{key}' must be a text or a list of texts; it is ignored.",
                         file
                     )
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(("kind", "notTextOrList"), ("key", key)),
+                    }
                 );
                 return;
         }
@@ -254,6 +257,13 @@ public sealed class TermMap
                             $"'{key}' has more than {MaxTermsPerItem} entries; the rest is ignored.",
                             file
                         )
+                        {
+                            Arguments = ContentDiagnosticArguments.Of(
+                                ("kind", "item"),
+                                ("key", key),
+                                ("limit", MaxTermsPerItem.ToString(CultureInfo.InvariantCulture))
+                            ),
+                        }
                     );
                     perItemWarned = true;
                 }
@@ -273,6 +283,17 @@ public sealed class TermMap
                             : $"A {key} entry is not a text; it is ignored.",
                         file
                     )
+                    {
+                        Arguments =
+                            entry is string
+                                ? ContentDiagnosticArguments.Of(
+                                    ("kind", "invalidEntry"),
+                                    ("key", key),
+                                    ("value", Shorten(text)),
+                                    ("limit", MaxTermLength.ToString(CultureInfo.InvariantCulture))
+                                )
+                                : ContentDiagnosticArguments.Of(("kind", "notText"), ("key", key)),
+                    }
                 );
                 continue;
             }
@@ -291,6 +312,14 @@ public sealed class TermMap
                                 $"The site has more than {MaxTermsPerSite} distinct {key}; '{name}' and the rest of this file are ignored.",
                                 file
                             )
+                            {
+                                Arguments = ContentDiagnosticArguments.Of(
+                                    ("kind", "site"),
+                                    ("key", key),
+                                    ("limit", MaxTermsPerSite.ToString(CultureInfo.InvariantCulture)),
+                                    ("name", name)
+                                ),
+                            }
                         );
                         siteWarned = true;
                     }
@@ -307,10 +336,22 @@ public sealed class TermMap
             {
                 var message =
                     $"The {key} entries '{existing.Name}' ({existing.File}) and '{name}' ({file}) have the same address '{slug}' and are merged.";
-                warnings.Add(new(ContentDiagnosticCodes.TermSpellingCollision, message, existing.File));
+                var arguments = ContentDiagnosticArguments.Of(
+                    ("key", key),
+                    ("first", existing.Name),
+                    ("firstFile", existing.File),
+                    ("second", name),
+                    ("secondFile", file),
+                    ("address", slug)
+                );
+                warnings.Add(
+                    new(ContentDiagnosticCodes.TermSpellingCollision, message, existing.File) { Arguments = arguments }
+                );
                 if (existing.File != file)
                 {
-                    warnings.Add(new(ContentDiagnosticCodes.TermSpellingCollision, message, file));
+                    warnings.Add(
+                        new(ContentDiagnosticCodes.TermSpellingCollision, message, file) { Arguments = arguments }
+                    );
                 }
             }
 

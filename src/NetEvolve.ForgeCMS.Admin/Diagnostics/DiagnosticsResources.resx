@@ -88,6 +88,13 @@
   <data name="Diag.UnreachableExternalLink.status" xml:space="preserve"><value>External link '{link}' was not reachable in the last checks (status {status}) (line {line} of the content).</value></data>
   <data name="Diag.UnreachableExternalLink.plain" xml:space="preserve"><value>External link '{link}' was not reachable in the last checks (line {line} of the content).</value></data>
   <data name="Diag.BlockedExternalLink" xml:space="preserve"><value>External link '{link}' is not checked: {reason} (line {line} of the content).</value></data>
+  <data name="Diag.InvalidTerm.notTextOrList" xml:space="preserve"><value>'{key}' must be a text or a list of texts; it is ignored.</value></data>
+  <data name="Diag.InvalidTerm.invalidEntry" xml:space="preserve"><value>The {key} entry '{value}' is empty, longer than {limit} characters or has no letter or digit; it is ignored.</value></data>
+  <data name="Diag.InvalidTerm.notText" xml:space="preserve"><value>A {key} entry is not a text; it is ignored.</value></data>
+  <data name="Diag.TermLimitExceeded.item" xml:space="preserve"><value>'{key}' has more than {limit} entries; the rest is ignored.</value></data>
+  <data name="Diag.TermLimitExceeded.site" xml:space="preserve"><value>The site has more than {limit} distinct {key}; '{name}' and the rest of this file are ignored.</value></data>
+  <data name="Diag.TermSpellingCollision" xml:space="preserve"><value>The {key} entries '{first}' ({firstFile}) and '{second}' ({secondFile}) have the same address '{address}' and are merged.</value></data>
+  <data name="Diag.TermAddressCollision" xml:space="preserve"><value>The address '{address}' is taken by content and is not served as a term address.</value></data>
   <data name="Diag.InvalidCompanion.tooLarge" xml:space="preserve"><value>'{file}' is larger than {limit} bytes.</value></data>
   <data name="Diag.InvalidCompanion.unreadable" xml:space="preserve"><value>'{file}' cannot be read: {detail}</value></data>
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>'{file}' has no 'contentType' string.</value></data>

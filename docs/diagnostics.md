@@ -90,6 +90,13 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `UnknownSlot` | `page` | `slot` |
 | `UnknownSlot` | `collection` | `slot` |
 | `DirectiveLimit` |  | `maxDepth`, `maxDirectives` |
+| `InvalidTerm` | `notTextOrList` | `key` |
+| `InvalidTerm` | `invalidEntry` | `key`, `value`, `limit` |
+| `InvalidTerm` | `notText` | `key` |
+| `TermLimitExceeded` | `item` | `key`, `limit` |
+| `TermLimitExceeded` | `site` | `key`, `limit`, `name` |
+| `TermSpellingCollision` |  | `key`, `first`, `firstFile`, `second`, `secondFile`, `address` |
+| `TermAddressCollision` |  | `address` |
 | `InvalidOwner` |  | `file` |
 | `BrokenExternalLink` |  | `link`, `status`, `line` |
 | `UnreachableExternalLink` | `status` | `link`, `status`, `line` |

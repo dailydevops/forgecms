@@ -29,6 +29,17 @@ public class StructuredDiagnosticsTests
             defaultSlot: PageLayout
         """;
 
+    private const string TermConfig = """
+        site:
+          title: T
+          baseUrl: https://example.org
+        collections:
+          - name: docs
+            folder: docs
+            urlPattern: /{path}
+            defaultSlot: PageLayout
+        """;
+
     private static string Page(string extra = "") => $"---\ntitle: T\n{extra}---\nbody\n";
 
     private static IReadOnlyList<ContentDiagnosticEntry> All(FlatFileFixture fixture)
@@ -93,6 +104,33 @@ public class StructuredDiagnosticsTests
         ];
         _ = await Assert.That(expected.Except(codes)).IsEmpty();
         _ = await Assert.That(entries.Select(Violation).Where(v => v is not null)).IsEmpty();
+    }
+
+    [Test]
+    public async Task EveryTermEntry_CarriesTheDocumentedArguments()
+    {
+        using var fixture = new FlatFileFixture(TermConfig);
+        var many = string.Join(", ", Enumerable.Range(1, 60).Select(n => $"'t{n}'"));
+        fixture.Write("docs/a.md", $"---\ntags: ['C#', 'DotNet', '!!!', 5, {many}]\ncategories: {{a: b}}\n---\nx\n");
+        fixture.Write("docs/b.md", "---\ntags: ['C', 'dotnet']\n---\nx\n");
+        fixture.Write("docs/tags/web.md", "---\ntitle: Real\n---\nx\n");
+        fixture.Write("docs/c.md", "---\ntags: [web]\n---\nx\n");
+
+        var entries = All(fixture);
+
+        string[] expected =
+        [
+            ContentDiagnosticCodes.InvalidTerm,
+            ContentDiagnosticCodes.TermAddressCollision,
+            ContentDiagnosticCodes.TermLimitExceeded,
+            ContentDiagnosticCodes.TermSpellingCollision,
+        ];
+        _ = await Assert.That(expected.Except(entries.Select(e => e.Code))).IsEmpty();
+        _ = await Assert.That(entries.Select(Violation).Where(v => v is not null)).IsEmpty();
+        var spelling = entries.First(e => e.Code == ContentDiagnosticCodes.TermSpellingCollision).Arguments.Values;
+        _ = await Assert.That(spelling["first"]).IsEqualTo("C#");
+        _ = await Assert.That(spelling["second"]).IsEqualTo("C");
+        _ = await Assert.That(spelling["key"]).IsEqualTo("tags");
     }
 
     [Test]

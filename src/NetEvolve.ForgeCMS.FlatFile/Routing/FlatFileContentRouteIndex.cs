@@ -586,7 +586,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         foreach (var warning in terms.Warnings)
         {
             LogTermWarning(_logger, warning.Code, Clean(warning.Message), Clean(warning.File));
-            found.Add(new(warning.Code, warning.Message, warning.File));
+            found.Add(new(warning.Code, warning.Message, warning.File) { Arguments = warning.Arguments });
         }
 
         foreach (var kind in new[] { TermKind.Tag, TermKind.Category })
@@ -645,7 +645,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             found,
             ContentDiagnosticCodes.TermAddressCollision,
             message,
-            files.Count == 0 ? [address] : files.Distinct()
+            files.Count == 0 ? [address] : files.Distinct(),
+            ContentDiagnosticArguments.Of(("address", address))
         );
         return true;
     }

@@ -86,10 +86,3 @@ internal static class AliasRules
         return result;
     }
 }
-
-/// <summary>One ignored alias value: the English text and its parts (<c>Kind</c> <c>value</c> or <c>limit</c>).</summary>
-/// <param name="Message">The English text without the file.</param>
-/// <param name="Kind">The kind of the problem.</param>
-/// <param name="Value">The shown value, for kind <c>value</c>.</param>
-/// <param name="Reason">The reason key, for kind <c>value</c>.</param>
-internal sealed record AliasProblem(string Message, string Kind, string? Value = null, string? Reason = null);

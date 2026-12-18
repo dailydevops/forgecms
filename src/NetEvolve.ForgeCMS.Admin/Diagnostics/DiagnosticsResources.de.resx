@@ -88,6 +88,13 @@
   <data name="Diag.UnreachableExternalLink.status" xml:space="preserve"><value>Der externe Link „{link}“ war bei den letzten Prüfungen nicht erreichbar (Status {status}) (Zeile {line} des Inhalts).</value></data>
   <data name="Diag.UnreachableExternalLink.plain" xml:space="preserve"><value>Der externe Link „{link}“ war bei den letzten Prüfungen nicht erreichbar (Zeile {line} des Inhalts).</value></data>
   <data name="Diag.BlockedExternalLink" xml:space="preserve"><value>Der externe Link „{link}“ wird nicht geprüft: {reason} (Zeile {line} des Inhalts).</value></data>
+  <data name="Diag.InvalidTerm.notTextOrList" xml:space="preserve"><value>„{key}“ muss ein Text oder eine Liste von Texten sein; der Wert wird ignoriert.</value></data>
+  <data name="Diag.InvalidTerm.invalidEntry" xml:space="preserve"><value>Der Eintrag „{value}“ in „{key}“ ist leer, länger als {limit} Zeichen oder enthält keinen Buchstaben und keine Ziffer; er wird ignoriert.</value></data>
+  <data name="Diag.InvalidTerm.notText" xml:space="preserve"><value>Ein Eintrag in „{key}“ ist kein Text; er wird ignoriert.</value></data>
+  <data name="Diag.TermLimitExceeded.item" xml:space="preserve"><value>„{key}“ hat mehr als {limit} Einträge; der Rest wird ignoriert.</value></data>
+  <data name="Diag.TermLimitExceeded.site" xml:space="preserve"><value>Die Website hat mehr als {limit} verschiedene Einträge in „{key}“; „{name}“ und der Rest dieser Datei werden ignoriert.</value></data>
+  <data name="Diag.TermSpellingCollision" xml:space="preserve"><value>Die Einträge „{first}“ ({firstFile}) und „{second}“ ({secondFile}) in „{key}“ haben dieselbe Adresse „{address}“ und werden zusammengeführt.</value></data>
+  <data name="Diag.TermAddressCollision" xml:space="preserve"><value>Die Adresse „{address}“ gehört einem Inhalt und wird nicht als Begriffsadresse ausgeliefert.</value></data>
   <data name="Diag.InvalidCompanion.tooLarge" xml:space="preserve"><value>„{file}“ ist größer als {limit} Byte.</value></data>
   <data name="Diag.InvalidCompanion.unreadable" xml:space="preserve"><value>„{file}“ kann nicht gelesen werden: {detail}</value></data>
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>„{file}“ hat keine Zeichenkette „contentType“.</value></data>
