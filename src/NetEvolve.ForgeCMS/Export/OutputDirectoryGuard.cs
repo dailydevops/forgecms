@@ -24,7 +24,6 @@ internal static class OutputDirectoryGuard
     /// <param name="provider">The service provider that yields the <see cref="IProtectedDirectoryProvider"/> instances.</param>
     /// <param name="paramName">The parameter name of the <see cref="ArgumentException"/>.</param>
     /// <param name="additionalGuarded">More directories the target must not be, contain or lie inside.</param>
-    /// <param name="rejectLinkedPath">Also refuse a directory with a symbolic link anywhere on its path, not only as its last part.</param>
     /// <exception cref="ArgumentException">The directory is not allowed.</exception>
     /// <exception cref="InvalidOperationException">A protected directory provider is missing or fails (fails closed).</exception>
     internal static string Validate(
@@ -35,8 +34,7 @@ internal static class OutputDirectoryGuard
         IHostEnvironment environment,
         IServiceProvider provider,
         string paramName,
-        IEnumerable<string>? additionalGuarded = null,
-        bool rejectLinkedPath = false
+        IEnumerable<string>? additionalGuarded = null
     )
     {
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
@@ -65,14 +63,22 @@ internal static class OutputDirectoryGuard
             }
         }
 
-        if (new DirectoryInfo(full).LinkTarget is not null)
+        // Every existing part of the path, up to the root; a dangling link counts, parts that do not exist yet do not.
+        // A full path always has a root, so the span form needs no null fallback.
+        var rootLength = Path.GetPathRoot(full.AsSpan()).Length;
+        var current = full[..rootLength];
+        foreach (
+            var part in full[rootLength..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
+        )
         {
-            throw new ArgumentException($"The {name} must not be a symbolic link.", paramName);
-        }
-
-        if (rejectLinkedPath && !string.Equals(real, full, StringComparison.Ordinal))
-        {
-            throw new ArgumentException($"The {name} must not be reached through a symbolic link.", paramName);
+            current = Path.Combine(current, part);
+            if (new DirectoryInfo(current).LinkTarget is not null)
+            {
+                throw new ArgumentException(
+                    $"The {name} must not be or be reached through a symbolic link or junction; '{LogText.Clean(part)}' is one.",
+                    paramName
+                );
+            }
         }
 
         // Top level only (cheap): a directory that directly holds a site configuration is a content root.

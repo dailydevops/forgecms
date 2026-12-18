@@ -34,7 +34,7 @@ The output directory is chosen by the operator and is checked before anything is
 
 - is, contains or lies inside the content root, the application directory (`AppContext.BaseDirectory`) or the content root path of the host (`IHostEnvironment.ContentRootPath`), or a directory announced through `IProtectedDirectoryProvider`;
 - directly contains a `forgecms.yaml` (it looks like a content root);
-- is a symbolic link. Neither the directory nor anything written below it may be a symbolic link; links on the way to the directory are resolved before it is compared with the protected directories.
+- is a symbolic link or junction, or has one anywhere on its path (a link that points nowhere counts too). The export refuses such a directory instead of resolving it; the error names the linked path part. Parts of the path that do not exist yet are fine. Nothing written below the directory may be a symbolic link either. Relative paths are resolved against the current directory of the process as text, then checked the same way.
 
 When the directory exists and has entries, the export refuses with an `InvalidOperationException` unless you pass `overwrite: true`. **Nothing is ever deleted**, also not with `overwrite`: old files that no longer belong to the site stay.
 
