@@ -8,5 +8,10 @@
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Theme.Default\NetEvolve.ForgeCMS.Theme.Default.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Admin\NetEvolve.ForgeCMS.Admin.csproj" />
     <ProjectReference Include="..\..\aspire\ForgeCMS.ServiceDefaults\ForgeCMS.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.GitHub\NetEvolve.ForgeCMS.Plugins.GitHub.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.NuGet\NetEvolve.ForgeCMS.Plugins.NuGet.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Dashboard\NetEvolve.ForgeCMS.Plugins.Dashboard.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Seo\NetEvolve.ForgeCMS.Plugins.Seo.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Comments.Giscus\NetEvolve.ForgeCMS.Plugins.Comments.Giscus.csproj" />
   </ItemGroup>
 </Project>

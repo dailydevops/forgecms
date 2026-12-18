@@ -5,6 +5,11 @@
     <Project Path="src/NetEvolve.ForgeCMS.FlatFile/NetEvolve.ForgeCMS.FlatFile.csproj" />
     <Project Path="src/NetEvolve.ForgeCMS.Theme.Default/NetEvolve.ForgeCMS.Theme.Default.csproj" />
     <Project Path="src/NetEvolve.ForgeCMS.Admin/NetEvolve.ForgeCMS.Admin.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Plugins.GitHub/NetEvolve.ForgeCMS.Plugins.GitHub.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Plugins.NuGet/NetEvolve.ForgeCMS.Plugins.NuGet.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Plugins.Dashboard/NetEvolve.ForgeCMS.Plugins.Dashboard.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Plugins.Seo/NetEvolve.ForgeCMS.Plugins.Seo.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Plugins.Comments.Giscus/NetEvolve.ForgeCMS.Plugins.Comments.Giscus.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/ForgeCMS.Sample/ForgeCMS.Sample.csproj" />
