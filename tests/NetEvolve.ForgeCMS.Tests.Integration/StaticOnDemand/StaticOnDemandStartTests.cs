@@ -22,6 +22,7 @@ public class StaticOnDemandStartTests
     )
         where TException : Exception
     {
+        ct.ThrowIfCancellationRequested();
         _ = await Assert
             .That(async () =>
             {

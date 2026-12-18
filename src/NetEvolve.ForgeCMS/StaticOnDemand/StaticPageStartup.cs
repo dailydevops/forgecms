@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS.StaticOnDemand;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -11,8 +12,6 @@ using NetEvolve.ForgeCMS.Export;
 internal sealed partial class StaticPageStartup(
     IOptions<ForgeCmsOptions> options,
     StaticPageStore store,
-    IConfiguration configuration,
-    IHostEnvironment environment,
     IServiceProvider provider,
     ILogger<StaticPageStartup> logger
 ) : IHostedService
@@ -25,6 +24,8 @@ internal sealed partial class StaticPageStartup(
             return Task.CompletedTask;
         }
 
+        var environment = provider.GetRequiredService<IHostEnvironment>();
+        var configuration = provider.GetRequiredService<IConfiguration>();
         // Development HTML (reload script, other keys) must never reach files that a production start could serve.
         if (environment.IsDevelopment())
         {
@@ -41,7 +42,7 @@ internal sealed partial class StaticPageStartup(
                 environment,
                 provider,
                 nameof(StaticOnDemandOptions.Directory),
-                WebRoots(),
+                WebRoots(environment),
                 rejectLinkedPath: true
             )
         );
@@ -51,7 +52,7 @@ internal sealed partial class StaticPageStartup(
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     // The web root as the host configured it, and the default one even if the folder does not exist yet.
-    private IEnumerable<string> WebRoots()
+    private IEnumerable<string> WebRoots(IHostEnvironment environment)
     {
         yield return Path.Combine(environment.ContentRootPath, "wwwroot");
         if (
