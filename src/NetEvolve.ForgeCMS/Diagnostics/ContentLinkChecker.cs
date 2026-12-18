@@ -21,12 +21,15 @@ internal sealed partial class ContentLinkChecker(
     IContentDiagnosticsSink sink,
     ILogger<ContentLinkChecker> logger,
     IExternalLinkSink? externalLinks = null
-) : IDisposable
+) : IAssetUsage, IDisposable
 {
     internal const string Owner = "core.links";
     internal const int MaxBodyLength = 1 << 20;
     internal const int MaxLinksPerPage = 5000;
     internal const int MaxCachedTargets = 10_000;
+
+    internal const int MaxAssetsInUsage = 10_000;
+    internal const int MaxPairsInUsage = 50_000;
 
     private const int QueryPageSize = 200;
 
@@ -34,9 +37,20 @@ internal sealed partial class ContentLinkChecker(
     private volatile bool _stopped;
     private int _dirty;
     private int _running;
+    private int _passing;
+    private volatile UsageMap? _usage;
 
     /// <summary>Gets the time a request waits for further requests (the three indexes report one after the other) before the pass runs.</summary>
     internal TimeSpan Debounce { get; init; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Gets the most users kept per asset (the contract allows <see cref="IAssetUsage.MaxLimit"/>).</summary>
+    internal int MaxUsersPerAsset { get; init; } = IAssetUsage.MaxLimit;
+
+    /// <summary>Gets the most (asset, content) pairs kept in total.</summary>
+    internal int MaxPairs { get; init; } = MaxPairsInUsage;
+
+    /// <summary>Gets the most distinct assets kept in total.</summary>
+    internal int MaxAssets { get; init; } = MaxAssetsInUsage;
 
     /// <summary>Asks for a pass; requests that arrive close together or while one runs are coalesced into one more pass.</summary>
     internal void Request()
@@ -56,6 +70,20 @@ internal sealed partial class ContentLinkChecker(
     internal async Task RunAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        _ = Interlocked.Exchange(ref _passing, 1);
+        try
+        {
+            await RunPassAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = Interlocked.Exchange(ref _passing, 0);
+        }
+    }
+
+    private async Task RunPassAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
         var scope = scopes.CreateAsyncScope();
         await using var _ = scope.ConfigureAwait(false);
         var services = scope.ServiceProvider;
@@ -73,7 +101,10 @@ internal sealed partial class ContentLinkChecker(
             .ConfigureAwait(false);
 
         var pass = new Pass(
-            new LinkResolver(index, services.GetService<IAssetStore>(), services.GetService<ReservedPathPolicy>())
+            new LinkResolver(index, services.GetService<IAssetStore>(), services.GetService<ReservedPathPolicy>()),
+            MaxUsersPerAsset,
+            MaxPairs,
+            MaxAssets
         );
         foreach (var collection in configuration.Current.Collections)
         {
@@ -94,6 +125,8 @@ internal sealed partial class ContentLinkChecker(
             }
         }
 
+        // The map is swapped in only here: a pass that throws keeps the previous one.
+        _usage = pass.Usage.Build();
         sink.ReplaceAll(Owner, pass.Found, pass.Dropped);
         externalLinks?.Update(pass.External);
     }
@@ -143,6 +176,35 @@ internal sealed partial class ContentLinkChecker(
         }
     }
 
+    /// <inheritdoc/>
+    public ValueTask<AssetUsageResult> FindAsync(AssetPath asset, int limit, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (asset.Value is null)
+        {
+            throw new ArgumentException("The asset path is not initialized.", nameof(asset));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, IAssetUsage.MaxLimit);
+        if (_usage is not { } map)
+        {
+            return ValueTask.FromResult(new AssetUsageResult([], false, AssetUsageStatus.NotReady));
+        }
+
+        var status =
+            Volatile.Read(ref _dirty) == 1 || Volatile.Read(ref _passing) == 1 ? AssetUsageStatus.Stale
+            : map.Incomplete ? AssetUsageStatus.Incomplete
+            : AssetUsageStatus.Current;
+        if (!map.Users.TryGetValue(asset.Value, out var users))
+        {
+            return ValueTask.FromResult(new AssetUsageResult([], false, status));
+        }
+
+        var shown = users.Paths.GetRange(0, Math.Min(limit, users.Paths.Count));
+        return ValueTask.FromResult(new AssetUsageResult(shown, users.Paths.Count > limit || users.More, status));
+    }
+
     private async Task CheckPageAsync(IContentStore store, Pass pass, ContentPath path, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -160,12 +222,15 @@ internal sealed partial class ContentLinkChecker(
                     item.Body,
                     entry => pass.Add(path.Value, entry),
                     ct,
-                    external: item.Draft ? null : (url, line) => pass.AddExternal(path.Value, url, line)
+                    external: item.Draft ? null : (url, line) => pass.AddExternal(path.Value, url, line),
+                    used: asset => pass.Usage.Add(asset, path)
                 )
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // The users of this page are unknown: no asset may be reported as unused.
+            pass.Usage.MarkIncomplete();
             LogPageFailed(logger, ContentDiagnosticText.Clean(path.Value), ex);
         }
     }
@@ -177,8 +242,10 @@ internal sealed partial class ContentLinkChecker(
     private static partial void LogPageFailed(ILogger logger, string path, Exception exception);
 
     // Per run: the collected entries (bounded); the resolver keeps its own bounded cache of resolved targets.
-    private sealed class Pass(LinkResolver resolver)
+    private sealed class Pass(LinkResolver resolver, int perAsset, int maxPairs, int maxAssets)
     {
+        public UsageBuilder Usage { get; } = new(perAsset, maxPairs, maxAssets);
+
         private readonly Dictionary<string, int> _perPath = new(StringComparer.Ordinal);
 
         public LinkResolver Resolver { get; } = resolver;
@@ -213,5 +280,65 @@ internal sealed partial class ContentLinkChecker(
             _perPath[path] = count + 1;
             Found.Add(entry);
         }
+    }
+
+    // The finished map of one pass: per asset the smallest paths (ordinal, at most the per-asset bound) and whether more exist.
+    private sealed record UsageMap(Dictionary<string, AssetUsers> Users, bool Incomplete);
+
+    private sealed record AssetUsers(List<ContentPath> Paths, bool More);
+
+    private sealed class UsageBuilder(int perAsset, int maxPairs, int maxAssets)
+    {
+        private readonly Dictionary<string, (SortedSet<string> Paths, bool More)> _assets = new(StringComparer.Ordinal);
+        private int _pairs;
+        private bool _incomplete;
+
+        public void MarkIncomplete() => _incomplete = true;
+
+        public void Add(AssetPath asset, ContentPath user)
+        {
+            if (!_assets.TryGetValue(asset.Value, out var entry))
+            {
+                if (_assets.Count >= maxAssets)
+                {
+                    _incomplete = true;
+                    return;
+                }
+
+                entry = (new SortedSet<string>(StringComparer.Ordinal), false);
+            }
+
+            if (entry.Paths.Contains(user.Value))
+            {
+                return;
+            }
+
+            if (_pairs >= maxPairs)
+            {
+                _incomplete = true;
+                return;
+            }
+
+            _ = entry.Paths.Add(user.Value);
+            _pairs++;
+            if (entry.Paths.Count > perAsset)
+            {
+                _ = entry.Paths.Remove(entry.Paths.Max!);
+                _pairs--;
+                entry.More = true;
+            }
+
+            _assets[asset.Value] = entry;
+        }
+
+        public UsageMap Build() =>
+            new(
+                _assets.ToDictionary(
+                    a => a.Key,
+                    a => new AssetUsers([.. a.Value.Paths.Select(p => new ContentPath(p))], a.Value.More),
+                    StringComparer.Ordinal
+                ),
+                _incomplete
+            );
     }
 }
