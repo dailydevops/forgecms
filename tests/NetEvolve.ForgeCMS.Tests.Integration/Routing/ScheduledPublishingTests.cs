@@ -46,10 +46,21 @@ public class ScheduledPublishingTests
         var before = await host.GetAsync("/posts/soon", cancellationToken: ct);
         var overviewBefore = await host.GetAsync("/posts/", cancellationToken: ct);
         var termBefore = await host.GetAsync("/tags/news/", cancellationToken: ct);
+        var sitemapBefore = await host.GetAsync("/sitemap.xml", cancellationToken: ct);
+        var feedBefore = await host.GetAsync("/feed.xml", cancellationToken: ct);
         clock.Advance(Due - Start);
-        await UntilAsync(async () => (await host.GetAsync("/posts/soon", cancellationToken: ct)).Status == 200);
+        // The evaluation, the events and the invalidation run in the background: wait until everything shows the page.
+        await UntilAsync(async () =>
+            (await host.GetAsync("/posts/soon", cancellationToken: ct)).Status == 200
+            && (await host.GetAsync("/tags/news/", cancellationToken: ct)).Status == 200
+            && (await host.GetAsync("/posts/", cancellationToken: ct)).Body.Contains("Soon", StringComparison.Ordinal)
+            && (await host.GetAsync("/sitemap.xml", cancellationToken: ct)).Body.Contains("/posts/soon", StringComparison.Ordinal)
+            && (await host.GetAsync("/feed.xml", cancellationToken: ct)).Body.Contains("/posts/soon", StringComparison.Ordinal)
+        );
         var overviewAfter = await host.GetAsync("/posts/", cancellationToken: ct);
         var termAfter = await host.GetAsync("/tags/news/", cancellationToken: ct);
+        var sitemapAfter = await host.GetAsync("/sitemap.xml", cancellationToken: ct);
+        var feedAfter = await host.GetAsync("/feed.xml", cancellationToken: ct);
 
         _ = await Assert.That(before.Status).IsEqualTo(404);
         _ = await Assert.That(overviewBefore.Body).DoesNotContain("Soon");
@@ -57,5 +68,9 @@ public class ScheduledPublishingTests
         _ = await Assert.That(overviewAfter.Body).Contains("Soon");
         _ = await Assert.That(termAfter.Status).IsEqualTo(200);
         _ = await Assert.That(termAfter.Body).Contains("Soon");
+        _ = await Assert.That(sitemapBefore.Body).DoesNotContain("/posts/soon");
+        _ = await Assert.That(feedBefore.Body).DoesNotContain("/posts/soon");
+        _ = await Assert.That(sitemapAfter.Body).Contains("/posts/soon");
+        _ = await Assert.That(feedAfter.Body).Contains("/posts/soon");
     }
 }
