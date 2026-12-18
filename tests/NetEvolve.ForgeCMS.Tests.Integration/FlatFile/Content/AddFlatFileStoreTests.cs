@@ -10,6 +10,7 @@ using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.FlatFile.Configuration;
 using NetEvolve.ForgeCMS.FlatFile.Content;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 
 public class AddFlatFileStoreTests
 {
@@ -40,7 +41,7 @@ public class AddFlatFileStoreTests
             _ = services.AddSingleton(environment);
         }
 
-        _ = services.AddForgeCms().AddFlatFileStore(configure);
+        _ = services.AddForgeCms().UseTempAuditDirectory().AddFlatFileStore(configure);
         return services.BuildServiceProvider();
     }
 

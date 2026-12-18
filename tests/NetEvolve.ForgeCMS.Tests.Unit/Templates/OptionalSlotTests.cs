@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Templates;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using NetEvolve.ForgeCMS.Theme.Standard;
 using NetEvolve.ForgeCMS.Theming;
 
@@ -18,7 +19,7 @@ public class OptionalSlotTests
     private static ServiceProvider Provider(Action<IForgeCmsBuilder>? configure = null, bool theme = true)
     {
         var services = new ServiceCollection().AddLogging();
-        var builder = services.AddForgeCms();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
         if (theme)
         {
             _ = builder.AddForgeCmsTheme<DefaultTheme>();

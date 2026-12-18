@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.Tests.Unit.Uploads;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using NetEvolve.ForgeCMS.Uploads;
 
 public class UploadOptionsTests
@@ -60,7 +61,7 @@ public class UploadOptionsTests
     public async Task AddForgeCms_BadUploadOptions_FailOnStartValidation()
     {
         var services = new ServiceCollection();
-        _ = services.AddLogging().AddForgeCms(o => o.Uploads.MaxBytes = 0);
+        _ = services.AddLogging().AddForgeCms(o => o.Uploads.MaxBytes = 0).UseTempAuditDirectory();
         using var provider = services.BuildServiceProvider();
 
         _ = await Assert
@@ -72,7 +73,7 @@ public class UploadOptionsTests
     public async Task AddForgeCms_RegistersUploadLimitsFromTheOptions()
     {
         var services = new ServiceCollection();
-        _ = services.AddLogging().AddForgeCms(o => o.Uploads.MaxBytes = 12345);
+        _ = services.AddLogging().AddForgeCms(o => o.Uploads.MaxBytes = 12345).UseTempAuditDirectory();
         using var provider = services.BuildServiceProvider();
 
         _ = await Assert.That(provider.GetRequiredService<IUploadLimits>().MaxBytes).IsEqualTo(12345L);

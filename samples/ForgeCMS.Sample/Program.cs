@@ -34,7 +34,13 @@ if (export is not null)
 }
 
 // The content root comes from ForgeCms:ContentRoot (environment variable ForgeCms__ContentRoot) and defaults to ./content.
-builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>();
+// The audit directory (used by the audit file store) lies outside the content root and wwwroot; it is ignored by git.
+builder
+    .Services.AddForgeCms(o =>
+        o.Audit.DataDirectory = Path.Combine(builder.Environment.ContentRootPath, "data", "audit")
+    )
+    .AddFlatFileStore()
+    .AddForgeCmsTheme<DefaultTheme>();
 
 // Fail closed: the development handler exists only in Development. Switching it on anywhere else is a startup error,
 // and no setting can register it outside Development.

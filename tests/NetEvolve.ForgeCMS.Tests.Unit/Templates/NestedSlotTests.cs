@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Templates;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 
 public class NestedSlotTests
 {
@@ -37,7 +38,7 @@ public class NestedSlotTests
     private static async Task<string> RenderAsync(Action<IForgeCmsBuilder>? configure = null)
     {
         var services = new ServiceCollection().AddLogging();
-        var builder = services.AddForgeCms();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
         _ = services.Configure<ForgeTemplateOptions>(o => o.Registrations.Add(RegisterAll));
         configure?.Invoke(builder);
         using var provider = services.BuildServiceProvider();

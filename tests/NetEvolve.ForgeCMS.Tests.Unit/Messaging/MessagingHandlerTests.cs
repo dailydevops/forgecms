@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 using NetEvolve.ForgeCMS.Tests.Contracts.Authorization;
 using NetEvolve.ForgeCMS.Tests.Contracts.Content;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using NetEvolve.Pulse;
 using NetEvolve.Pulse.Extensibility;
 
@@ -31,7 +32,8 @@ public class MessagingHandlerTests
             .AddSingleton<IAssetStore>(_assets)
             .AddSingleton<IEventHandler<ContentChanged>>(_contentEvents)
             .AddSingleton<IEventHandler<AssetChanged>>(_assetEvents)
-            .AddForgeCms();
+            .AddForgeCms()
+            .UseTempAuditDirectory();
         _provider = services.BuildServiceProvider();
     }
 
@@ -233,7 +235,7 @@ public class MessagingHandlerTests
         var services = new ServiceCollection();
         _ = services.AddLogging().AddSingleton<IContentStore>(_content).AddSingleton<IAssetStore>(_assets);
         _ = services.AddPulse();
-        _ = services.AddForgeCms();
+        _ = services.AddForgeCms().UseTempAuditDirectory();
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
 

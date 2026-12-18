@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Templates;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 
 public class TemplateSlotEngineTests
 {
@@ -40,7 +41,7 @@ public class TemplateSlotEngineTests
     private static ServiceProvider Provider(Action<IForgeCmsBuilder> configure)
     {
         var services = new ServiceCollection().AddLogging();
-        configure(services.AddForgeCms());
+        configure(services.AddForgeCms().UseTempAuditDirectory());
         return services.BuildServiceProvider();
     }
 

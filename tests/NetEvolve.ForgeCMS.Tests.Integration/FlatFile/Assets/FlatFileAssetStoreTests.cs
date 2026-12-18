@@ -9,6 +9,7 @@ using NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.FlatFile.Assets;
 using NetEvolve.ForgeCMS.FlatFile.Content;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Content;
 
 public class FlatFileAssetStoreTests
@@ -285,6 +286,7 @@ public class FlatFileAssetStoreTests
         _ = services.AddLogging();
         _ = services
             .AddForgeCms()
+            .UseTempAuditDirectory()
             .AddFlatFileStore(o =>
             {
                 o.ContentRoot = fixture.Root;
@@ -518,6 +520,7 @@ public class FlatFileAssetStoreTests
         _ = services.AddLogging();
         _ = services
             .AddForgeCms()
+            .UseTempAuditDirectory()
             .AddFlatFileStore(o =>
             {
                 o.ContentRoot = fixture.Root;

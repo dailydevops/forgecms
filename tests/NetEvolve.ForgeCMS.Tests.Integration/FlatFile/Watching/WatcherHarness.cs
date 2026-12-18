@@ -15,6 +15,7 @@ using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.FlatFile.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Watching;
 using NetEvolve.ForgeCMS.Tests.Contracts.Authorization;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Content;
 using NetEvolve.Pulse;
 using NetEvolve.Pulse.Extensibility;
@@ -110,6 +111,7 @@ internal sealed class WatcherHarness : IAsyncDisposable
             .AddSingleton<ICurrentActorService>(new FixedActorService());
         _ = services
             .AddForgeCms()
+            .UseTempAuditDirectory()
             .AddFlatFileStore(o =>
             {
                 o.ContentRoot = Fixture.Root;
