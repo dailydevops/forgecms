@@ -239,6 +239,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
                 throw;
             }
 
+            ClearCompanionReport(relative);
             Written?.Invoke(relative);
             return await BuildInfoAsync(relative, new FileInfo(full), type, ct).ConfigureAwait(false);
         }
@@ -270,6 +271,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
 
             File.Delete(full);
             File.Delete(full + AssetNames.CompanionSuffix);
+            ClearCompanionReport(path.Value);
             Written?.Invoke(path.Value);
         }
         finally
@@ -351,10 +353,44 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
             Log(d);
         }
 
+        // Companion problems of the media files are part of the same whole-owner replacement, so they disappear
+        // when the file is fixed or deleted; the collector bounds the total.
+        // ponytail: reads every companion per rebuild (each at most 4096 bytes); a per-file cache if media/ grows huge.
+        ReadMediaCompanions(diagnostics);
+
         ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.AssetOwner, diagnostics);
         ContentDiagnosticReporter.Rebuilt(_sink, _logger);
         _pageAssets = found;
     }
+
+    private void ReadMediaCompanions(ConcurrentBag<ContentDiagnostic> found)
+    {
+        foreach (var media in ScanMedia())
+        {
+            try
+            {
+                var companion = new FileInfo(_guard.Resolve(media) + AssetNames.CompanionSuffix);
+                if (companion.Exists)
+                {
+                    _ = ReadCompanion(companion, media, found);
+                }
+            }
+            catch (InvalidContentPathException)
+            {
+                // Already reported by ScanMedia or the symbolic-link rules; nothing to read.
+            }
+        }
+    }
+
+    // A save or delete changes the companion at once; its entries must not wait for the next scan.
+    private void ClearCompanionReport(string relative) =>
+        ContentDiagnosticReporter.ReportFile(
+            _sink,
+            _logger,
+            ContentDiagnosticReporter.AssetOwner,
+            relative + AssetNames.CompanionSuffix,
+            []
+        );
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Asset problem {Code} in '{Path}': {Reason}")]
     private static partial void LogDiagnostic(ILogger logger, string code, string path, string reason);
@@ -365,6 +401,12 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         {
             throw new ArgumentException("The asset path is not initialized.", nameof(path));
         }
+    }
+
+    private void Emit(ConcurrentBag<ContentDiagnostic>? found, ContentDiagnostic d)
+    {
+        Log(d);
+        found?.Add(d);
     }
 
     private void Log(ContentDiagnostic d) =>
@@ -461,7 +503,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         return AssetMediaTypes.FromExtension(relative);
     }
 
-    private string? ReadCompanion(FileInfo companion, string relative)
+    private string? ReadCompanion(FileInfo companion, string relative, ConcurrentBag<ContentDiagnostic>? found = null)
     {
         var path = relative + AssetNames.CompanionSuffix;
         if (PathGuard.IsLink(companion))
@@ -477,7 +519,8 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
 
         if (companion.Length > MaxCompanionBytes)
         {
-            Log(
+            Emit(
+                found,
                 new(AssetDiagnosticCodes.InvalidCompanion, $"'{path}' is larger than {MaxCompanionBytes} bytes.", path)
                 {
                     Arguments = ContentDiagnosticArguments.Of(
@@ -503,7 +546,8 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            Log(
+            Emit(
+                found,
                 new(AssetDiagnosticCodes.InvalidCompanion, $"'{path}' cannot be read: {ex.Message}", path)
                 {
                     Arguments = ContentDiagnosticArguments.Of(
@@ -518,7 +562,8 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
 
         if (declared is null)
         {
-            Log(
+            Emit(
+                found,
                 new(AssetDiagnosticCodes.InvalidCompanion, $"'{path}' has no 'contentType' string.", path)
                 {
                     Arguments = ContentDiagnosticArguments.Of(("kind", "noContentType"), ("file", path)),
@@ -529,7 +574,8 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
 
         if (!AssetMediaTypes.TryGetAllowed(declared, out var allowed))
         {
-            Log(
+            Emit(
+                found,
                 new(
                     AssetDiagnosticCodes.DisallowedMediaType,
                     $"'{path}' names the media type '{declared}', which is not allowed.",
