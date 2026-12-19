@@ -85,7 +85,7 @@ internal static class SearchDocumentFactory
     internal static ContentDiagnosticEntry DocumentLimit(ContentPath path) =>
         Limit(path, "documents", SearchLimits.MaxDocuments);
 
-    private static async ValueTask<bool> IsPublicAsync(
+    internal static async ValueTask<bool> IsPublicAsync(
         SiteConfiguration site,
         IContentRouteIndex routes,
         ContentPath path,

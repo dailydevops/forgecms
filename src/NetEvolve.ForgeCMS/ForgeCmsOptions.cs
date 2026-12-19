@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS;
 
 using NetEvolve.ForgeCMS.Audit;
 using NetEvolve.ForgeCMS.ExternalLinks;
+using NetEvolve.ForgeCMS.Search;
 using NetEvolve.ForgeCMS.StaticOnDemand;
 using NetEvolve.ForgeCMS.Uploads;
 
@@ -76,6 +77,13 @@ public sealed class ForgeCmsOptions
     /// <see cref="UploadOptions"/>.
     /// </summary>
     public UploadOptions Uploads { get; } = new();
+
+    /// <summary>
+    /// Gets the options of the public search page, an address (default <c>/search</c>) that the core renders in the site
+    /// layout through the <c>SearchResults</c> slot, and of the search form of every page; see <see cref="SearchOptions"/>.
+    /// An invalid address stops the start.
+    /// </summary>
+    public SearchOptions Search { get; } = new();
 
     /// <summary>Gets the options of the audit log; see <see cref="AuditOptions"/>.</summary>
     public AuditOptions Audit { get; } = new();

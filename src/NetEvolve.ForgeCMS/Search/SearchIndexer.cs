@@ -9,6 +9,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Search;
+using NetEvolve.ForgeCMS.Documents;
 
 /// <summary>
 /// Fills the <see cref="ISearchIndex"/> in the background; the host start never waits for it. One worker loop does all
@@ -190,6 +191,7 @@ internal sealed partial class SearchIndexer(
             try
             {
                 count = await BuildAsync(configuration.Current, routes, store, sink, build.Token).ConfigureAwait(false);
+                await ReportShadowsAsync(services, routes, sink, build.Token).ConfigureAwait(false);
                 Notify(o => o.BuildFinished(count, time.GetElapsedTime(started), true));
             }
             catch (Exception)
@@ -218,8 +220,35 @@ internal sealed partial class SearchIndexer(
             await ApplyAsync(site, routes, store, sink, new ContentPath(path), start, stop).ConfigureAwait(false);
         }
 
+        await ReportShadowsAsync(services, routes, sink, stop).ConfigureAwait(false);
         Notify(o => o.ItemsApplied(paths.Length));
         return true;
+    }
+
+    // Content may have moved onto the address of the search page; a failure here never fails the build or the update.
+    private async Task ReportShadowsAsync(
+        IServiceProvider services,
+        IContentRouteIndex routes,
+        IContentDiagnosticsSink? sink,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        if (sink is null || services.GetService<SearchSettings>() is not { } settings)
+        {
+            return;
+        }
+
+        try
+        {
+            await SearchShadows
+                .ReportAsync(settings, services.GetService<DocumentRegistry>(), routes, sink, ct)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogReportFailed(logger, ex);
+        }
     }
 
     private void Release(CancellationTokenSource? build)
