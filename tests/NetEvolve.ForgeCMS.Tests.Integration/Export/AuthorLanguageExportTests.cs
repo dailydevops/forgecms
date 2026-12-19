@@ -27,7 +27,7 @@ public partial class AuthorLanguageExportTests
         );
 
     // jane: own German profile and three German posts (two pages); joe: German posts but only the default profile;
-    // solo: default profile only, no post anywhere.
+    // solo: default profile only, no post anywhere; frau: own German profile but no post.
     private static IReadOnlyList<SeedPage> Pages() =>
         [
             .. LocalizedSite.Pages(),
@@ -35,6 +35,8 @@ public partial class AuthorLanguageExportTests
             Profile("de/authors/jane.md", "jane-de"),
             Profile("authors/joe.md", "joe"),
             Profile("authors/solo.md", "solo"),
+            Profile("authors/frau.md", "frau"),
+            Profile("de/authors/frau.md", "frau-de"),
             Post("posts/a-1.md", 1, "jane", "joe"),
             Post("de/posts/b-1.md", 1, "jane"),
             Post("de/posts/b-2.md", 2, "jane"),
@@ -79,6 +81,51 @@ public partial class AuthorLanguageExportTests
             .And.Contains("de/authors/jane/page/2/index.html")
             .And.Contains("de/authors/joe/index.html")
             .And.DoesNotContain("authors/jane/page/2/index.html");
+    }
+
+    [Test]
+    public async Task Export_AuthorWithOwnProfileButNoPosts_IsWritten_AuthorWithNothing_IsNot(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync(ct);
+
+        _ = await host.ExportAsync(cancellationToken: ct);
+
+        var files = LanguageExportTests.Files(host.Output);
+        _ = await Assert
+            .That(files)
+            .Contains("de/authors/frau/index.html")
+            .And.DoesNotContain("de/authors/solo/index.html")
+            .And.Contains("authors/solo/index.html");
+        var locs = Locs(host);
+        _ = await Assert.That(locs).Contains("/de/authors/frau/").And.DoesNotContain("/de/authors/solo/");
+        _ = await Assert
+            .That(await File.ReadAllTextAsync(Path.Combine(host.Output, "de/authors/index.html"), ct))
+            .DoesNotContain("/de/authors/solo/");
+    }
+
+    [Test]
+    public async Task LanguageWithoutAuthorContent_HasNoAuthorPagesAndNoOverview_InExportAndSitemap(
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync(ct, serve: true);
+        using var client = host.App.GetTestServer().CreateClient();
+
+        _ = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert
+            .That(
+                LanguageExportTests.Files(host.Output).Where(f => f.StartsWith("fr/authors", StringComparison.Ordinal))
+            )
+            .IsEmpty();
+        _ = await Assert.That(Locs(host).Where(l => l.StartsWith("/fr/authors", StringComparison.Ordinal))).IsEmpty();
+        foreach (var address in new[] { "/fr/authors/", "/fr/authors/jane/" })
+        {
+            var live = await client.GetAsync(new Uri(address, UriKind.Relative), ct);
+            _ = await Assert.That((int)live.StatusCode).IsEqualTo(404).Because(address);
+        }
     }
 
     [Test]
