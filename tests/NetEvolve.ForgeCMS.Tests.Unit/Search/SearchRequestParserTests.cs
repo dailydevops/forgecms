@@ -79,10 +79,8 @@ public class SearchRequestParserTests
     [Arguments("--1")]
     [Arguments("+")]
     [Arguments("٣")]
-    public async Task NotANumber_IsNull(string page)
-    {
+    public async Task NotANumber_IsNull(string page) =>
         _ = await Assert.That(SearchRequestParser.Parse(Query(("q", ["a"]), ("page", [page])))).IsNull();
-    }
 
     [Test]
     public async Task RepeatedParameters_AreNull()
