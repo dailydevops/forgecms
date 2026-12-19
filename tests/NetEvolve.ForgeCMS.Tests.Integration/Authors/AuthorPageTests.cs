@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Authors;
 
 using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
@@ -93,6 +94,26 @@ public class AuthorPageTests
         _ = await Assert
             .That(response.Body.IndexOf(">Post 4<", StringComparison.Ordinal))
             .IsLessThan(response.Body.IndexOf(">Post 1<", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task AuthorPage_OfALanguageWithoutPostsAndProfile_IsNotFound(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await RoutingHost.StartAsync(
+            StandardSite.Collections(),
+            [Profile("jane-doe"), Post(1, ("authors", L("jane-doe")))],
+            null,
+            Components,
+            languages: [new SiteLanguage("en"), new SiteLanguage("fr")],
+            cancellationToken: ct
+        );
+
+        _ = await Assert.That((await host.GetAsync("/authors/jane-doe/", cancellationToken: ct)).Status).IsEqualTo(200);
+        _ = await Assert
+            .That((await host.GetAsync("/fr/authors/jane-doe/", cancellationToken: ct)).Status)
+            .IsEqualTo(404);
+        _ = await Assert.That((await host.GetAsync("/fr/authors/", cancellationToken: ct)).Status).IsEqualTo(404);
     }
 
     [Test]
