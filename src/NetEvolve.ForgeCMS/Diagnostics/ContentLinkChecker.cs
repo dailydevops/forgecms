@@ -37,10 +37,12 @@ internal sealed partial class ContentLinkChecker(
 
     private readonly CancellationTokenSource _stop = new();
     private volatile bool _stopped;
-    private int _dirty;
     private int _running;
-    private int _passing;
+    private int _state;
     private volatile UsageMap? _usage;
+
+    /// <summary>Gets where the link pass stands: idle, a change requested, a pass running, or both (read-only, for tests).</summary>
+    internal LinkCheckState State => (LinkCheckState)Volatile.Read(ref _state);
 
     /// <summary>Gets the time a request waits for further requests (the three indexes report one after the other) before the pass runs.</summary>
     internal TimeSpan Debounce { get; init; } = TimeSpan.FromMilliseconds(250);
@@ -57,7 +59,7 @@ internal sealed partial class ContentLinkChecker(
     /// <summary>Asks for a pass; requests that arrive close together or while one runs are coalesced into one more pass.</summary>
     internal void Request()
     {
-        _ = Interlocked.Exchange(ref _dirty, 1);
+        Transition(s => s | (int)LinkCheckState.Requested);
         Start();
     }
 
@@ -72,15 +74,26 @@ internal sealed partial class ContentLinkChecker(
     internal async Task RunAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        _ = Interlocked.Exchange(ref _passing, 1);
+        // One atomic step: the pending request is taken over by this pass, so no moment exists in which it is neither pending nor passing.
+        Transition(s => (s & ~(int)LinkCheckState.Requested) | (int)LinkCheckState.Passing);
         try
         {
             await RunPassAsync(ct).ConfigureAwait(false);
         }
         finally
         {
-            _ = Interlocked.Exchange(ref _passing, 0);
+            // A request that arrived during the pass stays pending, also when the pass failed or was cancelled.
+            Transition(s => s & ~(int)LinkCheckState.Passing);
         }
+    }
+
+    private void Transition(Func<int, int> next)
+    {
+        int current;
+        do
+        {
+            current = Volatile.Read(ref _state);
+        } while (Interlocked.CompareExchange(ref _state, next(current), current) != current);
     }
 
     private async Task RunPassAsync(CancellationToken ct)
@@ -147,12 +160,11 @@ internal sealed partial class ContentLinkChecker(
     {
         try
         {
-            while (Volatile.Read(ref _dirty) == 1 && !_stopped)
+            while (State.HasFlag(LinkCheckState.Requested) && !_stopped)
             {
                 try
                 {
                     await Task.Delay(Debounce, _stop.Token).ConfigureAwait(false);
-                    _ = Interlocked.Exchange(ref _dirty, 0);
                     await RunAsync(_stop.Token).ConfigureAwait(false);
                 }
                 // After Dispose the token source is gone: asking it for the token throws, which also ends the pass.
@@ -172,7 +184,7 @@ internal sealed partial class ContentLinkChecker(
         }
 
         // A request that came in between the last check and the release of the flag.
-        if (Volatile.Read(ref _dirty) == 1)
+        if (State.HasFlag(LinkCheckState.Requested))
         {
             Start();
         }
@@ -195,7 +207,7 @@ internal sealed partial class ContentLinkChecker(
         }
 
         var status =
-            Volatile.Read(ref _dirty) == 1 || Volatile.Read(ref _passing) == 1 ? AssetUsageStatus.Stale
+            State != LinkCheckState.Idle ? AssetUsageStatus.Stale
             : map.Incomplete ? AssetUsageStatus.Incomplete
             : AssetUsageStatus.Current;
         if (!map.Users.TryGetValue(asset.Value, out var users))

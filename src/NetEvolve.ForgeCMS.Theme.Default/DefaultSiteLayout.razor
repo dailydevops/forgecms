@@ -1,6 +1,7 @@
 @inherits SiteLayout
 @using Microsoft.Extensions.DependencyInjection
 @using NetEvolve.ForgeCMS.Abstractions.Configuration
+@using NetEvolve.ForgeCMS.Abstractions.Search
 @inject IServiceProvider Services
 <!DOCTYPE html>
 <html lang="@Model.Language" data-theme="@Fixed">
@@ -34,7 +35,7 @@
         <div class="forge-preview-notice" role="status">Preview – this content is not published</div>
     }
     <a class="forge-skip-link" href="#main">Skip to content</a>
-    <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />@Switcher@Banner
+    <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />@Switcher@SearchBox@Banner
     <div class="forge-columns">
         <main id="main" class="forge-main">@Model.Content</main>
         <ForgeTemplate Slot="typeof(Sidebar)" Model="Model.Sidebar" />
@@ -59,6 +60,17 @@
             builder.OpenComponent<ForgeTemplate>(0);
             builder.AddAttribute(1, nameof(ForgeTemplate.Slot), typeof(LanguageSwitcher));
             builder.AddAttribute(2, nameof(ForgeTemplate.Model), switcher);
+            builder.CloseComponent();
+        }
+        : null;
+
+    // Same technique: nothing at all on a site without search, so its markup stays as it was.
+    private RenderFragment? SearchBox => Model.Search is { } search
+        ? builder =>
+        {
+            builder.OpenComponent<ForgeTemplate>(0);
+            builder.AddAttribute(1, nameof(ForgeTemplate.Slot), typeof(SearchForm));
+            builder.AddAttribute(2, nameof(ForgeTemplate.Model), search);
             builder.CloseComponent();
         }
         : null;

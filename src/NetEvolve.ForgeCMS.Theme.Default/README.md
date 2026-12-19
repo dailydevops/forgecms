@@ -6,6 +6,7 @@ The default ForgeCMS theme: components for every slot, plain CSS, light and dark
 - The theme sets no cookie. Stylesheet, scripts and the syntax highlighter (highlight.js, loaded only on pages with a code block) come from the site itself, so the default Content Security Policy of ForgeCMS is enough.
 - Consent banner: off unless the `consent:` section of `forgecms.yaml` is set (see the site configuration docs). `consent.js` stores the choice in `localStorage` (`forgecms-consent`), never in a cookie or on the server; hosts read it with `ForgeConsent.status()` or the `forgecms:consent` event on `document`. The banner loads no third-party content.
 - The type is `DefaultTheme` in the namespace `NetEvolve.ForgeCMS.Theme.Standard` (the namespace avoids the reserved word `Default`).
+- Search: when the site has a search page, the layout renders the `SearchForm` slot directly after the header, and `DefaultSearchResults` renders the result page (heading, state, hits with highlighted snippets, paging). The texts are fixed English, like the rest of the theme.
 
 ## Minimal usage
 
