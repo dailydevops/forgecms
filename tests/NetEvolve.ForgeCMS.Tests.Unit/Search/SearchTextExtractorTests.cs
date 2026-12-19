@@ -9,7 +9,9 @@ public sealed class SearchTextExtractorTests
     [Test]
     public async Task Prose_IsPlainText_WithoutMarkdownSyntax()
     {
-        var text = Words("# Heading one\n\nSome *emphasis* and **strong** and [a link](https://example.test/x).\n\n- item alpha\n- item beta\n");
+        var text = Words(
+            "# Heading one\n\nSome *emphasis* and **strong** and [a link](https://example.test/x).\n\n- item alpha\n- item beta\n"
+        );
 
         _ = await Assert.That(text).Contains("Heading one");
         _ = await Assert.That(text).Contains("emphasis");
@@ -55,12 +57,16 @@ public sealed class SearchTextExtractorTests
     [Test]
     public async Task RawHtml_IsNotIndexed_BlockAndInline()
     {
-        var text = Words("<div class=\"hidden\">blockhtmlword</div>\n\nBefore <span>inlinehtmlword</span> after.\n\n<script>alert('scriptword')</script>\n");
+        var text = Words(
+            "<div class=\"hidden\">blockhtmlword</div>\n\nBefore <span class=\"attrword\">visible inner</span> after.\n\n<script>alert('scriptword')</script>\n"
+        );
 
         _ = await Assert.That(text).Contains("Before");
         _ = await Assert.That(text).Contains("after");
         _ = await Assert.That(text).DoesNotContain("blockhtmlword");
-        _ = await Assert.That(text).DoesNotContain("inlinehtmlword");
+        _ = await Assert.That(text).Contains("visible inner");
+        _ = await Assert.That(text).DoesNotContain("attrword");
+        _ = await Assert.That(text).DoesNotContain("span");
         _ = await Assert.That(text).DoesNotContain("scriptword");
         _ = await Assert.That(text).DoesNotContain("<");
     }
@@ -68,7 +74,9 @@ public sealed class SearchTextExtractorTests
     [Test]
     public async Task Directives_AreNotIndexed_LeafAndContainer()
     {
-        var text = Words("Visible one.\n\n::note{text=\"leafsecret\"}\n\n::: warning\ncontainersecret\n:::\n\nVisible two.\n");
+        var text = Words(
+            "Visible one.\n\n::note{text=\"leafsecret\"}\n\n::: warning\ncontainersecret\n:::\n\nVisible two.\n"
+        );
 
         _ = await Assert.That(text).Contains("Visible one");
         _ = await Assert.That(text).Contains("Visible two");
@@ -80,7 +88,9 @@ public sealed class SearchTextExtractorTests
     [Test]
     public async Task HostileContent_StaysPlainText()
     {
-        var text = Words("[x](javascript:alert(1)) ![img alt text](data:text/html;base64,AAAA)\n\n&lt;b&gt;entity&lt;/b&gt;\n");
+        var text = Words(
+            "[x](javascript:alert(1)) ![img alt text](data:text/html;base64,AAAA)\n\n&lt;b&gt;entity&lt;/b&gt;\n"
+        );
 
         _ = await Assert.That(text).Contains("x");
         _ = await Assert.That(text).Contains("img alt text");
@@ -106,11 +116,11 @@ public sealed class SearchTextExtractorTests
     }
 
     [Test]
-    public async Task DeepNesting_DoesNotOverflowTheStack()
+    public async Task DeepNesting_IsRefused_WithAnException_NotAStackOverflow()
     {
-        var text = Words(new string('>', 20_000) + " deepword\n");
+        var markdown = new string('>', 20_000) + " deepword\n";
 
-        _ = await Assert.That(text.Length).IsGreaterThanOrEqualTo(0);
+        _ = await Assert.That(() => Words(markdown)).Throws<ArgumentException>();
     }
 
     [Test]
