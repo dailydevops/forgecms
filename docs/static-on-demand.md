@@ -52,6 +52,8 @@ A write or read error never fails a request: the page is rendered normally and t
 
 Every content, asset or site configuration change removes all stored pages and then clears the page cache once more. This is deliberately coarse: menus and overviews of other pages depend on the change. The watcher of the flat-file store and admin saves both publish these change events. The files are rebuilt by the following requests. A page that was rendered before a change and finishes after it is not written.
 
+A plugin can also drop everything on its own through `ISiteCacheInvalidator`, see [Plugins: Dropping cached pages](plugins.md#dropping-cached-pages): the stored pages are removed first, then the page cache is cleared, with the same coalescing (60 seconds) as there. It publishes no content event.
+
 Only the pages written in this process are read: a file that appears in the directory by other means is never served.
 
 ## Operations notes

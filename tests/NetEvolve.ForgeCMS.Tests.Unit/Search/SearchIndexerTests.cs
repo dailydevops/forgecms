@@ -16,7 +16,7 @@ public sealed class SearchIndexerTests : IAsyncDisposable
 {
     private static readonly DateTimeOffset Start = new(2027, 3, 1, 8, 0, 0, TimeSpan.Zero);
 
-    private readonly FakeTimeProvider _time = new(Start);
+    private readonly RetryClock _time = new(Start);
     private readonly ListLoggerProvider _logs = new();
     private readonly SearchSink _sink = new();
     private readonly LoggerFactory _loggers;
@@ -142,9 +142,6 @@ public sealed class SearchIndexerTests : IAsyncDisposable
         );
 
     private int ErrorLogs => _logs.Entries.Count(e => e.Level == LogLevel.Error);
-
-    // Lets a timer that was just created register before the clock moves.
-    private static Task SettleAsync(CancellationToken ct) => Task.Delay(150, ct);
 
     [Test]
     public async Task Index_IsBuilding_UntilTheFirstBuildHasCompleted(CancellationToken ct)
@@ -357,24 +354,24 @@ public sealed class SearchIndexerTests : IAsyncDisposable
         _site.FailListing = true;
         await StartAsync(ct);
         await UntilAsync(() => ValueTask.FromResult(ErrorLogs == 1), ct);
-        await SettleAsync(ct);
+        await _time.WaitForTimersAsync(1, ct);
         _ = await Assert.That((await Ask("alpha", ct)).State).IsEqualTo(SearchIndexState.Building);
 
         _time.Advance(TimeSpan.FromSeconds(29));
-        await SettleAsync(ct);
+        _ = await Assert.That(_time.Fired).IsEqualTo(0);
         _ = await Assert.That(_site.Listings).IsEqualTo(1);
 
         _time.Advance(TimeSpan.FromSeconds(1));
         await UntilAsync(() => ValueTask.FromResult(ErrorLogs == 2), ct);
-        await SettleAsync(ct);
+        await _time.WaitForTimersAsync(2, ct);
 
         _time.Advance(TimeSpan.FromMinutes(4) + TimeSpan.FromSeconds(59));
-        await SettleAsync(ct);
+        _ = await Assert.That(_time.Fired).IsEqualTo(1);
         _ = await Assert.That(_site.Listings).IsEqualTo(2);
 
         _time.Advance(TimeSpan.FromSeconds(1));
         await UntilAsync(() => ValueTask.FromResult(ErrorLogs == 3), ct);
-        await SettleAsync(ct);
+        await _time.WaitForTimersAsync(3, ct);
 
         // The next retry is again 5 minutes later and succeeds when the fault is gone.
         _site.FailListing = false;
@@ -409,7 +406,7 @@ public sealed class SearchIndexerTests : IAsyncDisposable
         _index.FailNext = 1;
         await StartAsync(ct);
         await UntilAsync(() => ValueTask.FromResult(ErrorLogs == 1), ct);
-        await SettleAsync(ct);
+        await _time.WaitForTimersAsync(1, ct);
 
         _time.Advance(TimeSpan.FromSeconds(30));
 
