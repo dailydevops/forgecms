@@ -27,6 +27,9 @@ public static class ContentDiagnosticCodes
     /// <summary>The <c>publishAt</c> of a page is not a valid ISO 8601 date or time; the page stays hidden like a draft.</summary>
     public const string InvalidPublishAt = "InvalidPublishAt";
 
+    /// <summary>A page has <c>status: review</c> but <c>draft: false</c>; the page is published and the status is ignored.</summary>
+    public const string ReviewStatusContradiction = "ReviewStatusContradiction";
+
     /// <summary>A page-local file cannot follow the permalink of its page and is not served.</summary>
     public const string AssetNotMoved = "AssetNotMoved";
 

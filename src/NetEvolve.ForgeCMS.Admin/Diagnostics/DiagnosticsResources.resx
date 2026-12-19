@@ -75,6 +75,7 @@
   <data name="Diag.AssetNotMoved.draft" xml:space="preserve"><value>The page-local file '{file}' does not follow the permalink '{permalink}' and would not be served: {reason}.</value></data>
   <data name="Diag.SymbolicLink.ignored" xml:space="preserve"><value>'{file}' is a symbolic link and is ignored.</value></data>
   <data name="Diag.SymbolicLink.blocked" xml:space="preserve"><value>'{file}' is not read: {detail}</value></data>
+  <data name="Diag.ReviewStatusContradiction" xml:space="preserve"><value>The page '{file}' has status: review but draft: false; it is published and the status is ignored.</value></data>
   <data name="Diag.MissingFolder" xml:space="preserve"><value>The collection folder '{file}' does not exist.</value></data>
   <data name="Diag.Unreadable" xml:space="preserve"><value>'{file}' cannot be read: {detail}</value></data>
   <data name="Diag.InvalidPath" xml:space="preserve"><value>'{file}' is not a valid content path.</value></data>
