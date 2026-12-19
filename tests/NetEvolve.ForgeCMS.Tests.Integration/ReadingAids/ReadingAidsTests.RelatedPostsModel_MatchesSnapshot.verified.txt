@@ -1,0 +1,22 @@
+﻿{
+  Posts: [
+    {
+      Url: /posts/delta,
+      Title: Delta,
+      Date: DateTimeOffset_1,
+      Summary: 
+    },
+    {
+      Url: /posts/broken,
+      Title: Broken,
+      Date: DateTimeOffset_2,
+      Summary: 
+    },
+    {
+      Url: /posts/gamma,
+      Title: Gamma,
+      Date: DateTimeOffset_3,
+      Summary: 
+    }
+  ]
+}

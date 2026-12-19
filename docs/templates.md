@@ -85,6 +85,22 @@ To render a nested slot inside a component, use `ForgeTemplate`:
 <ForgeTemplate Slot="typeof(PostCard)" Model="post" />
 ```
 
+## Reading aids
+
+The core fills the models of the five reading aids (rules and limits: [Content](content.md#reading-aids)): `PageModel.Toc` for a page, `PostModel.Aids` for a post, with `Toc`, `ReadingTime`, `RelatedPosts`, `Series` and `Navigation`. A member is `null` when the aid does not apply, so a layout writes an aid only when its model is there:
+
+```csharp
+if (Model.Aids.Toc is { } toc)
+{
+    builder.OpenComponent<ForgeTemplate>(0);
+    builder.AddAttribute(1, nameof(ForgeTemplate.Slot), typeof(PageToc));
+    builder.AddAttribute(2, nameof(ForgeTemplate.Model), toc);
+    builder.CloseComponent();
+}
+```
+
+Every aid is its own slot and is replaced on its own (`ReplaceTemplate<ReadingTime, MyReadingTime>()`); the others keep their components. `TocEntry.Text`, titles and the series name are plain text and must be encoded by the component (the default Razor syntax does that). All addresses are site-relative and point to publicly listed content only.
+
 ## Replacing a template
 
 `ReplaceTemplate<TSlot, TComponent>()` renders `TSlot` with `TComponent`. The component **inherits the slot**; it does not derive from `ForgeTemplate<TModel>` directly. That ties it to the model of the slot.

@@ -194,9 +194,12 @@ Welcome to the blog.
 | `categories` | list of texts or one text | The categories of the page. | Ignored with a warning (`InvalidTerm`). |
 | `owner` | text | The stable subject identifier of the signed-in user who owns the item. Set by the server when the item is created through a command, kept on every update; read as `ContentItem.OwnerId`, not part of the metadata. A value that is empty, longer than 256 characters, contains a control or white-space character or is not text reads as no owner, and a warning with the file (code `InvalidOwner`, see [Diagnostics](diagnostics.md)) is reported. | Reads as no owner. |
 | `authors` | | The authors of a post: a list of profile identifiers (see [Authors](#authors)). An actor without the permission to edit all content cannot set it. | |
+| `showToc` | `true` or `false` | Asks for a table of contents on a page or post, see [Reading aids](#reading-aids). Inheritable through `cascade`. | A warning (`InvalidShowToc`); no table of contents. |
+| `series` | text, 1 to 100 characters | The name of the series a post belongs to, see [Reading aids](#reading-aids). | A warning (`InvalidSeries`); the post is in no series. |
+| `seriesOrder` | integer | The position of a post in its series. | A warning (`InvalidSeries`); the post is in no series. |
 | `cascade` | mapping | Only in `_index.md`: values that apply to every page below, see [Cascade](#cascade). | |
 
-Every other key is kept in the metadata of the item (available to your code through `IContentStore`, `ContentItem.Metadata`). The core and the default theme do not interpret it; for example `showToc` has no effect.
+Every other key is kept in the metadata of the item (available to your code through `IContentStore`, `ContentItem.Metadata`). The core and the default theme do not interpret it; for example `subtitle` has no effect.
 
 An existing free-text `author: Jane Doe` is ordinary metadata and is never read as an owner; such a file counts as content without owner (it can only be edited by an actor who may edit all content). Actors without that permission cannot set `cascade`, `slot`, `permalink`, `publishAt`, `owner`, `author` or `authors`, see [Security](security.md#permissions-in-commands).
 
@@ -384,3 +387,24 @@ A post names its authors with `authors: [jane-doe]` (a list of identifiers in ex
 | `/authors/<id>/page/2/` | The following pages, `ForgeCmsOptions.TermPageSize` items per page, with the same redirect and `404` rules as term pages. |
 
 The profile files are not served as pages. Real content at an author address wins; the author address is dropped and `AuthorAddressCollision` names it. A language folder holds one profile per language (`de/authors/jane-doe.md`); a language without its own profile of an identifier uses the profile of the default language. In a language other than the default an author page exists only if the author has a published post in that language or a published profile file of its own there; otherwise the address is unknown, and the author overview of the language exists only if at least one author page does. Drafts never make an author page exist. Author pages are part of the sitemap and the [static export](static-export.md); the feeds carry no author names. Editors and administrators edit profiles through the normal content rules; to edit them in the admin, configure a collection with the folder `authors`. A change to any content, and a change to a profile in particular, clears the cached pages. The default theme renders the author box and the author page.
+
+## Reading aids
+
+Five aids help readers move through content. Each is a typed, replaceable [slot](templates.md#reading-aids) with its own model; the core computes the models, a theme draws them. An aid that does not apply (or that failed) is simply missing; a problem in content is a warning (see [Diagnostics](diagnostics.md)), never an error.
+
+| Aid | For | Rule |
+| --- | --- | --- |
+| Table of contents (`PageToc`) | posts and pages | Only with `showToc: true` (own front matter or `cascade`). Read from the rendered, cached HTML: headings of the levels 2 to 4 that carry an `id` the renderer wrote (or a hand-written raw HTML heading with a safe id: letters, digits, `-`, `_`, `.`, at most 100 characters), in document order, as a flat list; headings inside directives count, empty headings and repeated ids do not. At least 2 entries, otherwise none. At most 100 entries of 200 characters each; beyond that the list is cut and `ReadingAidsLimitExceeded` (`toc`) is reported. The text of an entry is plain text (tags removed, entities decoded); the template encodes it. |
+| Reading time (`ReadingTime`) | posts | The words of the rendered text (code counts) divided by 200 words per minute, rounded up, at least 1 minute; none for a text without words. Words are runs of letters and digits between spaces, so for languages written without spaces (Chinese, Japanese) the value is too low. |
+| Series (`SeriesNavigation`) | posts | `series: "Name"` (1 to 100 characters) and an optional `seriesOrder: 3`. Members are the publicly listed posts of the same collection and language with the same name, compared without regard to case and after trimming; the name shown is the one written in the current post. Order: `seriesOrder` ascending, then `date` ascending, then path; posts without `seriesOrder` come after those with one. A series with one member shows nothing. |
+| Previous/next (`PostNavigation`) | posts | Over the publicly listed posts of the collection in the same language, in the collection's sort field read ascending: *Previous* is the earlier post (older, lower `order`), *Next* the later one, whatever the direction of the collection's overview. The first and the last post have one side only; a collection with one post has none. |
+| Related posts (`RelatedPosts`) | posts | Posts of the same collection and language that share tags with the post. Score: number of shared tags; ties newest first, then path; never the post itself; 3 cards. Looked at are the first 10 tags of the post and the 100 newest items of each tag. |
+
+Only publicly listed items are ever linked: a draft, a scheduled post and a post in review appear in no aid (the route index decides). On a multilingual site every aid reads one language only; on a fallback page (the default-language page at a prefixed address) the aids are those of the default language.
+
+**Limits and cost.** The members and neighbours of a collection are computed once per collection and language and kept until the next `ContentChanged` or `SiteConfigurationChanged`. Up to 5,000 posts per collection and language: beyond that a post has no series navigation and no previous/next link, and `ReadingAidsLimitExceeded` (`collection`) is reported; table of contents, reading time and related posts are not affected. Every post page carries the cache tag of its collection, so a change in the collection drops its post pages. The values (200 words per minute, 3 related posts, the limits) are constants, not options.
+
+**Preview.** The preview of a draft shows the table of contents and the reading time only; series, previous/next and related posts name other items and are left out.
+
+**Invalid values** never fail a page: `showToc` that is not `true` or `false` gives `InvalidShowToc` and no table of contents; `series` that is not a text of 1 to 100 characters or `seriesOrder` that is not an integer gives `InvalidSeries` and the post is in no series.
+

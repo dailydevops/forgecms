@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Rendering;
 
@@ -85,8 +86,9 @@ internal static class PageCacheKeys
         {
             case ContentTarget c:
                 tags.Add(Content(c.Route.Id));
-                // The switcher and the alternates of a page, and a fallback page, depend on the translations of its collection.
-                if (c.Language is not null)
+                // The switcher and the alternates of a page, and a fallback page, depend on the translations of its collection;
+                // the related posts, the series and previous/next of a post page depend on the posts of its collection.
+                if (c.Language is not null || IsPostPage(c, site))
                 {
                     tags.Add(Collection(c.Route.Collection));
                 }
@@ -107,6 +109,15 @@ internal static class PageCacheKeys
         }
 
         return [.. tags.Distinct(StringComparer.Ordinal)];
+    }
+
+    // The slot of the page itself, else the default slot of its collection (the rule the page model builder applies).
+    private static bool IsPostPage(ContentTarget target, SiteConfiguration site)
+    {
+        var slot = target.Route.Metadata.TryGetValue("slot", out var value)
+            ? value as string
+            : site.Collections.FirstOrDefault(c => c.Name == target.Route.Collection)?.DefaultSlot;
+        return slot == nameof(PostLayout);
     }
 
     /// <summary>Gets the paths of every <c>_index.md</c> that can cascade into a file, from its own folder up to the root.</summary>

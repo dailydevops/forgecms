@@ -22,6 +22,7 @@ app.Run();
 ```
 
 - `AddForgeCms()` registers the core. Options (`ForgeCmsOptions`) are set in code: `DisableHtml`, `PageCacheDuration`, `ClientCacheMaxAge`, `AssetCacheMaxAge`, `TermPageSize`, `FeedEntryCount`, `ReservedPrefixes`, `EnableHotReload`, `ExternalLinkCheck`, `Uploads` (`MaxBytes`, `ScannerTimeout`); `IUploadLimits` exposes `MaxBytes` read-only.
+- Reading aids (table of contents with `showToc: true`, reading time, related posts, series with `series` / `seriesOrder`, previous/next) are computed into the page models; a theme draws them through five optional slots; see `docs/content.md`.
 - Author profiles (`authors/<id>.md`) get pages at `/authors/` and `/authors/<id>/` (paging, sitemap and static export included); see `docs/content.md`.
 - Tags and categories get pages at `/tags/`, `/tags/<slug>/` and `/categories/...` (own page size `TermPageSize`, static export included). A core default component renders the overview unless the theme or the host registers a `TermOverview`.
 - Every successful change of content, assets or `forgecms.yaml` becomes an audit entry in the registered `IAuditStore`; without one the core writes them to monthly JSON Lines files in `ForgeCmsOptions.Audit.DataDirectory`, which is mandatory (the host does not start without it). See [Audit log](../../docs/audit.md) and [Host API](../../docs/host-api.md#audit-log-iauditstore).

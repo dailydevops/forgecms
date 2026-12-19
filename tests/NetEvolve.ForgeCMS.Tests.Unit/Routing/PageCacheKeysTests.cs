@@ -126,4 +126,32 @@ public class PageCacheKeysTests
 
         _ = await Assert.That(PageCacheKeys.SectionFiles(path).ToArray()).IsEquivalentTo(expected);
     }
+
+    [Test]
+    public async Task TagsOf_APostPage_CarriesTheTagOfItsCollection_EvenIfThatCollectionIsNotListed(
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var site = new SiteConfiguration(
+            "Site",
+            new Uri("https://example.test/"),
+            [new("posts", "posts", new UrlPattern("/posts/{slug}"), null, "PostLayout", ListingPlaces.None)]
+        );
+        var route = new PageRoute(
+            new ContentPath("posts/a.md"),
+            ContentId.New(),
+            "posts",
+            new Dictionary<string, object?>(),
+            false,
+            null
+        );
+        var slotted = route with { Metadata = new Dictionary<string, object?> { ["slot"] = "PageLayout" } };
+
+        var post = PageCacheKeys.TagsOf(new ContentTarget(route, false), site);
+        var overridden = PageCacheKeys.TagsOf(new ContentTarget(slotted, false), site);
+
+        _ = await Assert.That(post).Contains(PageCacheKeys.Collection("posts"));
+        _ = await Assert.That(overridden).DoesNotContain(PageCacheKeys.Collection("posts"));
+    }
 }
