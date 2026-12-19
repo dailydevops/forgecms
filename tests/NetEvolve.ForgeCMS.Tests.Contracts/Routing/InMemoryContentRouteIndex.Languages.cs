@@ -103,13 +103,17 @@ public sealed partial class InMemoryContentRouteIndex
             }
 
             DropDefaultAddressesUnderOtherPrefixes(perLanguage, reserved);
+            var profiles = perLanguage[Default.Tag]
+                .Where(f => f.Path.StartsWith(AuthorMap.Folder + "/", StringComparison.Ordinal))
+                .ToList();
             foreach (var language in languages)
             {
                 _inner[language.Tag] = new InMemoryContentRouteIndex(
                     collections,
                     perLanguage[language.Tag],
                     reserved,
-                    language.Tag
+                    language.Tag,
+                    fallbackProfiles: language == Default ? null : profiles
                 );
             }
         }
@@ -333,6 +337,8 @@ public sealed partial class InMemoryContentRouteIndex
                 RouteRedirect r => r with { Target = Prefixed(language, r.Target) },
                 TermRoute t => t with { Language = language.Tag },
                 TermOverviewRoute t => t with { Language = language.Tag },
+                AuthorRoute a => a with { Language = language.Tag },
+                AuthorOverviewRoute a => a with { Language = language.Tag },
                 _ => resolution,
             };
         }

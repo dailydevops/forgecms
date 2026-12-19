@@ -50,6 +50,8 @@ internal sealed class RoutingHostParts
                 .Where(p =>
                     p.Path.EndsWith(".md", StringComparison.Ordinal)
                     && !p.Path.EndsWith("_index.md", StringComparison.Ordinal)
+                    // The files of the folder authors are profiles; the store holds content.
+                    && !p.Path.StartsWith("authors/", StringComparison.Ordinal)
                 )
                 .Select(p => new ContentItem
                 {

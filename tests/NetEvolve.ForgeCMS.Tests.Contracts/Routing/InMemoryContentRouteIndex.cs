@@ -28,6 +28,8 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private readonly List<ContentItem> _listed = [];
     private readonly ReservedPrefixSet _reserved;
     private TermMap _terms = TermMap.Empty;
+    private AuthorMap _authors = AuthorMap.Empty;
+    private readonly List<RouteSeedFile> _fallbackProfiles;
     private readonly List<RouteSeedFile> _files;
     private DateTimeOffset? _at;
     private Dictionary<string, (ContentId Id, bool IsDraft)> _scheduled = new(StringComparer.Ordinal);
@@ -42,6 +44,9 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     /// <param name="files">The files below the content root.</param>
     /// <param name="reserved">The reserved prefixes; <see langword="null"/> means only the fixed ones.</param>
     /// <param name="language">The tag of the default language.</param>
+    /// <param name="fallbackProfiles">
+    /// The profile files of the default language, used for the authors this language has no profile for.
+    /// </param>
     /// <param name="languages">
     /// The content languages in configuration order, or <see langword="null"/>. With fewer than two entries the site is
     /// single-language and nothing about languages is looked at; otherwise the language rules of
@@ -52,7 +57,8 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         IEnumerable<RouteSeedFile> files,
         ReservedPrefixSet? reserved = null,
         string language = "en",
-        IReadOnlyList<SiteLanguage>? languages = null
+        IReadOnlyList<SiteLanguage>? languages = null,
+        IEnumerable<RouteSeedFile>? fallbackProfiles = null
     )
     {
         ArgumentNullException.ThrowIfNull(collections);
@@ -64,6 +70,12 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         var all = files.ToList();
         _files = all;
         _collections = collections.ToList();
+        _fallbackProfiles = fallbackProfiles?.ToList() ?? [];
+        if (!_collections.Any(c => c.Folder == AuthorMap.Folder))
+        {
+            _collections.Add(new RouteSeedSource("authors", AuthorMap.Folder, "/{slug}"));
+        }
+
         if (languages is { Count: > 1 })
         {
             _multi = new LanguageSet(_collections, all, _reserved, languages, language);
@@ -91,7 +103,8 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         _nextDue = null;
         var all = _files;
         var claims = new List<Claim>();
-        foreach (var collection in _collections)
+        var profile = _collections.First(c => c.Folder == AuthorMap.Folder);
+        foreach (var collection in _collections.Where(c => c != profile))
         {
             claims.AddRange(Claims(collection, all));
             _overviews[collection.Name] = Fill(collection.Pattern, string.Empty);
@@ -148,6 +161,146 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
 
         _terms = TermMap.Build(termSources);
         AddTermRoutes();
+        _authors = AuthorMap.Build(
+            ProfileSources(profile, all, seeds),
+            ProfileSources(
+                profile,
+                _fallbackProfiles,
+                _fallbackProfiles.ToDictionary(f => f.Path, StringComparer.Ordinal)
+            ),
+            termSources
+        );
+        AddAuthorRoutes();
+    }
+
+    // The published profile files directly in the folder; the file name without the extension is the stem.
+    private List<AuthorSource> ProfileSources(
+        RouteSeedSource profile,
+        List<RouteSeedFile> files,
+        Dictionary<string, RouteSeedFile> seeds
+    )
+    {
+        var prefix = profile.Folder + "/";
+        var sources = new List<AuthorSource>();
+        foreach (var claim in Claims(profile, files))
+        {
+            if (claim.Result is not PageRoute { IsDraft: false })
+            {
+                continue;
+            }
+
+            var rel = claim.File.StartsWith(prefix, StringComparison.Ordinal) ? claim.File[prefix.Length..] : "";
+            var stem =
+                !rel.Contains('/', StringComparison.Ordinal)
+                && rel.EndsWith(".md", StringComparison.Ordinal)
+                && rel != "index.md"
+                    ? rel[..^3]
+                    : null;
+            sources.Add(new AuthorSource(new ContentPath(claim.File), stem, seeds[claim.File].FrontMatter));
+        }
+
+        return sources;
+    }
+
+    // Real content at an author address wins: the author is dropped from the map and not served.
+    private void AddAuthorRoutes()
+    {
+        bool Taken(string address) => _routes.ContainsKey(address) || _routes.ContainsKey(address.TrimEnd('/'));
+
+        void Serve(string address, RouteResolution route)
+        {
+            _routes[address] = route;
+            _routes[address.TrimEnd('/')] = new RouteRedirect(address, false);
+        }
+
+        _authors.Remove(_authors.Authors().Where(a => Taken(AuthorAddresses.Author(a.Id))).Select(a => a.Id).ToList());
+        foreach (var author in _authors.Authors())
+        {
+            Serve(AuthorAddresses.Author(author.Id), new AuthorRoute(author.Id, author.Name));
+        }
+
+        if (_authors.Authors().Count > 0 && !Taken(AuthorAddresses.Overview))
+        {
+            Serve(AuthorAddresses.Overview, new AuthorOverviewRoute());
+        }
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<AuthorListing?> GetAuthorItemsAsync(string id, int page, int pageSize, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(id);
+        if (_multi is not null)
+        {
+            return GetLocalizedAuthorItemsAsync(_multi.Default.Tag, id, page, pageSize, ct);
+        }
+
+        return ValueTask.FromResult(_authors.Listing(id, page, pageSize));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<AuthorSummary>> GetAuthorsAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_multi is not null)
+        {
+            return GetLocalizedAuthorsAsync(_multi.Default.Tag, ct);
+        }
+
+        return ValueTask.FromResult(_authors.Authors());
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<AuthorListing?> GetLocalizedAuthorItemsAsync(
+        string language,
+        string id,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(language);
+        ArgumentNullException.ThrowIfNull(id);
+        if (_multi is null)
+        {
+            return string.Equals(language, _language, StringComparison.Ordinal)
+                ? await GetAuthorItemsAsync(id, page, pageSize, ct).ConfigureAwait(false)
+                : null;
+        }
+
+        if (_multi.Inner(language) is not { } inner)
+        {
+            return null;
+        }
+
+        var listing = await inner.GetAuthorItemsAsync(id, page, pageSize, ct).ConfigureAwait(false);
+        return listing is null
+            ? null
+            : listing with
+            {
+                Items = new ListedItems(
+                    [.. listing.Items.Paths.Select(p => _multi.Real(language, p))],
+                    listing.Items.TotalCount
+                ),
+            };
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<AuthorSummary>> GetLocalizedAuthorsAsync(string language, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(language);
+        if (_multi is not null)
+        {
+            return _multi.Inner(language) is { } inner
+                ? inner.GetAuthorsAsync(ct)
+                : ValueTask.FromResult<IReadOnlyList<AuthorSummary>>([]);
+        }
+
+        return string.Equals(language, _language, StringComparison.Ordinal)
+            ? GetAuthorsAsync(ct)
+            : ValueTask.FromResult<IReadOnlyList<AuthorSummary>>([]);
     }
 
     // Real content at a term address wins: the term is dropped from the map and not served.

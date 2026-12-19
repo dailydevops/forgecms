@@ -122,6 +122,24 @@ internal static partial class SitemapModelFactory
                 }
             }
         }
+
+        var authors = await index.GetAuthorsAsync(ct).ConfigureAwait(false);
+        if (
+            authors.Count > 0
+            && await index.ResolveAsync(AuthorAddresses.Overview, ct).ConfigureAwait(false) is AuthorOverviewRoute
+            && !list.Add(AuthorAddresses.Overview, null)
+        )
+        {
+            return;
+        }
+
+        foreach (var author in authors)
+        {
+            if (!list.Add(AuthorAddresses.Author(author.Id), null))
+            {
+                return;
+            }
+        }
     }
 
     private static void Report(IContentDiagnosticsSink? sink, bool truncated, int limit)

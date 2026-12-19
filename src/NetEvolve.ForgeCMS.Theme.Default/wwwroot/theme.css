@@ -219,6 +219,45 @@ a {
   padding-top: 1rem;
 }
 
+.forge-authors {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--forge-border);
+}
+
+.forge-author {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  padding: 0.5rem 0;
+}
+
+.forge-author-avatar {
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.forge-author-name {
+  margin: 0;
+  font-weight: 600;
+}
+
+.forge-author-bio {
+  margin: 0.25rem 0 0;
+  white-space: pre-line;
+  color: var(--forge-muted);
+}
+
+.forge-author-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
 .forge-theme-toggle {
   margin-left: auto;
   padding: 0.25rem 0.75rem;

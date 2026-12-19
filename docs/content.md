@@ -193,7 +193,7 @@ Welcome to the blog.
 | `tags` | list of texts or one text | The tags of the page, see [Tags and categories](#tags-and-categories). | Ignored with a warning (`InvalidTerm`). |
 | `categories` | list of texts or one text | The categories of the page. | Ignored with a warning (`InvalidTerm`). |
 | `owner` | text | The stable subject identifier of the signed-in user who owns the item. Set by the server when the item is created through a command, kept on every update; read as `ContentItem.OwnerId`, not part of the metadata. A value that is empty, longer than 256 characters, contains a control or white-space character or is not text reads as no owner, and a warning with the file (code `InvalidOwner`, see [Diagnostics](diagnostics.md)) is reported. | Reads as no owner. |
-| `authors` | | Reserved for the reader-facing author data of the author pages. It is ordinary metadata until then, but an actor without the permission to edit all content cannot set it. | |
+| `authors` | | The authors of a post: a list of profile identifiers (see [Authors](#authors)). An actor without the permission to edit all content cannot set it. | |
 | `cascade` | mapping | Only in `_index.md`: values that apply to every page below, see [Cascade](#cascade). | |
 
 Every other key is kept in the metadata of the item (available to your code through `IContentStore`, `ContentItem.Metadata`). The core and the default theme do not interpret it; for example `showToc` has no effect.
@@ -361,3 +361,26 @@ Files below `media/` at the top of the content root are served at `/media/...`. 
 - Writing is possible only below `media/` and only through the asset store (`IAssetStore`, `SaveAsset`); the admin has an assets page for list, upload and replace (no delete yet). A `SaveAsset` is checked by the core before the store (see [Security](security.md#uploads-and-content-files-are-untrusted)): only PNG, JPEG, GIF, WebP, AVIF and PDF are accepted, the extension must match the leading bytes, SVG is always refused, and the size limit is `Uploads.MaxBytes` (default 10 MB). The store has its own limit, `FlatFileOptions.MaxAssetBytes`, and its allow-list.
 - Delivery supports `ETag`, conditional requests and single byte ranges. `AssetCacheMaxAge` sets the `max-age` (default 0).
 - Uploads and files in the content root are untrusted data. See [Security](security.md).
+
+## Authors
+
+A profile is one file in the folder `authors/`, for example `authors/jane-doe.md`. The file name in address form (see the slug rules above) is the identifier of the author. The body of the file is not used and never published. Only files directly in `authors/` count; `index.md`, `_index.md` and files in sub-folders are ignored with an `InvalidAuthorProfile` warning, and so is a second file with the same identifier (the first one in the ordinal order of the paths wins).
+
+| Key | Rule |
+| --- | --- |
+| `name` | Required, plain text, at most 100 characters. |
+| `bio` | Plain text, at most 1,000 characters. Markdown and HTML are not interpreted; they are shown as written, encoded. |
+| `avatar` | A file of the same site, written as a site-relative address (`/assets/jane.png`). A scheme, `//`, a query, a fragment, `.` or `..` segments are rejected. |
+| `links` | At most 10 entries, each with `title` (at most 100 characters) and `url` (at most 500 characters). Only `http` and `https` are accepted; `mailto:` and every other scheme is ignored with an `InvalidAuthorLink` warning. Links are rendered with `rel="nofollow noopener noreferrer"`. |
+
+A site has at most 1,000 profiles; the rest is ignored with `AuthorLimitExceeded`. A profile with `draft: true` or a future `publishAt` is not public: it has no page and is indistinguishable from a missing one. The owner of a profile and the path of the file are never published. Control characters are removed from every text.
+
+A post names its authors with `authors: [jane-doe]` (a list of identifiers in exactly the address form, at most 10 per post). An unknown or invalid identifier is ignored with `UnknownAuthor` or `InvalidAuthor`; the post stays visible. The free-text key `author: Jane Doe` is ordinary metadata and is never matched with a profile.
+
+| Address | Shows |
+| --- | --- |
+| `/authors/` | The overview: every author with the number of posts. Served only when at least one profile exists. |
+| `/authors/<id>/` | The published, publicly addressed items that name the author, newest first. Draft and scheduled items are neither listed nor counted. |
+| `/authors/<id>/page/2/` | The following pages, `ForgeCmsOptions.TermPageSize` items per page, with the same redirect and `404` rules as term pages. |
+
+The profile files are not served as pages. Real content at an author address wins; the author address is dropped and `AuthorAddressCollision` names it. A language folder holds one profile per language (`de/authors/jane-doe.md`); a language without its own profile of an identifier uses the profile of the default language. Author pages are part of the sitemap and the [static export](static-export.md); the feeds carry no author names. Editors and administrators edit profiles through the normal content rules; to edit them in the admin, configure a collection with the folder `authors`. A change to any content, and a change to a profile in particular, clears the cached pages. The default theme renders the author box and the author page.
