@@ -223,7 +223,7 @@ internal sealed partial class ForgeCmsEndpoint(
     private async Task SearchAsync(HttpResponse response, SearchTarget target, bool isHead, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var body = await renderer.RenderAsync(target, ct).ConfigureAwait(false);
+        var body = await renderer.RenderAsync(target with { Counted = !isHead }, ct).ConfigureAwait(false);
         response.Headers.CacheControl = NoStore;
         await WriteHtmlAsync(response, StatusCodes.Status200OK, body, isHead, ct).ConfigureAwait(false);
     }

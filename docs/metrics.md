@@ -30,6 +30,16 @@ A view is counted when a visitor gets a **published page**: content pages includ
 - Crawlers are not told apart from people; the figures include them.
 - An address that is no valid key (longer than 256 characters, a control character) is counted in the collective row `(other)`, so the totals stay right. So are the views of addresses beyond 5,000 per day.
 
+## What counts as a search
+
+The search page counts per UTC day how many searches were made and how many of them had no results. The text of the search is never counted, stored, logged or used as a key; only the two numbers are kept.
+
+- Only **GET** requests, like page views. `HEAD` is not a search.
+- Only the **first result page** of a query (no `page` or `page=1`). `page=2` and later count nothing.
+- **Without results** means `TotalCount` is 0 on that first page. A search answered while the index is still being built (state `Building`) counts as a search but never as without results, because the answer may be incomplete.
+- Not counted: the empty form page, rejected queries (too short, too long, repeated parameter), an invalid `page`, and a search that is off or hidden by content at the search address.
+- The counters go through the same in-memory counting, flush and failure handling as page views and never fail or slow the search request.
+
 Counting only increments a counter in memory. The counters are handed to the store every 60 seconds and once when the host stops, so with the in-memory store a view shows up in a read after at most a minute. If the store fails, the counters are kept and stored with the next attempt; the failure is logged with the kind of the error and never with an address. A failing store never fails or slows a request.
 
 ## What is stored

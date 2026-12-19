@@ -12,5 +12,8 @@ using NetEvolve.ForgeCMS.Abstractions.Search;
 internal sealed record SearchTarget(SearchQuery? Query, SearchQueryError? Error, string Text) : RenderTarget
 {
     /// <summary>Gets a value indicating whether this is the empty form page, the only search page that is cached.</summary>
+    /// <summary>Gets a value indicating whether the search is counted; the endpoint sets it for a GET only.</summary>
+    internal bool Counted { get; init; }
+
     internal bool IsForm => Query is null && Error is null;
 }
