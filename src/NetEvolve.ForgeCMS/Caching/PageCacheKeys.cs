@@ -49,6 +49,8 @@ internal static class PageCacheKeys
             TermOverviewTarget t => $"termoverview\0{t.Route.Kind}{Language(t)}",
             AuthorTarget t => $"author\0{t.Route.Id}\0{t.Page}{Language(t)}",
             AuthorOverviewTarget t => $"authoroverview{Language(t)}",
+            // Only the empty form page has a key; a query never becomes part of one.
+            SearchTarget { IsForm: true } t => $"search{Language(t)}",
             _ => null,
         };
         return identity is null

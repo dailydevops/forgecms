@@ -171,7 +171,9 @@ internal sealed class StaticHost : IAsyncDisposable
                 c =>
                 {
                     c.Request.Method = method;
-                    c.Request.Path = new PathString(path);
+                    var mark = path.IndexOf('?', StringComparison.Ordinal);
+                    c.Request.Path = new PathString(mark < 0 ? path : path[..mark]);
+                    c.Request.QueryString = mark < 0 ? QueryString.Empty : new QueryString(path[mark..]);
                     headers?.Invoke(c.Request.Headers);
                 },
                 cancellationToken

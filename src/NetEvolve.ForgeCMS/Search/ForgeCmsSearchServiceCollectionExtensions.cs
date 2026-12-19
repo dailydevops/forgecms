@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.Pulse.Extensibility;
@@ -13,6 +14,10 @@ internal static class ForgeCmsSearchServiceCollectionExtensions
     // The index of the core is the default; a host may register its own ISearchIndex before AddForgeCms.
     internal static IServiceCollection AddForgeSearch(this IServiceCollection services)
     {
+        _ = services.AddOptions<SearchAddressCheck>().ValidateOnStart();
+        services.TryAddSingleton<IValidateOptions<SearchAddressCheck>, SearchAddressValidator>();
+        services.TryAddSingleton<SearchSettings>();
+        services.TryAddScoped<SearchPage>();
         if (services.Any(d => d.ServiceType == typeof(SearchIndexer)))
         {
             return services;

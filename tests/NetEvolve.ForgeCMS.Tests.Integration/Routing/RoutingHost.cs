@@ -43,6 +43,7 @@ internal sealed class RoutingHost : IAsyncDisposable
         Action<WebApplication>? endpoints = null,
         IReadOnlyList<SiteLanguage>? languages = null,
         MissingTranslationMode missing = MissingTranslationMode.Fallback,
+        bool searchIndexBuild = false,
         CancellationToken cancellationToken = default
     )
     {
@@ -67,7 +68,10 @@ internal sealed class RoutingHost : IAsyncDisposable
         services?.Invoke(builder.Services);
         // The background build of the search index reads the route index at start; the tests of this host count
         // the calls a request makes, so the index is not built here (its own tests start it explicitly).
-        _ = builder.Services.WithoutSearchIndexBuild();
+        if (!searchIndexBuild)
+        {
+            _ = builder.Services.WithoutSearchIndexBuild();
+        }
 
         var app = builder.Build();
         endpoints?.Invoke(app);
@@ -92,7 +96,7 @@ internal sealed class RoutingHost : IAsyncDisposable
                 {
                     c.Request.Method = method;
                     c.Request.Path = new PathString(path);
-                    c.Request.QueryString = new QueryString(query);
+                    c.Request.QueryString = new QueryString(query.Length > 0 && query[0] != '?' ? "?" + query : query);
                     headers?.Invoke(c.Request.Headers);
                 },
                 cancellationToken
