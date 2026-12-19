@@ -47,6 +47,7 @@ internal sealed class DebounceClock(TimeSpan interval) : FakeTimeProvider
     /// <param name="ct">The cancellation token.</param>
     public Task WaitForTimersAsync(int count, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         TaskCompletionSource reached;
         lock (_gate)
         {
