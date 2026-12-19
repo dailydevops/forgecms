@@ -19,4 +19,36 @@ if (builder.ExecutionContext.IsRunMode)
     _ = sample.WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development");
 }
 
+// ---- k6 load test (WP-222), a block of its own ----
+// The resource never starts with the AppHost or the end-to-end tests: start it by hand from the dashboard. The script is
+// mounted read-only from benchmarks/k6. It targets a sample that runs outside the AppHost (see benchmarks/README.md),
+// because the AppHost declares no endpoint of the sample. K6:BaseUrl overrides the target.
+// PLACEHOLDER: the owner supplies the tag and the digest of the grafana/k6 image on issue #62. Until then the resource
+// refuses to start with a clear message. Do not invent values.
+var k6ImageTag = "UNSET";
+var k6ImageDigest = "UNSET";
+
+var k6 = builder
+    .AddContainer("k6", "grafana/k6")
+    .WithImageTag(k6ImageTag)
+    .WithImageSHA256(k6ImageDigest)
+    .WithBindMount(
+        Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..", "benchmarks", "k6")),
+        "/scripts",
+        isReadOnly: true
+    )
+    .WithEnvironment("BASE_URL", builder.Configuration["K6:BaseUrl"] ?? "http://host.docker.internal:5080")
+    .WithArgs("run", "/scripts/sample.js")
+    .WithExplicitStart();
+
+_ = builder.Eventing.Subscribe<BeforeResourceStartedEvent>(k6.Resource, (_, _) =>
+    k6ImageTag == "UNSET" || k6ImageDigest == "UNSET"
+        ? throw new InvalidOperationException(
+            "The k6 image is not pinned: set k6ImageTag and k6ImageDigest in aspire/ForgeCMS.AppHost/Program.cs (values come from issue #62)."
+        )
+        : Task.CompletedTask
+);
+
+// ---- end of the k6 block ----
+
 builder.Build().Run();
