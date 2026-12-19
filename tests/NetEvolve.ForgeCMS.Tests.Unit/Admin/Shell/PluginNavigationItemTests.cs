@@ -55,11 +55,11 @@ public class PluginNavigationItemTests
         _ = await Assert.That(cut.Markup).IsEmpty();
 
         host.State.Replace("author-1", RoleHost.AdminClaim, raise: true);
-        cut.WaitForState(() => cut.Markup.Length > 0);
+        await cut.WaitForStateAsync(() => cut.Markup.Length > 0);
         _ = await Assert.That(cut.Markup).Contains("Open &lt;b&gt;");
 
         host.State.Replace("author-1", RoleHost.AuthorClaim, raise: true);
-        cut.WaitForState(() => cut.Markup.Length == 0);
+        await cut.WaitForStateAsync(() => cut.Markup.Length == 0);
         _ = await Assert.That(cut.Markup).IsEmpty();
     }
 }

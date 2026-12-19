@@ -14,6 +14,6 @@ internal static class AuditAccess
     )
     {
         ct.ThrowIfCancellationRequested();
-        return HiddenAdminPageAttribute.AllowedAsync(actors, authorizer, CmsRight.ManageSettings, ct);
+        return AdminAccess.AllowedAsync(actors, authorizer, CmsRight.ManageSettings, ct);
     }
 }

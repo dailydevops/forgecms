@@ -6,11 +6,6 @@ using NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 public class PluginPageRightContractTests
 {
-    [RequiresAdminRight(CmsRight.ManageSettings)]
-    private class ProtectedBase;
-
-    private sealed class ProtectedChild : ProtectedBase;
-
     private static ForgePluginBuilder Builder(out ForgePluginRegistration registration)
     {
         registration = new ForgePluginRegistration(typeof(SamplePlugin), "sample");
@@ -26,7 +21,7 @@ public class PluginPageRightContractTests
         _ = await Assert.That(usage.AllowMultiple).IsFalse();
         _ = await Assert.That(usage.Inherited).IsTrue();
         _ = await Assert
-            .That(typeof(ProtectedChild).GetCustomAttribute<RequiresAdminRightAttribute>(inherit: true)!.Right)
+            .That(typeof(ProtectedPageChild).GetCustomAttribute<RequiresAdminRightAttribute>(inherit: true)!.Right)
             .IsEqualTo(CmsRight.ManageSettings);
     }
 
@@ -67,9 +62,7 @@ public class PluginPageRightContractTests
         _ = await Assert
             .That(() => builder.AddAdminNavigationItem(null!, "/plugins/sample/x", Right))
             .Throws<ArgumentNullException>();
-        _ = await Assert
-            .That(() => builder.AddAdminNavigationItem("x", null!, Right))
-            .Throws<ArgumentNullException>();
+        _ = await Assert.That(() => builder.AddAdminNavigationItem("x", null!, Right)).Throws<ArgumentNullException>();
     }
 
     [Test]

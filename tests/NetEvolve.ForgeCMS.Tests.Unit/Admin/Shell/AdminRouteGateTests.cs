@@ -11,17 +11,13 @@ using NetEvolve.ForgeCMS.Tests.Unit.Admin.Roles;
 
 public class AdminRouteGateTests
 {
-    [RequiresAdminRight(CmsRight.ManageSettings)]
-    private sealed class ProtectedPage : ComponentBase;
-
-    private sealed class OpenPage : ComponentBase;
-
     private sealed class CountingAuthorizer(bool fail = false) : ICmsAuthorizer
     {
         public int Calls { get; private set; }
 
         public ValueTask<bool> HasPermissionAsync(CmsActor actor, CmsRight permission, CancellationToken ct)
         {
+            ct.ThrowIfCancellationRequested();
             Calls++;
             return fail
                 ? throw new InvalidOperationException("synthetic failure")
@@ -34,11 +30,14 @@ public class AdminRouteGateTests
     private const string Refused = "<p>refused-markup</p>";
 
     private static IRenderedComponent<AdminRouteGate> Render(RoleHost host, Type page) =>
-        host.Context.Render<CascadingAuthenticationState>(p => p.AddChildContent<AdminRouteGate>(g =>
-                g.Add(x => x.RouteData, new RouteData(page, new Dictionary<string, object?>()))
-                    .Add(x => x.NotFound, b => b.AddMarkupContent(0, Refused))
-                    .Add(x => x.ChildContent, b => b.AddMarkupContent(0, "<p>page-markup</p>"))
-            ))
+        host
+            .Context.Render<CascadingAuthenticationState>(p =>
+                p.AddChildContent<AdminRouteGate>(g =>
+                    g.Add(x => x.RouteData, new RouteData(page, new Dictionary<string, object?>()))
+                        .Add(x => x.NotFound, b => b.AddMarkupContent(0, Refused))
+                        .Add(x => x.ChildContent, b => b.AddMarkupContent(0, "<p>page-markup</p>"))
+                )
+            )
             .FindComponent<AdminRouteGate>();
 
     private static CountingAuthorizer Replace(RoleHost host, bool fail = false)
@@ -54,7 +53,7 @@ public class AdminRouteGateTests
         using var host = new RoleHost(RoleHost.AuthorClaim);
         var authorizer = Replace(host);
 
-        var cut = Render(host, typeof(OpenPage));
+        var cut = Render(host, typeof(GateOpenPage));
 
         _ = await Assert.That(cut.Markup).IsEqualTo("<p>page-markup</p>");
         _ = await Assert.That(authorizer.Calls).IsEqualTo(0);
@@ -66,7 +65,7 @@ public class AdminRouteGateTests
         using var host = new RoleHost(RoleHost.AdminClaim);
         var authorizer = Replace(host);
 
-        var cut = Render(host, typeof(ProtectedPage));
+        var cut = Render(host, typeof(GateProtectedPage));
 
         _ = await Assert.That(cut.Markup).IsEqualTo("<p>page-markup</p>");
         _ = await Assert.That(authorizer.Calls).IsEqualTo(1);
@@ -79,7 +78,7 @@ public class AdminRouteGateTests
         var authorizer = Replace(host);
         authorizer.Admin = false;
 
-        var cut = Render(host, typeof(ProtectedPage));
+        var cut = Render(host, typeof(GateProtectedPage));
 
         _ = await Assert.That(cut.Markup).IsEqualTo(Refused);
     }
@@ -90,7 +89,7 @@ public class AdminRouteGateTests
         using var host = new RoleHost(RoleHost.AdminClaim);
         _ = Replace(host, fail: true);
 
-        var cut = Render(host, typeof(ProtectedPage));
+        var cut = Render(host, typeof(GateProtectedPage));
 
         _ = await Assert.That(cut.Markup).IsEqualTo(Refused);
     }
@@ -99,13 +98,13 @@ public class AdminRouteGateTests
     public async Task NothingRendersBeforeTheCheckHasFinished()
     {
         using var host = new RoleHost(RoleHost.AdminClaim);
-        var gate = new TaskCompletionSource<bool>();
-        _ = host.Context.Services.AddScoped<ICmsAuthorizer>(_ => new SlowAuthorizer(gate.Task));
+        var slow = new SlowAuthorizer();
+        _ = host.Context.Services.AddScoped<ICmsAuthorizer>(_ => slow);
 
-        var cut = Render(host, typeof(ProtectedPage));
+        var cut = Render(host, typeof(GateProtectedPage));
         var pending = cut.Markup;
-        gate.SetResult(true);
-        cut.WaitForState(() => cut.Markup.Length > 0);
+        slow.Answer.SetResult(true);
+        await cut.WaitForStateAsync(() => cut.Markup.Length > 0);
 
         _ = await Assert.That(pending).IsEmpty();
         _ = await Assert.That(cut.Markup).IsEqualTo("<p>page-markup</p>");
@@ -116,18 +115,22 @@ public class AdminRouteGateTests
     {
         using var host = new RoleHost(RoleHost.AdminClaim);
         var authorizer = Replace(host);
-        var cut = Render(host, typeof(ProtectedPage));
+        var cut = Render(host, typeof(GateProtectedPage));
         authorizer.Admin = false;
 
-        cut.Render(p => p.Add(x => x.RouteData, new RouteData(typeof(ProtectedPage), new Dictionary<string, object?>())));
+        cut.Render(p =>
+            p.Add(x => x.RouteData, new RouteData(typeof(GateProtectedPage), new Dictionary<string, object?>()))
+        );
 
         _ = await Assert.That(authorizer.Calls).IsEqualTo(2);
         _ = await Assert.That(cut.Markup).IsEqualTo(Refused);
     }
 
-    private sealed class SlowAuthorizer(Task<bool> answer) : ICmsAuthorizer
+    private sealed class SlowAuthorizer : ICmsAuthorizer
     {
+        public TaskCompletionSource<bool> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public async ValueTask<bool> HasPermissionAsync(CmsActor actor, CmsRight permission, CancellationToken ct) =>
-            await answer;
+            await Answer.Task.WaitAsync(ct);
     }
 }

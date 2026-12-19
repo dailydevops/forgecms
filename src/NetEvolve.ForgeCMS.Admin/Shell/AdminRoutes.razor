@@ -1,14 +1,13 @@
 <Router AppAssembly="typeof(AdminApp).Assembly" AdditionalAssemblies="PluginAssemblies">
     <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(AdminLayout)" />
-        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        @* A page that demands a right renders only after the check (on every navigation); without it, exactly the markup of the NotFound branch. *@
+        <AdminRouteGate RouteData="routeData" NotFound="NotFoundContent">
+            <RouteView RouteData="routeData" DefaultLayout="typeof(AdminLayout)" />
+            <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        </AdminRouteGate>
     </Found>
     <NotFound>
-        <LayoutView Layout="typeof(AdminLayout)">
-            <AdminNotFound />
-        </LayoutView>
-        @* Same element as after a found page, so a hidden page and an unknown address render identical markup; the instance changes with every address, which makes the heading take focus again. *@
-        <FocusOnNavigate RouteData="NotFoundRoute()" Selector="h1" />
+        @NotFoundContent
     </NotFound>
 </Router>
 
@@ -16,6 +15,15 @@
     [Inject] private IStringLocalizer<AdminResources> L { get; set; } = default!;
 
     [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private RenderFragment NotFoundContent => __builder =>
+    {
+        <LayoutView Layout="typeof(AdminLayout)">
+            <AdminNotFound />
+        </LayoutView>
+        @* Same element as after a found page, so a hidden page and an unknown address render identical markup; the instance changes with every address, which makes the heading take focus again. *@
+        <FocusOnNavigate RouteData="NotFoundRoute()" Selector="h1" />
+    };
 
     private string? _notFoundUri;
     private RouteData? _notFoundRoute;

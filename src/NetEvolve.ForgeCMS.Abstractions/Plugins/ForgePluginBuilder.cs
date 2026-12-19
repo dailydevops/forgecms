@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 using Microsoft.AspNetCore.Components;
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 internal sealed class ForgePluginBuilder(ForgePluginRegistration registration) : IForgePluginBuilder
@@ -130,7 +131,25 @@ internal sealed class ForgePluginBuilder(ForgePluginRegistration registration) :
         return this;
     }
 
-    public IForgePluginBuilder AddAdminNavigationItem(string title, string path, int order = 1000)
+    public IForgePluginBuilder AddAdminNavigationItem(string title, string path, int order = 1000) =>
+        AddNavigationItem(title, path, order, null);
+
+    public IForgePluginBuilder AddAdminNavigationItem(
+        string title,
+        string path,
+        CmsRight requiredRight,
+        int order = 1000
+    )
+    {
+        if (!Enum.IsDefined(requiredRight))
+        {
+            throw new ArgumentOutOfRangeException(nameof(requiredRight));
+        }
+
+        return AddNavigationItem(title, path, order, requiredRight);
+    }
+
+    private ForgePluginBuilder AddNavigationItem(string title, string path, int order, CmsRight? requiredRight)
     {
         ArgumentNullException.ThrowIfNull(title);
         ArgumentNullException.ThrowIfNull(path);
@@ -147,7 +166,9 @@ internal sealed class ForgePluginBuilder(ForgePluginRegistration registration) :
             );
         }
 
-        registration.NavigationList.Add(new ForgeAdminNavigationItem(title, path, order));
+        registration.NavigationList.Add(
+            new ForgeAdminNavigationItem(title, path, order) { RequiredRight = requiredRight }
+        );
         return this;
     }
 
