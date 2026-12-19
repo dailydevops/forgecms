@@ -506,7 +506,8 @@ public interface IContentRouteIndex
     /// <summary>
     /// Gets one page of the items of an author in one language: the rules of <see cref="GetAuthorItemsAsync"/> applied
     /// to the files of that language. The profile is the one of that language, or the one of the default language when the
-    /// language has none.
+    /// language has none. In a language other than the default the author exists only with a published item or a published
+    /// profile file of that language; otherwise the identifier is unknown.
     /// </summary>
     /// <param name="language">A <see cref="SiteLanguage.Tag"/>, compared ordinally.</param>
     /// <param name="id">The identifier as it appears in the address, compared ordinally.</param>
@@ -524,7 +525,10 @@ public interface IContentRouteIndex
         CancellationToken ct
     );
 
-    /// <summary>Gets the authors that have a page in one language, see <see cref="GetAuthorsAsync"/>.</summary>
+    /// <summary>
+    /// Gets the authors that have a page in one language, see <see cref="GetAuthorsAsync"/>; in a language other than the
+    /// default only authors with a published item or a published profile file of that language.
+    /// </summary>
     /// <param name="language">A <see cref="SiteLanguage.Tag"/>, compared ordinally.</param>
     /// <param name="ct">The cancellation token.</param>
     /// <returns>The authors; empty when there are none or the language is unknown.</returns>

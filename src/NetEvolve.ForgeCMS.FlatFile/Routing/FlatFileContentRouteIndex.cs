@@ -1032,13 +1032,24 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         var served = CanonicalForms.Routes(routes, path => neutral.GetValueOrDefault(path, path));
         var terms = TermMap.Build(termSources);
         AddTermRoutes(served, claimed, terms, found);
+        var ownProfiles = ProfileSources(languages, language, profileInput, kept);
+        var otherLanguage = languages.Active && language != languages.Default;
         var authors = AuthorMap.Build(
-            ProfileSources(languages, language, profileInput, kept),
-            languages.Active && language != languages.Default
-                ? ProfileSources(languages, languages.Default, profileInput, kept)
-                : [],
+            ownProfiles,
+            otherLanguage ? ProfileSources(languages, languages.Default, profileInput, kept) : [],
             termSources
         );
+        if (otherLanguage)
+        {
+            // A language serves an author only with a visible post or an own valid profile; the default profile is just the fallback.
+            var own = AuthorMap
+                .Build(ownProfiles, [], [])
+                .Authors()
+                .Select(x => x.Id)
+                .ToHashSet(StringComparer.Ordinal);
+            authors.Remove([.. authors.Authors().Where(x => x.Count == 0 && !own.Contains(x.Id)).Select(x => x.Id)]);
+        }
+
         AddAuthorRoutes(served, claimed, authors, found);
 
         var canonical = addresses.ToDictionary(
