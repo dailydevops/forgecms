@@ -2,7 +2,7 @@
 
 The administration UI of ForgeCMS, an interactive Blazor Server application mounted below a path prefix of your choice.
 
-- Content: list with filter and drafts-only view, create, edit (title, slug, date, draft flag, permalink, Markdown with a preview), publish and unpublish, delete, with a version check against concurrent edits.
+- Content: list with filter and drafts-only view, create, edit (title, slug, date, draft flag, permalink, Markdown with a preview), publish and unpublish, publishing workflow (state column and filter, submit, withdraw, approve, reject, schedule; times in UTC), delete, with a version check against concurrent edits.
 - A draft check runs before saving: an invalid or colliding permalink blocks the save, broken links and asset references are warnings.
 - A diagnostics screen lists the content problems with the code, file and position.
 - An assets page lists the assets below `media/`, uploads one file per action (server-built name, counter suffix for a taken name, size limit from `IUploadLimits`) and lets Editor and Admin replace an asset explicitly. Admin can delete an asset after a confirmation dialog that lists the content using it (`IAssetUsage`); unknown or incomplete usage is shown as such, and references in front matter and directives are not found.

@@ -666,6 +666,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 _table = Build(kept, found);
                 _parsed = kept;
                 ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.RouteOwner, found);
+                // The route table is current again: failed refreshes reported by the core are obsolete.
+                ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.RefreshOwner, []);
                 ContentDiagnosticReporter.Rebuilt(_sink, _logger);
                 return true;
             }
@@ -710,6 +712,17 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             _announced = table.Scheduled;
             return ValueTask.FromResult(new ReEvaluation(changed, table.NextDue));
         }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Cost: a rebuild of the route table. A failed rebuild throws and keeps the old table.</remarks>
+    public ValueTask RefreshAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return Rebuild()
+            ? ValueTask.CompletedTask
+            : throw new InvalidOperationException("Rebuilding the route index failed; the old index is kept.");
     }
 
     [LoggerMessage(
@@ -1019,13 +1032,24 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         var served = CanonicalForms.Routes(routes, path => neutral.GetValueOrDefault(path, path));
         var terms = TermMap.Build(termSources);
         AddTermRoutes(served, claimed, terms, found);
+        var ownProfiles = ProfileSources(languages, language, profileInput, kept);
+        var otherLanguage = languages.Active && language != languages.Default;
         var authors = AuthorMap.Build(
-            ProfileSources(languages, language, profileInput, kept),
-            languages.Active && language != languages.Default
-                ? ProfileSources(languages, languages.Default, profileInput, kept)
-                : [],
+            ownProfiles,
+            otherLanguage ? ProfileSources(languages, languages.Default, profileInput, kept) : [],
             termSources
         );
+        if (otherLanguage)
+        {
+            // A language serves an author only with a visible post or an own valid profile; the default profile is just the fallback.
+            var own = AuthorMap
+                .Build(ownProfiles, [], [])
+                .Authors()
+                .Select(x => x.Id)
+                .ToHashSet(StringComparer.Ordinal);
+            authors.Remove([.. authors.Authors().Where(x => x.Count == 0 && !own.Contains(x.Id)).Select(x => x.Id)]);
+        }
+
         AddAuthorRoutes(served, claimed, authors, found);
 
         var canonical = addresses.ToDictionary(

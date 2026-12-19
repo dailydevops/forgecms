@@ -54,6 +54,9 @@ public sealed class ReviewCommandTests : IDisposable
         _ = services
             .AddLogging()
             .AddSingleton<IContentStore>(_content)
+            .AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
+                new NetEvolve.ForgeCMS.Tests.Contracts.Routing.InMemoryContentRouteIndex([], [])
+            )
             .AddSingleton<IEventHandler<ContentChanged>>(_events)
             .AddSingleton<TimeProvider>(_time)
             .AddSingleton<ICmsAuthorizer>(

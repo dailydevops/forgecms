@@ -39,6 +39,9 @@ public sealed class AuditRecorderTests : IDisposable
         _ = services
             .AddLogging(b => b.AddProvider(_logs))
             .AddSingleton<IContentStore>(_content)
+            .AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
+                new NetEvolve.ForgeCMS.Tests.Contracts.Routing.InMemoryContentRouteIndex([], [])
+            )
             .AddSingleton<IAssetStore>(_assets)
             .AddSingleton<TimeProvider>(_time)
             .AddSingleton(authorizer ?? FixedRightsAuthorizer.AllowAll)

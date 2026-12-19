@@ -5,14 +5,32 @@
     </Found>
     <NotFound>
         <LayoutView Layout="typeof(AdminLayout)">
-            <PageTitle>@L["PageTitle", L["NotFound"]]</PageTitle>
-            <h1 tabindex="-1">@L["NotFound"]</h1>
+            <AdminNotFound />
         </LayoutView>
+        @* Same element as after a found page, so a hidden page and an unknown address render identical markup; the instance changes with every address, which makes the heading take focus again. *@
+        <FocusOnNavigate RouteData="NotFoundRoute()" Selector="h1" />
     </NotFound>
 </Router>
 
 @code {
     [Inject] private IStringLocalizer<AdminResources> L { get; set; } = default!;
+
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private string? _notFoundUri;
+    private RouteData? _notFoundRoute;
+
+    // FocusOnNavigate focuses when the RouteData instance changes; "not found" has none, so one instance is kept per address.
+    private RouteData NotFoundRoute()
+    {
+        if (_notFoundRoute is null || _notFoundUri != Navigation.Uri)
+        {
+            _notFoundUri = Navigation.Uri;
+            _notFoundRoute = new RouteData(typeof(AdminRoutes), new Dictionary<string, object?>());
+        }
+
+        return _notFoundRoute;
+    }
 
     [Inject] private IEnumerable<NetEvolve.ForgeCMS.Abstractions.Plugins.ForgePluginRegistration> Plugins { get; set; } = default!;
 

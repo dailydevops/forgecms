@@ -1,6 +1,6 @@
 # Full-text search
 
-This page describes the **contract** of the full-text search (`NetEvolve.ForgeCMS.Abstractions.Search`). The index, the search page and the default theme form are delivered separately and follow this contract; the sections below marked "planned" describe the decided behavior of those parts.
+This page describes the **contract** of the full-text search (`NetEvolve.ForgeCMS.Abstractions.Search`). The default theme already renders the search form and the results page. The index and the search page of the core are delivered separately and follow this contract; the sections below marked "planned" describe the decided behavior of those parts.
 
 ## Who decides what is searched
 
@@ -65,8 +65,8 @@ A snippet is a list of `SearchSnippetPart` (`Text`, `IsMatch`). The text is **pl
 
 | Slot | Model | Use |
 | --- | --- | --- |
-| `SearchForm` | `SearchFormModel(Action, Query, ParameterName = "q")` | A GET form. `SiteLayoutModel.Search` carries the model, `null` when there is no search page. A theme renders it in the header or the sidebar. |
-| `SearchResults` | `SearchResultsModel` | The search page. |
+| `SearchForm` | `SearchFormModel(Action, Query, ParameterName = "q")` | A GET form. `SiteLayoutModel.Search` carries the model, `null` when there is no search page. Where a theme places it is the theme's choice. The default theme renders it directly after the header, only when `SiteLayoutModel.Search` is not null. |
+| `SearchResults` | `SearchResultsModel` | The search page: heading, state, hits and paging. It renders no form; the one form is the `SearchForm` slot. |
 
 `SearchResultsModel.Query` is the normalized query, `Error` the reason a text was rejected, `State` whether the index is complete. The core builds the paging addresses.
 

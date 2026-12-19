@@ -45,6 +45,9 @@ public static class ContentDiagnosticCodes
     /// <summary>A file name is not a valid content path.</summary>
     public const string InvalidPath = "InvalidPath";
 
+    /// <summary>A content file was saved or deleted, but the route index could not be refreshed afterwards.</summary>
+    public const string RouteIndexRefreshFailed = "RouteIndexRefreshFailed";
+
     /// <summary>The link check stopped early for one document: its body was cut or it has too many links.</summary>
     public const string LinkCheckLimit = "LinkCheckLimit";
 
