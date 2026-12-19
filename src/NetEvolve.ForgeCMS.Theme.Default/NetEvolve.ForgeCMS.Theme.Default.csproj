@@ -2,6 +2,8 @@
   <PropertyGroup>
     <!-- "Default" is a reserved language keyword in namespaces (CA1716), so the namespace uses "Standard". -->
     <RootNamespace>NetEvolve.ForgeCMS.Theme.Standard</RootNamespace>
+    <!-- With GeneratePackageOnBuild (NetEvolve.Defaults) "dotnet pack" does not build first and packs no static web assets. -->
+    <GeneratePackageOnBuild Condition="'$(_IsPacking)' == 'true'">false</GeneratePackageOnBuild>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

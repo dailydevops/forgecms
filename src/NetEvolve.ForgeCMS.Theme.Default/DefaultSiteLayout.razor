@@ -1,5 +1,6 @@
 @inherits SiteLayout
 @using Microsoft.Extensions.DependencyInjection
+@using NetEvolve.ForgeCMS.Abstractions.Configuration
 @inject IServiceProvider Services
 <!DOCTYPE html>
 <html lang="@Model.Language" data-theme="@Fixed">
@@ -33,6 +34,10 @@
         <div class="forge-preview-notice" role="status">Preview – this content is not published</div>
     }
     <a class="forge-skip-link" href="#main">Skip to content</a>
+    @if (Consent is { } consent)
+    {
+        <DefaultConsentBanner Config="consent" />
+    }
     <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />@Switcher
     <div class="forge-columns">
         <main id="main" class="forge-main">@Model.Content</main>
@@ -40,6 +45,10 @@
     </div>
     <ForgeTemplate Slot="typeof(Footer)" Model="Model.Footer" />
     <script src="@Asset("code.js")" defer></script>
+    @if (Consent is not null)
+    {
+        <script src="@Asset("consent.js")" defer></script>
+    }
 </body>
 </html>
 
@@ -64,6 +73,9 @@
         var key = $"{DefaultTheme.Assets.TrimStart('/')}/{name}";
         return "/" + (Services.GetService<ResourceAssetCollection>()?[key] ?? key).TrimStart('/');
     }
+
+    // Null (no banner, nothing rendered) unless the operator switched the banner on in forgecms.yaml.
+    private ConsentBannerConfiguration? Consent => Services.GetService<ISiteConfigurationProvider>()?.Current.ConsentBanner;
 
     private string? Fixed => Modes switch
     {
