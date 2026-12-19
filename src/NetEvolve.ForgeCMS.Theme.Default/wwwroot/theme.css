@@ -156,6 +156,24 @@ a {
   list-style: none;
 }
 
+.forge-language-switcher {
+  padding: 0.5rem 1.5rem;
+  border-bottom: 1px solid var(--forge-border);
+}
+
+.forge-language-switcher ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.forge-language-switcher [aria-current="true"] {
+  font-weight: 700;
+}
+
 .forge-sidebar .forge-nav ul {
   flex-direction: column;
   gap: 0.5rem;

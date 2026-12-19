@@ -10,6 +10,7 @@ using NetEvolve.ForgeCMS.Abstractions.Markdown;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Diagnostics;
+using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Markdown.Directives;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Taxonomy;
@@ -45,21 +46,27 @@ internal sealed partial class PageModelBuilder(
         var site = configuration.Current;
         var expander = new FragmentExpander(directives, logger, warnings);
         var preview = target is ContentTarget { IsPreview: true };
+        // Null on a site without several languages: then no call below differs from what it always was.
+        var language = AddressLanguage(target, site);
         var (title, isStart, content) = target switch
         {
             ContentTarget c => await ContentAsync(c, site, expander, warnings, ct).ConfigureAwait(false),
-            OverviewTarget o => await OverviewAsync(o, site, expander, ct).ConfigureAwait(false),
-            TermTarget t => await TermPageAsync(t, ct).ConfigureAwait(false),
-            TermOverviewTarget t => await TermOverviewAsync(t, ct).ConfigureAwait(false),
+            OverviewTarget o => await OverviewAsync(o, site, language, expander, ct).ConfigureAwait(false),
+            TermTarget t => await TermPageAsync(t, site, language, ct).ConfigureAwait(false),
+            TermOverviewTarget t => await TermOverviewAsync(t, site, language, ct).ConfigureAwait(false),
             NotFoundTarget n => (null, false, Slot(typeof(NotFound), new NotFoundModel(n.RequestedPath))),
             _ => throw new ArgumentException("Unknown render target.", nameof(target)),
         };
 
-        var (header, footer, sidebar) = await MenusAsync(site, ct).ConfigureAwait(false);
+        var (header, footer, sidebar) = await MenusAsync(site, language, ct).ConfigureAwait(false);
+        var (head, switcher) =
+            target is ContentTarget { IsPreview: false } shown && language is not null
+                ? await LinksAsync(shown, site, ct).ConfigureAwait(false)
+                : (new HeadModel(), null);
         return new SiteLayoutModel(
             PageTitles.Plain(title, isStart),
             site.Title,
-            site.Language,
+            ContentLanguage(target, site, language),
             content,
             new HeaderModel(site.Title, header),
             new SidebarModel(sidebar),
@@ -67,8 +74,86 @@ internal sealed partial class PageModelBuilder(
         )
         {
             IsPreview = preview,
+            Head = head,
+            LanguageSwitcher = switcher,
         };
     }
+
+    // The language of the address: the configured tag the resolver put on the target; a not-found page follows its path.
+    private static string? AddressLanguage(RenderTarget target, SiteConfiguration site) =>
+        !site.IsMultilingual ? null
+        : target is NotFoundTarget notFound
+            ? (LanguageAddresses.PrefixedLanguage(site, notFound.RequestedPath)?.Tag ?? site.Language)
+        : target.Language ?? site.Language;
+
+    // What the content is written in: that of the address, except for a fallback page, which shows the default language.
+    private static string ContentLanguage(RenderTarget target, SiteConfiguration site, string? language) =>
+        language is null || target is ContentTarget { IsFallback: true } || IsDefault(site, language)
+            ? site.Language
+            : language;
+
+    private static bool IsDefault(SiteConfiguration site, string language) =>
+        string.Equals(language, site.Language, StringComparison.OrdinalIgnoreCase);
+
+    // An address of the given language: the prefix of a language other than the default is added, nothing else changes.
+    private static string InLanguage(SiteConfiguration site, string? language, string address) =>
+        language is null || IsDefault(site, language) ? address : LanguageAddresses.Prefixed(language, address);
+
+    // The canonical address and the alternates for the head, and the switcher: only languages that have a published
+    // version, never a draft; a fallback page is no alternate of its own, so it names the versions of the default page.
+    private async ValueTask<(HeadModel Head, LanguageSwitcherModel? Switcher)> LinksAsync(
+        ContentTarget target,
+        SiteConfiguration site,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var own = await index.GetAddressAsync(target.Route.Path, ct).ConfigureAwait(false);
+        if (own is null or { IsDraft: true })
+        {
+            return (new HeadModel(), null);
+        }
+
+        var versions = (await index.GetLanguageVersionsAsync(own.Address, ct).ConfigureAwait(false))
+            .Where(v => !v.IsDraft)
+            .ToList();
+        var current = target.IsFallback ? site.Language : target.Language ?? site.Language;
+        List<AlternateLink> alternates = [];
+        List<LanguageLink> links = [];
+        if (versions.Count > 1)
+        {
+            foreach (var version in versions)
+            {
+                alternates.Add(new AlternateLink(version.Language, Absolute(site, version.Address)));
+                links.Add(
+                    new LanguageLink(
+                        version.Language,
+                        site.FindLanguage(version.Language)?.Name ?? version.Language,
+                        Relative(AddressEncoder.Path(version.Address)),
+                        string.Equals(version.Language, current, StringComparison.OrdinalIgnoreCase)
+                    )
+                );
+            }
+
+            if (
+                versions.FirstOrDefault(v =>
+                    string.Equals(v.Language, site.Language, StringComparison.OrdinalIgnoreCase)
+                ) is
+                { } original
+            )
+            {
+                alternates.Add(new AlternateLink("x-default", Absolute(site, original.Address)));
+            }
+        }
+
+        return (
+            new HeadModel { CanonicalUrl = Absolute(site, own.Address), Alternates = alternates },
+            links.Count > 1 ? new LanguageSwitcherModel(links) : null
+        );
+    }
+
+    private static Uri Absolute(SiteConfiguration site, string address) =>
+        new(AbsoluteUrls.Resolve(site, address), UriKind.Absolute);
 
     private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> ContentAsync(
         ContentTarget target,
@@ -90,7 +175,14 @@ internal sealed partial class PageModelBuilder(
         var slot = ContentSlot(route, site.Collections.FirstOrDefault(c => c.Name == route.Collection), warnings);
         ForgeModel model =
             slot == typeof(PostLayout)
-                ? await PostAsync(item, body, ct).ConfigureAwait(false)
+                ? await PostAsync(
+                        item,
+                        body,
+                        site,
+                        site.IsMultilingual ? ContentLanguage(target, site, target.Language) : null,
+                        ct
+                    )
+                    .ConfigureAwait(false)
                 : new PageModel(item.Title, body);
         return (item.Title, target.IsStart, Slot(slot, model));
     }
@@ -98,6 +190,7 @@ internal sealed partial class PageModelBuilder(
     private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> OverviewAsync(
         OverviewTarget target,
         SiteConfiguration site,
+        string? language,
         FragmentExpander expander,
         CancellationToken ct
     )
@@ -109,9 +202,21 @@ internal sealed partial class PageModelBuilder(
 
         // The index owns the visibility rules: it names the publicly listed items of this page and how many there are
         // over all pages, so hidden items count for neither the page size nor the page count.
-        var listed = await index
-            .GetListedItemsAsync(route.Collection, route.Folder, collection?.Sort, target.Page, pageSize, ct)
-            .ConfigureAwait(false);
+        var listed = language is null
+            ? await index
+                .GetListedItemsAsync(route.Collection, route.Folder, collection?.Sort, target.Page, pageSize, ct)
+                .ConfigureAwait(false)
+            : await index
+                .GetLocalizedListedItemsAsync(
+                    route.Collection,
+                    language,
+                    route.Folder,
+                    collection?.Sort,
+                    target.Page,
+                    pageSize,
+                    ct
+                )
+                .ConfigureAwait(false);
         var pageCount = Math.Max(1, (int)Math.Ceiling(listed.TotalCount / (double)pageSize));
         if (target.Page > pageCount)
         {
@@ -175,30 +280,44 @@ internal sealed partial class PageModelBuilder(
 
     // The tags and categories of a post that have a page: the index decides, so a term only drafts carry gets no link.
     // The terms are read with the same rules as indexing (see TermMap); a rejected term is left out.
-    private async ValueTask<PostModel> PostAsync(ContentItem item, RenderFragment body, CancellationToken ct)
+    private async ValueTask<PostModel> PostAsync(
+        ContentItem item,
+        RenderFragment body,
+        SiteConfiguration site,
+        string? language,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
         var own = TermMap.Build([new TermSource(item.Path, item.Title, item.Date, item.Metadata)]);
         return new PostModel(item.Title, item.Date, body)
         {
-            Tags = await ItemsAsync(own, TermKind.Tag, ct).ConfigureAwait(false),
-            Categories = await ItemsAsync(own, TermKind.Category, ct).ConfigureAwait(false),
+            Tags = await ItemsAsync(own, TermKind.Tag, site, language, ct).ConfigureAwait(false),
+            Categories = await ItemsAsync(own, TermKind.Category, site, language, ct).ConfigureAwait(false),
         };
     }
 
-    private async ValueTask<List<TermItem>> ItemsAsync(TermMap own, TermKind kind, CancellationToken ct)
+    private async ValueTask<List<TermItem>> ItemsAsync(
+        TermMap own,
+        TermKind kind,
+        SiteConfiguration site,
+        string? language,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
         var items = new List<TermItem>();
         foreach (var term in own.Terms(kind))
         {
-            var listing = await index.GetTermItemsAsync(kind, term.Slug, 1, 1, ct).ConfigureAwait(false);
+            var listing = language is null
+                ? await index.GetTermItemsAsync(kind, term.Slug, 1, 1, ct).ConfigureAwait(false)
+                : await index.GetLocalizedTermItemsAsync(kind, language, term.Slug, 1, 1, ct).ConfigureAwait(false);
             if (listing is not null)
             {
                 items.Add(
                     new TermItem(
                         term.Name,
-                        Relative(AddressEncoder.Path(TermAddresses.Term(kind, term.Slug))),
+                        Relative(AddressEncoder.Path(InLanguage(site, language, TermAddresses.Term(kind, term.Slug)))),
                         listing.Items.TotalCount
                     )
                 );
@@ -210,16 +329,21 @@ internal sealed partial class PageModelBuilder(
 
     private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> TermPageAsync(
         TermTarget target,
+        SiteConfiguration site,
+        string? language,
         CancellationToken ct
     )
     {
         ct.ThrowIfCancellationRequested();
         var route = target.Route;
         var pageSize = TermPageSize.Of(options.Value);
-        var listing = await index
-            .GetTermItemsAsync(route.Kind, route.Slug, target.Page, pageSize, ct)
-            .ConfigureAwait(false)
-            ?? throw new ContentNotFoundException("The term has no published item.");
+        var listing = (
+            language is null
+                ? await index.GetTermItemsAsync(route.Kind, route.Slug, target.Page, pageSize, ct).ConfigureAwait(false)
+                : await index
+                    .GetLocalizedTermItemsAsync(route.Kind, language, route.Slug, target.Page, pageSize, ct)
+                    .ConfigureAwait(false)
+        ) ?? throw new ContentNotFoundException("The term has no published item.");
         var pageCount = Math.Max(1, (int)Math.Ceiling(listing.Items.TotalCount / (double)pageSize));
         if (target.Page > pageCount)
         {
@@ -228,9 +352,13 @@ internal sealed partial class PageModelBuilder(
 
         string Address(int page) =>
             AddressEncoder.Path(
-                page == 1
-                    ? TermAddresses.Term(route.Kind, route.Slug)
-                    : TermAddresses.Page(route.Kind, route.Slug, page)
+                InLanguage(
+                    site,
+                    language,
+                    page == 1
+                        ? TermAddresses.Term(route.Kind, route.Slug)
+                        : TermAddresses.Page(route.Kind, route.Slug, page)
+                )
             );
 
         var cards = await CardsAsync(listing.Items.Paths, ct).ConfigureAwait(false);
@@ -247,12 +375,16 @@ internal sealed partial class PageModelBuilder(
 
     private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> TermOverviewAsync(
         TermOverviewTarget target,
+        SiteConfiguration site,
+        string? language,
         CancellationToken ct
     )
     {
         ct.ThrowIfCancellationRequested();
         var kind = target.Route.Kind;
-        var terms = await index.GetTermsAsync(kind, ct).ConfigureAwait(false);
+        var terms = language is null
+            ? await index.GetTermsAsync(kind, ct).ConfigureAwait(false)
+            : await index.GetLocalizedTermsAsync(kind, language, ct).ConfigureAwait(false);
         var title = kind == TermKind.Tag ? "Tags" : "Categories";
         var model = new TermOverviewModel(
             title,
@@ -260,7 +392,7 @@ internal sealed partial class PageModelBuilder(
             [
                 .. terms.Select(t => new TermItem(
                     t.Name,
-                    Relative(AddressEncoder.Path(TermAddresses.Term(kind, t.Slug))),
+                    Relative(AddressEncoder.Path(InLanguage(site, language, TermAddresses.Term(kind, t.Slug)))),
                     t.Count
                 )),
             ]
@@ -270,6 +402,7 @@ internal sealed partial class PageModelBuilder(
 
     private async ValueTask<(NavigationModel Header, NavigationModel Footer, NavigationModel Sidebar)> MenusAsync(
         SiteConfiguration site,
+        string? language,
         CancellationToken ct
     )
     {
@@ -279,7 +412,7 @@ internal sealed partial class PageModelBuilder(
         List<NavigationItem> sidebar = [];
         foreach (var collection in site.Collections.Where(c => c.Listed != ListingPlaces.None))
         {
-            var entry = await EntryAsync(collection, ct).ConfigureAwait(false);
+            var entry = await EntryAsync(collection, language, ct).ConfigureAwait(false);
             if (entry is null)
             {
                 continue;
@@ -306,10 +439,16 @@ internal sealed partial class PageModelBuilder(
 
     // The entry links the overview of the collection and carries the overview title. A collection that currently
     // serves nothing at its overview address gets no entry, so the menu never links a dead address.
-    private async ValueTask<NavigationItem?> EntryAsync(CollectionDefinition collection, CancellationToken ct)
+    private async ValueTask<NavigationItem?> EntryAsync(
+        CollectionDefinition collection,
+        string? language,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
-        var address = await index.GetOverviewAddressAsync(collection.Name, ct).ConfigureAwait(false);
+        var address = language is null
+            ? await index.GetOverviewAddressAsync(collection.Name, ct).ConfigureAwait(false)
+            : await index.GetLocalizedOverviewAddressAsync(collection.Name, language, ct).ConfigureAwait(false);
         var title = address is null
             ? null
             : await index.ResolveAsync(address, ct).ConfigureAwait(false) switch

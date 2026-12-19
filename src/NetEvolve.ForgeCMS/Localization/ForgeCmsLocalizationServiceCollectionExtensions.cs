@@ -1,9 +1,13 @@
 namespace NetEvolve.ForgeCMS.Localization;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 internal static class ForgeCmsLocalizationServiceCollectionExtensions
 {
-    // Stub, filled by the issue that owns this feature folder.
-    internal static IServiceCollection AddForgeLocalization(this IServiceCollection services) => services;
+    internal static IServiceCollection AddForgeLocalization(this IServiceCollection services)
+    {
+        services.TryAddScoped<LanguageFallback>();
+        return services;
+    }
 }
