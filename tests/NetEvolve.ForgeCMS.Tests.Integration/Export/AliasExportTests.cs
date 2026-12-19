@@ -147,6 +147,12 @@ public class AliasExportTests
             return inner.ReEvaluateAsync(at, cancellationToken);
         }
 
+        public ValueTask RefreshAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return inner.RefreshAsync(cancellationToken);
+        }
+
         public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();

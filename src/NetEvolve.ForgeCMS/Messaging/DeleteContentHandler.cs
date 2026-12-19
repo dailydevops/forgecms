@@ -1,8 +1,11 @@
 namespace NetEvolve.ForgeCMS.Messaging;
 
+using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.Pulse.Extensibility;
 using NetEvolve.Pulse.Extensibility.Attributes;
 
@@ -10,8 +13,11 @@ using NetEvolve.Pulse.Extensibility.Attributes;
 internal sealed class DeleteContentHandler(
     IContentStore store,
     IMediator mediator,
+    IContentRouteIndex index,
+    ILogger<DeleteContentHandler> logger,
     ICmsAuthorizer? authorizer = null,
-    ICurrentActorService? actors = null
+    ICurrentActorService? actors = null,
+    IContentDiagnosticsSink? sink = null
 ) : ICommandHandler<DeleteContent, Void>
 {
     public async Task<Void> HandleAsync(DeleteContent command, CancellationToken cancellationToken)
@@ -34,6 +40,8 @@ internal sealed class DeleteContentHandler(
         }
 
         await store.DeleteAsync(command.Path, command.ExpectedVersion, cancellationToken).ConfigureAwait(false);
+        // The event promises that the route index reflects the change.
+        await RouteIndexRefresh.RunAsync(index, sink, logger, command.Path, cancellationToken).ConfigureAwait(false);
         await mediator
             .PublishAsync(
                 new ContentChanged

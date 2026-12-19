@@ -2,8 +2,10 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Watching;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Tests.Integration.Export;
 using NetEvolve.Pulse.Extensibility;
 
 /// <summary>
@@ -100,5 +102,108 @@ public class ContentRootWatcherSaveOrderTests
         var atEvent = probe().Seen.Single(s => s.Path == "docs/m.md");
         _ = await Assert.That(atEvent.Address!.Address).IsEqualTo("/moved-away");
         _ = await Assert.That(before.Address).IsNotEqualTo("/moved-away");
+    }
+
+    [Test]
+    public async Task Delete_HandlerDoesNotFindTheDeletedItemInTheRouteIndex(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var h = Harness(out var probe);
+        h.Write("docs/gone.md", "---\ntitle: Gone\n---\nx\n");
+        _ = await h.StartAsync(ct);
+        var current = (await h.Store.GetAsync(new ContentPath("docs/gone.md"), ct))!;
+        var index = h.Services.GetRequiredService<IContentRouteIndex>();
+        var address = (await index.GetAddressAsync(current.Path, ct))!;
+
+        await h.SendAsync(new DeleteContent(current.Path, current.Version!.Value), ct);
+
+        var atEvent = probe().Seen.Single(s => s.Path == "docs/gone.md");
+        _ = await Assert.That(atEvent.Address).IsNull();
+        _ = await Assert.That(await index.ResolveAsync(address.Address, ct)).IsTypeOf<RouteNotFound>();
+    }
+
+    [Test]
+    public async Task TwoSavesInARow_EachEventSeesItsOwnState(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var h = Harness(out var probe);
+        h.Write("docs/s.md", "---\ntitle: S\n---\nx\n");
+        _ = await h.StartAsync(ct);
+        var current = (await h.Store.GetAsync(new ContentPath("docs/s.md"), ct))!;
+
+        var first = await h.SendAsync<SaveContent, ContentItem>(
+            new(
+                current with
+                {
+                    Metadata = new Dictionary<string, object?> { ["permalink"] = "/first" },
+                },
+                current.Version
+            ),
+            ct
+        );
+        _ = await h.SendAsync<SaveContent, ContentItem>(
+            new(first with { Metadata = new Dictionary<string, object?> { ["permalink"] = "/second" } }, first.Version),
+            ct
+        );
+
+        var seen = probe().Seen.Where(s => s.Path == "docs/s.md").Select(s => s.Address!.Address).ToList();
+        _ = await Assert.That(seen).IsEquivalentTo(["/first", "/second"]);
+    }
+
+    [Test]
+    public async Task RefreshFails_EventIsStillPublished_CommandSucceeds_ErrorIsLogged_OldStateKept(
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        WrappedIndex? wrapped = null;
+        var sink = new RecordingSink();
+        await using var h = new WatcherHarness(configure: s =>
+        {
+            _ = s.AddSingleton<IContentDiagnosticsSink>(sink);
+            _ = s.AddSingleton<IContentRouteIndex>(sp =>
+                wrapped = new WrappedIndex(
+                    sp.GetRequiredService<NetEvolve.ForgeCMS.FlatFile.Routing.FlatFileContentRouteIndex>()
+                )
+                {
+                    BeforeRefresh = () => throw new InvalidOperationException("boom"),
+                }
+            );
+        });
+        _ = await h.StartAsync(ct);
+
+        var saved = await h.SendAsync<SaveContent, ContentItem>(new(Item("docs/f.md", false), null), ct);
+
+        _ = await Assert.That(saved.Path.Value).IsEqualTo("docs/f.md");
+        _ = await Assert.That(h.Content.Events.Any(e => e.Path.Value == "docs/f.md")).IsTrue();
+        _ = await Assert.That(await wrapped!.GetAddressAsync(saved.Path, ct)).IsNull();
+        _ = await Assert
+            .That(h.Errors.Any(e => e.Contains("Refreshing the route index", StringComparison.Ordinal)))
+            .IsTrue();
+        _ = await Assert.That(sink.Entries.Single().Code).IsEqualTo(ContentDiagnosticCodes.Unreadable);
+        _ = await Assert.That(sink.Entries.Single().SourcePath).IsEqualTo("docs/f.md");
+    }
+
+    private sealed class RecordingSink : IContentDiagnosticsSink
+    {
+        public List<ContentDiagnosticEntry> Entries { get; } = [];
+
+        public void ReplaceForSource(
+            string owner,
+            string sourcePath,
+            IReadOnlyCollection<ContentDiagnosticEntry> entries
+        )
+        {
+            _ = Entries.RemoveAll(e => e.SourcePath == sourcePath);
+            Entries.AddRange(entries);
+        }
+
+        public void ReplaceAll(
+            string owner,
+            IReadOnlyCollection<ContentDiagnosticEntry> entries,
+            int droppedByReporter = 0
+        ) { }
+
+        public void NotifyIndexRebuilt() { }
     }
 }

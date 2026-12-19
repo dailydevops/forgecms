@@ -160,4 +160,10 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
         cancellationToken.ThrowIfCancellationRequested();
         return inner.ReEvaluateAsync(at, cancellationToken);
     }
+
+    public ValueTask RefreshAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.RefreshAsync(cancellationToken);
+    }
 }

@@ -662,6 +662,17 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         }
     }
 
+    /// <inheritdoc/>
+    /// <remarks>Cost: a rebuild of the route table. A failed rebuild throws and keeps the old table.</remarks>
+    public ValueTask RefreshAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return Rebuild()
+            ? ValueTask.CompletedTask
+            : throw new InvalidOperationException("Rebuilding the route index failed; the old index is kept.");
+    }
+
     [LoggerMessage(
         Level = LogLevel.Warning,
         Message = "Route '{Route}' is claimed by several collections and is not served: {Files}."

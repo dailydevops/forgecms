@@ -32,7 +32,7 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `LanguagePrefixCollision` | An address of the default language (derived, permalink or alias) starts with the prefix of another language. | The address is not served in the default language. |
 | `SymbolicLink` | A symbolic link below the content root. | It is ignored. |
 | `MissingFolder` | The `folder` of a collection does not exist. | The collection is empty. |
-| `Unreadable` | A file exists but cannot be read. | The last known entry is kept, if there is one. |
+| `Unreadable` | A file exists but cannot be read. Also: the route index could not be refreshed after a save or delete command wrote the file; the file is named. | The last known entry is kept, if there is one. After a failed refresh the command still succeeds and publishes its event; the index keeps its old state until the next file watcher pass. The entry is replaced by the next successful refresh after a save or delete of that file. |
 | `InvalidPath` | A file name is not a valid content path. | The file is skipped. |
 | `BrokenInternalLink` | A Markdown link to an address of the site resolves to no page. A link to a draft is not broken. | None; the link is rendered as written. |
 | `BrokenAssetReference` | An image or a link to a file resolves to no asset. | None. |

@@ -4,6 +4,7 @@ The file-based content and asset store of ForgeCMS. It reads Markdown files with
 
 - Tags and categories (`tags`, `categories` in the front matter) are indexed with the route index: the addresses `/tags/`, `/tags/<slug>/` and the same for `categories` are served from the same visible items as the overviews; broken entries produce `InvalidTerm`, `TermSpellingCollision`, `TermLimitExceeded` and `TermAddressCollision` warnings with the file.
 - Broken files are skipped with a warning; only an invalid `forgecms.yaml`, or a content root that does not exist, stops the start.
+- `FlatFileContentRouteIndex.RefreshAsync` rebuilds the route table at once; the save and delete commands call it before they publish `ContentChanged` (a failed rebuild throws and keeps the old table).
 - `publishAt` in the front matter hides a page like a draft until the instant the host names to the route index (`ReEvaluateAsync`; the file watcher passes the current time on every rebuild). An invalid value is reported as `InvalidPublishAt`; see the content documentation.
 - `aliases` in the front matter lists old addresses of a page; the route index answers them with `301` and reports invalid or colliding aliases as warnings (`InvalidAlias`, `AliasCollision`).
 - Symbolic links below the content root are ignored; paths cannot leave the root.
