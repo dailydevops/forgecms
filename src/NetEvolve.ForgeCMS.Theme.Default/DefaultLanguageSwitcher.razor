@@ -1,1 +1,22 @@
 @inherits LanguageSwitcher
+@if (Model.Languages.Count > 1)
+{
+    <nav class="forge-language-switcher" aria-label="Language">
+        <ul>
+            @foreach (var language in Model.Languages)
+            {
+                var href = ThemeAddress.Href(language.Url);
+                <li>
+                    @if (href is not null && !language.IsCurrent)
+                    {
+                        <a href="@href" hreflang="@language.Language" lang="@language.Language">@language.Name</a>
+                    }
+                    else
+                    {
+                        <span lang="@language.Language" aria-current="@(language.IsCurrent ? "true" : null)">@language.Name</span>
+                    }
+                </li>
+            }
+        </ul>
+    </nav>
+}

@@ -27,6 +27,9 @@ public class AdminActorTests
         _ = context
             .Services.AddLogging()
             .AddSingleton<IContentStore>(store)
+            .AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
+                new NetEvolve.ForgeCMS.Tests.Contracts.Routing.InMemoryContentRouteIndex([], [])
+            )
             .AddSingleton<
                 NetEvolve.ForgeCMS.Abstractions.Configuration.ISiteConfigurationProvider,
                 FakeSiteConfigurationProvider

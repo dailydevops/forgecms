@@ -480,6 +480,25 @@ public class ContentDraftCheckTests
             CancellationToken ct
         ) => ValueTask.FromResult<IReadOnlyList<TermSummary>>([]);
 
+        public ValueTask<AuthorListing?> GetAuthorItemsAsync(string id, int page, int pageSize, CancellationToken ct) =>
+            ValueTask.FromResult<AuthorListing?>(null);
+
+        public ValueTask<IReadOnlyList<AuthorSummary>> GetAuthorsAsync(CancellationToken ct) =>
+            ValueTask.FromResult<IReadOnlyList<AuthorSummary>>([]);
+
+        public ValueTask<AuthorListing?> GetLocalizedAuthorItemsAsync(
+            string language,
+            string id,
+            int page,
+            int pageSize,
+            CancellationToken ct
+        ) => ValueTask.FromResult<AuthorListing?>(null);
+
+        public ValueTask<IReadOnlyList<AuthorSummary>> GetLocalizedAuthorsAsync(
+            string language,
+            CancellationToken ct
+        ) => ValueTask.FromResult<IReadOnlyList<AuthorSummary>>([]);
+
         public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
             ContentPath path,
             string permalink,
@@ -517,5 +536,10 @@ public class ContentDraftCheckTests
 
         public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct) =>
             ValueTask.FromResult<IReadOnlyList<AliasRoute>>([]);
+
+        public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(new ReEvaluation([], null));
+
+        public ValueTask RefreshAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
     }
 }

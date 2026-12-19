@@ -85,6 +85,22 @@ internal sealed class WrappedIndex(IContentRouteIndex inner) : IContentRouteInde
         CancellationToken ct
     ) => inner.GetLocalizedTermsAsync(kind, language, ct);
 
+    public ValueTask<AuthorListing?> GetAuthorItemsAsync(string id, int page, int pageSize, CancellationToken ct) =>
+        inner.GetAuthorItemsAsync(id, page, pageSize, ct);
+
+    public ValueTask<IReadOnlyList<AuthorSummary>> GetAuthorsAsync(CancellationToken ct) => inner.GetAuthorsAsync(ct);
+
+    public ValueTask<AuthorListing?> GetLocalizedAuthorItemsAsync(
+        string language,
+        string id,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    ) => inner.GetLocalizedAuthorItemsAsync(language, id, page, pageSize, ct);
+
+    public ValueTask<IReadOnlyList<AuthorSummary>> GetLocalizedAuthorsAsync(string language, CancellationToken ct) =>
+        inner.GetLocalizedAuthorsAsync(language, ct);
+
     public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
         ContentPath path,
         string permalink,
@@ -143,5 +159,21 @@ internal sealed class WrappedIndex(IContentRouteIndex inner) : IContentRouteInde
     {
         ct.ThrowIfCancellationRequested();
         return inner.GetAliasesAsync(ct);
+    }
+
+    public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.ReEvaluateAsync(at, cancellationToken);
+    }
+
+    /// <summary>Gets or sets a hook that runs before every refresh and may throw.</summary>
+    internal Action? BeforeRefresh { get; set; }
+
+    public ValueTask RefreshAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        BeforeRefresh?.Invoke();
+        return inner.RefreshAsync(cancellationToken);
     }
 }

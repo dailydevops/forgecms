@@ -79,6 +79,18 @@ public sealed record LookupWarning(string Code, string Message, string Path)
     public const string InvalidAlias = "InvalidAlias";
 
     /// <summary>
+    /// The <c>publishAt</c> of a page is not a valid ISO 8601 date or time; the page stays hidden like a draft.
+    /// The message names the file and the (sanitized) value.
+    /// </summary>
+    public const string InvalidPublishAt = "InvalidPublishAt";
+
+    /// <summary>
+    /// A page has <c>status: review</c> with <c>draft: false</c>; the page is published and the status is ignored.
+    /// The message names the file.
+    /// </summary>
+    public const string ReviewStatusContradiction = "ReviewStatusContradiction";
+
+    /// <summary>
     /// An alias equals an existing address or is claimed by several pages; it is not served. Reported by the route
     /// index, which sees all collections.
     /// </summary>

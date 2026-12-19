@@ -1,6 +1,6 @@
 # NetEvolve.ForgeCMS
 
-The ForgeCMS core: the Markdown pipeline with directives, page rendering through replaceable Razor Component slots, routing and redirects, page and fragment caching, draft preview, security headers, response compression, asset delivery, the content diagnostics and the link check, hot reload in Development, static export and optional static on demand (rendered pages as files, off by default).
+The ForgeCMS core: the Markdown pipeline with directives, page rendering through replaceable Razor Component slots, routing and redirects, page and fragment caching, draft preview, security headers, response compression, asset delivery, the content diagnostics and the link check (Markdown links and the references of rendered raw HTML), hot reload in Development, scheduled publishing (`publishAt`), static export and optional static on demand (rendered pages as files, off by default).
 
 The core does not read content itself. It needs a store (for example `NetEvolve.ForgeCMS.FlatFile`) and a theme (for example `NetEvolve.ForgeCMS.Theme.Default`).
 
@@ -22,8 +22,9 @@ app.Run();
 ```
 
 - `AddForgeCms()` registers the core. Options (`ForgeCmsOptions`) are set in code: `DisableHtml`, `PageCacheDuration`, `ClientCacheMaxAge`, `AssetCacheMaxAge`, `TermPageSize`, `FeedEntryCount`, `ReservedPrefixes`, `EnableHotReload`, `ExternalLinkCheck`, `Uploads` (`MaxBytes`, `ScannerTimeout`); `IUploadLimits` exposes `MaxBytes` read-only.
+- Author profiles (`authors/<id>.md`) get pages at `/authors/` and `/authors/<id>/` (paging, sitemap and static export included); see `docs/content.md`.
 - Tags and categories get pages at `/tags/`, `/tags/<slug>/` and `/categories/...` (own page size `TermPageSize`, static export included). A core default component renders the overview unless the theme or the host registers a `TermOverview`.
-- Every successful change of content, assets or `forgecms.yaml` becomes an audit entry in the registered `IAuditStore`; without one the core keeps the newest 10,000 entries in memory, which is no durable log. See [Host API](../../docs/host-api.md#audit-log-iauditstore).
+- Every successful change of content, assets or `forgecms.yaml` becomes an audit entry in the registered `IAuditStore`; without one the core writes them to monthly JSON Lines files in `ForgeCmsOptions.Audit.DataDirectory`, which is mandatory (the host does not start without it). See [Audit log](../../docs/audit.md) and [Host API](../../docs/host-api.md#audit-log-iauditstore).
 - `MapForgeCms()` maps the page endpoint as the fallback route. It answers `GET` and `HEAD`.
 - `UseForgeCmsSecurityHeaders()` sends a strict Content Security Policy and further headers on every response. A host that maps the admin should always call it.
 - A directive registered with `AddDirective` needs a component for its slot (`ReplaceTemplate`); without one the host does not start.

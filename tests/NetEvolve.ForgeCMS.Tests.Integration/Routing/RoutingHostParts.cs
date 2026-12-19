@@ -12,19 +12,37 @@ internal sealed class RoutingHostParts
     private CountingContentStore? _countingStore;
     private CountingRouteIndex? _countingIndex;
 
-    internal RoutingHostParts(IReadOnlyList<CollectionDefinition> collections, IReadOnlyList<SeedPage> pages)
+    internal RoutingHostParts(
+        IReadOnlyList<CollectionDefinition> collections,
+        IReadOnlyList<SeedPage> pages,
+        IReadOnlyList<SiteLanguage>? languages = null,
+        MissingTranslationMode missing = MissingTranslationMode.Fallback
+    )
     {
         Counter = new RenderCounter();
         Logs = new LogCapture();
         Configuration = new FixedConfiguration(
-            new SiteConfiguration("Synthetic Site", new Uri("https://example.test/"), collections, null, "en-US")
+            languages is { Count: > 1 }
+                ? new SiteConfiguration(
+                    "Synthetic Site",
+                    new Uri("https://example.test/"),
+                    collections,
+                    null,
+                    languages[0].Tag,
+                    languages,
+                    missing
+                )
+                : new SiteConfiguration("Synthetic Site", new Uri("https://example.test/"), collections, null, "en-US")
         );
         Store = new InMemoryContentStore(
             collections.Where(c => c.UrlPattern.Value.Contains("{slug}", StringComparison.Ordinal)).Select(c => c.Name)
         );
         Index = new InMemoryContentRouteIndex(
             collections.Select(c => new RouteSeedSource(c.Name, c.Folder, c.UrlPattern.Value)),
-            pages.Select(p => new RouteSeedFile(p.Path, FrontMatter(p), p.Body))
+            pages.Select(p => new RouteSeedFile(p.Path, FrontMatter(p), p.Body)),
+            null,
+            languages is { Count: > 1 } ? languages[0].Tag : "en",
+            languages
         );
         Items =
         [
@@ -32,13 +50,19 @@ internal sealed class RoutingHostParts
                 .Where(p =>
                     p.Path.EndsWith(".md", StringComparison.Ordinal)
                     && !p.Path.EndsWith("_index.md", StringComparison.Ordinal)
+                    // The files of the folder authors are profiles; the store holds content.
+                    && !p.Path.StartsWith("authors/", StringComparison.Ordinal)
                 )
                 .Select(p => new ContentItem
                 {
                     Id = new ContentId(Guid.Parse((string)FrontMatter(p)["id"]!)),
                     Collection = collections
-                        .First(c => p.Path.StartsWith(c.Folder + "/", StringComparison.Ordinal))
+                        .First(c =>
+                            WithoutLanguageFolder(p.Path, languages)
+                                .StartsWith(c.Folder + "/", StringComparison.Ordinal)
+                        )
                         .Name,
+                    Language = LanguageOf(p.Path, languages),
                     Path = new ContentPath(p.Path),
                     Title = p.Title,
                     Date = p.Date,
@@ -47,6 +71,34 @@ internal sealed class RoutingHostParts
                     Metadata = FrontMatter(p),
                 }),
         ];
+    }
+
+    // The language folder above the collection folder (de/pages/about.md) or the suffix (about.de.md); null for the default language.
+    private static string? LanguageOf(string path, IReadOnlyList<SiteLanguage>? languages)
+    {
+        if (languages is not { Count: > 1 })
+        {
+            return null;
+        }
+
+        var first = path.Split('/')[0];
+        var folder = languages.FirstOrDefault(l => string.Equals(l.Prefix, first, StringComparison.OrdinalIgnoreCase));
+        var parts = System.IO.Path.GetFileNameWithoutExtension(path).Split('.');
+        var suffix =
+            parts.Length > 1
+                ? languages.FirstOrDefault(l => string.Equals(l.Prefix, parts[^1], StringComparison.OrdinalIgnoreCase))
+                : null;
+        return (folder ?? suffix ?? languages[0]).Tag;
+    }
+
+    private static string WithoutLanguageFolder(string path, IReadOnlyList<SiteLanguage>? languages)
+    {
+        var first = path.Split('/')[0];
+        return
+            languages is { Count: > 1 }
+            && languages.Any(l => string.Equals(l.Prefix, first, StringComparison.OrdinalIgnoreCase))
+            ? path[(first.Length + 1)..]
+            : path;
     }
 
     internal RenderCounter Counter { get; }

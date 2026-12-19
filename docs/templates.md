@@ -41,6 +41,8 @@ The twelve slots above are required. The slots below are marked `[OptionalSlot]`
 | `SeriesNavigation` | `SeriesNavigationModel` (`Name`, `Entries`) | The other posts of a series. |
 | `PostNavigation` | `PostNavigationModel` (`Previous`, `Next`) | The previous and next post. |
 | `LanguageSwitcher` | `LanguageSwitcherModel` (`Languages`) | Links to other languages of the page. |
+| `SearchForm` | `SearchFormModel` (`Action`, `Query`, `ParameterName`) | A GET form to the search page. `SiteLayoutModel.Search` carries the model, `null` when the site has no search page. See [search](search.md). |
+| `SearchResults` | `SearchResultsModel` (`Query`, `Error`, `State`, `Results`, `TotalCount`, `Page`, `PageCount`, `PreviousPageUrl`, `NextPageUrl`) | The search page: heading, state, hits with snippets and paging. It renders no form; the one form is the `SearchForm` slot, which the layout places after the header. Every string is plain text. See [search](search.md). |
 
 ## Tags and categories
 
@@ -52,7 +54,11 @@ The core ships a default component for `TermOverview`: a heading and a list of l
 
 `PostModel` also carries `Url` (site-relative address, `null` when unknown), `Tags` and `Categories` (`TermItem` lists), `Authors` (`AuthorProfile` list; a theme renders `new AuthorBoxModel(Model.Authors)`) and `Comments` (`CommentsModel`, `null` when comments are off); the lists default to empty. `SiteLayoutModel.LanguageSwitcher` is the model of the `LanguageSwitcher` slot, `null` when the site has one language.
 
-`PostModel.Aids` (`ReadingAidsModel`) bundles the reading aids of a post; a member is `null` when the aid does not apply. The default theme registers an empty component for `AuthorBox`, `PageToc`, `ReadingTime`, `RelatedPosts`, `SeriesNavigation`, `PostNavigation` and `LanguageSwitcher`; the feature that owns a slot fills it. It registers none for `Comments` or for the slots the core provides defaults for.
+## Authors
+
+A post that names authors (`authors: [jane-doe]`) gets `PostModel.Authors`: the profiles that exist and are public, each with its address (`/authors/jane-doe/`). A layout renders them with the `AuthorBox` slot (`new AuthorBoxModel(Model.Authors)`). The page `/authors/<id>/` uses the optional `AuthorPage` slot with an `AuthorPageModel` (`Author`, and `Posts`, a `PostListModel` that a component renders with `PostList`). The overview `/authors/` is rendered by a default core component (heading and a list of links with the count); it has no slot. `AuthorProfile.Bio` is plain text and every text is encoded by the component; a component must emit a link only for `http` and `https` addresses and set `rel="nofollow noopener noreferrer"` on it (the loader already drops other schemes). The default theme registers components for `AuthorBox` and `AuthorPage`; its post layout renders the box only when the post has authors.
+
+`PostModel.Aids` (`ReadingAidsModel`) bundles the reading aids of a post; a member is `null` when the aid does not apply. The default theme registers an empty component for `PageToc`, `ReadingTime`, `RelatedPosts`, `SeriesNavigation` and `PostNavigation`; the feature that owns a slot fills it. Its `LanguageSwitcher` renders the links when the page has at least two languages (see [Serving languages](content.md#serving-languages)), and its layout writes the canonical and `hreflang` alternate links from `SiteLayoutModel.Head`. It registers none for `Comments` or for the slots the core provides defaults for.
 
 The models validate their input when they are created, also through `with`:
 

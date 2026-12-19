@@ -39,6 +39,9 @@ public sealed class AuditRecorderTests : IDisposable
         _ = services
             .AddLogging(b => b.AddProvider(_logs))
             .AddSingleton<IContentStore>(_content)
+            .AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
+                new NetEvolve.ForgeCMS.Tests.Contracts.Routing.InMemoryContentRouteIndex([], [])
+            )
             .AddSingleton<IAssetStore>(_assets)
             .AddSingleton<TimeProvider>(_time)
             .AddSingleton(authorizer ?? FixedRightsAuthorizer.AllowAll)
@@ -294,11 +297,11 @@ public sealed class AuditRecorderTests : IDisposable
     }
 
     [Test]
-    public async Task WithoutHostStore_TheInMemoryStoreIsRegistered()
+    public async Task WithoutHostStore_TheFileStoreIsRegistered()
     {
         var resolved = Build();
 
-        _ = await Assert.That(resolved).IsTypeOf<InMemoryAuditStore>();
+        _ = await Assert.That(resolved).IsTypeOf<FileAuditStore>();
     }
 
     [Test]

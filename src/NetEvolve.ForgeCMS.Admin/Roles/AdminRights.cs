@@ -52,12 +52,13 @@ internal sealed record AdminRights(
         }
     }
 
-    /// <summary>Whether the user may change the item: edit-any, or an own draft without a reserved front matter key.</summary>
+    /// <summary>Whether the user may change the item: edit-any, or an own draft that is not in review and has no reserved front matter key.</summary>
     internal bool CanChange(Abstractions.Content.ContentItem item) =>
         EditAny
         || (
             EditOwn
             && item.Draft
+            && !Content.ContentStates.IsInReview(item)
             && Actor is not null
             && item.OwnerId == Actor.SubjectId
             && !item.Metadata.Keys.Any(k => AdminRoles.ReservedKeys.Contains(k, StringComparer.OrdinalIgnoreCase))

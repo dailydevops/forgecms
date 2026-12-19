@@ -53,6 +53,8 @@
   <data name="Reason.port" xml:space="preserve"><value>only the ports 80 and 443 are checked</value></data>
   <data name="Reason.address" xml:space="preserve"><value>the host resolves to an address that is not public</value></data>
   <data name="Reason.redirect" xml:space="preserve"><value>a redirect leads to an address that is not allowed</value></data>
+  <data name="Reason.bodyCut" xml:space="preserve"><value>the page is longer than 1,048,576 characters, so the text after that is not checked</value></data>
+  <data name="Reason.linkLimit" xml:space="preserve"><value>the page has more than 5,000 links and references, so the rest are not checked</value></data>
   <data name="Diag.InvalidFrontMatter" xml:space="preserve"><value>'{file}' is skipped: {detail}</value></data>
   <data name="Diag.IgnoredFile.page" xml:space="preserve"><value>'{file}' is ignored: '{winner}' serves '{route}'.</value></data>
   <data name="Diag.IgnoredFile.overview" xml:space="preserve"><value>'{file}' is ignored: page '{winner}' serves '{route}'.</value></data>
@@ -67,18 +69,29 @@
   <data name="Diag.InvalidAlias.value" xml:space="preserve"><value>Alias {value} is ignored in '{file}': {reason}.</value></data>
   <data name="Diag.InvalidAlias.limit" xml:space="preserve"><value>Aliases beyond the first {limit} are ignored in '{file}'.</value></data>
   <data name="Diag.InvalidAlias.total" xml:space="preserve"><value>{count} alias(es) of '{file}' are ignored: only {limit} aliases are used in total.</value></data>
+  <data name="Diag.InvalidPublishAt.stored" xml:space="preserve"><value>The publishAt {value} of '{file}' is not a valid ISO 8601 date or time; the page stays hidden like a draft.</value></data>
+  <data name="Diag.InvalidPublishAt.draft" xml:space="preserve"><value>The publishAt {value} of '{file}' is not a valid ISO 8601 date or time; the page stays hidden like a draft.</value></data>
   <data name="Diag.AliasCollision.existing" xml:space="preserve"><value>Alias '{alias}' of '{file}' is dropped: it equals an existing address, which keeps working.</value></data>
   <data name="Diag.AliasCollision.several" xml:space="preserve"><value>Alias '{alias}' is claimed by several pages and is not served: {files}.</value></data>
   <data name="Diag.AssetNotMoved.stored" xml:space="preserve"><value>'{file}' does not follow the permalink '{permalink}' of its page and is not served: {reason}.</value></data>
   <data name="Diag.AssetNotMoved.draft" xml:space="preserve"><value>The page-local file '{file}' does not follow the permalink '{permalink}' and would not be served: {reason}.</value></data>
   <data name="Diag.SymbolicLink.ignored" xml:space="preserve"><value>'{file}' is a symbolic link and is ignored.</value></data>
   <data name="Diag.SymbolicLink.blocked" xml:space="preserve"><value>'{file}' is not read: {detail}</value></data>
+  <data name="Diag.ReviewStatusContradiction" xml:space="preserve"><value>The page '{file}' has status: review but draft: false; it is published and the status is ignored.</value></data>
   <data name="Diag.MissingFolder" xml:space="preserve"><value>The collection folder '{file}' does not exist.</value></data>
   <data name="Diag.Unreadable" xml:space="preserve"><value>'{file}' cannot be read: {detail}</value></data>
   <data name="Diag.InvalidPath" xml:space="preserve"><value>'{file}' is not a valid content path.</value></data>
   <data name="Diag.BrokenInternalLink.link" xml:space="preserve"><value>Link target '{target}' {reason} (line {line} of the content).</value></data>
   <data name="Diag.BrokenAssetReference.link" xml:space="preserve"><value>Link target '{target}' {reason} (line {line} of the content).</value></data>
   <data name="Diag.BrokenAssetReference.image" xml:space="preserve"><value>Image target '{target}' {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenInternalLink.a" xml:space="preserve"><value>The link target '{target}' of an 'a' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenAssetReference.a" xml:space="preserve"><value>The link target '{target}' of an 'a' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenAssetReference.img" xml:space="preserve"><value>The image target '{target}' of an 'img' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenAssetReference.source" xml:space="preserve"><value>The target '{target}' of a 'source' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenAssetReference.video" xml:space="preserve"><value>The target '{target}' of a 'video' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenAssetReference.audio" xml:space="preserve"><value>The target '{target}' of an 'audio' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.RouteIndexRefreshFailed" xml:space="preserve"><value>'{file}' is saved, but the route index could not be refreshed ({detail}); the site shows the change only after the next successful refresh of the route index.</value></data>
+  <data name="Diag.LinkCheckLimit" xml:space="preserve"><value>The link check stopped early for this page: {reason}.</value></data>
   <data name="Diag.UnknownDirective" xml:space="preserve"><value>The directive '{name}' is unknown and rendered as plain text (line {line} of the content).</value></data>
   <data name="Diag.UnknownSlot.page" xml:space="preserve"><value>The slot '{slot}' is not one of PageLayout and PostLayout; PageLayout is used.</value></data>
   <data name="Diag.UnknownSlot.collection" xml:space="preserve"><value>The default slot '{slot}' of the collection is not one of PageLayout and PostLayout; PageLayout is used.</value></data>
@@ -95,6 +108,21 @@
   <data name="Diag.TermLimitExceeded.site" xml:space="preserve"><value>The site has more than {limit} distinct {key}; '{name}' and the rest of this file are ignored.</value></data>
   <data name="Diag.TermSpellingCollision" xml:space="preserve"><value>The {key} entries '{first}' ({firstFile}) and '{second}' ({secondFile}) have the same address '{address}' and are merged.</value></data>
   <data name="Diag.TermAddressCollision" xml:space="preserve"><value>The address '{address}' is taken by content and is not served as a term address.</value></data>
+  <data name="Diag.InvalidAuthorProfile.identifier" xml:space="preserve"><value>The file name '{file}' gives no author identifier, or the file is not directly in the profile folder; the file is ignored.</value></data>
+  <data name="Diag.InvalidAuthorProfile.name" xml:space="preserve"><value>The profile needs a 'name' of 1 to {limit} characters; the file is ignored.</value></data>
+  <data name="Diag.InvalidAuthorProfile.field" xml:space="preserve"><value>The '{key}' of the profile is not valid; it is ignored.</value></data>
+  <data name="Diag.InvalidAuthorProfile.duplicate" xml:space="preserve"><value>Another file already is the profile '{id}'; this file is ignored.</value></data>
+  <data name="Diag.InvalidAuthor.notTextOrList" xml:space="preserve"><value>'{key}' must be a text or a list of texts; it is ignored.</value></data>
+  <data name="Diag.InvalidAuthor.invalidEntry" xml:space="preserve"><value>The author '{value}' is not an identifier (lower-case letters, digits and '-', at most {limit} characters); it is ignored.</value></data>
+  <data name="Diag.InvalidAuthor.notText" xml:space="preserve"><value>An entry in '{key}' is not a text; it is ignored.</value></data>
+  <data name="Diag.UnknownAuthor" xml:space="preserve"><value>The author '{id}' has no profile; it is ignored.</value></data>
+  <data name="Diag.InvalidAuthorLink.shape" xml:space="preserve"><value>'{key}' must be a list of title and url pairs; it is ignored.</value></data>
+  <data name="Diag.InvalidAuthorLink.limit" xml:space="preserve"><value>A profile has at most {limit} links; the rest is ignored.</value></data>
+  <data name="Diag.InvalidAuthorLink.title" xml:space="preserve"><value>A link needs a title of 1 to {limit} characters; it is ignored.</value></data>
+  <data name="Diag.InvalidAuthorLink.url" xml:space="preserve"><value>The link '{value}' is not an http or https address; it is ignored.</value></data>
+  <data name="Diag.AuthorLimitExceeded.item" xml:space="preserve"><value>'authors' names more than {limit} authors; the rest is ignored.</value></data>
+  <data name="Diag.AuthorLimitExceeded.site" xml:space="preserve"><value>The site has more than {limit} author profiles; this file and the rest are ignored.</value></data>
+  <data name="Diag.AuthorAddressCollision" xml:space="preserve"><value>The address '{address}' is taken by content and is not served as an author address.</value></data>
   <data name="Diag.DocumentShadowed.file" xml:space="preserve"><value>The document at '{address}' is hidden by the file '{file}', which is served there instead.</value></data>
   <data name="Diag.DocumentShadowed.alias" xml:space="preserve"><value>The document at '{address}' is hidden by an alias of '{target}', which is served there instead.</value></data>
   <data name="Diag.DocumentShadowed.overview" xml:space="preserve"><value>The document at '{address}' is hidden by the overview of the collection '{name}', which is served there instead.</value></data>
@@ -103,7 +131,9 @@
   <data name="Diag.InvalidCompanion.unreadable" xml:space="preserve"><value>'{file}' cannot be read: {detail}</value></data>
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>'{file}' has no 'contentType' string.</value></data>
   <data name="Diag.DisallowedMediaType" xml:space="preserve"><value>'{file}' names the media type '{mediaType}', which is not allowed.</value></data>
+  <data name="Diag.AuditWriteFailed" xml:space="preserve"><value>An audit entry could not be written to '{file}'; the change was saved. The entry is in the application log.</value></data>
   <data name="Diag.SitemapTruncated" xml:space="preserve"><value>The sitemap lists only the first {limit} addresses; the site has more.</value></data>
+  <data name="Diag.SearchShadowed" xml:space="preserve"><value>The search page at '{address}' is hidden by the file '{file}', which is served there; the search is off at that address.</value></data>
   <data name="Diag.UnknownLanguage.suffix" xml:space="preserve"><value>'{file}' ends in '.{marker}', but '{marker}' is not a configured language; the suffix stays part of the file name.</value></data>
   <data name="Diag.UnknownLanguage.folder" xml:space="preserve"><value>'{file}' lies in the folder '{marker}', but '{marker}' is not a configured language; the file is not served as a translation.</value></data>
   <data name="Diag.ConflictingLanguage" xml:space="preserve"><value>'{file}' has the language suffix '{suffix}' but lies in the language folder '{folder}'; the file is ignored.</value></data>

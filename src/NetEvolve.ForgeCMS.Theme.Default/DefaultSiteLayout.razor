@@ -1,5 +1,6 @@
 @inherits SiteLayout
 @using Microsoft.Extensions.DependencyInjection
+@using NetEvolve.ForgeCMS.Abstractions.Search
 @inject IServiceProvider Services
 <!DOCTYPE html>
 <html lang="@Model.Language" data-theme="@Fixed">
@@ -14,6 +15,17 @@
         @* The one blocking script: it sets the color mode before the first paint, so a visitor never sees the wrong mode flash. *@
         <script src="@Asset("theme.js")"></script>
     }
+    @if (Model.Head.CanonicalUrl is { } canonical && ThemeAddress.Href(canonical) is { } canonicalHref)
+    {
+        <link rel="canonical" href="@canonicalHref">
+    }
+    @foreach (var alternate in Model.Head.Alternates)
+    {
+        if (ThemeAddress.Href(alternate.Url) is { } alternateHref)
+        {
+            <link rel="alternate" hreflang="@alternate.Language" href="@alternateHref">
+        }
+    }
     <HeadContributions Model="Model.Head" />
 </head>
 <body class="forge-body">
@@ -22,7 +34,7 @@
         <div class="forge-preview-notice" role="status">Preview – this content is not published</div>
     }
     <a class="forge-skip-link" href="#main">Skip to content</a>
-    <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />
+    <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />@Switcher@SearchBox
     <div class="forge-columns">
         <main id="main" class="forge-main">@Model.Content</main>
         <ForgeTemplate Slot="typeof(Sidebar)" Model="Model.Sidebar" />
@@ -35,6 +47,28 @@
 @code {
     /// <summary>Gets or sets the color modes the layout supports; defaults to the theme's modes.</summary>
     [Parameter] public ColorModes Modes { get; set; } = DefaultTheme.Modes;
+
+    // Nothing at all without a switcher (a single-language site), so that its markup stays as it was byte for byte.
+    private RenderFragment? Switcher => Model.LanguageSwitcher is { } switcher
+        ? builder =>
+        {
+            builder.OpenComponent<ForgeTemplate>(0);
+            builder.AddAttribute(1, nameof(ForgeTemplate.Slot), typeof(LanguageSwitcher));
+            builder.AddAttribute(2, nameof(ForgeTemplate.Model), switcher);
+            builder.CloseComponent();
+        }
+        : null;
+
+    // Same technique: nothing at all on a site without search, so its markup stays as it was.
+    private RenderFragment? SearchBox => Model.Search is { } search
+        ? builder =>
+        {
+            builder.OpenComponent<ForgeTemplate>(0);
+            builder.AddAttribute(1, nameof(ForgeTemplate.Slot), typeof(SearchForm));
+            builder.AddAttribute(2, nameof(ForgeTemplate.Model), search);
+            builder.CloseComponent();
+        }
+        : null;
 
     // The platform's static asset mapping (MapStaticAssets) gives the fingerprinted address; without it the plain address is used.
     private string Asset(string name)

@@ -29,6 +29,12 @@ public class DraftCheckEditorTests
             Calls.Add((path, markdown, permalink));
             return ValueTask.FromResult(Result());
         }
+
+        public ValueTask<IReadOnlyList<ContentDiagnosticEntry>> CheckPublishAtAsync(
+            ContentPath path,
+            string? publishAt,
+            CancellationToken cancellationToken
+        ) => ValueTask.FromResult<IReadOnlyList<ContentDiagnosticEntry>>([]);
     }
 
     private static ChangeEventArgs Value(object value) => new() { Value = value };
@@ -385,6 +391,12 @@ public class DraftCheckEditorTests
                 ? throw (Exception)Activator.CreateInstance(exception)!
                 : ValueTask.FromResult<IReadOnlyList<ContentDiagnosticEntry>>([]);
         }
+
+        public ValueTask<IReadOnlyList<ContentDiagnosticEntry>> CheckPublishAtAsync(
+            ContentPath path,
+            string? publishAt,
+            CancellationToken cancellationToken
+        ) => ValueTask.FromResult<IReadOnlyList<ContentDiagnosticEntry>>([]);
     }
 
     [Test]

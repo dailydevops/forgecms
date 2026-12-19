@@ -49,6 +49,15 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 /// warns (<c>TermAddressCollision</c>). Following pages (<c>/tags/&lt;slug&gt;/page/2/</c>) are not routes of the index.
 /// </para>
 /// <para>
+/// Authors: besides content and terms, the index serves the author addresses as <see cref="AuthorOverviewRoute"/>
+/// (<c>/authors/</c>, only when at least one author page is served) and <see cref="AuthorRoute"/>
+/// (<c>/authors/&lt;id&gt;/</c>); both end with a slash and the form without it is a <see cref="RouteRedirect"/>. The
+/// profiles are the Markdown files directly in the folder <c>authors</c> of the content root (a collection with that
+/// folder is the same folder); they are never served as pages, listed, searched or exported as content. The rules are in
+/// <see cref="AuthorMap"/>. Real content at an author address wins: the address is not served and indexing warns
+/// (<c>AuthorAddressCollision</c>). Following pages (<c>/authors/&lt;id&gt;/page/2/</c>) are not routes of the index.
+/// </para>
+/// <para>
 /// Global assets below <c>/media</c> are not resolved here.
 /// </para>
 /// <para>
@@ -467,4 +476,91 @@ public interface IContentRouteIndex
     /// <returns>The terms; empty when there are none or the language is unknown.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="language"/> is <see langword="null"/>.</exception>
     ValueTask<IReadOnlyList<TermSummary>> GetLocalizedTermsAsync(TermKind kind, string language, CancellationToken ct);
+
+    /// <summary>
+    /// Gets one page of the published items that name an author, and the author. The index owns the rules (see
+    /// <see cref="AuthorMap"/>).
+    /// </summary>
+    /// <remarks>
+    /// Listed are exactly the items that <see cref="GetListedItemsAsync"/> lists for some collection (a page with a public
+    /// address that is not a draft), taken from the same set: newest first, items without a date last, then by title. A
+    /// profile that is a draft, a scheduled one not yet due, invalid or whose address real content owns gives no listing,
+    /// exactly like a profile that does not exist. An author without items has a listing with no items.
+    /// </remarks>
+    /// <param name="id">The identifier as it appears in the address, compared ordinally.</param>
+    /// <param name="page">The 1-based page number.</param>
+    /// <param name="pageSize">The page size, from 1 to 100.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The author and the requested page; <see langword="null"/> when the identifier is unknown.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="page"/> is less than 1, or <paramref name="pageSize"/> is outside 1 to 100.
+    /// </exception>
+    ValueTask<AuthorListing?> GetAuthorItemsAsync(string id, int page, int pageSize, CancellationToken ct);
+
+    /// <summary>Gets the authors that have a page, by name ignoring case, then by identifier.</summary>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The authors with their published profile data and item count; empty when there are none.</returns>
+    ValueTask<IReadOnlyList<AuthorSummary>> GetAuthorsAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Gets one page of the items of an author in one language: the rules of <see cref="GetAuthorItemsAsync"/> applied
+    /// to the files of that language. The profile is the one of that language, or the one of the default language when the
+    /// language has none.
+    /// </summary>
+    /// <param name="language">A <see cref="SiteLanguage.Tag"/>, compared ordinally.</param>
+    /// <param name="id">The identifier as it appears in the address, compared ordinally.</param>
+    /// <param name="page">The 1-based page number.</param>
+    /// <param name="pageSize">The page size, from 1 to 100.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The author and the requested page; <see langword="null"/> when the identifier or the language is unknown.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="language"/> or <paramref name="id"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> is less than 1, or <paramref name="pageSize"/> is outside 1 to 100.</exception>
+    ValueTask<AuthorListing?> GetLocalizedAuthorItemsAsync(
+        string language,
+        string id,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    );
+
+    /// <summary>Gets the authors that have a page in one language, see <see cref="GetAuthorsAsync"/>.</summary>
+    /// <param name="language">A <see cref="SiteLanguage.Tag"/>, compared ordinally.</param>
+    /// <param name="ct">The cancellation token.</param>
+    /// <returns>The authors; empty when there are none or the language is unknown.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="language"/> is <see langword="null"/>.</exception>
+    ValueTask<IReadOnlyList<AuthorSummary>> GetLocalizedAuthorsAsync(string language, CancellationToken ct);
+
+    /// <summary>
+    /// Evaluates the <c>publishAt</c> of every page against the given instant and returns what changed. The index
+    /// reads no clock: the caller names the instant. Until the first call a page with a valid <c>publishAt</c> is
+    /// hidden like a draft; after a call a page is visible when its instant is at or before <paramref name="at"/>.
+    /// </summary>
+    /// <remarks>
+    /// <c>publishAt</c> takes effect only with <c>draft: false</c> and is read from the front matter of the page itself,
+    /// never from a <c>cascade</c>; a <c>draft: true</c> from a cascade still wins. Before its instant a page is flagged
+    /// as a draft in every result (routes, addresses, aliases, listings, terms, language versions, page-local files).
+    /// A value that is not valid (<see cref="PublishAtRules.TryParse"/>) hides the page like a draft and is reported
+    /// (<c>InvalidPublishAt</c>). <see cref="ReEvaluation.Changed"/> names the pages whose visibility differs from
+    /// what the previous call returned, in both directions; the first call compares with the state at construction.
+    /// </remarks>
+    /// <param name="at">The instant to evaluate against.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The changed pages and the next instant at which a page becomes visible.</returns>
+    ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Brings the index up to date with the content store now, instead of waiting for the next file watcher pass. The
+    /// save and delete commands call it before they publish <c>ContentChanged</c>, so that a handler of the event sees
+    /// the change in every answer of this contract. It keeps the instant of the last <see cref="ReEvaluateAsync"/>.
+    /// </summary>
+    /// <remarks>
+    /// A failed refresh throws and leaves the old state in place; the caller decides how to go on. An index that
+    /// always reads the store at the time of the call completes without work. When a refresh fails, the core reports
+    /// <c>RouteIndexRefreshFailed</c> to the diagnostics sink under the owner <c>core.refresh</c>; an implementation that
+    /// keeps an index clears those entries after every successful build with <c>ReplaceAll("core.refresh", [])</c>.
+    /// </remarks>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the index reflects the store.</returns>
+    ValueTask RefreshAsync(CancellationToken cancellationToken);
 }

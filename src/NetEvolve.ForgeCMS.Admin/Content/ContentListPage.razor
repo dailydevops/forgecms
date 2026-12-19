@@ -6,6 +6,7 @@
 @inject ISiteConfigurationProvider Site
 @inject NavigationManager Nav
 @inject IStringLocalizer<ContentResources> L
+@inject IServiceProvider Services
 
 <PageTitle>@L["PageTitle", _definition?.Name ?? L["CollectionNotFound"]]</PageTitle>
 @if (_definition is null)
@@ -21,6 +22,14 @@ else
         <input id="filter" type="search" value="@_filter" @oninput="OnFilter" @ref="_filterInput" />
         <label for="drafts-only">@L["DraftsOnly"]</label>
         <input id="drafts-only" type="checkbox" checked="@_draftsOnly" @onchange="OnDraftsOnly" />
+        <label for="state-filter">@L["FilterState"]</label>
+        <select id="state-filter" @onchange="OnStateFilter">
+            <option value="all" selected="@(_stateFilter is null)">@L["StateAll"]</option>
+            @foreach (var state in Enum.GetValues<ContentState>())
+            {
+                <option value="@state" selected="@(_stateFilter == state)">@StateName(state)</option>
+            }
+        </select>
     </div>
     @if (_visible.Count == 0)
     {
@@ -44,9 +53,9 @@ else
                     <tr @key="item.Path.Value">
                         <td><a href="@EditUrl(item)">@item.Title</a></td>
                         <td>@item.Path</td>
-                        <td>@(item.Draft ? L["Draft"] : L["Published"])</td>
+                        <td>@StateText(item)</td>
                         <td>
-                            @if (_rights.Publish && _rights.EditAny)
+                            @if (_rights.Publish && _rights.EditAny && StateOf(item) is ContentState.Draft or ContentState.Published)
                             {
                                 <button type="button" @onclick="() => ToggleDraftAsync(item)" @ref="_buttons[item.Path.Value]">@(item.Draft ? L["Publish"] : L["Unpublish"])</button>
                             }
@@ -72,6 +81,7 @@ else
     private List<ContentItem> _all = [];
     private List<ContentItem> _visible = [];
     private string _filter = string.Empty;
+    private ContentState? _stateFilter;
     private bool _draftsOnly;
     private int _page = 1;
     private string? _status;
@@ -141,6 +151,7 @@ else
     {
         _visible = [.. _all.Where(i =>
             (!_draftsOnly || i.Draft)
+            && (_stateFilter is null || StateOf(i) == _stateFilter)
             && (_filter.Length == 0
                 || i.Title.Contains(_filter, StringComparison.OrdinalIgnoreCase)
                 || i.Path.Value.Contains(_filter, StringComparison.OrdinalIgnoreCase)))];
@@ -150,6 +161,20 @@ else
     private void OnFilter(ChangeEventArgs e)
     {
         _filter = e.Value?.ToString() ?? string.Empty;
+        _page = 1;
+        ApplyFilter();
+        AnnounceCount();
+    }
+
+    private ContentState StateOf(ContentItem item) => ContentStates.Of(item, ContentStates.Now(Services));
+
+    private string StateName(ContentState state) => ContentStates.Name(L, state);
+
+    private string StateText(ContentItem item) => ContentStates.Text(L, item, ContentStates.Now(Services));
+
+    private void OnStateFilter(ChangeEventArgs e)
+    {
+        _stateFilter = Enum.TryParse<ContentState>(e.Value?.ToString(), out var state) && Enum.IsDefined(state) ? state : null;
         _page = 1;
         ApplyFilter();
         AnnounceCount();

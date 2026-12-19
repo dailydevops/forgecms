@@ -24,6 +24,12 @@ public static class ContentDiagnosticCodes
     /// <summary>An alias equals an existing address or is claimed by several pages; it is not served as an alias.</summary>
     public const string AliasCollision = "AliasCollision";
 
+    /// <summary>The <c>publishAt</c> of a page is not a valid ISO 8601 date or time; the page stays hidden like a draft.</summary>
+    public const string InvalidPublishAt = "InvalidPublishAt";
+
+    /// <summary>A page has <c>status: review</c> but <c>draft: false</c>; the page is published and the status is ignored.</summary>
+    public const string ReviewStatusContradiction = "ReviewStatusContradiction";
+
     /// <summary>A page-local file cannot follow the permalink of its page and is not served.</summary>
     public const string AssetNotMoved = "AssetNotMoved";
 
@@ -39,10 +45,16 @@ public static class ContentDiagnosticCodes
     /// <summary>A file name is not a valid content path.</summary>
     public const string InvalidPath = "InvalidPath";
 
-    /// <summary>An internal link in Markdown does not resolve to a page.</summary>
+    /// <summary>A content file was saved or deleted, but the route index could not be refreshed afterwards.</summary>
+    public const string RouteIndexRefreshFailed = "RouteIndexRefreshFailed";
+
+    /// <summary>The link check stopped early for one document: its body was cut or it has too many links.</summary>
+    public const string LinkCheckLimit = "LinkCheckLimit";
+
+    /// <summary>An internal link in Markdown or raw HTML does not resolve to a page.</summary>
     public const string BrokenInternalLink = "BrokenInternalLink";
 
-    /// <summary>An image or a link to a file in Markdown does not resolve to an asset.</summary>
+    /// <summary>An image or a link to a file in Markdown or raw HTML does not resolve to an asset.</summary>
     public const string BrokenAssetReference = "BrokenAssetReference";
 
     /// <summary>A Markdown directive is not registered and is rendered as text.</summary>
@@ -66,6 +78,24 @@ public static class ContentDiagnosticCodes
     /// <summary>Real content lies at the address of a term page or a term overview; the term address is not served.</summary>
     public const string TermAddressCollision = "TermAddressCollision";
 
+    /// <summary>An author profile file is not usable (no valid identifier, no name, a duplicate identifier) or one of its optional fields is invalid; the profile or the field is ignored.</summary>
+    public const string InvalidAuthorProfile = "InvalidAuthorProfile";
+
+    /// <summary>The <c>authors</c> value of a page is not a text or a list of texts, or an entry is not a valid author identifier; it is ignored.</summary>
+    public const string InvalidAuthor = "InvalidAuthor";
+
+    /// <summary>The <c>authors</c> of a page name an identifier that has no author profile; it is ignored.</summary>
+    public const string UnknownAuthor = "UnknownAuthor";
+
+    /// <summary>A link of an author profile is not a usable <c>http</c> or <c>https</c> link or exceeds a limit; the link is ignored.</summary>
+    public const string InvalidAuthorLink = "InvalidAuthorLink";
+
+    /// <summary>A page names more authors than allowed or the site has more author profiles than allowed; the rest is ignored.</summary>
+    public const string AuthorLimitExceeded = "AuthorLimitExceeded";
+
+    /// <summary>Real content lies at the address of an author page or of the author overview; the author address is not served.</summary>
+    public const string AuthorAddressCollision = "AuthorAddressCollision";
+
     /// <summary>The stored <c>owner</c> of a file is not a valid subject identifier; the item reads as having no owner.</summary>
     public const string InvalidOwner = "InvalidOwner";
 
@@ -87,8 +117,14 @@ public static class ContentDiagnosticCodes
     /// <summary>A companion file names a media type that is not on the allow-list; it is ignored.</summary>
     public const string DisallowedMediaType = "DisallowedMediaType";
 
+    /// <summary>An audit entry could not be written to the audit log; the change itself went through. The entry goes to the application log.</summary>
+    public const string AuditWriteFailed = "AuditWriteFailed";
+
     /// <summary>The site has more addresses than one sitemap may hold; <c>/sitemap.xml</c> lists the first ones only.</summary>
     public const string SitemapTruncated = "SitemapTruncated";
+
+    /// <summary>Published content lies at the address of the search page and hides it; the content is served there and the search is off at that address.</summary>
+    public const string SearchShadowed = "SearchShadowed";
 
     /// <summary>
     /// A file name suffix (<c>about.fr.md</c>) or a language folder above a collection folder (<c>fr/pages/about.md</c>)

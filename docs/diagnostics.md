@@ -24,6 +24,8 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `InvalidPermalink` | A `permalink` breaks the rules in [Content](content.md#permalinks). | The permalink is ignored; the page stays at its derived address. |
 | `PermalinkCollision` | A permalink or the new address of a moved file collides with another address. | The address answers `404`; the pages are not moved. |
 | `InvalidAlias` | An `aliases` value or item breaks the rules in [Content](content.md#aliases), or a limit (32 per page, 10,000 in total) is exceeded. | The value is ignored; the page stays reachable. |
+| `InvalidPublishAt` | A `publishAt` is not a valid ISO 8601 date or time (see [Scheduled publishing](content.md#scheduled-publishing)). The draft check of the admin reports it as a warning before saving. | The page stays hidden like a draft. |
+| `ReviewStatusContradiction` | A page has `status: review` but `draft: false` (see [Review step](content.md#review-step)). Raised by the flat-file index; the draft check does not report it. | The page is published; the status is ignored. |
 | `AliasCollision` | An alias equals an existing address, or several pages claim the same alias. | An alias equal to an existing address is dropped; an alias claimed by several pages answers `404`. |
 | `AssetNotMoved` | A page-local file cannot follow the permalink of its page. | The file is not served. |
 | `UnknownLanguage` | With a language list: a file name suffix (`about.fr.md`) or a folder above a collection folder (`fr/pages/about.md`) looks like a language marker but names no configured language. | The file is served as before; the suffix stays part of the name, the folder is not a collection folder. |
@@ -33,8 +35,10 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `MissingFolder` | The `folder` of a collection does not exist. | The collection is empty. |
 | `Unreadable` | A file exists but cannot be read. | The last known entry is kept, if there is one. |
 | `InvalidPath` | A file name is not a valid content path. | The file is skipped. |
-| `BrokenInternalLink` | A Markdown link to an address of the site resolves to no page. A link to a draft is not broken. | None; the link is rendered as written. |
-| `BrokenAssetReference` | An image or a link to a file resolves to no asset. | None. |
+| `BrokenInternalLink` | A Markdown link, or an `a[href]` / `link[href]` of raw HTML that is rendered, to an address of the site resolves to no page. A link to a draft is not broken. | None; the link is rendered as written. |
+| `BrokenAssetReference` | An image or a link to a file resolves to no asset; in raw HTML that is rendered: `img`, `source`, `video`, `audio` references, and `a` / `link` references below `/media/`. | None. |
+| `RouteIndexRefreshFailed` | A save, delete or review command wrote the file, but the route index could not be refreshed afterwards; the file is named. | The change is saved, the command succeeds and publishes its event, and the route index keeps its old state: the site shows the change only after the next successful build of the route index. The entry disappears after any later successful build (file watcher pass, scheduled re-evaluation, refresh by another command) and after the next successful refresh of the same file. |
+| `LinkCheckLimit` | The link check stopped early for one page, once per page: the Markdown is longer than 1,048,576 characters (`bodyCut`, the text after that is not checked) or the page has more than 5,000 links and references (`linkLimit`, the rest are not checked). | The links that were checked are reported as usual; the rest are not looked at. |
 | `UnknownDirective` | A directive is not registered (reported when the page is rendered). | Rendered as text. |
 | `UnknownSlot` | The `slot` of a page or the `defaultSlot` of a collection is not `PageLayout` or `PostLayout` (reported when the page is rendered). | `PageLayout` is used. |
 | `DirectiveLimit` | A page exceeds the directive limits (reported when the page is rendered). | The rest is rendered as text. |
@@ -42,6 +46,12 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `TermSpellingCollision` | Two spellings of a tag or category give the same address (`C#` and `C`; not `DotNet` and `dotnet`, which differ only in case). Both files and both spellings are named. | The spellings are merged into one term; its name is the spelling of the first file in sorted order. |
 | `TermLimitExceeded` | A page has more than 50 tags or 50 categories, or the site has more than 5,000 distinct tags or categories. The file is named. | The entries beyond the limit are ignored. |
 | `TermAddressCollision` | Real content lies at the address of a term page (`/tags/dotnet/`) or an overview (`/tags/`). The file of the real content is named. | The content wins; that term address is not served, listed or exported. |
+| `InvalidAuthorProfile` | A file in the folder `authors` is not usable as an author profile: its name gives no identifier or it is not directly in the folder, `name` is missing or longer than 100 characters, another file already has the identifier (the first file in ordinal order of the paths wins), or `bio` (1,000 characters) or `avatar` (a site-relative address of at most 500 characters) is not valid. The file is named. | A profile without identifier or name, and a second file with the same identifier, are ignored; an invalid `bio` or `avatar` is left out of the profile. |
+| `InvalidAuthor` | The `authors` value of a page is not a text or a list of texts, an entry is not a text, or it is not an identifier (the slug form, at most 64 characters). The file is named. | The entry (or the whole value) is ignored; the page stays visible. |
+| `UnknownAuthor` | The `authors` of a page name an identifier that has no published profile. The file is named. | The entry is ignored; the page stays visible. |
+| `InvalidAuthorLink` | A link of a profile is not a list entry with a `title` (at most 100 characters) and a `url` that is an absolute `http` or `https` address of at most 500 characters without user information (`mailto:` and every other scheme are not allowed), or the profile has more than 10 links. The file is named. | The link is ignored; the rest of the profile is published. |
+| `AuthorLimitExceeded` | A page names more than 10 authors, or the site has more than 1,000 author profiles (per language). The file is named. | The entries beyond the limit are ignored. |
+| `AuthorAddressCollision` | Real content lies at the address of an author page (`/authors/jane-doe/`) or of the overview (`/authors/`). The file of the real content is named. | The content wins; that author address is not served, listed or exported. |
 | `InvalidOwner` | The `owner` of a content file is not a valid subject identifier (empty, longer than 256 characters, a control or white-space character, or not text). | The item reads as having no owner (only an actor who may edit all content can change it). The entry is replaced when the file is read again, so it appears once per file. |
 | `BrokenExternalLink` | The optional [external link check](#the-external-link-check) found that an external link of published content answers `404` or `410`. | None. |
 | `UnreachableExternalLink` | The external link check could not reach a link in two consecutive runs (network error, time-out, TLS failure, `5xx`, too many redirects, a redirect loop or a redirect from `https` to `http`). | None. |
@@ -49,7 +59,9 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `DocumentShadowed` | Published content (a page, a page-local file, an alias, an overview, or a tag or category page or overview) lies at the address of a [document](documents.md) and hides it. `SourcePath` is the file (or the address); the message names the address. It is reported by the same pass as the link codes, after every index rebuild, replaced as a whole, so it disappears when the content does. | The content is served; the document is not. |
 | `InvalidCompanion` | A `.meta.json` companion of an asset is too large, not valid JSON, or has no `contentType` string. The companion is named. | The companion is ignored; the type comes from the extension. The entry is replaced with every asset scan, so it disappears when the companion is fixed or deleted. |
 | `DisallowedMediaType` | A companion names a media type that is not on the allow-list. The companion is named. | The companion is ignored. The entry is replaced with every asset scan, so it disappears when the companion is fixed or deleted. |
+| `AuditWriteFailed` | An [audit](audit.md) entry could not be written (file system error). `SourcePath` is the month file. The entry's non-sensitive fields are in the application log as an error. The entry is replaced by the next successful write, so it disappears when writing works again. | The change itself succeeded; only the audit entry is missing. |
 | `SitemapTruncated` | The site has more than 50,000 addresses, the most one [sitemap](documents.md#feeds-and-sitemap) may hold. `SourcePath` is `/sitemap.xml`. The entry is replaced with every build of the sitemap, so it disappears when the site is small enough again; the log carries the same warning. | `/sitemap.xml` lists the first 50,000 addresses in its fixed order; the rest is left out. |
+| `SearchShadowed` | Published content (a page, a page-local file, an alias, an overview, or a tag or category page or overview) lies at the address of the [search page](search.md#the-search-page-planned). `SourcePath` is the file (or the address); the message names the address and the file. The entry disappears when the content does. | The content is served; the search is off at that address. |
 
 ## Arguments of the codes
 
@@ -79,6 +91,9 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `InvalidAlias` | `value` | `file`, `value`, `reason` |
 | `InvalidAlias` | `limit` | `file`, `limit` |
 | `InvalidAlias` | `total` | `file`, `count`, `limit` |
+| `InvalidPublishAt` | `stored` | `file`, `value` |
+| `InvalidPublishAt` | `draft` | `file`, `value` |
+| `ReviewStatusContradiction` |  | `file` |
 | `AliasCollision` | `existing` | `alias`, `file` |
 | `AliasCollision` | `several` | `alias`, `files` |
 | `UnknownLanguage` | `suffix` | `file`, `marker` |
@@ -93,8 +108,16 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `Unreadable` |  | `file`, `detail` |
 | `InvalidPath` |  | `file` |
 | `BrokenInternalLink` | `link` | `reason`, `target`, `line` |
+| `BrokenInternalLink` | `a` | `reason`, `target`, `line` |
 | `BrokenAssetReference` | `link` | `reason`, `target`, `line` |
 | `BrokenAssetReference` | `image` | `reason`, `target`, `line` |
+| `BrokenAssetReference` | `a` | `reason`, `target`, `line` |
+| `BrokenAssetReference` | `img` | `reason`, `target`, `line` |
+| `BrokenAssetReference` | `source` | `reason`, `target`, `line` |
+| `BrokenAssetReference` | `video` | `reason`, `target`, `line` |
+| `BrokenAssetReference` | `audio` | `reason`, `target`, `line` |
+| `RouteIndexRefreshFailed` |  | `file`, `detail` |
+| `LinkCheckLimit` |  | `reason` |
 | `UnknownDirective` |  | `name`, `line` |
 | `UnknownSlot` | `page` | `slot` |
 | `UnknownSlot` | `collection` | `slot` |
@@ -106,6 +129,21 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `TermLimitExceeded` | `site` | `key`, `limit`, `name` |
 | `TermSpellingCollision` |  | `key`, `first`, `firstFile`, `second`, `secondFile`, `address` |
 | `TermAddressCollision` |  | `address` |
+| `InvalidAuthorProfile` | `identifier` | `file` |
+| `InvalidAuthorProfile` | `name` | `limit` |
+| `InvalidAuthorProfile` | `field` | `key` |
+| `InvalidAuthorProfile` | `duplicate` | `id` |
+| `InvalidAuthor` | `notTextOrList` | `key` |
+| `InvalidAuthor` | `invalidEntry` | `value`, `limit` |
+| `InvalidAuthor` | `notText` | `key` |
+| `UnknownAuthor` |  | `id` |
+| `InvalidAuthorLink` | `shape` | `key` |
+| `InvalidAuthorLink` | `limit` | `limit` |
+| `InvalidAuthorLink` | `title` | `limit` |
+| `InvalidAuthorLink` | `url` | `value` |
+| `AuthorLimitExceeded` | `item` | `limit` |
+| `AuthorLimitExceeded` | `site` | `limit` |
+| `AuthorAddressCollision` |  | `address` |
 | `InvalidOwner` |  | `file` |
 | `BrokenExternalLink` |  | `link`, `status`, `line` |
 | `UnreachableExternalLink` | `status` | `link`, `status`, `line` |
@@ -119,7 +157,9 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `InvalidCompanion` | `unreadable` | `file`, `detail` |
 | `InvalidCompanion` | `noContentType` | `file` |
 | `DisallowedMediaType` |  | `file`, `mediaType` |
+| `AuditWriteFailed` |  | `file` |
 | `SitemapTruncated` |  | `limit` |
+| `SearchShadowed` |  | `address`, `file` |
 
 Texts of `BrokenInternalLink`, `BrokenAssetReference`, `UnknownDirective` and the external link codes contain the `line` of the content; an entry without a line shows the English message.
 
@@ -146,8 +186,16 @@ Reason keys:
 | `port` | An external link uses a port other than 80 and 443. |
 | `address` | The host of an external link resolves to a non-public address. |
 | `redirect` | A redirect of an external link leads to a target that is not allowed. |
+| `bodyCut` | The Markdown of a page is longer than 1,048,576 characters; the link check read only the beginning. |
+| `linkLimit` | A page has more than 5,000 links and references; the link check stopped there. |
 
-The link codes come from a background pass that runs after every rebuild of the index. It parses the Markdown of all pages, drafts included, and looks the targets up in the route index and the asset store. It never requests a URL itself: external links (`http`, `mailto`, any scheme) are only classified and, for published pages, handed to the optional external link check below. At most 1,048,576 characters of Markdown and 5,000 links per page are examined.
+The link codes come from a background pass that runs after every rebuild of the index. It parses the Markdown of all pages, drafts included, and looks the targets up in the route index and the asset store. It never requests a URL itself: external links (`http`, `mailto`, any scheme) are only classified and, for published pages, handed to the optional external link check below. At most 1,048,576 characters of Markdown and 5,000 links and references per page are examined; when a page reaches one of these limits, one `LinkCheckLimit` entry says so.
+
+### Raw HTML
+
+Raw HTML is part of the link check **when the renderer outputs it** (`ForgeCmsOptions.DisableHtml` is `false`, the default). With `DisableHtml = true` raw HTML is text on the page and nothing in it is a reference. Only this fixed list counts: `img` (`src`, `srcset`), `a` (`href`), `source` (`src`, `srcset`), `video` (`src`, `poster`), `audio` (`src`) and `link` (`href`); `srcset` is split into its candidates. `script`, `iframe`, `object`, `embed`, `form`, `style` and event attributes are not looked at. Targets resolve by the rules of Markdown links; `data:`, `javascript:` and other external values are skipped and never requested. A broken target is reported as `BrokenAssetReference` or `BrokenInternalLink` with the element name as `kind` and the line where the tag starts. Raw HTML references share the 5,000 per page with the Markdown links, and one attribute value is read to at most 2,048 characters (a longer value is reported as not a valid target).
+
+The scan is a small tolerant reader, one forward pass over the text of HTML blocks and inlines, without a package and without a regular expression; it never fails and runs in linear time. It finds nothing in code spans and fenced code. Known gaps: values written with character references (`&#x2F;`) are not decoded, attributes built by script are not seen, and the error recovery of browsers for malformed markup is only approximated (the first of a repeated attribute wins, an unclosed quote runs to the end of the block). The link check reads Markdown with the same settings as the renderer (advanced extensions, raw HTML as configured), so a link that only an extension produces is checked as well. Existing sites can therefore get new warnings after an update.
 
 Warnings that depend on rendering (`UnknownDirective`, `UnknownSlot`, `DirectiveLimit`) appear once the page has been rendered, and are replaced by the next rendering of the page.
 
@@ -155,8 +203,8 @@ Warnings that depend on rendering (`UnknownDirective`, `UnknownSlot`, `Directive
 
 The same pass records which content uses which file, so `IAssetUsage.FindAsync(asset, limit, ct)` is a lookup: no scan and no store access per call. The map is built per pass and swapped in at its end; a failed pass keeps the previous map.
 
-- What counts is exactly what the link check evaluates: Markdown links and images with absolute, relative, percent-encoded and page-local targets. The key is the file that was found (for example `media/logo.png` or `pages/docs/guide/pic.png`). A target that resolves to nothing is not a use. An alias or a moved address resolves to a redirect and is not followed, so it records no use.
-- Not found: raw HTML (`<img src=...>`), front matter and directives. Case-insensitive file systems: references that differ only in case are not verified. These are limits; a delete dialog should say so.
+- What counts is exactly what the link check evaluates: Markdown links and images and, when raw HTML is rendered, the references of raw HTML (see [Raw HTML](#raw-html)), with absolute, relative, percent-encoded and page-local targets. The key is the file that was found (for example `media/logo.png` or `pages/docs/guide/pic.png`). A target that resolves to nothing is not a use. An alias or a moved address resolves to a redirect and is not followed, so it records no use.
+- Not found: references in raw HTML that the scan does not see (character references, script-built attributes), front matter and directives; with `DisableHtml = true` raw HTML is text and never a use. Case-insensitive file systems: references that differ only in case are not verified. These are limits; a delete dialog should say so.
 - The answer lists the content paths ordered by path (ordinal), drafts included, at most `limit` (1 to 100, otherwise `ArgumentOutOfRangeException`). `HasMore` says more exist. An unknown asset gives an empty list.
 - Bounds of one pass: 100 paths per asset (the smallest by path are kept, `HasMore` is set), 50,000 pairs and 10,000 assets in total. When a total bound is reached, or a page could not be read, the answer is `Incomplete`.
 - `Status`: `Current`, `Stale` (a change is not evaluated yet or a pass runs), `Incomplete`, `NotReady` (no pass has finished since the start). Only `Current` with an empty list means unused; in every other case the caller must warn.

@@ -1,0 +1,252 @@
+@page "/audit"
+@attribute [HiddenAdminPage(CmsRight.ManageSettings)]
+@using System.Globalization
+@implements IDisposable
+@inject IAuditStore Store
+@inject ICurrentActorService Actors
+@inject ICmsAuthorizer Authorizer
+@inject IStringLocalizer<AuditResources> L
+
+@if (!_checked)
+{
+    return;
+}
+@if (!_allowed)
+{
+    @* The same answer as the router gives for an unknown address (see AdminRoutes); nothing else is revealed. *@
+    <AdminNotFound />
+    return;
+}
+<PageTitle>@L["PageTitle", L["AuditTitle"]]</PageTitle>
+<h1 tabindex="-1">@L["AuditTitle"]</h1>
+<p>@L["TimesInUtc"]</p>
+<p>@L["BoundedSearch"]</p>
+<form @onsubmit="ApplyAsync">
+    <fieldset>
+        <legend>@L["FilterLegend"]</legend>
+        <label for="audit-from">@L["FromLabel"]</label>
+        <input id="audit-from" type="datetime-local" step="1" value="@_fromText" @onchange="e => _fromText = e.Value?.ToString() ?? string.Empty" />
+        <label for="audit-to">@L["ToLabel"]</label>
+        <input id="audit-to" type="datetime-local" step="1" value="@_toText" @onchange="e => _toText = e.Value?.ToString() ?? string.Empty" />
+        <label for="audit-subject">@L["SubjectLabel"]</label>
+        <input id="audit-subject" type="text" autocomplete="off" @bind="_subjectText" />
+        <label for="audit-type">@L["TargetTypeLabel"]</label>
+        <select id="audit-type" @bind="_typeText">
+            <option value="">@L["AllTypes"]</option>
+            @foreach (var type in Enum.GetValues<AuditTargetType>())
+            {
+                <option value="@type.ToString()">@L[$"TargetType{type}"]</option>
+            }
+        </select>
+        <button type="submit">@L["Apply"]</button>
+    </fieldset>
+</form>
+@if (_errors.Count > 0)
+{
+    <ul id="audit-filter-error" role="alert">
+        @foreach (var error in _errors)
+        {
+            <li>@L[error]</li>
+        }
+    </ul>
+}
+@if (_failed)
+{
+    <p id="audit-read-error" role="alert">@L["ReadFailed"]</p>
+}
+@if (_entries.Count == 0)
+{
+    <p>@L["Empty"]</p>
+}
+else
+{
+    <table>
+        <caption>@L["Caption", _page]</caption>
+        <thead>
+            <tr>
+                <th scope="col">@L["Time"]</th>
+                <th scope="col">@L["Source"]</th>
+                <th scope="col">@L["SubjectColumn"]</th>
+                <th scope="col">@L["Action"]</th>
+                <th scope="col">@L["TargetType"]</th>
+                <th scope="col">@L["Path"]</th>
+                <th scope="col">@L["TargetId"]</th>
+                <th scope="col">@L["Version"]</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var entry in _entries)
+            {
+                <tr>
+                    <td>@Utc(entry.Timestamp)</td>
+                    <td>@L[$"Source{entry.Source}"]</td>
+                    <td>@(entry.SubjectId ?? L["NoSubject"].Value)</td>
+                    <td>@L[$"Action{entry.Action}"]</td>
+                    <td>@L[$"TargetType{entry.TargetType}"]</td>
+                    <td>@entry.Target</td>
+                    <td>@entry.TargetId</td>
+                    <td>@entry.Version</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+<nav aria-label="@L["Pages"]">
+    <button type="button" disabled="@(_page <= 1)" @onclick="PreviousAsync">@L["Previous"]</button>
+    <span role="status">@L["PageN", _page]</span>
+    <button type="button" disabled="@(!CanGoNext)" @onclick="NextAsync">@L["Next"]</button>
+</nav>
+@if (_hasMore && !CanGoNext)
+{
+    <p id="audit-skip-limit">@L["SkipLimit"]</p>
+}
+
+@code {
+    private const int PageSize = 50;
+
+    private static readonly string[] TimeFormats = ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss"];
+
+    private readonly CancellationTokenSource _cts = new();
+    private bool _checked;
+    private bool _allowed;
+    private bool _failed;
+    private bool _hasMore;
+    private int _page = 1;
+    private IReadOnlyList<AuditEntry> _entries = [];
+    private List<string> _errors = [];
+
+    // Form state, as typed (UTC), and the filter that was applied last (paging uses only the latter).
+    private string _fromText = string.Empty;
+    private string _toText = string.Empty;
+    private string _subjectText = string.Empty;
+    private string _typeText = string.Empty;
+    private Filter _filter = new(null, null, null, null);
+
+    private readonly record struct Filter(DateTimeOffset? From, DateTimeOffset? To, string? Subject, AuditTargetType? Type);
+
+    // The next page must start at a skip the contract allows.
+    private bool CanGoNext => _hasMore && _page * PageSize <= AuditQuery.MaxSkip;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _allowed = await AuditAccess.AllowedAsync(Actors, Authorizer, _cts.Token);
+        _checked = true;
+        if (_allowed)
+        {
+            await LoadAsync(1, _filter);
+        }
+    }
+
+    // The right is asked again for every action; a refusal replaces the page by the not-found answer.
+    private async Task<bool> EnsureAllowedAsync()
+    {
+        _allowed = await AuditAccess.AllowedAsync(Actors, Authorizer, _cts.Token);
+        return _allowed;
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (!await EnsureAllowedAsync())
+        {
+            return;
+        }
+
+        var errors = new List<string>();
+        var from = ParseTime(_fromText, "InvalidFrom", errors);
+        var to = ParseTime(_toText, "InvalidTo", errors);
+        var subject = _subjectText.Trim();
+        if (subject.Length > 0 && !CmsActor.IsValidSubjectId(subject))
+        {
+            errors.Add("InvalidSubject");
+        }
+
+        AuditTargetType? type = null;
+        if (_typeText.Length > 0)
+        {
+            if (Enum.TryParse<AuditTargetType>(_typeText, false, out var parsed) && Enum.IsDefined(parsed) && parsed.ToString() == _typeText)
+            {
+                type = parsed;
+            }
+            else
+            {
+                errors.Add("InvalidTargetType");
+            }
+        }
+
+        if (errors.Count == 0 && from is { } start && to is { } end && end <= start)
+        {
+            errors.Add("InvalidRange");
+        }
+
+        _errors = errors;
+        if (errors.Count > 0)
+        {
+            return;
+        }
+
+        await LoadAsync(1, new Filter(from, to, subject.Length > 0 ? subject : null, type));
+    }
+
+    private static DateTimeOffset? ParseTime(string text, string error, List<string> errors)
+    {
+        text = text.Trim();
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
+        if (DateTimeOffset.TryParseExact(text, TimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var value))
+        {
+            return value;
+        }
+
+        errors.Add(error);
+        return null;
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (await EnsureAllowedAsync() && _page > 1)
+        {
+            await LoadAsync(_page - 1, _filter);
+        }
+    }
+
+    private async Task NextAsync()
+    {
+        if (await EnsureAllowedAsync() && CanGoNext)
+        {
+            await LoadAsync(_page + 1, _filter);
+        }
+    }
+
+    // Asks the right once more right before the store is called; a failed read keeps what was shown before.
+    private async Task LoadAsync(int page, Filter filter)
+    {
+        if (!await EnsureAllowedAsync())
+        {
+            return;
+        }
+
+        try
+        {
+            var query = new AuditQuery(PageSize, (page - 1) * PageSize, filter.From, filter.To, filter.Subject, filter.Type);
+            var result = await Store.ReadAsync(query, _cts.Token);
+            (_page, _filter, _entries, _hasMore, _failed) = (page, filter, result.Entries, result.HasMore, false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            _failed = true;
+        }
+    }
+
+    private static string Utc(DateTimeOffset time) =>
+        time.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

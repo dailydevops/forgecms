@@ -6,4 +6,8 @@
         <p class="forge-meta"><time datetime="@ThemeAddress.Day(date)">@ThemeAddress.Day(date)</time></p>
     }
     <div class="forge-content">@Model.Content</div>
+    @if (Model.Authors.Count > 0)
+    {
+        <ForgeTemplate Slot="typeof(AuthorBox)" Model="new AuthorBoxModel(Model.Authors)" />
+    }
 </article>

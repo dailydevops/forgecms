@@ -103,15 +103,36 @@ public sealed partial class InMemoryContentRouteIndex
             }
 
             DropDefaultAddressesUnderOtherPrefixes(perLanguage, reserved);
+            var profiles = perLanguage[Default.Tag]
+                .Where(f => f.Path.StartsWith(AuthorMap.Folder + "/", StringComparison.Ordinal))
+                .ToList();
             foreach (var language in languages)
             {
                 _inner[language.Tag] = new InMemoryContentRouteIndex(
                     collections,
                     perLanguage[language.Tag],
                     reserved,
-                    language.Tag
+                    language.Tag,
+                    fallbackProfiles: language == Default ? null : profiles
                 );
             }
+        }
+
+        internal ReEvaluation ReEvaluate(DateTimeOffset at)
+        {
+            var changed = new List<ScheduledChange>();
+            DateTimeOffset? next = null;
+            foreach (var (tag, inner) in _inner)
+            {
+                var result = inner.Evaluate(at);
+                changed.AddRange(result.Changed.Select(c => c with { Path = Real(tag, c.Path) }));
+                if (result.NextDue is { } due && (next is not { } current || due < current))
+                {
+                    next = due;
+                }
+            }
+
+            return new ReEvaluation(changed, next);
         }
 
         internal List<(string Code, string File)> Warnings { get; } = [];
@@ -316,6 +337,8 @@ public sealed partial class InMemoryContentRouteIndex
                 RouteRedirect r => r with { Target = Prefixed(language, r.Target) },
                 TermRoute t => t with { Language = language.Tag },
                 TermOverviewRoute t => t with { Language = language.Tag },
+                AuthorRoute a => a with { Language = language.Tag },
+                AuthorOverviewRoute a => a with { Language = language.Tag },
                 _ => resolution,
             };
         }

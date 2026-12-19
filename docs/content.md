@@ -146,6 +146,20 @@ A site with a language list of at least two entries (`SiteConfiguration.Language
 - **Addresses.** The default language has no prefix. Every other language uses its tag in lower case as the first segment: `/de/about`, the root is `/de/` (`/de` redirects), `pt-BR` uses `/pt-br/`. Permalinks and aliases are language-relative; the prefix is added automatically. Files of different languages never collide. Paging addresses, overviews and term pages carry the prefix too (`/de/posts/`, `/de/tags/<slug>/`).
 - **Everything is per language.** Overviews list the files of their language only, a section file (`_index.md`, `cascade`) applies to pages of its own language only, tags and categories exist per language. Page-local files of a folder page are served in every language that has a page in that folder (`/docs/guide/pic.png` and `/de/docs/guide/pic.png`); a file in a language folder belongs to that language only.
 - **The index never falls back.** A missing translation is not found at the prefixed address. Serving the default page there (`MissingTranslationMode.Fallback`) is the decision of the core, which asks `GetLanguageVersionsAsync` for the versions of a page, drafts flagged. A language switcher and `hreflang` list only versions that are not drafts.
+
+### Serving languages
+
+The core serves the addresses of the index and decides what a visitor gets where a language has nothing to serve. None of this applies to a site with one language: its addresses, cache keys, stored files and HTML stay as they were.
+
+- **Prefix.** Only the exact, lower-case prefix of a configured language other than the default selects a language. `/DE/about`, `/xx/about` and `/en/about` (the prefix of the default language itself) answer 404, like any unknown address; the trailing slash follows the usual rule.
+- **Fallback (`site.missingTranslation: fallback`, the default).** Where a language has no published page at an address, the published page of the default language is served at the prefixed address: `/de/contact` shows `/contact`. Its `lang` is the default language and its canonical link points to the unprefixed address; it is no `hreflang` alternate. Page-local files of that page (`/de/docs/guide/pic.png`) are served under the prefix too, only while the default page is public. A translation under another address (its own permalink) is not replaced by the fallback: the prefixed default address answers 404 (or the redirect the index gives for the translation's derived address). Overviews, term pages, aliases and the root overview of a language have no fallback.
+- **Draft translations.** A draft translation counts as missing for visitors: the answer (status, headers, body) is the one for a missing translation, in both modes. A signed-in request that may preview the draft sees the draft, as before.
+- **Not found (`site.missingTranslation: notFound`).** A missing translation answers 404; nothing of the default language is served under a prefix.
+- **Menus** follow the language of the address and leave out entries that serve nothing in that language; a 404 page under a prefix uses the menus of that language. A fallback page shows the menus of the language of its address and the content of the default language.
+- **Language switcher and `hreflang`.** On pages with at least two published language versions the page model carries a `LanguageSwitcherModel` and, in `Head`, the canonical address, one `hreflang` alternate per published version and `x-default` for the default version when it is public. Drafts and fallback pages are never named. On a fallback page the default language is marked as current. Overviews and term pages carry no switcher.
+- **Caching.** Page cache keys and stored files (static on demand) carry the language and a fallback marker on multilingual sites only: the same path under another prefix never shares an entry, and a fallback page is stored at its prefixed address. Changing a page of a collection clears the pages of that collection, which cover their translations in the switcher.
+
+The default theme renders the switcher below the header (`DefaultLanguageSwitcher`, only with two or more entries) and the canonical and alternate links in the `<head>`; a theme of your own reads `SiteLayoutModel.LanguageSwitcher` and `SiteLayoutModel.Head`.
 - **The prefix belongs to its language.** An address of the default language below the prefix of another language (a file `de.md`, a permalink `/de/x`, an alias `/de/alt`) is not served and is reported (`LanguagePrefixCollision`); the draft check reports such a permalink before saving. No collection folder may start with a language prefix (`SiteConfiguration` rejects it).
 - **Names that look like languages.** With a language list, a suffix or folder in the form of a language tag that names no configured language (`jquery.min.md`, `fr/pages/about.md`) is reported (`UnknownLanguage`); the suffix stays part of the name and the folder is not a collection folder.
 
@@ -173,16 +187,18 @@ Welcome to the blog.
 | `updated` | date or date-time | The last change, written as `lastmod` in the [sitemap](documents.md#feeds-and-sitemap). Without a valid value the `date` is used; without both there is no `lastmod`. A value without offset is read as UTC. | Ignored; the `date` is used. |
 | `permalink` | text | Moves the page to another address, see [Permalinks](#permalinks). | Ignored with a warning (`InvalidPermalink`). |
 | `aliases` | text or list of text | Old addresses of the page that answer `301` to its current address, see [Aliases](#aliases). | The value or the item is ignored with a warning (`InvalidAlias`). |
+| `publishAt` | date or date-time (ISO 8601) | The page becomes visible at that instant, see [Scheduled publishing](#scheduled-publishing). Only with `draft: false`, only from the page's own front matter. | The page stays hidden like a draft; a warning (`InvalidPublishAt`) names file and value. |
+| `status` | `review` | With `draft: true`: the page is in review, see [Review step](#review-step). Any other value is ordinary metadata. | With `draft: false` the page is published and a warning (`ReviewStatusContradiction`) names the file. |
 | `slot` | `PageLayout` or `PostLayout` | The layout slot of this page; overrides `defaultSlot`. | Another value: `PageLayout` is used and `UnknownSlot` is reported. |
 | `tags` | list of texts or one text | The tags of the page, see [Tags and categories](#tags-and-categories). | Ignored with a warning (`InvalidTerm`). |
 | `categories` | list of texts or one text | The categories of the page. | Ignored with a warning (`InvalidTerm`). |
 | `owner` | text | The stable subject identifier of the signed-in user who owns the item. Set by the server when the item is created through a command, kept on every update; read as `ContentItem.OwnerId`, not part of the metadata. A value that is empty, longer than 256 characters, contains a control or white-space character or is not text reads as no owner, and a warning with the file (code `InvalidOwner`, see [Diagnostics](diagnostics.md)) is reported. | Reads as no owner. |
-| `authors` | | Reserved for the reader-facing author data of the author pages. It is ordinary metadata until then, but an actor without the permission to edit all content cannot set it. | |
+| `authors` | | The authors of a post: a list of profile identifiers (see [Authors](#authors)). An actor without the permission to edit all content cannot set it. | |
 | `cascade` | mapping | Only in `_index.md`: values that apply to every page below, see [Cascade](#cascade). | |
 
 Every other key is kept in the metadata of the item (available to your code through `IContentStore`, `ContentItem.Metadata`). The core and the default theme do not interpret it; for example `showToc` has no effect.
 
-An existing free-text `author: Jane Doe` is ordinary metadata and is never read as an owner; such a file counts as content without owner (it can only be edited by an actor who may edit all content). Actors without that permission cannot set `cascade`, `slot`, `permalink`, `owner`, `author` or `authors`, see [Security](security.md#permissions-in-commands).
+An existing free-text `author: Jane Doe` is ordinary metadata and is never read as an owner; such a file counts as content without owner (it can only be edited by an actor who may edit all content). Actors without that permission cannot set `cascade`, `slot`, `permalink`, `publishAt`, `owner`, `author` or `authors`, see [Security](security.md#permissions-in-commands).
 
 A value that is empty (`title:`) counts as not set. A file with invalid front matter is skipped, see [Broken files](#broken-files).
 
@@ -209,6 +225,40 @@ The nearest `_index.md` wins over a farther one, and a value in the page's own f
 A page with `draft: true` is published nowhere. For every request the draft answers like an address that does not exist (`404` with the not-found page), also its page-local files and the redirects to it. Only a request that the registered `IPreviewAuthorizer` permits sees the draft, rendered with a preview notice and with `Cache-Control: no-store, private`. The admin registers an authorizer that allows exactly the requests that satisfy the admin policy. See [Admin](admin.md) and [Security](security.md).
 
 Drafts are not listed in overviews, not exported ([Static export](static-export.md)) and do not create overviews.
+
+## Scheduled publishing
+
+`publishAt` publishes a page at a given instant. The value is ISO 8601: a date (`2027-03-01`, meaning 00:00 UTC) or a date with time (`2027-03-01T09:30`, `2027-03-01T09:30:15`, with fractional seconds), each with an optional offset (`Z`, `+02:00`). Without an offset the value is UTC. The value is at most 64 characters long.
+
+- **Only with `draft: false`.** A page with `draft: true` stays a draft, whatever `publishAt` says; so does a page whose section cascades `draft: true` (the page's own `draft: false` wins over the cascade, as always).
+- **Only from the page itself.** `publishAt` is read from the front matter of the page, never from a `cascade`; it travels to no other page.
+- **Before the instant** the page behaves like a draft everywhere: `404` for the public, in no overview or term list, not exported, and its page-local files and aliases too. A request that `IPreviewAuthorizer` permits sees it as a draft. At and after the instant it is published.
+- **Invalid values.** A value that is not valid hides the page like a draft and is reported (`InvalidPublishAt`, with file and value); the draft check of the admin reports it before saving.
+- **No manual invalidation.** The route index reads no clock. A background service of the core (`TimeProvider`) names the instant: it evaluates once at start (so a page that came due while the host was down is published at start), then sleeps until the next due instant, at most 24 hours at a time, and wakes no timer while nothing is scheduled. For every page that became visible, or is hidden again because the clock went back, it raises the existing `ContentChanged` event (kind `Updated`, no subject), so the page cache, the static pages, the documents and the term pages follow. A failed evaluation is logged and repeated after 30 seconds; it never stops the host. A change of a file on disk (hand edit, git pull) is evaluated against the current time of the host when the file watcher rebuilds the index.
+- **Cost of the shortcut.** Every evaluation rebuilds the route table (unchanged files are not parsed again) and every `ContentChanged` triggers one, because a change may have scheduled a page.
+- **Static export** is a snapshot: it contains what is due at the moment of the export.
+- **Who may schedule.** `publishAt` is one of the keys an actor without the right to edit all content cannot set: an Author cannot schedule, an Editor and an Admin can (see [Security](security.md#permissions-in-commands)).
+- **Audit.** A scheduled publication appears in the audit log as a change without a subject (see [Security](security.md#audit-log)).
+
+## Review step
+
+With `publishing: review: true` in [`forgecms.yaml`](site-configuration.md#publishing) an actor without the right to edit all content (an Author) cannot publish; an Editor or Admin approves. Without the switch (the default) nothing changes.
+
+- **State.** "In review" is `draft: true` plus `status: review`. Such an item is a draft in every respect: the public never sees it (no page, listing, term page, feed, sitemap or export).
+- **Four commands** (each with the path and the version the caller last saw; a stale version is a `ContentConflictException`; each checks its right in the handler and publishes `ContentChanged` with the subject, so the audit log names the actor):
+
+  | Command | Right | What it does |
+  | --- | --- | --- |
+  | `SubmitContentForReview` | `EditOwn`, own item | Sets `status: review` on an own draft that is not in review yet. |
+  | `WithdrawContentFromReview` | `EditOwn`, own item | Removes `status`; the item stays a draft. |
+  | `ApproveContent` | `Publish` | Publishes: `draft: false`, `status` removed. With `PublishAt` in the future it also writes `publishAt` (UTC, to the second), see [Scheduled publishing](#scheduled-publishing); a value that is not in the future publishes at once. |
+  | `RejectContent` | `EditAny` | Removes `status`; the item stays a draft. |
+
+- **A save cannot skip the review.** With the step on, `SaveContent` by an actor without `EditAny` is refused when the item sets `status` (any value), `draft: false` or `publishAt`, and when the stored item is in review (the Author can only withdraw it). An Editor or Admin publishes directly with a save, also their own items; a save by them keeps `status: review` of an item in review (also when the caller leaves it out); only approve or reject end the review.
+- **Step switched off.** Submit and withdraw are refused. Approve and reject still work on items that carry `status: review`, so items left in review can be finished.
+- **Invalid transitions** throw `InvalidReviewTransitionException` (fixed message, no request data): approve or reject of an item that is not in review; submit of an item that is already in review or not a draft; withdraw of an item that is not in review; submit or withdraw with the step off. A missing item is `ContentNotFoundException` for approve and reject; submit and withdraw answer `PermissionDeniedException` for an item that is missing or not the own one, without telling which.
+- **Hand-edited contradiction.** `status: review` with `draft: false` publishes the page; the flat-file index reports `ReviewStatusContradiction` with the file (no line).
+- The display of items in review in the admin is a separate work package.
 
 ## Permalinks
 
@@ -289,13 +339,15 @@ Markdown is rendered with [Markdig](https://github.com/xoofx/markdig) and its ad
 
 ### Links and images between files
 
-A link such as `[guide](/docs/guide/)` or an image such as `![x](diagram.png)` is a normal address. Relative targets are resolved the way a browser does, against the address of the page, which is why page-local files sit at `<page address>/<file>`. The link check reports targets that resolve to nothing (`BrokenInternalLink`, `BrokenAssetReference`). External links are only classified and never requested.
+A link such as `[guide](/docs/guide/)` or an image such as `![x](diagram.png)` is a normal address. Relative targets are resolved the way a browser does, against the address of the page, which is why page-local files sit at `<page address>/<file>`. The link check reports targets that resolve to nothing (`BrokenInternalLink`, `BrokenAssetReference`), also in raw HTML that is rendered (`<img src>`, `<a href>` and the other elements listed in [Diagnostics](diagnostics.md#raw-html)). External links are only classified and never requested.
 
 ## Files that are not Markdown
 
 ### Page-local files
 
 A file in the same folder as an `index.md` page, that is not Markdown, is served at `<page address>/<file name>`: `docs/getting-started/diagram.png` is `/docs/getting-started/diagram.png`. Only files directly in that folder count, and only for a page from an `index.md`; a single-file page such as `about.md` has none, and a file in a subfolder is served only when that subfolder has an `index.md` of its own. The files of a draft page are drafts too.
+
+With [languages](#languages), page-local files in a language folder (`de/pages/docs/guide/only-de.png`) are listed by the asset store, readable and raise asset change events like the shared ones; the asset store uses the same scan as the route index. When a file exists both shared and in the language folder, the language folder's file wins for that language without a warning. A folder that looks like a language but is not configured is a normal folder and contributes nothing.
 
 ### Global assets: `media/`
 
@@ -309,3 +361,26 @@ Files below `media/` at the top of the content root are served at `/media/...`. 
 - Writing is possible only below `media/` and only through the asset store (`IAssetStore`, `SaveAsset`); the admin has an assets page for list, upload and replace (no delete yet). A `SaveAsset` is checked by the core before the store (see [Security](security.md#uploads-and-content-files-are-untrusted)): only PNG, JPEG, GIF, WebP, AVIF and PDF are accepted, the extension must match the leading bytes, SVG is always refused, and the size limit is `Uploads.MaxBytes` (default 10 MB). The store has its own limit, `FlatFileOptions.MaxAssetBytes`, and its allow-list.
 - Delivery supports `ETag`, conditional requests and single byte ranges. `AssetCacheMaxAge` sets the `max-age` (default 0).
 - Uploads and files in the content root are untrusted data. See [Security](security.md).
+
+## Authors
+
+A profile is one file in the folder `authors/`, for example `authors/jane-doe.md`. The file name in address form (see the slug rules above) is the identifier of the author. The body of the file is not used and never published. Only files directly in `authors/` count; `index.md`, `_index.md` and files in sub-folders are ignored with an `InvalidAuthorProfile` warning, and so is a second file with the same identifier (the first one in the ordinal order of the paths wins).
+
+| Key | Rule |
+| --- | --- |
+| `name` | Required, plain text, at most 100 characters. |
+| `bio` | Plain text, at most 1,000 characters. Markdown and HTML are not interpreted; they are shown as written, encoded. |
+| `avatar` | A file of the same site, written as a site-relative address (`/assets/jane.png`). A scheme, `//`, a query, a fragment, `.` or `..` segments are rejected. |
+| `links` | At most 10 entries, each with `title` (at most 100 characters) and `url` (at most 500 characters). Only `http` and `https` are accepted; `mailto:` and every other scheme is ignored with an `InvalidAuthorLink` warning. Links are rendered with `rel="nofollow noopener noreferrer"`. |
+
+A site has at most 1,000 profiles; the rest is ignored with `AuthorLimitExceeded`. A profile with `draft: true` or a future `publishAt` is not public: it has no page and is indistinguishable from a missing one. The owner of a profile and the path of the file are never published. Control characters are removed from every text.
+
+A post names its authors with `authors: [jane-doe]` (a list of identifiers in exactly the address form, at most 10 per post). An unknown or invalid identifier is ignored with `UnknownAuthor` or `InvalidAuthor`; the post stays visible. The free-text key `author: Jane Doe` is ordinary metadata and is never matched with a profile.
+
+| Address | Shows |
+| --- | --- |
+| `/authors/` | The overview: every author with the number of posts. Served only when at least one profile exists. |
+| `/authors/<id>/` | The published, publicly addressed items that name the author, newest first. Draft and scheduled items are neither listed nor counted. |
+| `/authors/<id>/page/2/` | The following pages, `ForgeCmsOptions.TermPageSize` items per page, with the same redirect and `404` rules as term pages. |
+
+The profile files are not served as pages. Real content at an author address wins; the author address is dropped and `AuthorAddressCollision` names it. A language folder holds one profile per language (`de/authors/jane-doe.md`); a language without its own profile of an identifier uses the profile of the default language. Author pages are part of the sitemap and the [static export](static-export.md); the feeds carry no author names. Editors and administrators edit profiles through the normal content rules; to edit them in the admin, configure a collection with the folder `authors`. A change to any content, and a change to a profile in particular, clears the cached pages. The default theme renders the author box and the author page.

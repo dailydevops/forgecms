@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <!-- With GeneratePackageOnBuild (NetEvolve.Defaults) "dotnet pack" does not build first and packs no static web assets. -->
+    <GeneratePackageOnBuild Condition="'$(_IsPacking)' == 'true'">false</GeneratePackageOnBuild>
+  </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Abstractions\NetEvolve.ForgeCMS.Abstractions.csproj" />

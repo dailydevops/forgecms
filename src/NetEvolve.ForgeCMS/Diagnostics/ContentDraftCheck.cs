@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS.Diagnostics;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
@@ -14,8 +15,11 @@ using NetEvolve.ForgeCMS.Routing;
 /// <see cref="IContentDiagnosticsSink"/>, nothing is requested. A failure of the index is logged and the entries found
 /// so far are returned.
 /// </summary>
-internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILogger<ContentDraftCheck> logger)
-    : IContentDraftCheck
+internal sealed partial class ContentDraftCheck(
+    IServiceScopeFactory scopes,
+    ILogger<ContentDraftCheck> logger,
+    IOptions<ForgeCmsOptions>? options = null
+) : IContentDraftCheck
 {
     /// <summary>The longest permalink that is looked at; longer values are invalid without a lookup.</summary>
     internal const int MaxPermalinkLength = 2048;
@@ -140,6 +144,7 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
                         }
                     },
                     ct,
+                    options?.Value.DisableHtml ?? false,
                     async token => target ?? (await index.GetAddressAsync(path, token).ConfigureAwait(false))?.Address
                 )
                 .ConfigureAwait(false);
@@ -150,6 +155,40 @@ internal sealed partial class ContentDraftCheck(IServiceScopeFactory scopes, ILo
         }
 
         return entries;
+    }
+
+    public ValueTask<IReadOnlyList<ContentDiagnosticEntry>> CheckPublishAtAsync(
+        ContentPath path,
+        string? publishAt,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (publishAt is null || PublishAtRules.TryParse(publishAt, out _))
+        {
+            return ValueTask.FromResult<IReadOnlyList<ContentDiagnosticEntry>>([]);
+        }
+
+        var value = $"'{ContentDiagnosticText.Clean(publishAt)}'";
+        return ValueTask.FromResult<IReadOnlyList<ContentDiagnosticEntry>>([
+            Clean(
+                new(
+                    ContentDiagnosticSeverity.Warning,
+                    ContentDiagnosticCodes.InvalidPublishAt,
+                    path.Value,
+                    null,
+                    null,
+                    $"The publishAt value {value} is not a valid ISO 8601 date or time; the page stays hidden like a draft."
+                )
+                {
+                    Arguments = ContentDiagnosticArguments.Of(
+                        ("kind", "draft"),
+                        ("file", path.Value),
+                        ("value", value)
+                    ),
+                }
+            ),
+        ]);
     }
 
     private static ContentDiagnosticEntry Clean(ContentDiagnosticEntry entry) =>

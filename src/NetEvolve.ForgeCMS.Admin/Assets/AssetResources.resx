@@ -47,7 +47,7 @@
   <data name="DeleteUsedBy" xml:space="preserve"><value>These content items use this asset:</value></data>
   <data name="DeleteMore" xml:space="preserve"><value>and more content items</value></data>
   <data name="DeleteUnknown" xml:space="preserve"><value>It is not known which content uses this asset. The list may be incomplete or unavailable.</value></data>
-  <data name="DeleteLimits" xml:space="preserve"><value>References in raw HTML, front matter and directives are not found. Content that uses this asset in such a way will show broken references after the delete.</value></data>
+  <data name="DeleteLimits" xml:space="preserve"><value>References in front matter and directives are not found. Content that uses this asset in such a way will show broken references after the delete.</value></data>
   <data name="DeleteConfirm" xml:space="preserve"><value>Delete permanently</value></data>
   <data name="DeleteCancel" xml:space="preserve"><value>Cancel</value></data>
 </root>

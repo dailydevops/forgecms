@@ -5,7 +5,9 @@ using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Assets;
+using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Documents;
+using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Rendering;
 
@@ -19,6 +21,7 @@ internal sealed partial class RouteResolver(
     ISiteConfigurationProvider configuration,
     ReservedPathPolicy reserved,
     DocumentRegistry documents,
+    LanguageFallback languages,
     ILogger<RouteResolver> logger
 )
 {
@@ -73,12 +76,22 @@ internal sealed partial class RouteResolver(
 
         var decision = resolution switch
         {
-            PageRoute { IsDraft: false } page => new Serve(new ContentTarget(page, address == "/")),
+            PageRoute { IsDraft: false } page => new Serve(
+                new ContentTarget(page, address == "/") { Language = LanguageOf(page.Language) }
+            ),
             SectionOverviewRoute overview => Overview(overview, address, query),
-            TermRoute term => new Serve(new TermTarget(term, 1)),
-            TermOverviewRoute termOverview => new Serve(new TermOverviewTarget(termOverview)),
+            TermRoute term => new Serve(new TermTarget(term, 1) { Language = LanguageOf(term.Language) }),
+            TermOverviewRoute termOverview => new Serve(
+                new TermOverviewTarget(termOverview) { Language = LanguageOf(termOverview.Language) }
+            ),
+            AuthorRoute author => new Serve(new AuthorTarget(author, 1) { Language = LanguageOf(author.Language) }),
+            AuthorOverviewRoute authorOverview => new Serve(
+                new AuthorOverviewTarget(authorOverview) { Language = LanguageOf(authorOverview.Language) }
+            ),
             PageRoute { IsDraft: true } page => new Draft(
-                new Serve(new ContentTarget(page, address == "/") { IsPreview = true }),
+                new Serve(
+                    new ContentTarget(page, address == "/") { IsPreview = true, Language = LanguageOf(page.Language) }
+                ),
                 page.Path
             ),
             PageAssetRoute { IsDraft: false } file when !trailing => new ServeAsset(file.Path),
@@ -92,6 +105,24 @@ internal sealed partial class RouteResolver(
             // Drafts and drafted files look like unknown addresses.
             _ => Missing.Instance,
         };
+
+        // Where the language of the prefix has nothing for a visitor (no content, or a draft, which counts as none), the
+        // default language fills in, or nothing does; the permitted request that may see a draft still sees it.
+        if (
+            decision is Missing or Draft { Otherwise: null }
+            && LanguageAddresses.PrefixedLanguage(configuration.Current, path) is { } language
+        )
+        {
+            var visitor = await languages.ResolveAsync(language, path, query, ct).ConfigureAwait(false);
+            if (decision is Draft hidden)
+            {
+                decision = visitor is Missing ? hidden : hidden with { Otherwise = visitor };
+            }
+            else
+            {
+                return visitor;
+            }
+        }
 
         // A redirect already names the final address; a served page found only after cutting slashes moves to that address.
         if (fallback is not null)
@@ -122,6 +153,8 @@ internal sealed partial class RouteResolver(
             SectionOverviewRoute overview => "the overview of the collection " + overview.Collection,
             TermRoute term => $"the page of the {TermAddresses.Word(term.Kind)} entry '{term.Title}'",
             TermOverviewRoute termOverview => $"the overview of the {TermAddresses.Word(termOverview.Kind)}",
+            AuthorRoute author => $"the page of the author '{author.Name}'",
+            AuthorOverviewRoute => "the overview of the authors",
             _ => "other content",
         };
 
@@ -156,7 +189,9 @@ internal sealed partial class RouteResolver(
             }
         }
 
-        return new Serve(new OverviewTarget(overview, address, page, address == "/"));
+        return new Serve(
+            new OverviewTarget(overview, address, page, address == "/") { Language = LanguageOf(overview.Language) }
+        );
     }
 
     // The target is checked again: a path on this site with at most one trailing slash that is no reserved path and
@@ -205,10 +240,15 @@ internal sealed partial class RouteResolver(
 
         return page == 1
             ? new Moved(AddressEncoder.Path(baseAddress) + AddressEncoder.Query(query))
-            : new Serve(new OverviewTarget(overview, baseAddress, page, baseAddress == "/"));
+            : new Serve(
+                new OverviewTarget(overview, baseAddress, page, baseAddress == "/")
+                {
+                    Language = LanguageOf(overview.Language),
+                }
+            );
     }
 
-    // A following page of a term page, /tags/dotnet/page/2/. Unlike the pages of an overview its canonical form ends with
+    // A following page of a term page or an author page, /tags/dotnet/page/2/. Unlike the pages of an overview its canonical form ends with
     // a slash; the form without it moves there. Null when the address has not this shape or its base is no term page, so
     // that the generic rules answer (a draft-only term is then not found, exactly like an unknown one).
     private async ValueTask<RouteDecision?> TermPagedAsync(string path, IQueryCollection query, CancellationToken ct)
@@ -228,7 +268,8 @@ internal sealed partial class RouteResolver(
         }
 
         var baseAddress = plain[..(segmentAt + 1)];
-        if (await index.ResolveAsync(baseAddress, ct).ConfigureAwait(false) is not TermRoute term)
+        var found = await index.ResolveAsync(baseAddress, ct).ConfigureAwait(false);
+        if (found is not (TermRoute or AuthorRoute))
         {
             return null;
         }
@@ -244,11 +285,23 @@ internal sealed partial class RouteResolver(
         }
 
         return hasSlash
-            ? new Serve(new TermTarget(term, page))
+            ? new Serve(
+                found is TermRoute term
+                    ? new TermTarget(term, page) { Language = LanguageOf(term.Language) }
+                    : new AuthorTarget((AuthorRoute)found, page)
+                    {
+                        Language = LanguageOf(((AuthorRoute)found).Language),
+                    }
+            )
             : new Moved(
                 AddressEncoder.Path($"{baseAddress}{TermAddresses.PagingSegment}/{page}/") + AddressEncoder.Query(query)
             );
     }
+
+    // The configured tag of the language of a route on a site with several languages, otherwise null: only on such a site the
+    // language is part of the page identity (cache keys, stored files), so a single-language site stays as it was.
+    private string? LanguageOf(string? tag) =>
+        configuration.Current is { IsMultilingual: true } site ? LanguageAddresses.TagOf(site, tag) : null;
 
     private CollectionDefinition? Find(string name) =>
         configuration.Current.Collections.FirstOrDefault(c => c.Name == name);

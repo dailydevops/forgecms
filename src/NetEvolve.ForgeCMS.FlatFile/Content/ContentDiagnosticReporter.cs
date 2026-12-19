@@ -14,6 +14,11 @@ internal static partial class ContentDiagnosticReporter
     internal const string RouteOwner = "flatfile.routes";
     internal const string AssetOwner = "flatfile.assets";
 
+    // The owner of the core's entries for a failed route index refresh (RouteIndexRefresh.DiagnosticOwner in the core).
+    // A literal: the FlatFile project sees only Abstractions, and a shared constant would need a public member there.
+    // A test compares both.
+    internal const string RefreshOwner = "core.refresh";
+
     /// <summary>The diagnostic code of a scan problem; both lookup losers are reported as <c>IgnoredFile</c>.</summary>
     internal static string CodeOf(string code) =>
         code is LookupWarning.IgnoredPage or LookupWarning.IgnoredOverview ? ContentDiagnosticCodes.IgnoredFile : code;

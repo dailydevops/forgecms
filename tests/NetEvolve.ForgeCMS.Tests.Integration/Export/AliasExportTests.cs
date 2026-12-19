@@ -141,6 +141,18 @@ public class AliasExportTests
                 ? ValueTask.FromResult<RouteResolution>(new RouteRedirect(target, false))
                 : inner.ResolveAsync(requestPath, ct);
 
+        public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return inner.ReEvaluateAsync(at, cancellationToken);
+        }
+
+        public ValueTask RefreshAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return inner.RefreshAsync(cancellationToken);
+        }
+
         public ValueTask<IReadOnlyList<AliasRoute>> GetAliasesAsync(CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
@@ -209,6 +221,25 @@ public class AliasExportTests
             string language,
             CancellationToken ct
         ) => inner.GetLocalizedTermsAsync(kind, language, ct);
+
+        public ValueTask<AuthorListing?> GetAuthorItemsAsync(string id, int page, int pageSize, CancellationToken ct) =>
+            inner.GetAuthorItemsAsync(id, page, pageSize, ct);
+
+        public ValueTask<IReadOnlyList<AuthorSummary>> GetAuthorsAsync(CancellationToken ct) =>
+            inner.GetAuthorsAsync(ct);
+
+        public ValueTask<AuthorListing?> GetLocalizedAuthorItemsAsync(
+            string language,
+            string id,
+            int page,
+            int pageSize,
+            CancellationToken ct
+        ) => inner.GetLocalizedAuthorItemsAsync(language, id, page, pageSize, ct);
+
+        public ValueTask<IReadOnlyList<AuthorSummary>> GetLocalizedAuthorsAsync(
+            string language,
+            CancellationToken ct
+        ) => inner.GetLocalizedAuthorsAsync(language, ct);
 
         public ValueTask<PermalinkValidation> ValidatePermalinkAsync(
             ContentPath path,

@@ -1,0 +1,84 @@
+@inherits SearchResults
+@using System.Globalization
+@using NetEvolve.ForgeCMS.Abstractions.Search
+@{
+    var previous = ThemeAddress.Href(Model.PreviousPageUrl);
+    var next = ThemeAddress.Href(Model.NextPageUrl);
+    var count = Model.TotalCount.ToString(CultureInfo.InvariantCulture);
+}
+<section class="forge-search">
+    <h1>Search</h1>
+    @if (Model.Error is { } error)
+    {
+        if (error == SearchQueryError.Empty)
+        {
+            <p class="forge-search-hint">Enter a word to search for.</p>
+        }
+        else
+        {
+            <p class="forge-search-error" role="alert">@Reason(error)</p>
+        }
+    }
+    else if (Model.Results.Count == 0)
+    {
+        <p>No results for “@Model.Query”.</p>
+    }
+    else
+    {
+        <p class="forge-meta">@count @(Model.TotalCount == 1 ? "result" : "results") for “@Model.Query”</p>
+        <ol class="forge-search-results">
+            @foreach (var item in Model.Results)
+            {
+                var href = ThemeAddress.Href(item.Url);
+                var title = string.IsNullOrWhiteSpace(item.Title) ? "(untitled)" : item.Title;
+                <li class="forge-search-result">
+                    <h2 class="forge-card-title">
+                        @if (href is not null)
+                        {
+                            <a href="@href">@title</a>
+                        }
+                        else
+                        {
+                            @title
+                        }
+                    </h2>
+                    @if (item.Date is { } date)
+                    {
+                        <p class="forge-meta"><time datetime="@ThemeAddress.Day(date)">@ThemeAddress.Day(date)</time></p>
+                    }
+                    <p>@foreach (var part in item.Snippet){if (part.IsMatch){<mark>@part.Text</mark>}else{@part.Text}}</p>
+                </li>
+            }
+        </ol>
+    }
+    @if (Model.Error is null && Model.State == SearchIndexState.Building)
+    {
+        <p class="forge-search-note" role="status">The search index is still being built; results may be incomplete.</p>
+    }
+    @if (Model.Error is null && Model.PageCount > 1)
+    {
+        <nav class="forge-pager" aria-label="Pagination">
+            @if (previous is not null)
+            {
+                <a rel="prev" href="@previous">Previous</a>
+            }
+            <span>Page @Model.Page of @Model.PageCount</span>
+            @if (next is not null)
+            {
+                <a rel="next" href="@next">Next</a>
+            }
+        </nav>
+    }
+</section>
+
+@code {
+    private static string Reason(SearchQueryError error) => error switch
+    {
+        SearchQueryError.TooLong => $"The search text is too long: use at most {SearchLimits.MaxQueryLength} characters.",
+        SearchQueryError.TooManyTerms => $"The search text has too many words: use at most {SearchLimits.MaxTerms} different words.",
+        SearchQueryError.TermTooLong => $"A word in the search text is too long: use at most {SearchLimits.MaxTermLength} characters per word.",
+        SearchQueryError.InvalidCharacters => "The search text contains characters that cannot be searched for.",
+        SearchQueryError.InvalidPaging => $"This page of results is not available: only pages 1 to {SearchLimits.MaxPage} can be shown.",
+        _ => "The search text was rejected.",
+    };
+}

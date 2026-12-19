@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Theme.Standard;
 
+using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>The default ForgeCMS theme: plain CSS, light and dark mode, no third-party requests.</summary>
@@ -32,11 +33,14 @@ public sealed class DefaultTheme : IForgeTheme
             .Use<ThemeToggle, DefaultThemeToggle>()
             .Use<NoteDirective, DefaultNoteDirective>()
             .Use<AuthorBox, DefaultAuthorBox>()
+            .Use<AuthorPage, DefaultAuthorPage>()
             .Use<PageToc, DefaultPageToc>()
             .Use<ReadingTime, DefaultReadingTime>()
             .Use<RelatedPosts, DefaultRelatedPosts>()
             .Use<SeriesNavigation, DefaultSeriesNavigation>()
             .Use<PostNavigation, DefaultPostNavigation>()
-            .Use<LanguageSwitcher, DefaultLanguageSwitcher>();
+            .Use<LanguageSwitcher, DefaultLanguageSwitcher>()
+            .Use<SearchForm, DefaultSearchForm>()
+            .Use<SearchResults, DefaultSearchResults>();
     }
 }

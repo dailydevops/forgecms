@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.ThemeDefault;
 
 using Microsoft.AspNetCore.Components;
+using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Theme.Standard;
 using NetEvolve.ForgeCMS.Theming;
@@ -10,33 +11,36 @@ public class OptionalSlotComponentTests
     private static readonly Type[] ThemeOptional =
     [
         typeof(AuthorBox),
+        typeof(AuthorPage),
         typeof(PageToc),
         typeof(ReadingTime),
         typeof(RelatedPosts),
         typeof(SeriesNavigation),
         typeof(PostNavigation),
         typeof(LanguageSwitcher),
+        typeof(SearchForm),
+        typeof(SearchResults),
     ];
 
     private static readonly Uri Url = new("/p", UriKind.Relative);
 
     [Test]
-    public async Task Theme_RegistersExactlyTheSevenEmptyComponents_Once()
+    public async Task Theme_RegistersExactlyTheOptionalComponents_Once()
     {
         var registry = new RecordingRegistry();
         new DefaultTheme().Configure(registry);
 
         var optional = registry.Slots.Where(s => s.IsDefined(typeof(OptionalSlotAttribute), false)).ToList();
 
-        _ = await Assert.That(optional.Count).IsEqualTo(7);
-        _ = await Assert.That(optional.Distinct().Count()).IsEqualTo(7);
+        _ = await Assert.That(optional.Count).IsEqualTo(10);
+        _ = await Assert.That(optional.Distinct().Count()).IsEqualTo(10);
         foreach (var slot in ThemeOptional)
         {
             _ = await Assert.That(optional).Contains(slot);
         }
 
         _ = await Assert.That(registry.Slots.Distinct().Count()).IsEqualTo(registry.Slots.Count);
-        _ = await Assert.That(registry.Slots.Count).IsEqualTo(19);
+        _ = await Assert.That(registry.Slots.Count).IsEqualTo(22);
     }
 
     [Test]
@@ -44,7 +48,6 @@ public class OptionalSlotComponentTests
     {
         var models = new Dictionary<Type, ForgeModel>
         {
-            [typeof(AuthorBox)] = new AuthorBoxModel([new AuthorProfile("Jane", Url)]),
             [typeof(PageToc)] = new PageTocModel([new TocEntry("a", "A", 2)]),
             [typeof(ReadingTime)] = new ReadingTimeModel(3, 600),
             [typeof(RelatedPosts)] = new RelatedPostsModel([]),

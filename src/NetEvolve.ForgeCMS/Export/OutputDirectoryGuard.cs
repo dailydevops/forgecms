@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.Export;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.Routing;
 
@@ -24,6 +25,10 @@ internal static class OutputDirectoryGuard
     /// <param name="provider">The service provider that yields the <see cref="IProtectedDirectoryProvider"/> instances.</param>
     /// <param name="paramName">The parameter name of the <see cref="ArgumentException"/>.</param>
     /// <param name="additionalGuarded">More directories the target must not be, contain or lie inside.</param>
+    /// <param name="isAuditDirectory">
+    /// <see langword="true"/> when the audit directory itself is validated: it is then not guarded against itself and a host
+    /// without a protected directory provider passes. Every other target must not be, contain or lie inside the audit directory.
+    /// </param>
     /// <exception cref="ArgumentException">The directory is not allowed.</exception>
     /// <exception cref="InvalidOperationException">A protected directory provider is missing or fails (fails closed).</exception>
     internal static string Validate(
@@ -34,7 +39,8 @@ internal static class OutputDirectoryGuard
         IHostEnvironment environment,
         IServiceProvider provider,
         string paramName,
-        IEnumerable<string>? additionalGuarded = null
+        IEnumerable<string>? additionalGuarded = null,
+        bool isAuditDirectory = false
     )
     {
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
@@ -49,7 +55,8 @@ internal static class OutputDirectoryGuard
                 environment.ContentRootPath,
                 Path.GetFullPath(contentRoot, environment.ContentRootPath),
             }
-                .Concat(AnnouncedDirectories(subject, provider))
+                .Concat(AnnouncedDirectories(subject, provider, requireProvider: !isAuditDirectory))
+                .Concat(isAuditDirectory ? [] : AuditDirectory(provider))
                 .Concat(additionalGuarded ?? [])
         )
         {
@@ -93,11 +100,18 @@ internal static class OutputDirectoryGuard
         return full;
     }
 
+    // The audit directory is protected like a store directory: nothing else may be written into it.
+    private static string[] AuditDirectory(IServiceProvider provider) =>
+        provider.GetService<IOptions<ForgeCmsOptions>>()?.Value.Audit.DataDirectory is { Length: > 0 } directory
+        && !string.IsNullOrWhiteSpace(directory)
+            ? [Path.GetFullPath(directory)]
+            : [];
+
     /// <summary>
     /// The union of the directories the stores announce. Fails closed: no provider, a provider that throws, or an
     /// entry that is null, empty or not absolute refuses the operation. Messages never contain a path.
     /// </summary>
-    private static List<string> AnnouncedDirectories(string subject, IServiceProvider provider)
+    private static List<string> AnnouncedDirectories(string subject, IServiceProvider provider, bool requireProvider)
     {
         var result = new List<string>();
         IProtectedDirectoryProvider[] providers;
@@ -113,7 +127,7 @@ internal static class OutputDirectoryGuard
             );
         }
 
-        if (providers.Length == 0)
+        if (providers.Length == 0 && requireProvider)
         {
             throw new InvalidOperationException(
                 $"{subject} is refused: no protected directory provider is registered. Register an IProtectedDirectoryProvider (a store registers one; a store without protected directories returns none)."
