@@ -75,7 +75,9 @@ internal static class DocumentLinkWalk
         var references = new List<Reference>();
         try
         {
-            foreach (var node in Markdown.Parse(body, disableHtml ? PipelineWithoutHtml : PipelineWithHtml).Descendants())
+            foreach (
+                var node in Markdown.Parse(body, disableHtml ? PipelineWithoutHtml : PipelineWithHtml).Descendants()
+            )
             {
                 references.Clear();
                 var tooMany = false;

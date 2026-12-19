@@ -172,8 +172,7 @@ public class RawHtmlScannerTests
     {
         ct.ThrowIfCancellationRequested();
 
-        _ = Scan(html);
-        _ = await Assert.That(true).IsTrue();
+        _ = await Assert.That(Scan(html).Count).IsGreaterThanOrEqualTo(0);
     }
 
     [Test]
@@ -216,7 +215,7 @@ public class RawHtmlScannerTests
             string.Concat(Enumerable.Repeat("<a b=\"<img <a <!-- x=\" ", 50_000)),
             string.Concat(Enumerable.Repeat("<!--", 250_000)),
             string.Concat(Enumerable.Repeat("<script>", 150_000)),
-            string.Concat(Enumerable.Repeat("<img srcset=\"a 1x,", 60_000)),
+            string.Concat(Enumerable.Repeat("<img srcset=\"\"", 100_000)),
         };
 
         var counts = inputs

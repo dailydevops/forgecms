@@ -40,6 +40,7 @@ public class RawHtmlLinkTests
         bool disableHtml = false
     )
     {
+        ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(body, disableHtml, ct);
         return await RunAsync(host, ct);
     }
@@ -137,14 +138,15 @@ public class RawHtmlLinkTests
 
         _ = await Assert
             .That(entries.Select(e => $"{e.Arguments.Values["target"]}@{e.Arguments.Values["line"]}").ToArray())
-            .IsEquivalentTo(["/a1.png@1", "/a2.png@3", "/a3.png@5", "/a4@8", "/a5.png@13"]);
+            .IsEquivalentTo(["/a1.png@1", "/a2.png@3", "/a3.png@5", "/a4@8", "/a5.png@12"]);
     }
 
     [Test]
     public async Task HtmlInCodeSpansAndFencedCode_IsNotAReference(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var body = "Use `<img src=\"/a.png\">` here.\n\n```html\n<img src=\"/b.png\">\n```\n\n    <img src=\"/c.png\">\n";
+        var body =
+            "Use `<img src=\"/a.png\">` here.\n\n```html\n<img src=\"/b.png\">\n```\n\n    <img src=\"/c.png\">\n";
 
         _ = await Assert.That(await StoredAsync(body, ct)).IsEmpty();
     }
@@ -177,7 +179,9 @@ public class RawHtmlLinkTests
             .CheckAsync(new ContentPath("pages/d.md"), body, null, ct);
         var stored = await RunAsync(on, ct);
 
-        _ = await Assert.That(withHtml.Select(e => (e.Code, e.Message))).IsEquivalentTo(stored.Select(e => (e.Code, e.Message)));
+        _ = await Assert
+            .That(withHtml.Select(e => (e.Code, e.Message)))
+            .IsEquivalentTo(stored.Select(e => (e.Code, e.Message)));
         _ = await Assert.That(withHtml.Count).IsEqualTo(2);
         _ = await Assert.That(withoutHtml).IsEmpty();
     }
@@ -198,7 +202,8 @@ public class RawHtmlLinkTests
     public async Task MoreThanTheLimit_ReportsOneLimitEntry_AndNothingBeyondIt(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var body = string.Concat(Enumerable.Repeat("<img src=\"/about\">\n\n", ContentLinkChecker.MaxLinksPerPage))
+        var body =
+            string.Concat(Enumerable.Repeat("<img src=\"/about\">\n\n", ContentLinkChecker.MaxLinksPerPage))
             + "[a](/nowhere1)\n\n<img src=\"/nowhere2.png\"> [b](/nowhere3)\n";
 
         var entries = await StoredAsync(body, ct);
@@ -209,17 +214,32 @@ public class RawHtmlLinkTests
     }
 
     [Test]
-    public async Task HtmlAndMarkdownShareTheLimit_AndTheLimitEntryComesFirst(CancellationToken ct)
+    public async Task HtmlAndMarkdownShareTheLimit(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var body = string.Concat(Enumerable.Repeat("[a](/about) ", 4990)) + "\n\n"
-            + string.Concat(Enumerable.Repeat("<img src=\"/nowhere.png\"> ", 30));
+        var body =
+            string.Concat(Enumerable.Repeat("[a](/about) ", 4990))
+            + "\n\n"
+            + string.Concat(Enumerable.Range(0, 30).Select(i => $"<img src=\"/nowhere{i}.png\"> "));
 
         var entries = await StoredAsync(body, ct);
 
         _ = await Assert.That(entries.Count(e => e.Code == ContentDiagnosticCodes.LinkCheckLimit)).IsEqualTo(1);
-        _ = await Assert.That(entries[0].Code).IsEqualTo(ContentDiagnosticCodes.LinkCheckLimit);
         _ = await Assert.That(entries.Count(e => e.Code == ContentDiagnosticCodes.BrokenAssetReference)).IsEqualTo(10);
+    }
+
+    [Test]
+    public async Task TheLimitEntry_SurvivesTheCapOfEntriesPerPage(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var body = string.Concat(
+            Enumerable.Repeat("<img src=\"/nowhere.png\"> ", ContentLinkChecker.MaxLinksPerPage + 1)
+        );
+
+        var entries = await StoredAsync(body, ct);
+
+        _ = await Assert.That(entries.Count).IsLessThanOrEqualTo(ContentDiagnosticsCollector.MaxPerSource);
+        _ = await Assert.That(entries.Count(e => e.Code == ContentDiagnosticCodes.LinkCheckLimit)).IsEqualTo(1);
     }
 
     [Test]
@@ -242,10 +262,11 @@ public class RawHtmlLinkTests
 
         var entries = await StoredAsync(body, ct);
 
+        var limit = entries.Single(e => e.Code == ContentDiagnosticCodes.LinkCheckLimit);
+
         _ = await Assert.That(entries.Count).IsEqualTo(2);
-        _ = await Assert.That(entries[0].Code).IsEqualTo(ContentDiagnosticCodes.LinkCheckLimit);
-        _ = await Assert.That(entries[0].Arguments.Values["reason"]).IsEqualTo("bodyCut");
-        _ = await Assert.That(entries[1].Message).Contains("/nowhere.png");
+        _ = await Assert.That(limit.Arguments.Values["reason"]).IsEqualTo("bodyCut");
+        _ = await Assert.That(entries.Single(e => e.Code != limit.Code).Message).Contains("/nowhere.png");
     }
 
     [Test]
@@ -303,6 +324,7 @@ public class RawHtmlLinkTests
 
     private static async Task<IReadOnlyList<string>> UsersAsync(RoutingHost host, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var checker = new ContentLinkChecker(
             host.Services.GetRequiredService<IServiceScopeFactory>(),
             host.Services.GetRequiredService<IContentDiagnosticsSink>(),

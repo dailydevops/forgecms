@@ -1,8 +1,5 @@
 namespace NetEvolve.ForgeCMS.Diagnostics;
 
-/// <summary>One reference found in raw HTML: the element, the attribute, the value and the offset of the tag start.</summary>
-internal readonly record struct RawHtmlReference(string Element, string Attribute, string Value, int Offset);
-
 /// <summary>
 /// A minimal, tolerant scan of raw HTML for the references the renderer outputs: <c>img[src, srcset]</c>,
 /// <c>a[href]</c>, <c>source[src, srcset]</c>, <c>video[src, poster]</c>, <c>audio[src]</c> and <c>link[href]</c>. One
@@ -180,6 +177,7 @@ internal static class RawHtmlScanner
             }
 
             var url = value[urlStart..i];
+            var ended = !url.IsEmpty && url[^1] == ',';
             while (!url.IsEmpty && url[^1] == ',')
             {
                 url = url[..^1];
@@ -190,9 +188,12 @@ internal static class RawHtmlScanner
                 return true;
             }
 
-            // The descriptors run to the next comma.
-            var comma = value[i..].IndexOf(',');
-            i = comma < 0 ? value.Length : i + comma + 1;
+            // A URL that ends with a comma ends its candidate; otherwise the descriptors run to the next comma.
+            if (!ended)
+            {
+                var comma = value[i..].IndexOf(',');
+                i = comma < 0 ? value.Length : i + comma + 1;
+            }
         }
 
         return false;
