@@ -134,6 +134,12 @@
   <data name="Diag.AuditWriteFailed" xml:space="preserve"><value>An audit entry could not be written to '{file}'; the change was saved. The entry is in the application log.</value></data>
   <data name="Diag.SitemapTruncated" xml:space="preserve"><value>The sitemap lists only the first {limit} addresses; the site has more.</value></data>
   <data name="Diag.SearchShadowed" xml:space="preserve"><value>The search page at '{address}' is hidden by the file '{file}', which is served there; the search is off at that address.</value></data>
+  <data name="Diag.SearchLimitExceeded.documents" xml:space="preserve"><value>'{file}' is not searchable: the search index holds at most {limit} documents.</value></data>
+  <data name="Diag.SearchLimitExceeded.body" xml:space="preserve"><value>The text of '{file}' is longer than {limit} characters; only the beginning is searchable.</value></data>
+  <data name="Diag.SearchLimitExceeded.title" xml:space="preserve"><value>The title of '{file}' is longer than {limit} characters; only the beginning is searchable.</value></data>
+  <data name="Diag.SearchLimitExceeded.tag" xml:space="preserve"><value>A tag of '{file}' is longer than {limit} characters; only the beginning of it is searchable.</value></data>
+  <data name="Diag.SearchLimitExceeded.tags" xml:space="preserve"><value>'{file}' has more than {limit} tags; only the first {limit} are searchable.</value></data>
+  <data name="Diag.SearchIndexingFailed" xml:space="preserve"><value>'{file}' could not be indexed; this item is not searchable.</value></data>
   <data name="Diag.UnknownLanguage.suffix" xml:space="preserve"><value>'{file}' ends in '.{marker}', but '{marker}' is not a configured language; the suffix stays part of the file name.</value></data>
   <data name="Diag.UnknownLanguage.folder" xml:space="preserve"><value>'{file}' lies in the folder '{marker}', but '{marker}' is not a configured language; the file is not served as a translation.</value></data>
   <data name="Diag.ConflictingLanguage" xml:space="preserve"><value>'{file}' has the language suffix '{suffix}' but lies in the language folder '{folder}'; the file is ignored.</value></data>

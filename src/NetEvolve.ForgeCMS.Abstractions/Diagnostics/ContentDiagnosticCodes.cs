@@ -126,6 +126,12 @@ public static class ContentDiagnosticCodes
     /// <summary>Published content lies at the address of the search page and hides it; the content is served there and the search is off at that address.</summary>
     public const string SearchShadowed = "SearchShadowed";
 
+    /// <summary>A published item exceeds a limit of the search index (too many documents, or a text, title or tag that is cut); it is searchable as far as the limit allows, or not at all for the document limit.</summary>
+    public const string SearchLimitExceeded = "SearchLimitExceeded";
+
+    /// <summary>A published item cannot be indexed (it cannot be read or parsed); it is not searchable until it is indexed again.</summary>
+    public const string SearchIndexingFailed = "SearchIndexingFailed";
+
     /// <summary>
     /// A file name suffix (<c>about.fr.md</c>) or a language folder above a collection folder (<c>fr/pages/about.md</c>)
     /// looks like a language marker but names no configured language. Only reported when the site has a language list.
