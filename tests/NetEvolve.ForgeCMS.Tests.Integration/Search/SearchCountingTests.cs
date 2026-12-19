@@ -70,7 +70,7 @@ public class SearchCountingTests
     {
         ct.ThrowIfCancellationRequested();
         var store = new RecordingStore();
-        await using var host = await StartAsync(store, ct, fill: false, build: true);
+        await using var host = await StartAsync(store, ct, fill: false);
 
         _ = await host.GetAsync("/search", $"q={Secret}", cancellationToken: ct);
 
