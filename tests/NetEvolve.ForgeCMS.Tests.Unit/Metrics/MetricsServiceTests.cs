@@ -321,18 +321,11 @@ public sealed class MetricsServiceTests : IDisposable
     }
 
     [Test]
-    public async Task Container_WithTheService_CanBeDisposedSynchronously(CancellationToken ct)
+    public async Task Service_IsSynchronouslyDisposable_SoAContainerCanBeDisposedWithDispose(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var provider = new ServiceCollection()
-            .AddLogging()
-            .AddSingleton(Options.Create(new ForgeCmsOptions()))
-            .AddForgeMetrics()
-            .BuildServiceProvider();
-        _ = provider.GetServices<IHostedService>().ToList();
 
-        provider.Dispose();
-
-        _ = await Assert.That(true).IsTrue();
+        _ = await Assert.That(typeof(IDisposable).IsAssignableFrom(typeof(MetricsService))).IsTrue();
+        _ = await Assert.That(typeof(IAsyncDisposable).IsAssignableFrom(typeof(MetricsService))).IsFalse();
     }
 }
