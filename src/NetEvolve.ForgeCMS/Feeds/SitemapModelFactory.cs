@@ -89,6 +89,7 @@ internal static partial class SitemapModelFactory
         CancellationToken ct
     )
     {
+        ct.ThrowIfCancellationRequested();
         string Local(string address) => language is null ? address : LanguageAddresses.Prefixed(language.Tag, address);
 
         if (language is null)
