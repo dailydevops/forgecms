@@ -1,7 +1,9 @@
+extern alias Benchmarks;
+
 namespace NetEvolve.ForgeCMS.Tests.Integration.Benchmarks;
 
-using NetEvolve.ForgeCMS.Benchmarks.Rendering;
-using NetEvolve.ForgeCMS.Benchmarks.Store;
+using Benchmarks::NetEvolve.ForgeCMS.Benchmarks.Rendering;
+using Benchmarks::NetEvolve.ForgeCMS.Benchmarks.Store;
 
 /// <summary>Runs every new benchmark method once, so a crash shows up in the test run and not first in CI.</summary>
 public class BenchmarkSmokeTests
