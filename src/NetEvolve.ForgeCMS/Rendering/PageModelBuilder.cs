@@ -9,6 +9,7 @@ using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Markdown.Directives;
@@ -54,6 +55,8 @@ internal sealed partial class PageModelBuilder(
             OverviewTarget o => await OverviewAsync(o, site, language, expander, ct).ConfigureAwait(false),
             TermTarget t => await TermPageAsync(t, site, language, ct).ConfigureAwait(false),
             TermOverviewTarget t => await TermOverviewAsync(t, site, language, ct).ConfigureAwait(false),
+            AuthorTarget t => await AuthorPageAsync(t, site, language, ct).ConfigureAwait(false),
+            AuthorOverviewTarget => await AuthorOverviewAsync(site, language, ct).ConfigureAwait(false),
             NotFoundTarget n => (null, false, Slot(typeof(NotFound), new NotFoundModel(n.RequestedPath))),
             _ => throw new ArgumentException("Unknown render target.", nameof(target)),
         };
@@ -294,6 +297,7 @@ internal sealed partial class PageModelBuilder(
         {
             Tags = await ItemsAsync(own, TermKind.Tag, site, language, ct).ConfigureAwait(false),
             Categories = await ItemsAsync(own, TermKind.Category, site, language, ct).ConfigureAwait(false),
+            Authors = await AuthorsOfAsync(item, site, language, ct).ConfigureAwait(false),
         };
     }
 

@@ -189,7 +189,7 @@ public sealed class TermMap
         }
     }
 
-    private static int Compare(TermSource a, TermSource b)
+    internal static int Compare(TermSource a, TermSource b)
     {
         if (a.Date is { } da && b.Date is { } db)
         {
