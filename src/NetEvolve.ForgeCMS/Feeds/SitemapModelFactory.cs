@@ -7,6 +7,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Routing;
 
 /// <summary>
@@ -56,10 +57,58 @@ internal static partial class SitemapModelFactory
     )
     {
         ct.ThrowIfCancellationRequested();
-        _ = list.Add("/", null);
+        // The default language completely, then every further language in configured order with the same structure;
+        // when the bound cuts, the later languages drop out first.
+        if (!await FillLanguageAsync(site, null, index, store, list, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (!site.IsMultilingual)
+        {
+            return;
+        }
+
+        foreach (var language in site.Languages.Where(l => !LanguageAddresses.IsDefault(site, l)))
+        {
+            if (!await FillLanguageAsync(site, language, index, store, list, ct).ConfigureAwait(false))
+            {
+                return;
+            }
+        }
+    }
+
+    // One language: the start page, the overviews, the published items, the terms (the default language also the
+    // authors). A language other than the default names only what it has of its own; fallback pages are never named.
+    private static async ValueTask<bool> FillLanguageAsync(
+        SiteConfiguration site,
+        SiteLanguage? language,
+        IContentRouteIndex index,
+        IContentStore store,
+        Entries list,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        string Local(string address) => language is null ? address : LanguageAddresses.Prefixed(language.Tag, address);
+
+        if (language is null)
+        {
+            _ = list.Add("/", null);
+        }
+        else if (
+            await index.ResolveAsync(Local("/"), ct).ConfigureAwait(false) is PageRoute { IsDraft: false }
+            && !list.Add(Local("/"), null)
+        )
+        {
+            return false;
+        }
+
         foreach (var collection in site.Collections)
         {
-            var overview = await index.GetOverviewAddressAsync(collection.Name, ct).ConfigureAwait(false);
+            var overview = language is null
+                ? await index.GetOverviewAddressAsync(collection.Name, ct).ConfigureAwait(false)
+                : await index.GetLocalizedOverviewAddressAsync(collection.Name, language.Tag, ct).ConfigureAwait(false);
             if (
                 overview is not null
                 && await index.ResolveAsync(overview, ct).ConfigureAwait(false)
@@ -68,7 +117,7 @@ internal static partial class SitemapModelFactory
                 && !list.Add(overview, null)
             )
             {
-                return;
+                return false;
             }
         }
 
@@ -77,9 +126,13 @@ internal static partial class SitemapModelFactory
             for (var page = 1; ; page++)
             {
                 ct.ThrowIfCancellationRequested();
-                var listed = await index
-                    .GetListedItemsAsync(collection.Name, null, null, page, PageSize, ct)
-                    .ConfigureAwait(false);
+                var listed = language is null
+                    ? await index
+                        .GetListedItemsAsync(collection.Name, null, null, page, PageSize, ct)
+                        .ConfigureAwait(false)
+                    : await index
+                        .GetLocalizedListedItemsAsync(collection.Name, language.Tag, null, null, page, PageSize, ct)
+                        .ConfigureAwait(false);
                 foreach (var path in listed.Paths)
                 {
                     var address = await index.GetAddressAsync(path, ct).ConfigureAwait(false);
@@ -92,7 +145,7 @@ internal static partial class SitemapModelFactory
                     var modified = item is null ? null : FeedAddresses.Updated(item.Metadata) ?? item.Date;
                     if (!list.Add(address.Address, modified))
                     {
-                        return;
+                        return false;
                     }
                 }
 
@@ -105,22 +158,30 @@ internal static partial class SitemapModelFactory
 
         foreach (var kind in new[] { TermKind.Tag, TermKind.Category })
         {
-            var terms = await index.GetTermsAsync(kind, ct).ConfigureAwait(false);
+            var terms = language is null
+                ? await index.GetTermsAsync(kind, ct).ConfigureAwait(false)
+                : await index.GetLocalizedTermsAsync(kind, language.Tag, ct).ConfigureAwait(false);
             if (
-                await index.ResolveAsync(TermAddresses.Overview(kind), ct).ConfigureAwait(false) is TermOverviewRoute
-                && !list.Add(TermAddresses.Overview(kind), null)
+                await index.ResolveAsync(Local(TermAddresses.Overview(kind)), ct).ConfigureAwait(false)
+                    is TermOverviewRoute
+                && !list.Add(Local(TermAddresses.Overview(kind)), null)
             )
             {
-                return;
+                return false;
             }
 
             foreach (var term in terms)
             {
-                if (!list.Add(TermAddresses.Term(kind, term.Slug), null))
+                if (!list.Add(Local(TermAddresses.Term(kind, term.Slug)), null))
                 {
-                    return;
+                    return false;
                 }
             }
+        }
+
+        if (language is not null)
+        {
+            return true;
         }
 
         var authors = await index.GetAuthorsAsync(ct).ConfigureAwait(false);
@@ -130,16 +191,18 @@ internal static partial class SitemapModelFactory
             && !list.Add(AuthorAddresses.Overview, null)
         )
         {
-            return;
+            return false;
         }
 
         foreach (var author in authors)
         {
             if (!list.Add(AuthorAddresses.Author(author.Id), null))
             {
-                return;
+                return false;
             }
         }
+
+        return true;
     }
 
     private static void Report(IContentDiagnosticsSink? sink, bool truncated, int limit)
