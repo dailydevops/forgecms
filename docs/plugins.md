@@ -132,6 +132,10 @@ public sealed class StatsRefresher(StatsStore store, ISiteCacheInvalidator inval
 `NetEvolve.ForgeCMS.Plugins.NuGet` adds the directive `::nuget{id="Package.Id"}`: one line with the package name as a link to nuget.org, the total downloads and the latest stable version. A hosted background service fetches the figures of the packages the host lists in `AddNuGet([...])` (at most 20) from one fixed `https` host, first shortly after the start and then every 6 hours (10 s timeout, no redirects, 256 KB limit, retries after 1, 5 and 15 minutes). The directive only reads the in-memory result and never fetches while a visitor waits. After a fetch that changed the figures it calls `ISiteCacheInvalidator.InvalidateAllAsync`. A name that is not on the host's list shows the name link only and reports `NuGetPackageNotListed`. See the [plugin README](../src/NetEvolve.ForgeCMS.Plugins.NuGet/README.md) for the rules and the data flow.
 <!-- nuget-plugin:end -->
 
+## First-party plugin: Dashboard
+
+`NetEvolve.ForgeCMS.Plugins.Dashboard`, registered with `builder.AddDashboard()`, adds one admin page `/plugins/dashboard` with a navigation item. It needs the right `ViewDiagnostics` through `[RequiresAdminRight]` and the matching `AddAdminNavigationItem` right; without it the address answers like an unknown address (see [Admin pages](#admin-pages)). It shows content and file totals, page views of the last 30 UTC days with the top 20 addresses and `(other)`, searches when there are any, and a short list of built-in runtime and ASP.NET Core meters collected since start. The page is read-only and sends nothing anywhere. See the [plugin README](../src/NetEvolve.ForgeCMS.Plugins.Dashboard/README.md) and [Page view counters](metrics.md#the-dashboard).
+
 ## Data flow
 
 The core itself sends nothing outward. A plugin that contacts a service, loads something from another origin or passes data to a third party must say so: **every plugin states its data flow in its README** (what is sent, to whom, when, and the origins it adds to the Content Security Policy). Operators decide on that statement; see [Data flow](data-flow.md).

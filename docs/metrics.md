@@ -63,3 +63,7 @@ A file counts as damaged as a whole, and is never repaired entry by entry, when 
 ## Failures of the file system
 
 If the directory cannot be prepared at start, a warning is logged and the first write reports the failure. A failed write leaves the state as it was and is tried again after 60 seconds.
+
+## The dashboard
+
+The [Dashboard plugin](../src/NetEvolve.ForgeCMS.Plugins.Dashboard/README.md) shows the counters in the admin: one read of the last 30 UTC days (far below the limit of 400 days), the 20 most viewed addresses plus the row `(other)`, a notice when the read reports `HasMore`, and the searches with their share without results once a day has searches. It states that the figures include crawlers and that a `304` counts as a view, and shows a notice when the counters are kept in memory only. It never writes to the store.
