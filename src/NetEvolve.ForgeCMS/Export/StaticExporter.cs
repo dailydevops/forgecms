@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Export;
 
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,7 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Assets;
 using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Documents;
+using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Taxonomy;
@@ -46,7 +48,11 @@ internal sealed partial class StaticExporter(
     private HashSet<string> _written = new(OutputPaths.PathComparer);
     private readonly HashSet<string> _dirs = new(OutputPaths.PathComparer);
     private readonly List<(string Folder, string Address)> _pageFolders = [];
-    private readonly SortedSet<string> _sectionFolders = new(StringComparer.Ordinal);
+
+    // The section folders of the published items, per language (the default language, or "" on a single-language site).
+    private readonly Dictionary<string, SortedSet<string>> _sectionFolders = new(StringComparer.Ordinal);
+    private readonly List<string> _defaultPages = [];
+    private readonly List<(string Folder, string Address)> _defaultPageFolders = [];
     private readonly List<string> _exported = [];
     private readonly List<string> _skipped = [];
     private readonly List<string> _failed = [];
@@ -68,14 +74,27 @@ internal sealed partial class StaticExporter(
         foreach (var collection in configuration.Current.Collections)
         {
             await ExportItemsAsync(collection, ct).ConfigureAwait(false);
-            await ExportOverviewAsync(collection, ct).ConfigureAwait(false);
-            await ExportSectionOverviewsAsync(collection, ct).ConfigureAwait(false);
+            await ExportOverviewAsync(collection, null, ct).ConfigureAwait(false);
+            await ExportSectionOverviewsAsync(collection, null, ct).ConfigureAwait(false);
+            foreach (var language in OtherLanguages())
+            {
+                await ExportOverviewAsync(collection, language, ct).ConfigureAwait(false);
+                await ExportSectionOverviewsAsync(collection, language, ct).ConfigureAwait(false);
+            }
         }
 
-        await ExportTermsAsync(ct).ConfigureAwait(false);
+        await ExportTermsAsync(null, ct).ConfigureAwait(false);
         await ExportAuthorsAsync(ct).ConfigureAwait(false);
+        foreach (var language in OtherLanguages())
+        {
+            await ExportTermsAsync(language, ct).ConfigureAwait(false);
+        }
+
+        // After everything a language has of its own: a fallback page never takes the place of real content.
+        await ExportFallbackPagesAsync(ct).ConfigureAwait(false);
         await ExportMediaAsync(ct).ConfigureAwait(false);
         await ExportPageFilesAsync(ct).ConfigureAwait(false);
+        await ExportFallbackFilesAsync(ct).ConfigureAwait(false);
         await ExportThemeAssetsAsync(endpointSources, ct).ConfigureAwait(false);
         // Last, so that an alias page never takes the place of a file that is already written.
         await ExportAliasesAsync(ct).ConfigureAwait(false);
@@ -83,6 +102,16 @@ internal sealed partial class StaticExporter(
         await ExportDocumentsAsync(ct).ConfigureAwait(false);
         return new ExportResult([.. _exported], [.. _skipped], [.. _failed]);
     }
+
+    // The languages other than the default one; none on a site with one language.
+    private IEnumerable<SiteLanguage> OtherLanguages() =>
+        configuration.Current.IsMultilingual
+            ? configuration.Current.Languages.Where(l => !LanguageAddresses.IsDefault(configuration.Current, l))
+            : [];
+
+    // The same rule as the routing: the configured tag on a site with several languages, otherwise null.
+    private string? LanguageOf(string? tag) =>
+        configuration.Current is { IsMultilingual: true } site ? LanguageAddresses.TagOf(site, tag) : null;
 
     private string PrepareDirectory(string outputDirectory, bool overwrite)
     {
@@ -171,13 +200,26 @@ internal sealed partial class StaticExporter(
                 return;
             }
 
-            await WriteAsync(address.Address, new ContentTarget(route, address.Address == "/"), ct)
+            await WriteAsync(
+                    address.Address,
+                    new ContentTarget(route, address.Address == "/") { Language = LanguageOf(route.Language) },
+                    ct
+                )
                 .ConfigureAwait(false);
+            var isDefault = LanguageOf(route.Language) == LanguageOf(null);
+            if (isDefault)
+            {
+                _defaultPages.Add(address.Address);
+            }
+
             if (item.Path.Value.EndsWith("/index.md", StringComparison.Ordinal) || item.Path.Value == "index.md")
             {
-                _pageFolders.Add(
-                    (item.Path.Value[..Math.Max(0, item.Path.Value.Length - "index.md".Length)], address.Address)
-                );
+                var folder = item.Path.Value[..Math.Max(0, item.Path.Value.Length - "index.md".Length)];
+                _pageFolders.Add((folder, address.Address));
+                if (isDefault)
+                {
+                    _defaultPageFolders.Add((folder, address.Address));
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -192,31 +234,56 @@ internal sealed partial class StaticExporter(
     {
         var value = item.Path.Value;
         var prefix = collection.Folder + "/";
+        var tag = LanguageOf(item.Language);
+        // A page in the folder of its language (de/docs/a.md) belongs to the language-neutral folder (docs/a.md).
+        if (
+            tag is not null
+            && configuration.Current.FindLanguage(tag) is { } language
+            && !LanguageAddresses.IsDefault(configuration.Current, language)
+            && value.StartsWith(language.Prefix + "/", StringComparison.Ordinal)
+        )
+        {
+            value = value[(language.Prefix.Length + 1)..];
+        }
+
         if (item.Draft || !value.StartsWith(prefix, StringComparison.Ordinal))
         {
             return;
         }
 
+        if (!_sectionFolders.TryGetValue(tag ?? string.Empty, out var folders))
+        {
+            folders = new SortedSet<string>(StringComparer.Ordinal);
+            _sectionFolders[tag ?? string.Empty] = folders;
+        }
+
         var at = value.IndexOf('/', prefix.Length, StringComparison.Ordinal);
         while (at > 0)
         {
-            _ = _sectionFolders.Add(value[prefix.Length..at]);
+            _ = folders.Add(value[prefix.Length..at]);
             at = value.IndexOf('/', at + 1, StringComparison.Ordinal);
         }
     }
 
-    private async Task ExportSectionOverviewsAsync(CollectionDefinition collection, CancellationToken ct)
+    private async Task ExportSectionOverviewsAsync(
+        CollectionDefinition collection,
+        SiteLanguage? language,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
         var name = LogText.Clean(collection.Name);
         try
         {
-            if (await index.GetOverviewAddressAsync(collection.Name, ct).ConfigureAwait(false) is not { } root)
+            if (
+                await OverviewAddressAsync(collection, language, ct).ConfigureAwait(false) is not { } root
+                || !_sectionFolders.TryGetValue(LanguageOf(language?.Tag) ?? string.Empty, out var folders)
+            )
             {
                 return;
             }
 
-            foreach (var folder in _sectionFolders)
+            foreach (var folder in folders)
             {
                 ct.ThrowIfCancellationRequested();
                 var address = root.TrimEnd('/') + "/" + folder + "/";
@@ -228,7 +295,7 @@ internal sealed partial class StaticExporter(
                         && route.Folder.Value == collection.Folder + "/" + folder
                     )
                     {
-                        await ExportOverviewPagesAsync(collection, address, route, LogText.Clean(address), ct)
+                        await ExportOverviewPagesAsync(collection, address, route, LogText.Clean(address), language, ct)
                             .ConfigureAwait(false);
                     }
                 }
@@ -244,9 +311,19 @@ internal sealed partial class StaticExporter(
         }
     }
 
+    private ValueTask<string?> OverviewAddressAsync(
+        CollectionDefinition collection,
+        SiteLanguage? language,
+        CancellationToken ct
+    ) =>
+        language is null
+            ? index.GetOverviewAddressAsync(collection.Name, ct)
+            : index.GetLocalizedOverviewAddressAsync(collection.Name, language.Tag, ct);
+
     // The overviews of tags and categories, every term page and its following pages, exactly as the site serves them:
-    // an address that real content owns resolves to something else and is not written here.
-    private async Task ExportTermsAsync(CancellationToken ct)
+    // an address that real content owns resolves to something else and is not written here. A language other than the
+    // default has its own terms under its prefix; it has no fallback.
+    private async Task ExportTermsAsync(SiteLanguage? language, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var pageSize = TermPageSize.Of(options.Value);
@@ -255,15 +332,23 @@ internal sealed partial class StaticExporter(
             var word = TermAddresses.Word(kind);
             try
             {
-                var overview = TermAddresses.Overview(kind);
+                var overview = Localized(language, TermAddresses.Overview(kind));
                 if (await index.ResolveAsync(overview, ct).ConfigureAwait(false) is TermOverviewRoute route)
                 {
-                    await WriteAsync(overview, new TermOverviewTarget(route), ct).ConfigureAwait(false);
+                    await WriteAsync(
+                            overview,
+                            new TermOverviewTarget(route) { Language = LanguageOf(route.Language) },
+                            ct
+                        )
+                        .ConfigureAwait(false);
                 }
 
-                foreach (var term in await index.GetTermsAsync(kind, ct).ConfigureAwait(false))
+                var terms = language is null
+                    ? await index.GetTermsAsync(kind, ct).ConfigureAwait(false)
+                    : await index.GetLocalizedTermsAsync(kind, language.Tag, ct).ConfigureAwait(false);
+                foreach (var term in terms)
                 {
-                    await ExportTermAsync(kind, term.Slug, pageSize, ct).ConfigureAwait(false);
+                    await ExportTermAsync(kind, language, term.Slug, pageSize, ct).ConfigureAwait(false);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -274,6 +359,9 @@ internal sealed partial class StaticExporter(
     }
 
     // The overview of the authors, every author page and its following pages, exactly as the site serves them.
+    private static string Localized(SiteLanguage? language, string address) =>
+        language is null ? address : LanguageAddresses.Prefixed(language.Tag, address);
+
     private async Task ExportAuthorsAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -285,7 +373,11 @@ internal sealed partial class StaticExporter(
                 is AuthorOverviewRoute overview
             )
             {
-                await WriteAsync(AuthorAddresses.Overview, new AuthorOverviewTarget(overview), ct)
+                await WriteAsync(
+                        AuthorAddresses.Overview,
+                        new AuthorOverviewTarget(overview) { Language = LanguageOf(overview.Language) },
+                        ct
+                    )
                     .ConfigureAwait(false);
             }
 
@@ -315,7 +407,8 @@ internal sealed partial class StaticExporter(
                 return;
             }
 
-            await WriteAsync(address, new AuthorTarget(route, 1), ct).ConfigureAwait(false);
+            await WriteAsync(address, new AuthorTarget(route, 1) { Language = LanguageOf(route.Language) }, ct)
+                .ConfigureAwait(false);
             var pageCount = Math.Max(1, (int)Math.Ceiling(first.Items.TotalCount / (double)pageSize));
             for (var page = 2; page <= pageCount; page++)
             {
@@ -326,7 +419,12 @@ internal sealed partial class StaticExporter(
                     continue;
                 }
 
-                await WriteAsync(pageAddress, new AuthorTarget(route, page), ct).ConfigureAwait(false);
+                await WriteAsync(
+                        pageAddress,
+                        new AuthorTarget(route, page) { Language = LanguageOf(route.Language) },
+                        ct
+                    )
+                    .ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -335,34 +433,49 @@ internal sealed partial class StaticExporter(
         }
     }
 
-    private async Task ExportTermAsync(TermKind kind, string slug, int pageSize, CancellationToken ct)
+    private async Task ExportTermAsync(
+        TermKind kind,
+        SiteLanguage? language,
+        string slug,
+        int pageSize,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
-        var address = TermAddresses.Term(kind, slug);
+        var address = Localized(language, TermAddresses.Term(kind, slug));
         try
         {
             if (
                 await index.ResolveAsync(address, ct).ConfigureAwait(false) is not TermRoute route
                 || route.Kind != kind
                 || route.Slug != slug
-                || await index.GetTermItemsAsync(kind, slug, 1, pageSize, ct).ConfigureAwait(false) is not { } first
+                || (
+                    language is null
+                        ? await index.GetTermItemsAsync(kind, slug, 1, pageSize, ct).ConfigureAwait(false)
+                        : await index
+                            .GetLocalizedTermItemsAsync(kind, language.Tag, slug, 1, pageSize, ct)
+                            .ConfigureAwait(false)
+                )
+                    is not { } first
             )
             {
                 return;
             }
 
-            await WriteAsync(address, new TermTarget(route, 1), ct).ConfigureAwait(false);
+            await WriteAsync(address, new TermTarget(route, 1) { Language = LanguageOf(route.Language) }, ct)
+                .ConfigureAwait(false);
             var pageCount = Math.Max(1, (int)Math.Ceiling(first.Items.TotalCount / (double)pageSize));
             for (var page = 2; page <= pageCount; page++)
             {
-                var pageAddress = TermAddresses.Page(kind, slug, page);
+                var pageAddress = Localized(language, TermAddresses.Page(kind, slug, page));
                 if (await index.ResolveAsync(pageAddress, ct).ConfigureAwait(false) is not RouteNotFound)
                 {
                     Skip(LogText.Clean(pageAddress), "a content item owns this address");
                     continue;
                 }
 
-                await WriteAsync(pageAddress, new TermTarget(route, page), ct).ConfigureAwait(false);
+                await WriteAsync(pageAddress, new TermTarget(route, page) { Language = LanguageOf(route.Language) }, ct)
+                    .ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -371,21 +484,25 @@ internal sealed partial class StaticExporter(
         }
     }
 
-    private async Task ExportOverviewAsync(CollectionDefinition collection, CancellationToken ct)
+    private async Task ExportOverviewAsync(
+        CollectionDefinition collection,
+        SiteLanguage? language,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
         var name = LogText.Clean(collection.Name);
         try
         {
             if (
-                await index.GetOverviewAddressAsync(collection.Name, ct).ConfigureAwait(false) is not { } address
+                await OverviewAddressAsync(collection, language, ct).ConfigureAwait(false) is not { } address
                 || await index.ResolveAsync(address, ct).ConfigureAwait(false) is not SectionOverviewRoute route
             )
             {
                 return;
             }
 
-            await ExportOverviewPagesAsync(collection, address, route, name, ct).ConfigureAwait(false);
+            await ExportOverviewPagesAsync(collection, address, route, name, language, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -400,15 +517,33 @@ internal sealed partial class StaticExporter(
         string address,
         SectionOverviewRoute route,
         string name,
+        SiteLanguage? language,
         CancellationToken ct
     )
     {
         ct.ThrowIfCancellationRequested();
-        var first = await index
-            .GetListedItemsAsync(collection.Name, route.Folder, collection.Sort, 1, collection.PageSize, ct)
-            .ConfigureAwait(false);
+        var first = language is null
+            ? await index
+                .GetListedItemsAsync(collection.Name, route.Folder, collection.Sort, 1, collection.PageSize, ct)
+                .ConfigureAwait(false)
+            : await index
+                .GetLocalizedListedItemsAsync(
+                    collection.Name,
+                    language.Tag,
+                    route.Folder,
+                    collection.Sort,
+                    1,
+                    collection.PageSize,
+                    ct
+                )
+                .ConfigureAwait(false);
         var pageCount = Math.Max(1, (int)Math.Ceiling(first.TotalCount / (double)collection.PageSize));
-        await WriteAsync(address, new OverviewTarget(route, address, 1, address == "/"), ct).ConfigureAwait(false);
+        await WriteAsync(
+                address,
+                new OverviewTarget(route, address, 1, address == "/") { Language = LanguageOf(route.Language) },
+                ct
+            )
+            .ConfigureAwait(false);
         if (pageCount > 1 && collection.PagingStyle == PagingStyle.Query)
         {
             WarnQueryPaging(logger, name);
@@ -426,7 +561,11 @@ internal sealed partial class StaticExporter(
                 continue;
             }
 
-            await WriteAsync(pageAddress, new OverviewTarget(route, address, page, address == "/"), ct)
+            await WriteAsync(
+                    pageAddress,
+                    new OverviewTarget(route, address, page, address == "/") { Language = LanguageOf(route.Language) },
+                    ct
+                )
                 .ConfigureAwait(false);
         }
     }
@@ -751,6 +890,97 @@ internal sealed partial class StaticExporter(
             }
         }
     }
+
+    // Where a language has no published translation of a published default page, the site serves the default page under
+    // the prefix (mode fallback); the same service decides here, so a draft translation counts as none and the
+    // not-found mode writes nothing. Real content of the language already owns its address.
+    private async Task ExportFallbackPagesAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var fallback = provider.GetRequiredService<LanguageFallback>();
+        foreach (var language in OtherLanguages())
+        {
+            foreach (var address in _defaultPages)
+            {
+                ct.ThrowIfCancellationRequested();
+                var prefixed = LanguageAddresses.Prefixed(language.Tag, address);
+                try
+                {
+                    if (
+                        await FallbackFreeAsync(prefixed, ct).ConfigureAwait(false)
+                        && await fallback
+                            .ResolveAsync(language, prefixed, QueryCollection.Empty, ct)
+                            .ConfigureAwait(false)
+                            is Serve { Target: ContentTarget { IsFallback: true } target }
+                    )
+                    {
+                        await WriteAsync(prefixed, target, ct).ConfigureAwait(false);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    Fail(LogText.Clean(prefixed), ex);
+                }
+            }
+        }
+    }
+
+    // The page-local files of a default page under the prefix, while the page is public and the language has no file of
+    // its own at that address.
+    private async Task ExportFallbackFilesAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var fallback = provider.GetRequiredService<LanguageFallback>();
+        foreach (var language in OtherLanguages())
+        {
+            foreach (var (folder, pageAddress) in _defaultPageFolders)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    foreach (var info in await ListAsync(folder, ct).ConfigureAwait(false))
+                    {
+                        var rest = info.Path.Value[folder.Length..];
+                        if (
+                            rest.Contains('/', StringComparison.Ordinal)
+                            || rest.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+                        )
+                        {
+                            continue;
+                        }
+
+                        var address = LanguageAddresses.Prefixed(language.Tag, pageAddress) + rest;
+                        if (
+                            reserved.IsReserved(address)
+                            || await index.ResolveAsync(address, ct).ConfigureAwait(false)
+                                is PageAssetRoute { IsDraft: false }
+                            || await fallback
+                                .ResolveAsync(language, address, QueryCollection.Empty, ct)
+                                .ConfigureAwait(false)
+                                is not ServeAsset served
+                            || served.Path != info.Path
+                        )
+                        {
+                            continue;
+                        }
+
+                        await ExportAssetAsync(info.Path, address, LogText.Clean(address), ct).ConfigureAwait(false);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    Fail(LogText.Clean(folder), ex);
+                }
+            }
+        }
+    }
+
+    // The site serves the fallback only where nothing else answers: no content, or a draft (which counts as none).
+    private async Task<bool> FallbackFreeAsync(string address, CancellationToken ct) =>
+        await index.ResolveAsync(address, ct).ConfigureAwait(false)
+            is RouteNotFound
+                or PageRoute { IsDraft: true }
+                or PageAssetRoute { IsDraft: true };
 
     private async Task<List<AssetInfo>> ListAsync(string prefix, CancellationToken ct)
     {

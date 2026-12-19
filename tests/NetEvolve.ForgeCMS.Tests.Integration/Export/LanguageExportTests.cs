@@ -54,26 +54,25 @@ public partial class LanguageExportTests
                 .Select(e => e.Value.Replace("https://example.test", string.Empty, StringComparison.Ordinal)),
         ];
 
-    private static void WithAssets(IServiceCollection s, Routing.RoutingHostParts parts)
+    private static readonly (string Path, byte Value)[] AssetFiles =
+    [
+        ("pages/docs/guide/pic.png", 1),
+        ("de/pages/docs/guide/pic.png", 9),
+        ("pages/docs/hidden/file.png", 2),
+    ];
+
+    private static async Task<Action<IServiceCollection, Routing.RoutingHostParts>> WithAssetsAsync(
+        CancellationToken ct
+    )
     {
+        ct.ThrowIfCancellationRequested();
         var assets = new InMemoryAssetStore();
-        foreach (
-            var (path, bytes) in new[]
-            {
-                ("pages/docs/guide/pic.png", (byte)1),
-                ("de/pages/docs/guide/pic.png", (byte)9),
-                ("pages/docs/hidden/file.png", (byte)2),
-            }
-        )
+        foreach (var (path, value) in AssetFiles)
         {
-            _ = assets
-                .SaveAsync(new AssetPath(path), new MemoryStream([bytes]), "image/png", null, CancellationToken.None)
-                .AsTask()
-                .GetAwaiter()
-                .GetResult();
+            _ = await assets.SaveAsync(new AssetPath(path), new MemoryStream([value]), "image/png", null, ct);
         }
 
-        _ = s.AddSingleton<IAssetStore>(assets);
+        return (s, _) => s.AddSingleton<IAssetStore>(assets);
     }
 
     private static IReadOnlyList<SeedPage> PagesWithGermanGuide() =>
@@ -167,7 +166,11 @@ public partial class LanguageExportTests
     public async Task Export_NotFoundMode_WritesNoFallbackPage(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        await using var host = await StartAsync(ct, MissingTranslationMode.NotFound, configureServices: WithAssets);
+        await using var host = await StartAsync(
+            ct,
+            MissingTranslationMode.NotFound,
+            configureServices: await WithAssetsAsync(ct)
+        );
 
         _ = await host.ExportAsync(cancellationToken: ct);
 
@@ -187,7 +190,11 @@ public partial class LanguageExportTests
     )
     {
         ct.ThrowIfCancellationRequested();
-        await using var host = await StartAsync(ct, pages: PagesWithGermanGuide(), configureServices: WithAssets);
+        await using var host = await StartAsync(
+            ct,
+            pages: PagesWithGermanGuide(),
+            configureServices: await WithAssetsAsync(ct)
+        );
 
         _ = await host.ExportAsync(cancellationToken: ct);
 
@@ -214,7 +221,7 @@ public partial class LanguageExportTests
             ct,
             pages: PagesWithGermanGuide(),
             serve: true,
-            configureServices: WithAssets
+            configureServices: await WithAssetsAsync(ct)
         );
         using var client = host.App.GetTestServer().CreateClient();
 
@@ -228,6 +235,12 @@ public partial class LanguageExportTests
         {
             var address = "/" + file[..^"index.html".Length];
             var live = await client.GetAsync(new Uri(address, UriKind.Relative), ct);
+            // The site moves the form with a trailing slash of a page to the one without.
+            if (live.Headers.Location is { } moved)
+            {
+                live = await client.GetAsync(moved, ct);
+            }
+
             _ = await Assert.That((int)live.StatusCode).IsEqualTo(200).Because(address);
             _ = await Assert
                 .That(Read(host, file))
@@ -286,11 +299,7 @@ public partial class LanguageExportTests
             .And.Contains("/de/posts/beitrag-1")
             .And.Contains("/de/tags/")
             .And.Contains("/de/tags/nachrichten/");
-        _ = await Assert
-            .That(locs)
-            .DoesNotContain("/de/contact")
-            .And.DoesNotContain("/de/team")
-            .And.DoesNotContain("/de/");
+        _ = await Assert.That(locs).DoesNotContain("/de/contact").And.DoesNotContain("/de/team");
         _ = await Assert.That(locs.Any(l => l.StartsWith("/fr", StringComparison.Ordinal))).IsFalse();
         var firstGerman = locs.FindIndex(l => l.StartsWith("/de/", StringComparison.Ordinal));
         _ = await Assert
@@ -317,5 +326,55 @@ public partial class LanguageExportTests
         _ = await Assert
             .That(cut.Warnings.Any(w => w.Contains("lists only the first", StringComparison.Ordinal)))
             .IsTrue();
+    }
+
+    [Test]
+    public async Task Export_SectionOverviews_AreWrittenPerLanguage(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        IReadOnlyList<CollectionDefinition> docs =
+        [
+            new(
+                "docs",
+                "docs",
+                new UrlPattern("/docs/{path}"),
+                null,
+                "PageLayout",
+                ListingPlaces.None,
+                2,
+                PagingStyle.Path,
+                "page"
+            ),
+        ];
+        var pages = new List<SeedPage>
+        {
+            new("docs/guide/_index.md", "Guide", "intro"),
+            new("de/docs/guide/_index.md", "Anleitung", "Einleitung"),
+        };
+        foreach (var n in (string[])["a", "b", "c"])
+        {
+            pages.Add(new SeedPage($"docs/guide/{n}.md", n, "x"));
+            pages.Add(new SeedPage($"de/docs/guide/{n}.md", n, "x"));
+        }
+
+        await using var host = await ExportHost.StartAsync(
+            docs,
+            pages,
+            languages: LocalizedSite.Languages,
+            cancellationToken: ct
+        );
+
+        var result = await host.ExportAsync(cancellationToken: ct);
+
+        _ = await Assert.That(result.Failed).IsEmpty();
+        _ = await Assert
+            .That(Files(host.Output))
+            .Contains("docs/guide/index.html")
+            .And.Contains("docs/guide/page/2/index.html")
+            .And.Contains("de/docs/guide/index.html")
+            .And.Contains("de/docs/guide/page/2/index.html");
+        _ = await Assert
+            .That(Files(host.Output).Any(f => f.StartsWith("fr/docs/guide/index", StringComparison.Ordinal)))
+            .IsFalse();
     }
 }
