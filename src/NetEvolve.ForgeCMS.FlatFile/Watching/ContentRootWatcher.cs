@@ -56,7 +56,7 @@ internal sealed partial class ContentRootWatcher : BackgroundService
     /// <param name="assets">The asset store, or <see langword="null"/> when another asset store is registered (assets are then not watched).</param>
     /// <param name="options">The options.</param>
     /// <param name="scopes">The scope factory the events are published from.</param>
-    /// <param name="time">The clock; its current instant is handed to the route index, which reads no clock itself.</param>
+    /// <param name="time">The clock; the debounce waits on it, and its current instant is handed to the route index, which reads no clock itself.</param>
     /// <param name="logger">The logger.</param>
     public ContentRootWatcher(
         PathGuard guard,
@@ -296,7 +296,7 @@ internal sealed partial class ContentRootWatcher : BackgroundService
             _ = session.Signals.Reader.TryRead(out _);
             do
             {
-                await Task.Delay(_debounce, ct).ConfigureAwait(false);
+                await Task.Delay(_debounce, _time, ct).ConfigureAwait(false);
             } while (session.Signals.Reader.TryRead(out _));
 
             if (await PassWithFurtherPassAsync(ct).ConfigureAwait(false) == PassResult.RootLost)
@@ -316,7 +316,7 @@ internal sealed partial class ContentRootWatcher : BackgroundService
             return result;
         }
 
-        await Task.Delay(_debounce, ct).ConfigureAwait(false);
+        await Task.Delay(_debounce, _time, ct).ConfigureAwait(false);
         if (BeforeFurtherPass is { } hook)
         {
             await hook().ConfigureAwait(false);
