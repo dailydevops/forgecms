@@ -120,6 +120,12 @@ public sealed class StatsRefresher(StatsStore store, ISiteCacheInvalidator inval
 - **Small window**: a render that started before the call may still store the old data; it stays until the next invalidation. Update the data before the call and refresh again on the next change.
 - **Static export** runs no hosted services, so a plugin does not run there; the export renders every page once from the current data.
 
+<!-- nuget-plugin:begin -->
+## First-party plugin: NuGet
+
+`NetEvolve.ForgeCMS.Plugins.NuGet` adds the directive `::nuget{id="Package.Id"}`: one line with the package name as a link to nuget.org, the total downloads and the latest stable version. A hosted background service fetches the figures of the packages the host lists in `AddNuGet([...])` (at most 20) from one fixed `https` host, first shortly after the start and then every 6 hours (10 s timeout, no redirects, 256 KB limit, retries after 1, 5 and 15 minutes). The directive only reads the in-memory result and never fetches while a visitor waits. After a fetch that changed the figures it calls `ISiteCacheInvalidator.InvalidateAllAsync`. A name that is not on the host's list shows the name link only and reports `NuGetPackageNotListed`. See the [plugin README](../src/NetEvolve.ForgeCMS.Plugins.NuGet/README.md) for the rules and the data flow.
+<!-- nuget-plugin:end -->
+
 ## Data flow
 
 The core itself sends nothing outward. A plugin that contacts a service, loads something from another origin or passes data to a third party must say so: **every plugin states its data flow in its README** (what is sent, to whom, when, and the origins it adds to the Content Security Policy). Operators decide on that statement; see [Data flow](data-flow.md).

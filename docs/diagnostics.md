@@ -65,6 +65,22 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `SearchLimitExceeded` | A published item exceeds a limit of the [search index](search.md): the index already holds 50,000 documents (`documents`, the item is not searchable), the text is longer than 262,144 characters (`body`), the title longer than 512 (`title`), a tag longer than 64 (`tag`) or there are more than 50 tags (`tags`); in these cases the beginning is searchable. `SourcePath` is the file; no search text is part of the entry. | The item is searchable as far as the limit allows (not at all for `documents`). The entry is replaced with every build of the index and every update of the item, so it disappears when the item is within the limits again or is removed. |
 | `SearchIndexingFailed` | A published item could not be read or parsed for the search index. `SourcePath` is the file; no search text is part of the entry. | The item is skipped and is not searchable; the site and the rest of the index are not affected. The entry disappears as soon as the item is indexed again (it was saved, or the index was rebuilt) or is removed. |
 
+<!-- nuget-plugin:begin -->
+## Codes of plugins
+
+Plugins report through the same sink with codes of their own. Their entries have no file and no line (`SourcePath` is empty); the package or repository name is in the message and in the argument `package`. The admin shows the English message.
+
+| Code | Reported by | Cause | Effect |
+| --- | --- | --- | --- |
+| `NuGetPackageNotListed` | NuGet plugin | A `::nuget` directive names a package that is not on the list given to `AddNuGet`, or an id that is not a valid package id. At most 100 names are kept; each is reported once until the process stops. | The name is shown as a link without figures (an invalid id shows nothing); nothing is fetched. |
+| `NuGetFetchFailed` | NuGet plugin | The figures of a listed package could not be fetched, also not by the retries after 1, 5 and 15 minutes. The entry is replaced after every round and disappears when the fetch works again. | The last known figures stay; without any, only the name link is shown. |
+
+| Code | Arguments |
+| --- | --- |
+| `NuGetPackageNotListed` | `package` |
+| `NuGetFetchFailed` | `package` |
+<!-- nuget-plugin:end -->
+
 ## Arguments of the codes
 
 Every entry carries its English `Message` and, additionally, named **arguments** (`ContentDiagnosticEntry.Arguments`, a `ContentDiagnosticArguments`). The admin builds the German text from the code and the arguments; a consumer that does not know the code, the `kind` or a value shows the `Message`. Foreign stores and plugins that give no arguments therefore keep working with English texts.
