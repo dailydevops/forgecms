@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Diagnostics;
@@ -15,6 +16,7 @@ using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Markdown.Directives;
 using NetEvolve.ForgeCMS.ReadingAids;
 using NetEvolve.ForgeCMS.Routing;
+using NetEvolve.ForgeCMS.Search;
 using NetEvolve.ForgeCMS.Taxonomy;
 
 /// <summary>
@@ -30,7 +32,8 @@ internal sealed partial class PageModelBuilder(
     DirectiveRegistry directives,
     IOptions<ForgeCmsOptions> options,
     ReadingAidsComputer readingAids,
-    ILogger<PageModelBuilder> logger
+    ILogger<PageModelBuilder> logger,
+    SearchPage? search = null
 )
 {
     private static readonly Dictionary<string, Type> ContentSlots = new(StringComparer.Ordinal)
@@ -42,7 +45,8 @@ internal sealed partial class PageModelBuilder(
     internal async ValueTask<SiteLayoutModel> BuildAsync(
         RenderTarget target,
         CancellationToken ct,
-        RenderWarnings? warnings = null
+        RenderWarnings? warnings = null,
+        bool withSearch = true
     )
     {
         ct.ThrowIfCancellationRequested();
@@ -60,6 +64,11 @@ internal sealed partial class PageModelBuilder(
             AuthorTarget t => await AuthorPageAsync(t, site, language, ct).ConfigureAwait(false),
             AuthorOverviewTarget => await AuthorOverviewAsync(site, language, ct).ConfigureAwait(false),
             NotFoundTarget n => (null, false, Slot(typeof(NotFound), new NotFoundModel(n.RequestedPath))),
+            SearchTarget s when search is not null => (
+                "Search",
+                false,
+                Slot(typeof(SearchResults), await search.ResultsAsync(s, ct).ConfigureAwait(false))
+            ),
             _ => throw new ArgumentException("Unknown render target.", nameof(target)),
         };
 
@@ -81,6 +90,13 @@ internal sealed partial class PageModelBuilder(
             IsPreview = preview,
             Head = head,
             LanguageSwitcher = switcher,
+            // Null when the search is off, shadowed or has no results component, and where the output leaves the process.
+            Search =
+                withSearch && search is not null
+                    ? await search
+                        .FormAsync(target is SearchTarget searched ? searched.Text : string.Empty, ct)
+                        .ConfigureAwait(false)
+                    : null,
         };
     }
 
