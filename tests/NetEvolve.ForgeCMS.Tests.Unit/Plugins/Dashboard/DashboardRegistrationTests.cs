@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.Dashboard;
 
+using System.Globalization;
 using System.Reflection;
 using System.Resources;
 using Bunit;
@@ -49,7 +50,8 @@ public class DashboardRegistrationTests
             .IsTrue();
     }
 
-    private sealed class TestBuilder(IServiceCollection services) : NetEvolve.ForgeCMS.Abstractions.Hosting.IForgeCmsBuilder
+    private sealed class TestBuilder(IServiceCollection services)
+        : NetEvolve.ForgeCMS.Abstractions.Hosting.IForgeCmsBuilder
     {
         public IServiceCollection Services { get; } = services;
     }
@@ -86,9 +88,9 @@ public class DashboardRegistrationTests
     [Test]
     public async Task EveryEnglishText_HasANonEmptyGermanOne_AndViceVersa()
     {
-        var assembly = typeof(DashboardPage).Assembly;
-        var english = ReadKeys(assembly, "NetEvolve.ForgeCMS.Plugins.Dashboard.DashboardResources.resources");
-        var german = ReadKeys(assembly, "NetEvolve.ForgeCMS.Plugins.Dashboard.DashboardResources.de.resources");
+        var manager = new ResourceManager(typeof(DashboardResources));
+        var english = ReadKeys(manager, CultureInfo.InvariantCulture);
+        var german = ReadKeys(manager, new CultureInfo("de"));
 
         _ = await Assert.That(english).IsNotEmpty();
         _ = await Assert.That(german.Keys).IsEquivalentTo(english.Keys);
@@ -96,10 +98,9 @@ public class DashboardRegistrationTests
         _ = await Assert.That(english.Values.All(v => !string.IsNullOrWhiteSpace(v))).IsTrue();
     }
 
-    private static Dictionary<string, string> ReadKeys(Assembly assembly, string resource)
-    {
-        using var stream = assembly.GetManifestResourceStream(resource)!;
-        using var reader = new ResourceReader(stream);
-        return reader.Cast<System.Collections.DictionaryEntry>().ToDictionary(e => (string)e.Key, e => (string)e.Value!);
-    }
+    private static Dictionary<string, string> ReadKeys(ResourceManager manager, CultureInfo culture) =>
+        manager
+            .GetResourceSet(culture, createIfNotExists: true, tryParents: false)!
+            .Cast<System.Collections.DictionaryEntry>()
+            .ToDictionary(e => (string)e.Key, e => (string)e.Value!);
 }

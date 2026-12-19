@@ -1,0 +1,294 @@
+@page "/plugins/dashboard"
+@attribute [NetEvolve.ForgeCMS.Abstractions.Plugins.RequiresAdminRight(CmsRight.ViewDiagnostics)]
+@implements IDisposable
+@inject IMetricsStore Metrics
+@inject IContentStore Contents
+@inject IAssetStore AssetStore
+@inject ISiteConfigurationProvider Site
+@inject TimeProvider Time
+@inject MetricsStorageState Storage
+@inject RuntimeMeterCollector Collector
+@inject IStringLocalizer<DashboardResources> L
+
+@* The right is enforced by the admin for this page (RequiresAdminRight); without it nothing of this page renders. The page only reads. *@
+<PageTitle>@L["Title"]</PageTitle>
+<h1 tabindex="-1">@L["Title"]</h1>
+<ul id="dashboard-notes">
+    <li>@L["NoteCrawlers"]</li>
+    <li>@L["NoteRevalidation"]</li>
+    <li>@L["NoteUtc"]</li>
+</ul>
+@if (!Storage.IsPersistent)
+{
+    <p id="dashboard-in-memory" role="status">@L["InMemory"]</p>
+}
+
+<section aria-labelledby="dashboard-content-heading">
+    <h2 id="dashboard-content-heading">@L["ContentHeading"]</h2>
+    <table id="dashboard-content">
+        <caption>@L["ContentCaption"]</caption>
+        <thead>
+            <tr>
+                <th scope="col">@L["Figure"]</th>
+                <th scope="col">@L["Value"]</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><th scope="row">@L["ContentTotal"]</th><td>@Figure(_contentTotal)</td></tr>
+            <tr><th scope="row">@L["ContentPublished"]</th><td>@Figure(_contentPublished)</td></tr>
+            <tr><th scope="row">@L["AssetTotal"]</th><td>@Figure(_assetTotal)</td></tr>
+        </tbody>
+    </table>
+</section>
+
+<section aria-labelledby="dashboard-views-heading">
+    <h2 id="dashboard-views-heading">@L["ViewsHeading"]</h2>
+    @if (_report is null)
+    {
+        <p id="dashboard-views-error" role="alert">@L["ViewsError"]</p>
+    }
+    else
+    {
+        @if (_report.HasMore)
+        {
+            <p id="dashboard-has-more" role="status">@L["HasMore"]</p>
+        }
+        <table id="dashboard-views">
+            <caption>@L["ViewsCaption"]</caption>
+            <thead>
+                <tr>
+                    <th scope="col">@L["DayUtc"]</th>
+                    <th scope="col">@L["Views"]</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var day in _days)
+                {
+                    <tr>
+                        <th scope="row">@day.Label</th>
+                        <td>@Bar(day.Views, _maxViews, L["Views"].Value)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (_top.Count == 0)
+        {
+            <p id="dashboard-top-empty">@L["TopEmpty"]</p>
+        }
+        else
+        {
+            <table id="dashboard-top">
+                <caption>@L["TopCaption", TopCount]</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@L["Address"]</th>
+                        <th scope="col">@L["Views"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in _top)
+                    {
+                        <tr>
+                            <th scope="row">@row.Address</th>
+                            <td>@Bar(row.Views, _maxTop, L["Views"].Value)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        @if (_totalSearches > 0)
+        {
+            <table id="dashboard-searches">
+                <caption>@L["SearchesCaption"]</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@L["DayUtc"]</th>
+                        <th scope="col">@L["Searches"]</th>
+                        <th scope="col">@L["WithoutResults"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var day in _days)
+                    {
+                        <tr>
+                            <th scope="row">@day.Label</th>
+                            <td>@Bar(day.Searches, _maxSearches, L["Searches"].Value)</td>
+                            <td>@Bar(day.WithoutResults, _maxSearches, L["WithoutResults"].Value)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p id="dashboard-search-share">@L["SearchShare", (_totalWithoutResults / (double)_totalSearches).ToString("P1", CultureInfo.CurrentUICulture)]</p>
+        }
+    }
+</section>
+
+<section aria-labelledby="dashboard-technical-heading">
+    <h2 id="dashboard-technical-heading">@L["TechnicalHeading"]</h2>
+    <table id="dashboard-technical">
+        <caption>@L["TechnicalCaption"]</caption>
+        <thead>
+            <tr>
+                <th scope="col">@L["Figure"]</th>
+                <th scope="col">@L["Value"]</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><th scope="row">@L["WorkingSet"]</th><td>@Bytes(_runtime.WorkingSetBytes)</td></tr>
+            <tr><th scope="row">@L["Allocated"]</th><td>@Bytes(_runtime.AllocatedBytes)</td></tr>
+            <tr><th scope="row">@L["Gen0"]</th><td>@Count(_runtime.Gen0Collections)</td></tr>
+            <tr><th scope="row">@L["Gen1"]</th><td>@Count(_runtime.Gen1Collections)</td></tr>
+            <tr><th scope="row">@L["Gen2"]</th><td>@Count(_runtime.Gen2Collections)</td></tr>
+            <tr><th scope="row">@L["Threads"]</th><td>@Count(_runtime.Threads)</td></tr>
+            <tr><th scope="row">@L["Queue"]</th><td>@Count(_runtime.QueueLength)</td></tr>
+            <tr><th scope="row">@L["Requests"]</th><td>@Number(_runtime.Requests)</td></tr>
+            <tr><th scope="row">@L["MeanDuration"]</th><td>@Milliseconds(_runtime.MeanRequestMilliseconds)</td></tr>
+            <tr><th scope="row">@L["Active"]</th><td>@Number(_runtime.ActiveRequests)</td></tr>
+        </tbody>
+    </table>
+</section>
+
+@code {
+    private const int TopCount = 20;
+    private const int DayCount = 30;
+
+    private readonly CancellationTokenSource _cts = new();
+    private readonly List<DayRow> _days = [];
+    private List<TopRow> _top = [];
+    private MetricsReport? _report;
+    private long? _contentTotal;
+    private long? _contentPublished;
+    private long? _assetTotal;
+    private long _maxViews = 1;
+    private long _maxTop = 1;
+    private long _maxSearches = 1;
+    private long _totalSearches;
+    private long _totalWithoutResults;
+    private RuntimeFigures _runtime = null!;
+
+    private sealed record DayRow(string Label, long Views, long Searches, long WithoutResults);
+
+    private sealed record TopRow(string Address, long Views);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _runtime = Collector.Snapshot();
+        await LoadContentAsync();
+        await LoadViewsAsync();
+    }
+
+    // Each count is read with page size 1 and TotalCount; a failure leaves the figure empty and shows the neutral message.
+    private async Task LoadContentAsync()
+    {
+        try
+        {
+            long total = 0, published = 0;
+            foreach (var collection in Site.Current.Collections)
+            {
+                total += (await Contents.QueryAsync(new ContentQuery(collection.Name, 1, IncludeDrafts: true), _cts.Token)).TotalCount;
+                published += (await Contents.QueryAsync(new ContentQuery(collection.Name, 1), _cts.Token)).TotalCount;
+            }
+
+            (_contentTotal, _contentPublished) = (total, published);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            // The figures stay empty.
+        }
+
+        try
+        {
+            _assetTotal = (await AssetStore.ListAsync(new AssetQuery(1), _cts.Token)).TotalCount;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            // The figure stays empty.
+        }
+    }
+
+    // One read of the last 30 UTC days; the range is fixed and never taken from the request.
+    private async Task LoadViewsAsync()
+    {
+        var to = DateOnly.FromDateTime(Time.GetUtcNow().UtcDateTime);
+        var from = to.AddDays(1 - DayCount);
+        try
+        {
+            _report = await Metrics.ReadAsync(new MetricsQuery(from, to), _cts.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            _report = null;
+            return;
+        }
+
+        var byDay = _report.Days.GroupBy(d => d.Day).ToDictionary(g => g.Key, g => g.First());
+        for (var day = to; day >= from; day = day.AddDays(-1))
+        {
+            _ = byDay.TryGetValue(day, out var found);
+            _days.Add(new DayRow(
+                day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                found?.PageViews.Values.Sum() ?? 0,
+                found?.Searches ?? 0,
+                found?.SearchesWithoutResults ?? 0));
+        }
+
+        _maxViews = Math.Max(1, _days.Max(d => d.Views));
+        _maxSearches = Math.Max(1, _days.Max(d => d.Searches));
+        _totalSearches = _days.Sum(d => d.Searches);
+        _totalWithoutResults = _days.Sum(d => d.WithoutResults);
+
+        var perAddress = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var (key, views) in _report.Days.SelectMany(d => d.PageViews))
+        {
+            perAddress[key] = perAddress.GetValueOrDefault(key) + views;
+        }
+
+        var ranked = perAddress
+            .Where(p => p.Key != MetricsLimits.CollectiveKey)
+            .OrderByDescending(p => p.Value)
+            .ThenBy(p => p.Key, StringComparer.Ordinal)
+            .ToList();
+        _top = [.. ranked.Take(TopCount).Select(p => new TopRow(p.Key, p.Value))];
+        var other = perAddress.GetValueOrDefault(MetricsLimits.CollectiveKey) + ranked.Skip(TopCount).Sum(p => p.Value);
+        if (other > 0)
+        {
+            _top.Add(new TopRow(MetricsLimits.CollectiveKey, other));
+        }
+
+        _maxTop = Math.Max(1, _top.Max(t => (long?)t.Views) ?? 1);
+    }
+
+    private static string Number(long value) => value.ToString("N0", CultureInfo.CurrentUICulture);
+
+    private string Figure(long? value) => value is { } v ? Number(v) : L["ReadFailed"].Value;
+
+    private string Count(long? value) => value is { } v ? Number(v) : L["NotYet"].Value;
+
+    private string Bytes(long? value) =>
+        value is { } v ? (v / 1048576d).ToString("N1", CultureInfo.CurrentUICulture) + " MiB" : L["NotYet"].Value;
+
+    private string Milliseconds(double? value) =>
+        value is { } v ? v.ToString("N1", CultureInfo.CurrentUICulture) + " ms" : L["NotYet"].Value;
+
+    // A meter with its number next to it: the number is always visible, the bar only adds to it.
+    private RenderFragment Bar(long value, long max, string label) => builder =>
+    {
+        builder.OpenElement(0, "meter");
+        builder.AddAttribute(1, "min", "0");
+        builder.AddAttribute(2, "max", max.ToString(CultureInfo.InvariantCulture));
+        builder.AddAttribute(3, "value", value.ToString(CultureInfo.InvariantCulture));
+        builder.AddAttribute(4, "aria-label", label);
+        builder.CloseElement();
+        builder.AddContent(5, " ");
+        builder.OpenElement(6, "span");
+        builder.AddContent(7, Number(value));
+        builder.CloseElement();
+    };
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

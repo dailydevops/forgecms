@@ -28,8 +28,7 @@ public class DashboardPageTests
         }
     }
 
-    private static void Seed(DashboardHost host)
-    {
+    private static void Seed(DashboardHost host) =>
         host.Metrics.Report = new MetricsReport(
             [
                 DashboardHost.Day(28, 4, 1, ("/", 10), ("/blog/a/", 5), (MetricsLimits.CollectiveKey, 2)),
@@ -38,7 +37,6 @@ public class DashboardPageTests
             ],
             false
         );
-    }
 
     // ---- reads: bounded, one range, no write path ---------------------------------------------------------
 
@@ -330,6 +328,7 @@ public class DashboardPageTests
     {
         using var host = new DashboardHost(persistent: false);
         Seed(host);
+        host.FeedTechnicalFigures();
 
         var cut = host.Render();
 
@@ -342,6 +341,7 @@ public class DashboardPageTests
         using var culture = new German();
         using var host = new DashboardHost(persistent: false);
         Seed(host);
+        host.FeedTechnicalFigures();
 
         var cut = host.Render();
 

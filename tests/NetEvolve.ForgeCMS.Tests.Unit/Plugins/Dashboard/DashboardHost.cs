@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.Dashboard;
 
+using System.Diagnostics.Metrics;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -13,71 +14,6 @@ using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 using NetEvolve.ForgeCMS.Tests.Contracts.Content;
 using NetEvolve.ForgeCMS.Tests.Unit.Admin.Content;
 
-internal sealed class RecordingMetricsStore : IMetricsStore
-{
-    public List<MetricsQuery> Queries { get; } = [];
-
-    public MetricsReport Report { get; set; } = new([], false);
-
-    public bool Fail { get; set; }
-
-    public ValueTask AddAsync(MetricsBatch batch, CancellationToken cancellationToken) =>
-        throw new InvalidOperationException("The dashboard must never write.");
-
-    public ValueTask<MetricsReport> ReadAsync(MetricsQuery query, CancellationToken cancellationToken)
-    {
-        Queries.Add(query);
-        return Fail ? throw new InvalidOperationException("secret-store-detail") : ValueTask.FromResult(Report);
-    }
-}
-
-internal sealed class RecordingContentStore(bool fail = false) : IContentStore
-{
-    public InMemoryContentStore Inner { get; } = new();
-
-    public List<ContentQuery> Queries { get; } = [];
-
-    public ValueTask<ContentItem?> GetAsync(ContentPath path, CancellationToken ct) => Inner.GetAsync(path, ct);
-
-    public ValueTask<PagedResult<ContentItem>> QueryAsync(ContentQuery query, CancellationToken ct)
-    {
-        Queries.Add(query);
-        return fail ? throw new InvalidOperationException("secret-content-detail") : Inner.QueryAsync(query, ct);
-    }
-
-    public ValueTask<ContentItem> SaveAsync(ContentItem item, ContentVersion? expectedVersion, CancellationToken ct) =>
-        throw new InvalidOperationException("The dashboard must never write.");
-
-    public ValueTask DeleteAsync(ContentPath path, ContentVersion expectedVersion, CancellationToken ct) =>
-        throw new InvalidOperationException("The dashboard must never write.");
-}
-
-internal sealed class RecordingAssetStore(bool fail = false) : IAssetStore
-{
-    public InMemoryAssetStore Inner { get; } = new();
-
-    public List<AssetQuery> Queries { get; } = [];
-
-    public ValueTask<AssetHandle?> GetAsync(AssetPath path, CancellationToken ct) => Inner.GetAsync(path, ct);
-
-    public ValueTask<PagedResult<AssetInfo>> ListAsync(AssetQuery query, CancellationToken ct)
-    {
-        Queries.Add(query);
-        return fail ? throw new InvalidOperationException("secret-asset-detail") : Inner.ListAsync(query, ct);
-    }
-
-    public ValueTask<AssetInfo> SaveAsync(
-        AssetPath path,
-        Stream content,
-        string contentType,
-        AssetVersion? expectedVersion,
-        CancellationToken ct
-    ) => throw new InvalidOperationException("The dashboard must never write.");
-
-    public ValueTask DeleteAsync(AssetPath path, AssetVersion expectedVersion, CancellationToken ct) =>
-        throw new InvalidOperationException("The dashboard must never write.");
-}
-
 /// <summary>The services the dashboard page needs, with a fixed UTC day and doubles that record every read.</summary>
 internal sealed class DashboardHost : IDisposable
 {
@@ -88,7 +24,9 @@ internal sealed class DashboardHost : IDisposable
         Metrics = new RecordingMetricsStore();
         Content = new RecordingContentStore(failContent);
         Assets = new RecordingAssetStore(failAssets);
-        Collector = new RuntimeMeterCollector("test.runtime", "test.hosting");
+        Runtime = new Meter("test.runtime." + Guid.NewGuid());
+        Hosting = new Meter("test.hosting." + Guid.NewGuid());
+        Collector = new RuntimeMeterCollector(Runtime.Name, Hosting.Name);
         Collector.Start();
         _ = Context
             .Services.AddLocalization()
@@ -113,11 +51,38 @@ internal sealed class DashboardHost : IDisposable
 
     public RuntimeMeterCollector Collector { get; }
 
+    /// <summary>The meters the collector listens to; instruments added before <see cref="Render"/> are collected.</summary>
+    public Meter Runtime { get; }
+
+    public Meter Hosting { get; }
+
+    /// <summary>Publishes fixed technical figures through the test meters.</summary>
+    public void FeedTechnicalFigures()
+    {
+        _ = Runtime.CreateObservableUpDownCounter("dotnet.process.memory.working_set", () => 268435456L + 524288L);
+        _ = Runtime.CreateObservableCounter("dotnet.gc.heap.total_allocated", () => 3221225472L);
+        _ = Runtime.CreateObservableCounter("dotnet.gc.collections", () =>
+            new[]
+            {
+                new Measurement<long>(1234, new KeyValuePair<string, object?>("gc.heap.generation", "gen0")),
+                new Measurement<long>(56, new KeyValuePair<string, object?>("gc.heap.generation", "gen1")),
+                new Measurement<long>(7, new KeyValuePair<string, object?>("gc.heap.generation", "gen2")),
+            }
+        );
+        _ = Runtime.CreateObservableUpDownCounter("dotnet.thread_pool.thread.count", () => 12L);
+        _ = Runtime.CreateObservableUpDownCounter("dotnet.thread_pool.queue.length", () => 0L);
+        var duration = Hosting.CreateHistogram<double>("http.server.request.duration", "s");
+        duration.Record(0.0125);
+        duration.Record(0.0375);
+    }
+
     public IRenderedComponent<DashboardPage> Render() => Context.Render<DashboardPage>();
 
     public void Dispose()
     {
         Collector.Dispose();
+        Runtime.Dispose();
+        Hosting.Dispose();
         Context.Dispose();
     }
 
