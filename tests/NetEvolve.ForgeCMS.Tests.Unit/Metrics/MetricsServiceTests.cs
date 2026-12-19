@@ -319,4 +319,20 @@ public sealed class MetricsServiceTests : IDisposable
         _ = await Assert.That(hostWins.GetRequiredService<IMetricsStore>()).IsSameReferenceAs(host);
         _ = await Assert.That(hostWins.GetRequiredService<MetricsStorageState>().IsPersistent).IsFalse();
     }
+
+    [Test]
+    public async Task Container_WithTheService_CanBeDisposedSynchronously(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var provider = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton(Options.Create(new ForgeCmsOptions()))
+            .AddForgeMetrics()
+            .BuildServiceProvider();
+        _ = provider.GetServices<IHostedService>().ToList();
+
+        provider.Dispose();
+
+        _ = await Assert.That(true).IsTrue();
+    }
 }

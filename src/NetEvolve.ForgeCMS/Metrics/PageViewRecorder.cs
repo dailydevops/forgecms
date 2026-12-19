@@ -72,7 +72,16 @@ internal sealed partial class PageViewRecorder(IMetricsStore store, TimeProvider
     internal async Task<bool> FlushAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await _flushing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _flushing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The container was disposed before the host stopped: flush without the serialization, it is safe without.
+            return await FlushCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         try
         {
             return await FlushCoreAsync(cancellationToken).ConfigureAwait(false);

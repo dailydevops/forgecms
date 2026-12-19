@@ -209,4 +209,18 @@ public sealed class PageViewRecorderTests
 
         _ = await Assert.That((await TotalAsync(host.Inner)).Keys.ToArray()).IsEquivalentTo(["/a"]);
     }
+
+    [Test]
+    public async Task Flush_AfterTheRecorderWasDisposed_StillStoresTheViews(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var store = new InMemoryMetricsStore();
+        var recorder = new PageViewRecorder(store, new FakeTimeProvider(Now), NullLogger<PageViewRecorder>.Instance);
+        recorder.Record("/a");
+
+        recorder.Dispose();
+
+        _ = await Assert.That(await recorder.FlushAsync(ct)).IsTrue();
+        _ = await Assert.That((await TotalAsync(store))["/a"]).IsEqualTo(1L);
+    }
 }

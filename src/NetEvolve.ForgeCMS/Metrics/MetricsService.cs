@@ -19,7 +19,7 @@ internal sealed class MetricsService(
     PageViewRecorder recorder,
     TimeProvider time,
     IServiceProvider provider
-) : IHostedService, IAsyncDisposable
+) : IHostedService, IDisposable
 {
     internal static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(60);
 
@@ -79,7 +79,7 @@ internal sealed class MetricsService(
         _ = await recorder.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public ValueTask DisposeAsync() => _timer?.DisposeAsync() ?? ValueTask.CompletedTask;
+    public void Dispose() => _timer?.Dispose();
 
     // The web root as the host configured it, the default one even if the folder does not exist yet, and the cache of static on demand.
     private List<string> Guarded(IHostEnvironment environment)
