@@ -59,7 +59,14 @@ internal sealed class LanguageFallback(IContentRouteIndex index, ISiteConfigurat
         {
             case PageRoute { IsDraft: false } page
                 when !await HasTranslationAsync(language, address, ct).ConfigureAwait(false):
-                served = new Serve(new ContentTarget(page, false) { Language = language.Tag, IsFallback = true });
+                served = new Serve(
+                    new ContentTarget(page, false)
+                    {
+                        Language = language.Tag,
+                        IsFallback = true,
+                        ViewAddress = address,
+                    }
+                );
                 break;
             case PageAssetRoute { IsDraft: false } file when moved is null:
                 return new ServeAsset(file.Path);

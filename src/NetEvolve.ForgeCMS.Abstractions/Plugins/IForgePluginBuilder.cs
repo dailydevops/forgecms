@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 using Microsoft.AspNetCore.Components;
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
 
 /// <summary>Collects the contributions of one plugin. Every method returns the builder, for chaining.</summary>
 public interface IForgePluginBuilder
@@ -65,4 +66,17 @@ public interface IForgePluginBuilder
     /// <returns>The builder.</returns>
     /// <exception cref="ArgumentException">The title or the path breaks the rules above.</exception>
     IForgePluginBuilder AddAdminNavigationItem(string title, string path, int order = 1000);
+
+    /// <summary>
+    /// Adds an entry to the admin navigation that is rendered only for users who hold <paramref name="requiredRight"/>. State the same right
+    /// on the page with <see cref="RequiresAdminRightAttribute"/>; the entry's right is not derived from the page.
+    /// </summary>
+    /// <param name="title">The visible text, 1 to 64 characters, no control characters; always encoded when rendered.</param>
+    /// <param name="path">An address below <c>/plugins/{name}</c>: lowercase letters, digits, <c>-</c>, <c>_</c> and <c>/</c>, at most 128 characters.</param>
+    /// <param name="requiredRight">The right the user needs to see the entry.</param>
+    /// <param name="order">The sort key; built-in entries come first.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentException">The title or the path breaks the rules above.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="requiredRight"/> is not a member of <see cref="CmsRight"/>.</exception>
+    IForgePluginBuilder AddAdminNavigationItem(string title, string path, CmsRight requiredRight, int order = 1000);
 }

@@ -12,6 +12,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Assets;
 using NetEvolve.ForgeCMS.Caching;
 using NetEvolve.ForgeCMS.Documents;
+using NetEvolve.ForgeCMS.Metrics;
 using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.StaticOnDemand;
@@ -22,6 +23,7 @@ internal sealed partial class ForgeCmsEndpoint(
     IPageRenderer renderer,
     PageCache cache,
     StaticPageLayer files,
+    PageViewRecorder views,
     ISiteConfigurationProvider configuration,
     IOptions<ForgeCmsOptions> options,
     ILogger<ForgeCmsEndpoint> logger
@@ -199,11 +201,23 @@ internal sealed partial class ForgeCmsEndpoint(
         )
         {
             response.StatusCode = StatusCodes.Status304NotModified;
+            Count(target, isHead);
             return;
         }
 
         var contentType = target is DocumentTarget document ? document.Document.ContentType.Header() : HtmlType;
         await WriteHtmlAsync(response, StatusCodes.Status200OK, body, isHead, ct, contentType).ConfigureAwait(false);
+        Count(target, isHead);
+    }
+
+    // A view counts after the answer (200, or 304 once its status is set) was written; only for a GET, and only for a target
+    // the resolver gave an address (pages, term and author pages, overviews). Never throws into the request.
+    private void Count(RenderTarget target, bool isHead)
+    {
+        if (!isHead)
+        {
+            views.Record(target.ViewAddress);
+        }
     }
 
     private async Task SearchAsync(HttpResponse response, SearchTarget target, bool isHead, CancellationToken ct)

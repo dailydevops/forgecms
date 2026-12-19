@@ -1,17 +1,18 @@
 namespace NetEvolve.ForgeCMS.Admin.Shell;
 
+using System.Reflection;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
+using NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 /// <summary>
-/// Marks a routable admin page that does not exist for a user without <see cref="Right"/>: a direct request is answered like an
-/// unknown admin address (see <c>MapForgeCmsAdmin</c>), decided before the page renders. This attribute is the one place that
-/// lists the hidden pages; the page itself asks the same question with the same authorizer for the session that is already open.
+/// The one question behind every "may this user see it": the request step, the router gate, the navigation entries and the audit view
+/// all ask it here, so they cannot disagree.
 /// </summary>
-[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
-internal sealed class HiddenAdminPageAttribute(CmsRight right) : Attribute
+internal static class AdminAccess
 {
-    /// <summary>The right the page needs.</summary>
-    public CmsRight Right { get; } = right;
+    /// <summary>The right a page type demands through <see cref="RequiresAdminRightAttribute"/> (also inherited); null means open to every admin user.</summary>
+    internal static CmsRight? RequiredRight(Type page) =>
+        page.GetCustomAttribute<RequiresAdminRightAttribute>(inherit: true)?.Right;
 
     /// <summary>Reads the actor anew and asks the authorizer. No actor, a refusal or any failure means no.</summary>
     internal static async ValueTask<bool> AllowedAsync(

@@ -107,7 +107,7 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
             // before the outcome of route matching shows; only the manifest's static assets are public.
             _ = branch.Use((HttpContext context, RequestDelegate next) => EnforcePolicyAsync(context, next, policy));
             _ = branch.UseAntiforgery();
-            // A page marked hidden does not exist for a caller without its right: the same plain 404 as for an address no route matches.
+            // A page that demands a right does not exist for a caller without its right: the same plain 404 as for an address no route matches.
             _ = branch.Use(static (context, next) => HideForbiddenPageAsync(context, next));
             _ = branch.UseEndpoints(endpoints =>
             {
@@ -199,7 +199,7 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
 
     private static async Task HideForbiddenPageAsync(HttpContext context, RequestDelegate next)
     {
-        var hidden = context.GetEndpoint()?.Metadata.GetMetadata<HiddenAdminPageAttribute>();
+        var hidden = context.GetEndpoint()?.Metadata.GetMetadata<RequiresAdminRightAttribute>();
         if (hidden is not null && !await MayOpenAsync(context, hidden.Right).ConfigureAwait(false))
         {
             // Not matched means: nothing handles the request, the branch ends with its plain 404 (nothing is written here).
@@ -226,7 +226,7 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
                 host.SetAuthenticationState(Task.FromResult(new AuthenticationState(context.User)));
             }
 
-            return await HiddenAdminPageAttribute
+            return await AdminAccess
                 .AllowedAsync(
                     services.GetRequiredService<ICurrentActorService>(),
                     services.GetRequiredService<ICmsAuthorizer>(),

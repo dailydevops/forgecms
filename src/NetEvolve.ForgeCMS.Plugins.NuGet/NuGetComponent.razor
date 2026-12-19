@@ -1,0 +1,34 @@
+@namespace NetEvolve.ForgeCMS.Plugins.NuGet
+@inherits NuGetDirective
+@inject NuGetPackageIds Ids
+@inject NuGetSnapshot Snapshot
+@inject NuGetDiagnostics Diagnostics
+@if (_valid)
+{
+    <p class="forge-nuget"><a href="@_url" rel="noopener noreferrer">@Model.Id</a>@if (_figures is { } figures)
+    {
+        <text>: @figures.TotalDownloads.ToString(System.Globalization.CultureInfo.InvariantCulture) total downloads, latest version @figures.LatestVersion</text>
+    }</p>
+}
+
+@code {
+    private bool _valid;
+    private string _url = string.Empty;
+    private NuGetFigures? _figures;
+
+    protected override void OnParametersSet()
+    {
+        _valid = NuGetPackageIds.IsValid(Model.Id);
+        _figures = null;
+        if (_valid && Ids.Contains(Model.Id))
+        {
+            _figures = Snapshot.Get(Model.Id);
+        }
+        else
+        {
+            Diagnostics.NotListed(Model.Id);
+        }
+
+        _url = _valid ? "https://www.nuget.org/packages/" + Uri.EscapeDataString(Model.Id) : string.Empty;
+    }
+}

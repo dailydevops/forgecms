@@ -1,0 +1,52 @@
+@using NetEvolve.ForgeCMS.Abstractions.Authorization
+@inject ICurrentActorService Actors
+@inject ICmsAuthorizer Authorizer
+@if (_state == GateState.Allowed)
+{
+    @ChildContent
+}
+else if (_state == GateState.Refused)
+{
+    @NotFound
+}
+
+@code {
+    private enum GateState { Pending, Allowed, Refused }
+
+    private RouteData? _checkedFor;
+    private GateState _state = GateState.Pending;
+    private int _version;
+
+    [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
+
+    /// <summary>The page (and what belongs to it); rendered only when the user may open the page.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>The markup of the router's "not found" branch; rendered when the check says no or fails.</summary>
+    [Parameter] public RenderFragment? NotFound { get; set; }
+
+    // Every navigation brings a new RouteData: the check runs again, and nothing of the page renders until it has finished.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(_checkedFor, RouteData))
+        {
+            return;
+        }
+
+        _checkedFor = RouteData;
+        var version = ++_version;
+        var right = AdminAccess.RequiredRight(RouteData.PageType);
+        if (right is null)
+        {
+            _state = GateState.Allowed;
+            return;
+        }
+
+        _state = GateState.Pending;
+        var allowed = await AdminAccess.AllowedAsync(Actors, Authorizer, right.Value, default);
+        if (version == _version)
+        {
+            _state = allowed ? GateState.Allowed : GateState.Refused;
+        }
+    }
+}
