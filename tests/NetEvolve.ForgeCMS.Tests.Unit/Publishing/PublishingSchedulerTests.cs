@@ -22,7 +22,26 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
     private static readonly DateTimeOffset Start = new(2027, 3, 1, 8, 0, 0, TimeSpan.Zero);
     private static readonly ContentId IdA = ContentId.New();
 
-    private readonly FakeTimeProvider _time = new(Start);
+    // Moves the clock by an hour right before the next timer is created: the instant at which a due time that was computed
+    // from the clock a moment ago is waited for with a timer that starts from the clock as it is now.
+    private sealed class AdvancingTimeProvider(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        private int _armed;
+
+        internal void AdvanceBeforeNextTimer() => Volatile.Write(ref _armed, 1);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                Advance(TimeSpan.FromHours(1));
+            }
+
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
+
+    private readonly AdvancingTimeProvider _time = new(Start);
     private readonly ListLoggerProvider _logs = new();
     private readonly RecordingEventHandler<ContentChanged> _events = new();
     private readonly List<DateTimeOffset> _calls = [];
@@ -104,6 +123,30 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
 
     // Lets pending work finish, to show that nothing more happens.
     private static Task SettleAsync(CancellationToken ct) => Task.Delay(150, ct);
+
+    [Test]
+    public async Task DueInstantReachedWhileTheTimerIsCreated_IsEvaluatedAtOnce_NotAnHourLater(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var due = Start.AddHours(1);
+        await StartAsync(
+            at =>
+            {
+                if (at == Start)
+                {
+                    _time.AdvanceBeforeNextTimer();
+                    return new ReEvaluation([], due);
+                }
+
+                return new ReEvaluation([], null);
+            },
+            ct
+        );
+
+        await UntilAsync(() => Calls == 2, ct);
+
+        _ = await Assert.That(_calls[1]).IsEqualTo(due);
+    }
 
     [Test]
     public async Task Start_EvaluatesAtOnce_AndRaisesOneEventPerChangedItem(CancellationToken ct)
