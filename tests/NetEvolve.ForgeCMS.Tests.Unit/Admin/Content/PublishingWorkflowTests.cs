@@ -369,6 +369,7 @@ public class PublishingWorkflowTests
 
         public async ValueTask<ContentItem?> GetAsync(ContentPath path, CancellationToken ct)
         {
+            ct.ThrowIfCancellationRequested();
             var item = await inner.GetAsync(path, ct);
             return Flip && item is not null
                 ? item with
