@@ -123,6 +123,21 @@ public class ContentRootWatcherSaveOrderTests
     }
 
     [Test]
+    public async Task Approve_HandlerSeesThePageAsPublished(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var h = Harness(out var probe);
+        h.Write("docs/r.md", "---\ntitle: R\ndraft: true\nstatus: review\n---\nx\n");
+        _ = await h.StartAsync(ct);
+        var current = (await h.Store.GetAsync(new ContentPath("docs/r.md"), ct))!;
+
+        _ = await h.SendAsync<ApproveContent, ContentItem>(new(current.Path, current.Version!.Value, null), ct);
+
+        var atEvent = probe().Seen.Single(s => s.Path == "docs/r.md");
+        _ = await Assert.That(atEvent.Address!.IsDraft).IsFalse();
+    }
+
+    [Test]
     public async Task TwoSavesInARow_EachEventSeesItsOwnState(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
