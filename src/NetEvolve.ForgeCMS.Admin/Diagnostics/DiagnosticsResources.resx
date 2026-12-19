@@ -140,6 +140,11 @@
   <data name="Diag.SearchLimitExceeded.tag" xml:space="preserve"><value>A tag of '{file}' is longer than {limit} characters; only the beginning of it is searchable.</value></data>
   <data name="Diag.SearchLimitExceeded.tags" xml:space="preserve"><value>'{file}' has more than {limit} tags; only the first {limit} are searchable.</value></data>
   <data name="Diag.SearchIndexingFailed" xml:space="preserve"><value>'{file}' could not be indexed; this item is not searchable.</value></data>
+  <data name="Diag.InvalidShowToc" xml:space="preserve"><value>'showToc' of '{file}' must be true or false; the page has no table of contents.</value></data>
+  <data name="Diag.InvalidSeries.name" xml:space="preserve"><value>'series' of '{file}' must be a text of 1 to {limit} characters; the post is in no series.</value></data>
+  <data name="Diag.InvalidSeries.order" xml:space="preserve"><value>'seriesOrder' of '{file}' must be an integer; the post is in no series.</value></data>
+  <data name="Diag.ReadingAidsLimitExceeded.collection" xml:space="preserve"><value>The collection '{collection}' has more than {limit} posts in this language; there is no series navigation and no previous/next link.</value></data>
+  <data name="Diag.ReadingAidsLimitExceeded.toc" xml:space="preserve"><value>The table of contents of '{file}' is cut: at most {limit} entries are shown.</value></data>
   <data name="Diag.UnknownLanguage.suffix" xml:space="preserve"><value>'{file}' ends in '.{marker}', but '{marker}' is not a configured language; the suffix stays part of the file name.</value></data>
   <data name="Diag.UnknownLanguage.folder" xml:space="preserve"><value>'{file}' lies in the folder '{marker}', but '{marker}' is not a configured language; the file is not served as a translation.</value></data>
   <data name="Diag.ConflictingLanguage" xml:space="preserve"><value>'{file}' has the language suffix '{suffix}' but lies in the language folder '{folder}'; the file is ignored.</value></data>

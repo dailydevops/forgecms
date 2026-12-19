@@ -132,6 +132,15 @@ public static class ContentDiagnosticCodes
     /// <summary>A published item cannot be indexed (it cannot be read or parsed); it is not searchable until it is indexed again.</summary>
     public const string SearchIndexingFailed = "SearchIndexingFailed";
 
+    /// <summary>The <c>showToc</c> of a page or post is not <see langword="true"/> or <see langword="false"/>; the page has no table of contents.</summary>
+    public const string InvalidShowToc = "InvalidShowToc";
+
+    /// <summary>The <c>series</c> or <c>seriesOrder</c> of a post is not valid; the post is in no series.</summary>
+    public const string InvalidSeries = "InvalidSeries";
+
+    /// <summary>A limit of the reading aids is exceeded: a collection is too large for series and previous/next, or a table of contents is cut.</summary>
+    public const string ReadingAidsLimitExceeded = "ReadingAidsLimitExceeded";
+
     /// <summary>
     /// A file name suffix (<c>about.fr.md</c>) or a language folder above a collection folder (<c>fr/pages/about.md</c>)
     /// looks like a language marker but names no configured language. Only reported when the site has a language list.

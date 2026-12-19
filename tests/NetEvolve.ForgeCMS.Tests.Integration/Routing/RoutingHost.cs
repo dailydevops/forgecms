@@ -77,6 +77,13 @@ internal sealed class RoutingHost : IAsyncDisposable
         endpoints?.Invoke(app);
         _ = app.MapForgeCms();
         await app.StartAsync(cancellationToken);
+        // The publishing scheduler evaluates the route index in the background at start and the in-memory index rebuilds
+        // in place then: a request that arrives meanwhile would find no routes (a 404 on a slow machine).
+        if (ReferenceEquals(app.Services.GetService<IContentRouteIndex>(), parts.CountingIndex))
+        {
+            await parts.CountingIndex.WaitForFirstEvaluationAsync(cancellationToken);
+        }
+
         return new RoutingHost(app, parts);
     }
 
