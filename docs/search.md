@@ -1,6 +1,6 @@
 # Full-text search
 
-This page describes the **contract** of the full-text search (`NetEvolve.ForgeCMS.Abstractions.Search`). The default theme already renders the search form and the results page. The index and the search page of the core are delivered separately and follow this contract; the sections below marked "planned" describe the decided behavior of those parts.
+This page describes the **contract** of the full-text search (`NetEvolve.ForgeCMS.Abstractions.Search`). The default theme already renders the search form and the results page. The core fills and holds the index (section [The index of the core](#the-index-of-the-core)); the search page of the core is delivered separately and follows this contract. The section marked "planned" describes its decided behavior.
 
 ## Who decides what is searched
 
@@ -69,6 +69,18 @@ A snippet is a list of `SearchSnippetPart` (`Text`, `IsMatch`). The text is **pl
 | `SearchResults` | `SearchResultsModel` | The search page: heading, state, hits and paging. It renders no form; the one form is the `SearchForm` slot. |
 
 `SearchResultsModel.Query` is the normalized query, `Error` the reason a text was rejected, `State` whether the index is complete. The core builds the paging addresses.
+
+## The index of the core
+
+The core registers its own in-memory inverted index as `ISearchIndex` (a host can register its own `ISearchIndex` before `AddForgeCms`; the core then fills that one). It passes the shared `SearchIndexContractTests`. A background service, `SearchIndexer`, fills it; the host start never waits for it, and until the first build has completed the index is `Building`.
+
+**What is indexed.** The same enumeration as the sitemap: the start page and the items of the configured collections, default language only. An item is indexed only when the route index says it is public: it has an address that is not a draft, the address resolves to a non-draft page of the same file, and the page belongs to the default language. Drafts, items in review, unpublished items, items scheduled for the future, translations and files with a duplicate address are never indexed. Title and tags are cut at `SearchLimits.MaxTitleLength` and `MaxTagLength` (at most `MaxTags` tags, from the `tags` front matter key).
+
+**Plain text.** The text of an item is taken from a bounded walk of the Markdown tree (at most 1,048,576 characters of Markdown are parsed). Prose, fenced and indented code blocks and inline code are indexed as plain text; fence markers, the language tag, link targets and Markdown syntax are not. Raw HTML, directives and custom containers (`:::`) and front matter are not searched; the text between two inline HTML tags is prose and is searched. Hostile content stays plain text: the index never holds markup that is interpreted anywhere.
+
+**Updates.** A `ContentChanged` event (a save, a delete, a publish or unpublish, a scheduled publication, a change found by the file watcher) updates that one item: it is indexed when it is public as above, otherwise removed. A `SiteConfigurationChanged` event cancels a running build and starts a complete rebuild. Events that arrive during a build are queued and applied after it; more than 1,000 queued paths are replaced by one rebuild. The route index is refreshed before `ContentChanged` is published, so the update sees the new state.
+
+**Failures.** A failed build keeps the existing state of the index, is logged as an error, never stops the site and is repeated automatically: the first retry after 30 seconds, every later one after 5 minutes (on the host `TimeProvider`). Stopping the host during a build is not an error. A single item that cannot be read or parsed is skipped with the diagnostic [`SearchIndexingFailed`](diagnostics.md) and never fails a build; an item over a limit (more than 50,000 documents, text, title or tags too long) is reported with [`SearchLimitExceeded`](diagnostics.md). Both name the file, are owned by `core.search`, and disappear when the item is indexed again or removed. No search text is logged or reported.
 
 ## The search page (planned)
 

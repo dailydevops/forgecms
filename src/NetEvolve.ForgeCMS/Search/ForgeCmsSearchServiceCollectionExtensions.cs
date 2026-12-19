@@ -1,9 +1,37 @@
 namespace NetEvolve.ForgeCMS.Search;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.ForgeCMS.Abstractions.Search;
+using NetEvolve.Pulse.Extensibility;
 
 internal static class ForgeCmsSearchServiceCollectionExtensions
 {
-    // Stub, filled by the issue that owns this feature folder.
-    internal static IServiceCollection AddForgeSearch(this IServiceCollection services) => services;
+    // The index of the core is the default; a host may register its own ISearchIndex before AddForgeCms.
+    internal static IServiceCollection AddForgeSearch(this IServiceCollection services)
+    {
+        if (services.Any(d => d.ServiceType == typeof(SearchIndexer)))
+        {
+            return services;
+        }
+
+        services.TryAddSingleton<ISearchIndex, InvertedSearchIndex>();
+        _ = services.AddSingleton(sp => new SearchIndexer(
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            sp.GetRequiredService<ISearchIndex>(),
+            sp.GetService<TimeProvider>() ?? TimeProvider.System,
+            sp.GetServices<ISearchIndexObserver>(),
+            sp.GetRequiredService<ILogger<SearchIndexer>>()
+        ));
+        _ = services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<SearchIndexer>());
+        _ = services.AddSingleton<SearchIndexHandler>();
+        _ = services.AddSingleton<IEventHandler<ContentChanged>>(sp => sp.GetRequiredService<SearchIndexHandler>());
+        _ = services.AddSingleton<IEventHandler<SiteConfigurationChanged>>(sp =>
+            sp.GetRequiredService<SearchIndexHandler>()
+        );
+        return services;
+    }
 }
