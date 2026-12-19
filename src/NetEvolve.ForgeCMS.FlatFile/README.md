@@ -2,6 +2,7 @@
 
 The file-based content and asset store of ForgeCMS. It reads Markdown files with YAML front matter and a `forgecms.yaml` from a content root, watches the folder for changes, resolves addresses (page lookup, permalinks, overviews, paging) and stores page-local files and `media/` assets.
 
+- Author profiles (the folder `authors/`, one file per author) are indexed with the route index: `/authors/` and `/authors/<id>/` are served from the published posts that name the author in `authors: [id]`; problems produce `InvalidAuthorProfile`, `InvalidAuthor`, `UnknownAuthor`, `InvalidAuthorLink`, `AuthorLimitExceeded` and `AuthorAddressCollision` warnings with the file. Only `http` and `https` links are accepted.
 - Tags and categories (`tags`, `categories` in the front matter) are indexed with the route index: the addresses `/tags/`, `/tags/<slug>/` and the same for `categories` are served from the same visible items as the overviews; broken entries produce `InvalidTerm`, `TermSpellingCollision`, `TermLimitExceeded` and `TermAddressCollision` warnings with the file.
 - Broken files are skipped with a warning; only an invalid `forgecms.yaml`, or a content root that does not exist, stops the start.
 - `publishAt` in the front matter hides a page like a draft until the instant the host names to the route index (`ReEvaluateAsync`; the file watcher passes the current time on every rebuild). An invalid value is reported as `InvalidPublishAt`; see the content documentation.
