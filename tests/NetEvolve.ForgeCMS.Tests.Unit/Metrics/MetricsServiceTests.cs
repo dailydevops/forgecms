@@ -78,8 +78,9 @@ public sealed class MetricsServiceTests : IDisposable
     [Arguments(0)]
     [Arguments(-1)]
     [Arguments(121)]
-    public async Task Start_WithAnInvalidRetention_Fails_WithOrWithoutADirectory(int months)
+    public async Task Start_WithAnInvalidRetention_Fails_WithOrWithoutADirectory(int months, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var without = NewService(null, o => o.Metrics.RetentionMonths = months).Service;
         var with = NewService(Path.Combine(NewOutside(), "m"), o => o.Metrics.RetentionMonths = months).Service;
 
@@ -91,8 +92,9 @@ public sealed class MetricsServiceTests : IDisposable
     [Arguments(null)]
     [Arguments(1)]
     [Arguments(120)]
-    public async Task Start_WithAValidRetention_Passes(int? months)
+    public async Task Start_WithAValidRetention_Passes(int? months, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var service = NewService(null, o => o.Metrics.RetentionMonths = months).Service;
 
         await service.StartAsync(default);
@@ -103,8 +105,12 @@ public sealed class MetricsServiceTests : IDisposable
     [Arguments(null)]
     [Arguments("")]
     [Arguments("  ")]
-    public async Task Start_WithoutADirectory_UsesTheInMemoryStoreAndCreatesNothing(string? directory)
+    public async Task Start_WithoutADirectory_UsesTheInMemoryStoreAndCreatesNothing(
+        string? directory,
+        CancellationToken ct
+    )
     {
+        ct.ThrowIfCancellationRequested();
         var (service, store, _, _) = NewService(directory);
 
         await service.StartAsync(default);
@@ -114,8 +120,9 @@ public sealed class MetricsServiceTests : IDisposable
     }
 
     [Test]
-    public async Task Start_WithAFreshDirectory_CreatesItAndPassesTheCheck()
+    public async Task Start_WithAFreshDirectory_CreatesItAndPassesTheCheck(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var directory = Path.Combine(NewOutside(), "metrics");
         try
         {
@@ -133,8 +140,9 @@ public sealed class MetricsServiceTests : IDisposable
     }
 
     [Test]
-    public async Task Start_InsideTheContentRoot_ContainingIt_OrInTheWebRoot_Fails()
+    public async Task Start_InsideTheContentRoot_ContainingIt_OrInTheWebRoot_Fails(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         foreach (
             var directory in new[]
             {
@@ -151,8 +159,9 @@ public sealed class MetricsServiceTests : IDisposable
     }
 
     [Test]
-    public async Task Start_InsideTheStaticOnDemandDirectory_OrAStoreDirectory_Fails()
+    public async Task Start_InsideTheStaticOnDemandDirectory_OrAStoreDirectory_Fails(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var cache = NewOutside();
         var store = NewOutside();
         var inCache = NewService(Path.Combine(cache, "m"), o => o.StaticOnDemand.Directory = cache).Service;
@@ -163,8 +172,9 @@ public sealed class MetricsServiceTests : IDisposable
     }
 
     [Test]
-    public async Task Start_InsideOrAboveTheAuditDirectory_Fails()
+    public async Task Start_InsideOrAboveTheAuditDirectory_Fails(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var audit = Path.Combine(NewOutside(), "audit");
         var inside = NewService(Path.Combine(audit, "m"), o => o.Audit.DataDirectory = audit).Service;
         var same = NewService(audit, o => o.Audit.DataDirectory = audit).Service;
@@ -176,8 +186,9 @@ public sealed class MetricsServiceTests : IDisposable
     }
 
     [Test]
-    public async Task Start_ThroughASymbolicLink_Fails()
+    public async Task Start_ThroughASymbolicLink_Fails(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var real = Directory.CreateDirectory(Path.Combine(_work.Path, "real")).FullName;
         var link = Path.Combine(_work.Path, "link");
         _ = Directory.CreateSymbolicLink(link, real);
@@ -187,8 +198,11 @@ public sealed class MetricsServiceTests : IDisposable
     }
 
     [Test]
-    public async Task OtherTargets_InsideAboveOrEqualToTheMetricsDirectory_AreRefusedByTheSharedCheck()
+    public async Task OtherTargets_InsideAboveOrEqualToTheMetricsDirectory_AreRefusedByTheSharedCheck(
+        CancellationToken ct
+    )
     {
+        ct.ThrowIfCancellationRequested();
         var metrics = Path.Combine(NewOutside(), "metrics");
         var options = new ForgeCmsOptions();
         options.Metrics.DataDirectory = metrics;
@@ -213,8 +227,9 @@ public sealed class MetricsServiceTests : IDisposable
     }
 
     [Test]
-    public async Task AuditDirectory_InsideTheMetricsDirectory_IsRefused()
+    public async Task AuditDirectory_InsideTheMetricsDirectory_IsRefused(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var metrics = Path.Combine(NewOutside(), "metrics");
         var options = new ForgeCmsOptions();
         options.Metrics.DataDirectory = metrics;
@@ -230,8 +245,9 @@ public sealed class MetricsServiceTests : IDisposable
     }
 
     [Test]
-    public async Task Stop_FlushesThePendingViews_ToTheFile()
+    public async Task Stop_FlushesThePendingViews_ToTheFile(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var directory = Path.Combine(NewOutside(), "metrics");
         try
         {
@@ -241,7 +257,7 @@ public sealed class MetricsServiceTests : IDisposable
 
             await service.StopAsync(default);
 
-            var text = await File.ReadAllTextAsync(Path.Combine(directory, "metrics-2031-05.json"));
+            var text = await File.ReadAllTextAsync(Path.Combine(directory, "metrics-2031-05.json"), ct);
             _ = await Assert.That(text).Contains("\"/a\":1");
         }
         finally
@@ -251,8 +267,9 @@ public sealed class MetricsServiceTests : IDisposable
     }
 
     [Test]
-    public async Task Timer_FlushesEverySixtySeconds()
+    public async Task Timer_FlushesEverySixtySeconds(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var (service, store, recorder, time) = NewService(null);
         await service.StartAsync(default);
         recorder.Record("/a");
@@ -261,8 +278,11 @@ public sealed class MetricsServiceTests : IDisposable
         var report = new MetricsReport([], false);
         for (var i = 0; i < 200 && report.Days.Count == 0; i++)
         {
-            await Task.Delay(10);
-            report = await store.ReadAsync(new MetricsQuery(new DateOnly(2031, 5, 6), new DateOnly(2031, 5, 6)), default);
+            await Task.Delay(10, ct);
+            report = await store.ReadAsync(
+                new MetricsQuery(new DateOnly(2031, 5, 6), new DateOnly(2031, 5, 6)),
+                default
+            );
         }
 
         await service.StopAsync(default);
@@ -270,8 +290,9 @@ public sealed class MetricsServiceTests : IDisposable
     }
 
     [Test]
-    public async Task AddForgeMetrics_WithADirectory_RegistersTheFileStore_AndTheStateFlag()
+    public async Task AddForgeMetrics_WithADirectory_RegistersTheFileStore_AndTheStateFlag(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var directory = Path.Combine(NewOutside(), "m");
         var services = new ServiceCollection().AddLogging();
         _ = services.Configure<ForgeCmsOptions>(o => o.Metrics.DataDirectory = directory).AddForgeMetrics();
@@ -282,8 +303,9 @@ public sealed class MetricsServiceTests : IDisposable
     }
 
     [Test]
-    public async Task AddForgeMetrics_WithoutADirectory_IsNotPersistent_AndAHostStoreWins()
+    public async Task AddForgeMetrics_WithoutADirectory_IsNotPersistent_AndAHostStoreWins(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var host = new InMemoryMetricsStore();
         await using var none = new ServiceCollection().AddLogging().AddForgeMetrics().BuildServiceProvider();
         await using var hostWins = new ServiceCollection()

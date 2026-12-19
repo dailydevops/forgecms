@@ -44,15 +44,16 @@ public sealed class FileMetricsStoreTests : IDisposable
     private static MetricsBatch Batch(DateOnly day, params (string Key, long Delta)[] views) =>
         new(day, views.ToDictionary(v => v.Key, v => v.Delta), 2, 1);
 
-    private static async Task<MetricsDay> ReadDayAsync(IMetricsStore store, DateOnly day) =>
+    private static async Task<MetricsDay> ReadDayAsync(FileMetricsStore store, DateOnly day) =>
         (await store.ReadAsync(new MetricsQuery(day, day), default)).Days.Single();
 
     private IEnumerable<string> Names() =>
         Directory.EnumerateFiles(Data).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal);
 
     [Test]
-    public async Task Counters_SurviveARestart()
+    public async Task Counters_SurviveARestart(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var first = NewStore();
         await first.AddAsync(Batch(Day, ("/a", 3), ("/b", 1)), default);
         await first.AddAsync(Batch(Day, ("/a", 2)), default);
@@ -69,11 +70,12 @@ public sealed class FileMetricsStoreTests : IDisposable
     }
 
     [Test]
-    public async Task File_HoldsCountersOnly_AndLeavesNoTemporaryFile()
+    public async Task File_HoldsCountersOnly_AndLeavesNoTemporaryFile(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await NewStore().AddAsync(Batch(Day, ("/about", 3)), default);
 
-        var text = await File.ReadAllTextAsync(MayFile);
+        var text = await File.ReadAllTextAsync(MayFile, ct);
 
         _ = await Assert
             .That(text)
@@ -84,8 +86,9 @@ public sealed class FileMetricsStoreTests : IDisposable
     }
 
     [Test]
-    public async Task OneFilePerMonth_AndReadsSpanMonths()
+    public async Task OneFilePerMonth_AndReadsSpanMonths(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         await store.AddAsync(Batch(new DateOnly(2031, 4, 30), ("/a", 1)), default);
         await store.AddAsync(Batch(new DateOnly(2031, 5, 1), ("/a", 2)), default);
@@ -104,18 +107,38 @@ public sealed class FileMetricsStoreTests : IDisposable
     [Arguments("{\"version\":2,\"days\":{}}")]
     [Arguments("{\"days\":{}}")]
     [Arguments("{\"version\":1,\"days\":{},\"extra\":1}")]
-    [Arguments("{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\":-1},\"searches\":0,\"searchesWithoutResults\":0}}}")]
-    [Arguments("{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\":1},\"searches\":-1,\"searchesWithoutResults\":0}}}")]
-    [Arguments("{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\":1},\"searches\":1,\"searchesWithoutResults\":2}}}")]
-    [Arguments("{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"\":1},\"searches\":0,\"searchesWithoutResults\":0}}}")]
-    [Arguments("{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\\u0001\":1},\"searches\":0,\"searchesWithoutResults\":0}}}")]
-    [Arguments("{\"version\":1,\"days\":{\"2031-04-06\":{\"pageViews\":{},\"searches\":0,\"searchesWithoutResults\":0}}}")]
-    [Arguments("{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\":1,\"/a\":2},\"searches\":0,\"searchesWithoutResults\":0}}}")]
-    [Arguments("{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\":1.5},\"searches\":0,\"searchesWithoutResults\":0}}}")]
-    public async Task DamagedFile_IsReportedReadsEmpty_AndIsSidelinedBeforeTheFirstWrite(string content)
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\":-1},\"searches\":0,\"searchesWithoutResults\":0}}}"
+    )]
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\":1},\"searches\":-1,\"searchesWithoutResults\":0}}}"
+    )]
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\":1},\"searches\":1,\"searchesWithoutResults\":2}}}"
+    )]
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"\":1},\"searches\":0,\"searchesWithoutResults\":0}}}"
+    )]
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\\u0001\":1},\"searches\":0,\"searchesWithoutResults\":0}}}"
+    )]
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-04-06\":{\"pageViews\":{},\"searches\":0,\"searchesWithoutResults\":0}}}"
+    )]
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\":1,\"/a\":2},\"searches\":0,\"searchesWithoutResults\":0}}}"
+    )]
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\":1.5},\"searches\":0,\"searchesWithoutResults\":0}}}"
+    )]
+    public async Task DamagedFile_IsReportedReadsEmpty_AndIsSidelinedBeforeTheFirstWrite(
+        string content,
+        CancellationToken ct
+    )
     {
+        ct.ThrowIfCancellationRequested();
         _ = Directory.CreateDirectory(Data);
-        await File.WriteAllTextAsync(MayFile, content);
+        await File.WriteAllTextAsync(MayFile, content, ct);
         var store = NewStore();
 
         var read = await store.ReadAsync(new MetricsQuery(Day, Day), default);
@@ -126,22 +149,30 @@ public sealed class FileMetricsStoreTests : IDisposable
         _ = await Assert.That(read.Days.Count).IsEqualTo(0);
         _ = await Assert.That(untouched).IsTrue();
         _ = await Assert.That(warnings.Any(m => m.Contains("metrics-2031-05.json", StringComparison.Ordinal))).IsTrue();
-        _ = await Assert.That(warnings.Any(m => m.Contains("/a", StringComparison.Ordinal) || m.Contains("not json", StringComparison.Ordinal))).IsFalse();
+        _ = await Assert
+            .That(
+                warnings.Any(m =>
+                    m.Contains("/a", StringComparison.Ordinal) || m.Contains("not json", StringComparison.Ordinal)
+                )
+            )
+            .IsFalse();
         var damaged = Names().Where(n => n.Contains(".damaged-", StringComparison.Ordinal)).ToList();
         _ = await Assert.That(damaged.Count).IsEqualTo(1);
         _ = await Assert.That(damaged[0]).IsEqualTo("metrics-2031-05.json.damaged-20310506T070809000Z");
-        _ = await Assert.That(await File.ReadAllTextAsync(Path.Combine(Data, damaged[0]))).IsEqualTo(content);
+        _ = await Assert.That(await File.ReadAllTextAsync(Path.Combine(Data, damaged[0]), ct)).IsEqualTo(content);
         _ = await Assert.That((await ReadDayAsync(store, Day)).PageViews["/a"]).IsEqualTo(1L);
     }
 
     [Test]
-    public async Task DamagedFile_WithMoreThanTheLimitOfAddressesInADay_IsDamaged()
+    public async Task DamagedFile_WithMoreThanTheLimitOfAddressesInADay_IsDamaged(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         _ = Directory.CreateDirectory(Data);
         var views = string.Join(",", Enumerable.Range(0, MetricsLimits.MaxKeysPerDay + 1).Select(i => $"\"/p{i}\":1"));
         await File.WriteAllTextAsync(
             MayFile,
-            $"{{\"version\":1,\"days\":{{\"2031-05-06\":{{\"pageViews\":{{{views}}},\"searches\":0,\"searchesWithoutResults\":0}}}}}}"
+            $"{{\"version\":1,\"days\":{{\"2031-05-06\":{{\"pageViews\":{{{views}}},\"searches\":0,\"searchesWithoutResults\":0}}}}}}",
+            ct
         );
 
         var report = await NewStore().ReadAsync(new MetricsQuery(Day, Day), default);
@@ -150,8 +181,9 @@ public sealed class FileMetricsStoreTests : IDisposable
     }
 
     [Test]
-    public async Task FileWithTheCollectiveRow_AndFullKeysInADay_IsValid()
+    public async Task FileWithTheCollectiveRow_AndFullKeysInADay_IsValid(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         var many = Enumerable.Range(0, MetricsLimits.MaxKeysPerDay + 1).Select(i => ($"/p{i}", 1L)).ToArray();
         await store.AddAsync(Batch(Day, many), default);
@@ -164,12 +196,13 @@ public sealed class FileMetricsStoreTests : IDisposable
     }
 
     [Test]
-    public async Task DamagedFiles_AreKeptAtMostThreePerMonth_TheOldestAreDeleted()
+    public async Task DamagedFiles_AreKeptAtMostThreePerMonth_TheOldestAreDeleted(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         for (var i = 0; i < 5; i++)
         {
             _ = Directory.CreateDirectory(Data);
-            await File.WriteAllTextAsync(MayFile, "broken " + i);
+            await File.WriteAllTextAsync(MayFile, "broken " + i, ct);
             _time.Advance(TimeSpan.FromSeconds(1));
             var store = NewStore();
             await store.AddAsync(Batch(Day, ("/a", 1)), default);
@@ -180,24 +213,23 @@ public sealed class FileMetricsStoreTests : IDisposable
         var texts = new List<string>();
         foreach (var name in damaged)
         {
-            texts.Add(await File.ReadAllTextAsync(Path.Combine(Data, name)));
+            texts.Add(await File.ReadAllTextAsync(Path.Combine(Data, name), ct));
         }
 
         _ = await Assert.That(texts.ToArray()).IsEquivalentTo(["broken 2", "broken 3", "broken 4"]);
     }
 
     [Test]
-    public async Task FailedWrite_KeepsTheStateAndThrows_ThenRecovers()
+    public async Task FailedWrite_KeepsTheStateAndThrows_ThenRecovers(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
         await store.AddAsync(Batch(Day, ("/a", 1)), default);
         // A directory in the place of the file makes the rename fail.
         File.Delete(MayFile);
         _ = Directory.CreateDirectory(MayFile);
 
-        _ = await Assert
-            .That(async () => await store.AddAsync(Batch(Day, ("/a", 10)), default))
-            .Throws<IOException>();
+        _ = await Assert.That(async () => await store.AddAsync(Batch(Day, ("/a", 10)), default)).Throws<IOException>();
         Directory.Delete(MayFile);
         await store.AddAsync(Batch(Day, ("/a", 100)), default);
 
@@ -206,8 +238,9 @@ public sealed class FileMetricsStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Files_AreOwnerOnly_OnUnix()
+    public async Task Files_AreOwnerOnly_OnUnix(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         if (OperatingSystem.IsWindows())
         {
             return;
@@ -222,12 +255,22 @@ public sealed class FileMetricsStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Retention_DeletesOlderMonthFilesAndTheirDamagedCopies_AtStart()
+    public async Task Retention_DeletesOlderMonthFilesAndTheirDamagedCopies_AtStart(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         _ = Directory.CreateDirectory(Data);
-        foreach (var name in new[] { "metrics-2030-12.json", "metrics-2031-02.json.damaged-20310201T000000000Z", "metrics-2031-03.json", "metrics-2031-05.json", "notes.txt" })
+        foreach (
+            var name in new[]
+            {
+                "metrics-2030-12.json",
+                "metrics-2031-02.json.damaged-20310201T000000000Z",
+                "metrics-2031-03.json",
+                "metrics-2031-05.json",
+                "notes.txt",
+            }
+        )
         {
-            await File.WriteAllTextAsync(Path.Combine(Data, name), "{\"version\":1,\"days\":{}}");
+            await File.WriteAllTextAsync(Path.Combine(Data, name), "{\"version\":1,\"days\":{}}", ct);
         }
 
         _ = NewStore(retentionMonths: 2);
@@ -238,10 +281,11 @@ public sealed class FileMetricsStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Retention_Null_DeletesNothing()
+    public async Task Retention_Null_DeletesNothing(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         _ = Directory.CreateDirectory(Data);
-        await File.WriteAllTextAsync(Path.Combine(Data, "metrics-2001-01.json"), "{\"version\":1,\"days\":{}}");
+        await File.WriteAllTextAsync(Path.Combine(Data, "metrics-2001-01.json"), "{\"version\":1,\"days\":{}}", ct);
 
         _ = NewStore();
 
@@ -249,8 +293,9 @@ public sealed class FileMetricsStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Retention_IsAppliedWhenANewMonthBegins()
+    public async Task Retention_IsAppliedWhenANewMonthBegins(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore(retentionMonths: 1);
         await store.AddAsync(Batch(new DateOnly(2031, 5, 1), ("/a", 1)), default);
         _time.SetUtcNow(new DateTimeOffset(2031, 7, 1, 0, 0, 0, TimeSpan.Zero));
@@ -261,10 +306,11 @@ public sealed class FileMetricsStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Initialize_RemovesStaleTemporaryFiles()
+    public async Task Initialize_RemovesStaleTemporaryFiles(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         _ = Directory.CreateDirectory(Data);
-        await File.WriteAllTextAsync(Path.Combine(Data, "metrics-2031-05.json.tmp-abc"), "x");
+        await File.WriteAllTextAsync(Path.Combine(Data, "metrics-2031-05.json.tmp-abc"), "x", ct);
 
         _ = NewStore();
 
@@ -272,8 +318,9 @@ public sealed class FileMetricsStoreTests : IDisposable
     }
 
     [Test]
-    public async Task OversizedFile_IsDamaged()
+    public async Task OversizedFile_IsDamaged(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         _ = Directory.CreateDirectory(Data);
         await using (var stream = new FileStream(MayFile, FileMode.Create))
         {
@@ -287,8 +334,9 @@ public sealed class FileMetricsStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Read_WithoutADirectoryOnDisk_IsEmpty()
+    public async Task Read_WithoutADirectoryOnDisk_IsEmpty(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var report = await new FileMetricsStore(
             Options.Create(new ForgeCmsOptions()),
             _time,
@@ -299,8 +347,9 @@ public sealed class FileMetricsStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Add_BeforeInitialize_Throws()
+    public async Task Add_BeforeInitialize_Throws(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new FileMetricsStore(
             Options.Create(new ForgeCmsOptions()),
             _time,
@@ -313,13 +362,14 @@ public sealed class FileMetricsStoreTests : IDisposable
     }
 
     [Test]
-    public async Task Collective_IsAddedThroughTheInternalInterface()
+    public async Task Collective_IsAddedThroughTheInternalInterface(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = NewStore();
 
         await ((IMetricsCollectiveStore)store).AddAsync(Batch(Day, ("/a", 1)), 4, default);
 
         _ = await Assert.That((await ReadDayAsync(store, Day)).PageViews[MetricsLimits.CollectiveKey]).IsEqualTo(4L);
-        _ = await Assert.That(Encoding.UTF8.GetString(await File.ReadAllBytesAsync(MayFile))).Contains("(other)");
+        _ = await Assert.That(Encoding.UTF8.GetString(await File.ReadAllBytesAsync(MayFile, ct))).Contains("(other)");
     }
 }

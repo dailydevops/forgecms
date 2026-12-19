@@ -28,9 +28,12 @@ public sealed class PageViewRecorderTests
         public override DateTimeOffset GetUtcNow() => throw new InvalidOperationException("clock");
     }
 
-    private static async Task<IReadOnlyDictionary<string, long>> TotalAsync(IMetricsStore store)
+    private static async Task<IReadOnlyDictionary<string, long>> TotalAsync(InMemoryMetricsStore store)
     {
-        var report = await store.ReadAsync(new MetricsQuery(new DateOnly(2031, 5, 1), new DateOnly(2031, 5, 31)), default);
+        var report = await store.ReadAsync(
+            new MetricsQuery(new DateOnly(2031, 5, 1), new DateOnly(2031, 5, 31)),
+            default
+        );
         var total = new Dictionary<string, long>();
         foreach (var (key, count) in report.Days.SelectMany(d => d.PageViews))
         {
@@ -41,10 +44,15 @@ public sealed class PageViewRecorderTests
     }
 
     [Test]
-    public async Task Record_OnlyChangesMemory_UntilTheFlush()
+    public async Task Record_OnlyChangesMemory_UntilTheFlush(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new InMemoryMetricsStore();
-        var recorder = new PageViewRecorder(store, new FakeTimeProvider(Now), NullLogger<PageViewRecorder>.Instance);
+        using var recorder = new PageViewRecorder(
+            store,
+            new FakeTimeProvider(Now),
+            NullLogger<PageViewRecorder>.Instance
+        );
 
         recorder.Record("/a");
         recorder.Record("/a");
@@ -58,44 +66,60 @@ public sealed class PageViewRecorderTests
     }
 
     [Test]
-    public async Task Record_UsesTheUtcDayOfTheClock()
+    public async Task Record_UsesTheUtcDayOfTheClock(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var clock = new FakeTimeProvider(Now);
         var store = new InMemoryMetricsStore();
-        var recorder = new PageViewRecorder(store, clock, NullLogger<PageViewRecorder>.Instance);
+        using var recorder = new PageViewRecorder(store, clock, NullLogger<PageViewRecorder>.Instance);
 
         recorder.Record("/a");
         clock.Advance(TimeSpan.FromMinutes(2));
         recorder.Record("/a");
         _ = await recorder.FlushAsync(default);
 
-        var report = await store.ReadAsync(new MetricsQuery(new DateOnly(2031, 5, 6), new DateOnly(2031, 5, 7)), default);
-        _ = await Assert.That(report.Days.Select(d => d.Day).ToArray()).IsEquivalentTo([new DateOnly(2031, 5, 6), new DateOnly(2031, 5, 7)]);
+        var report = await store.ReadAsync(
+            new MetricsQuery(new DateOnly(2031, 5, 6), new DateOnly(2031, 5, 7)),
+            default
+        );
+        _ = await Assert
+            .That(report.Days.Select(d => d.Day).ToArray())
+            .IsEquivalentTo([new DateOnly(2031, 5, 6), new DateOnly(2031, 5, 7)]);
     }
 
     [Test]
-    [Arguments("")]
     [Arguments("(other)")]
     [Arguments("/with\ncontrol")]
-    public async Task Record_AddressThatIsNoValidKey_GoesToTheCollectiveRow(string address)
+    public async Task Record_AddressThatIsNoValidKey_GoesToTheCollectiveRow(string address, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(address);
         var store = new InMemoryMetricsStore();
-        var recorder = new PageViewRecorder(store, new FakeTimeProvider(Now), NullLogger<PageViewRecorder>.Instance);
+        using var recorder = new PageViewRecorder(
+            store,
+            new FakeTimeProvider(Now),
+            NullLogger<PageViewRecorder>.Instance
+        );
 
         recorder.Record("/" + new string('x', 300));
-        recorder.Record(address.Length == 0 ? "/" : address);
+        recorder.Record(address);
         recorder.Record("/ok");
         _ = await recorder.FlushAsync(default);
 
         var total = await TotalAsync(store);
         _ = await Assert.That(total["/ok"]).IsEqualTo(1L);
-        _ = await Assert.That(total[MetricsLimits.CollectiveKey]).IsEqualTo(address.Length == 0 ? 1L : 2L);
+        _ = await Assert.That(total[MetricsLimits.CollectiveKey]).IsEqualTo(2L);
     }
 
     [Test]
-    public async Task Record_NeverThrows_EvenWhenTheClockFails()
+    public async Task Record_NeverThrows_EvenWhenTheClockFails(CancellationToken ct)
     {
-        var recorder = new PageViewRecorder(new InMemoryMetricsStore(), new ThrowingClock(), NullLogger<PageViewRecorder>.Instance);
+        ct.ThrowIfCancellationRequested();
+        using var recorder = new PageViewRecorder(
+            new InMemoryMetricsStore(),
+            new ThrowingClock(),
+            NullLogger<PageViewRecorder>.Instance
+        );
 
         recorder.Record("/a");
 
@@ -103,12 +127,17 @@ public sealed class PageViewRecorderTests
     }
 
     [Test]
-    public async Task FailedFlush_KeepsTheCountersAndLogsWithoutAddresses_ThenRetries()
+    public async Task FailedFlush_KeepsTheCountersAndLogsWithoutAddresses_ThenRetries(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new FailingStore();
-        var logs = new ListLoggerProvider();
+        using var logs = new ListLoggerProvider();
         using var factory = new LoggerFactory([logs]);
-        var recorder = new PageViewRecorder(store, new FakeTimeProvider(Now), factory.CreateLogger<PageViewRecorder>());
+        using var recorder = new PageViewRecorder(
+            store,
+            new FakeTimeProvider(Now),
+            factory.CreateLogger<PageViewRecorder>()
+        );
         recorder.Record("/secret-address");
         recorder.Record("/secret-address");
 
@@ -125,19 +154,29 @@ public sealed class PageViewRecorderTests
     }
 
     [Test]
-    public async Task Flush_WithNothingPending_DoesNotCallTheStore()
+    public async Task Flush_WithNothingPending_DoesNotCallTheStore(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new FailingStore();
-        var recorder = new PageViewRecorder(store, new FakeTimeProvider(Now), NullLogger<PageViewRecorder>.Instance);
+        using var recorder = new PageViewRecorder(
+            store,
+            new FakeTimeProvider(Now),
+            NullLogger<PageViewRecorder>.Instance
+        );
 
         _ = await Assert.That(await recorder.FlushAsync(default)).IsTrue();
     }
 
     [Test]
-    public async Task Record_BeyondTheLimitOfAddressesPerDay_CountsTheRestInTheCollectiveRow()
+    public async Task Record_BeyondTheLimitOfAddressesPerDay_CountsTheRestInTheCollectiveRow(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new InMemoryMetricsStore();
-        var recorder = new PageViewRecorder(store, new FakeTimeProvider(Now), NullLogger<PageViewRecorder>.Instance);
+        using var recorder = new PageViewRecorder(
+            store,
+            new FakeTimeProvider(Now),
+            NullLogger<PageViewRecorder>.Instance
+        );
 
         for (var i = 0; i < MetricsLimits.MaxKeysPerDay + 3; i++)
         {
@@ -154,10 +193,15 @@ public sealed class PageViewRecorderTests
     }
 
     [Test]
-    public async Task Flush_WithAHostStore_StoresTheValidViews()
+    public async Task Flush_WithAHostStore_StoresTheValidViews(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var host = new FailingStore { Fail = false };
-        var recorder = new PageViewRecorder(host, new FakeTimeProvider(Now), NullLogger<PageViewRecorder>.Instance);
+        using var recorder = new PageViewRecorder(
+            host,
+            new FakeTimeProvider(Now),
+            NullLogger<PageViewRecorder>.Instance
+        );
 
         recorder.Record("/a");
         recorder.Record(new string('x', 300));

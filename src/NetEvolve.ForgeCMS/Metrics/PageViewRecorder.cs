@@ -9,6 +9,7 @@ using NetEvolve.ForgeCMS.Abstractions.Metrics;
 /// for the next one. Nothing but the address key is kept: no request, query string, IP address or identifier.
 /// </summary>
 internal sealed partial class PageViewRecorder(IMetricsStore store, TimeProvider time, ILogger<PageViewRecorder> logger)
+    : IDisposable
 {
     private sealed class Pending
     {
@@ -19,6 +20,8 @@ internal sealed partial class PageViewRecorder(IMetricsStore store, TimeProvider
     private readonly Lock _gate = new();
     private readonly SemaphoreSlim _flushing = new(1, 1);
     private Dictionary<DateOnly, Pending> _pending = [];
+
+    public void Dispose() => _flushing.Dispose();
 
     /// <summary>Counts one view of the address the route index confirmed. An address that is no valid key goes to the collective row.</summary>
     internal void Record(string? address)
@@ -82,6 +85,7 @@ internal sealed partial class PageViewRecorder(IMetricsStore store, TimeProvider
 
     private async Task<bool> FlushCoreAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         Dictionary<DateOnly, Pending> taken;
         lock (_gate)
         {

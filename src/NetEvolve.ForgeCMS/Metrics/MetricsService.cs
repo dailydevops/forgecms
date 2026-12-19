@@ -57,7 +57,12 @@ internal sealed class MetricsService(
         }
 
         // A tick that is still running when the next one comes does no harm: flushes are serialized by the recorder.
-        _timer = time.CreateTimer(_ => _ = recorder.FlushAsync(CancellationToken.None), null, FlushInterval, FlushInterval);
+        _timer = time.CreateTimer(
+            _ => _ = recorder.FlushAsync(CancellationToken.None),
+            null,
+            FlushInterval,
+            FlushInterval
+        );
         return Task.CompletedTask;
     }
 

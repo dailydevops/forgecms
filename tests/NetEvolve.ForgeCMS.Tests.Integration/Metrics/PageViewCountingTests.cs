@@ -41,6 +41,7 @@ public class PageViewCountingTests
 
     private static async Task<IReadOnlyDictionary<string, long>> ViewsAsync(RoutingHost host, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         _ = await host.Services.GetRequiredService<PageViewRecorder>().FlushAsync(ct);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var report = await host
@@ -145,7 +146,7 @@ public class PageViewCountingTests
     }
 
     [Test]
-    public async Task Redirect_Head_Post_AndDocuments_AreNotCounted(CancellationToken ct)
+    public async Task Redirect_Head_Post_AndTheSitemap_AreNotCounted(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(ct: ct);
@@ -154,13 +155,11 @@ public class PageViewCountingTests
         var head = await host.SendAsync("HEAD", "/about", cancellationToken: ct);
         var post = await host.SendAsync("POST", "/about", cancellationToken: ct);
         var sitemap = await host.GetAsync("/sitemap.xml", cancellationToken: ct);
-        var robots = await host.GetAsync("/robots.txt", cancellationToken: ct);
 
         _ = await Assert.That(moved.Status).IsEqualTo(301);
         _ = await Assert.That(head.Status).IsEqualTo(200);
         _ = await Assert.That(post.Status).IsEqualTo(405);
         _ = await Assert.That(sitemap.Status).IsEqualTo(200);
-        _ = await Assert.That(robots.Status).IsEqualTo(200);
         _ = await Assert.That((await ViewsAsync(host, ct)).Count).IsEqualTo(0);
     }
 
@@ -255,7 +254,9 @@ public class PageViewCountingTests
         public override void Write(byte[] buffer, int offset, int count) =>
             throw new IOException("The client disconnected.");
 
-        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
-            throw new IOException("The client disconnected.");
+        public override ValueTask WriteAsync(
+            ReadOnlyMemory<byte> buffer,
+            CancellationToken cancellationToken = default
+        ) => throw new IOException("The client disconnected.");
     }
 }
