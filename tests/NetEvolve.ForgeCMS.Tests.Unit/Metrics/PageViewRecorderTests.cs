@@ -223,4 +223,70 @@ public sealed class PageViewRecorderTests
         _ = await Assert.That(await recorder.FlushAsync(ct)).IsTrue();
         _ = await Assert.That((await TotalAsync(store))["/a"]).IsEqualTo(1L);
     }
+
+    private static async Task<MetricsDay> DayAsync(InMemoryMetricsStore store) =>
+        (await store.ReadAsync(new MetricsQuery(new DateOnly(2031, 5, 6), new DateOnly(2031, 5, 6)), default)).Days.Single();
+
+    [Test]
+    public async Task RecordSearch_CountsSearchesAndThoseWithoutResults(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var store = new InMemoryMetricsStore();
+        using var recorder = new PageViewRecorder(store, new FakeTimeProvider(Now), NullLogger<PageViewRecorder>.Instance);
+
+        recorder.RecordSearch(false);
+        recorder.RecordSearch(true);
+        recorder.RecordSearch(true);
+        _ = await recorder.FlushAsync(ct);
+
+        var day = await DayAsync(store);
+        _ = await Assert.That(day.Searches).IsEqualTo(3L);
+        _ = await Assert.That(day.SearchesWithoutResults).IsEqualTo(2L);
+        _ = await Assert.That(day.PageViews.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Flush_WithOnlySearchCounters_WritesToAHostStore(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var host = new FailingStore { Fail = false };
+        using var recorder = new PageViewRecorder(host, new FakeTimeProvider(Now), NullLogger<PageViewRecorder>.Instance);
+
+        recorder.RecordSearch(true);
+        _ = await recorder.FlushAsync(ct);
+
+        var day = await DayAsync(host.Inner);
+        _ = await Assert.That(day.Searches).IsEqualTo(1L);
+        _ = await Assert.That(day.SearchesWithoutResults).IsEqualTo(1L);
+    }
+
+    [Test]
+    public async Task RecordSearch_FailedFlush_KeepsTheCountersForTheNextOne(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var host = new FailingStore();
+        using var recorder = new PageViewRecorder(host, new FakeTimeProvider(Now), NullLogger<PageViewRecorder>.Instance);
+        recorder.RecordSearch(true);
+        recorder.RecordSearch(false);
+
+        var failed = await recorder.FlushAsync(ct);
+        host.Fail = false;
+        _ = await recorder.FlushAsync(ct);
+
+        var day = await DayAsync(host.Inner);
+        _ = await Assert.That(failed).IsFalse();
+        _ = await Assert.That(day.Searches).IsEqualTo(2L);
+        _ = await Assert.That(day.SearchesWithoutResults).IsEqualTo(1L);
+    }
+
+    [Test]
+    public async Task RecordSearch_NeverThrows_WhenTheClockFails(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var recorder = new PageViewRecorder(new InMemoryMetricsStore(), new ThrowingClock(), NullLogger<PageViewRecorder>.Instance);
+
+        recorder.RecordSearch(true);
+
+        _ = await Assert.That(await recorder.FlushAsync(ct)).IsTrue();
+    }
 }
