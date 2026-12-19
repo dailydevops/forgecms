@@ -436,9 +436,9 @@ public abstract class LanguageRouteIndexContractTests
         _ = await Assert.That(german.Language).IsEqualTo("de");
         _ = await Assert.That(german.Name).IsEqualTo("Jana");
         _ = await Assert.That((await Expect<AuthorRoute>(index, "/de/authors/joe/")).Name).IsEqualTo("Joe");
-        _ = await Assert.That((await Expect<AuthorRoute>(index, "/de/authors/draft-one/")).Name).IsEqualTo("Draft");
+        await ExpectNotFound(index, "/de/authors/draft-one/");
         _ = await Assert.That((await Expect<AuthorOverviewRoute>(index, "/de/authors/")).Language).IsEqualTo("de");
-        _ = await Assert.That((await Expect<AuthorRoute>(index, "/pt-br/authors/joe/")).Language).IsEqualTo("pt-BR");
+        await ExpectNotFound(index, "/pt-br/authors/joe/");
         await ExpectNotFound(index, "/fr/authors/joe/");
 
         var germanListing = await index.GetLocalizedAuthorItemsAsync("de", "jane-doe", 1, 10, default);
@@ -450,14 +450,12 @@ public abstract class LanguageRouteIndexContractTests
         _ = await Assert
             .That(defaultListing!.Items.Paths.Select(p => p.Value).ToArray())
             .IsEquivalentTo(["pages/a.md"]);
-        _ = await Assert
-            .That((await index.GetLocalizedAuthorItemsAsync("pt-BR", "joe", 1, 10, default))!.Items.TotalCount)
-            .IsEqualTo(0);
+        _ = await Assert.That(await index.GetLocalizedAuthorItemsAsync("pt-BR", "joe", 1, 10, default)).IsNull();
         _ = await Assert.That(await index.GetLocalizedAuthorItemsAsync("fr", "joe", 1, 10, default)).IsNull();
         _ = await Assert.That(await index.GetLocalizedAuthorItemsAsync("de", "nobody", 1, 10, default)).IsNull();
         _ = await Assert
             .That((await index.GetLocalizedAuthorsAsync("de", default)).Select(a => a.Name).ToArray())
-            .IsEquivalentTo(["Draft", "Jana", "Joe"]);
+            .IsEquivalentTo(["Jana", "Joe"]);
         _ = await Assert.That((await index.GetLocalizedAuthorsAsync("fr", default)).Count).IsEqualTo(0);
         _ = await Assert.That((await index.GetAuthorsAsync(default)).Count).IsEqualTo(3);
     }
@@ -470,6 +468,107 @@ public abstract class LanguageRouteIndexContractTests
         await ExpectNotFound(index, "/authors/only-de/");
         _ = await Assert.That((await Expect<AuthorRoute>(index, "/de/authors/only-de/")).Name).IsEqualTo("Nur");
         await ExpectNotFound(index, "/pt-br/authors/only-de/");
+    }
+
+    [Test]
+    public async Task Authors_AnAuthorWithoutPostsAndWithoutOwnProfileInALanguage_IsUnknownThere()
+    {
+        var index = await Make([
+            F("authors/jane-doe.md", ("name", "Jane")),
+            F("authors/joe.md", ("name", "Joe")),
+            F("pages/a.de.md", ("authors", new List<object?> { "joe" })),
+        ]);
+
+        await ExpectNotFound(index, "/de/authors/jane-doe/");
+        _ = await Assert.That((await Expect<AuthorRoute>(index, "/de/authors/joe/")).Name).IsEqualTo("Joe");
+        _ = await Assert.That(await index.GetLocalizedAuthorItemsAsync("de", "jane-doe", 1, 10, default)).IsNull();
+        _ = await Assert
+            .That((await index.GetLocalizedAuthorsAsync("de", default)).Select(a => a.Id).ToArray())
+            .IsEquivalentTo(["joe"]);
+        _ = await Assert.That((await Expect<AuthorRoute>(index, "/authors/jane-doe/")).Language).IsEqualTo("en");
+        _ = await Assert.That((await index.GetAuthorsAsync(default)).Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Authors_ALanguageWithoutAnySuchAuthor_HasNoOverview()
+    {
+        var index = await Make([F("authors/jane-doe.md", ("name", "Jane")), F("pages/a.de.md")]);
+
+        await ExpectNotFound(index, "/de/authors/");
+        await ExpectNotFound(index, "/pt-br/authors/");
+        await ExpectNotFound(index, "/de/authors/jane-doe/");
+        _ = await Assert.That((await index.GetLocalizedAuthorsAsync("de", default)).Count).IsEqualTo(0);
+        _ = await Assert.That((await Expect<AuthorOverviewRoute>(index, "/authors/")).Language).IsEqualTo("en");
+    }
+
+    [Test]
+    public async Task Authors_PostsWithoutOwnProfile_ServeTheDefaultLanguageProfile()
+    {
+        var index = await Make([
+            F("authors/joe.md", ("name", "Joe")),
+            F("pages/a.de.md", ("authors", new List<object?> { "joe" })),
+        ]);
+
+        _ = await Assert.That((await Expect<AuthorRoute>(index, "/de/authors/joe/")).Name).IsEqualTo("Joe");
+        var listing = await index.GetLocalizedAuthorItemsAsync("de", "joe", 1, 10, default);
+        _ = await Assert.That(listing!.Items.TotalCount).IsEqualTo(1);
+        _ = await Assert.That(listing.Author.Name).IsEqualTo("Joe");
+    }
+
+    [Test]
+    public async Task Authors_AnOwnProfileWithoutPosts_IsServedWithAnEmptyList()
+    {
+        var index = await Make([F("authors/joe.md", ("name", "Joe")), F("authors/joe.de.md", ("name", "Jo"))]);
+
+        _ = await Assert.That((await Expect<AuthorRoute>(index, "/de/authors/joe/")).Name).IsEqualTo("Jo");
+        _ = await Assert.That((await Expect<AuthorOverviewRoute>(index, "/de/authors/")).Language).IsEqualTo("de");
+        var listing = await index.GetLocalizedAuthorItemsAsync("de", "joe", 1, 10, default);
+        _ = await Assert.That(listing!.Items.TotalCount).IsEqualTo(0);
+        await ExpectNotFound(index, "/pt-br/authors/joe/");
+    }
+
+    [Test]
+    public async Task Authors_DraftsNeverMakeAnAuthorPageExist()
+    {
+        var index = await Make([
+            F("authors/joe.md", ("name", "Joe")),
+            F("authors/jane-doe.md", ("name", "Jane")),
+            F("authors/jane-doe.de.md", ("name", "Jana"), ("draft", true)),
+            F("pages/a.de.md", ("authors", new List<object?> { "joe" }), ("draft", true)),
+        ]);
+
+        await ExpectNotFound(index, "/de/authors/joe/");
+        await ExpectNotFound(index, "/de/authors/jane-doe/");
+        await ExpectNotFound(index, "/de/authors/");
+        _ = await Assert.That((await index.GetLocalizedAuthorsAsync("de", default)).Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Authors_AScheduledPostCountsOnlyOnceItIsVisible()
+    {
+        var index = await Make([
+            F("authors/joe.md", ("name", "Joe")),
+            F("pages/a.de.md", ("authors", new List<object?> { "joe" }), ("publishAt", "2027-03-01T09:00:00Z")),
+        ]);
+        var due = new DateTimeOffset(2027, 3, 1, 9, 0, 0, TimeSpan.Zero);
+
+        _ = await index.ReEvaluateAsync(due.AddSeconds(-1), default);
+        await ExpectNotFound(index, "/de/authors/joe/");
+
+        _ = await index.ReEvaluateAsync(due, default);
+        _ = await Assert.That((await Expect<AuthorRoute>(index, "/de/authors/joe/")).Language).IsEqualTo("de");
+
+        _ = await index.ReEvaluateAsync(due.AddHours(-1), default);
+        await ExpectNotFound(index, "/de/authors/joe/");
+    }
+
+    [Test]
+    public async Task Authors_TheDefaultLanguageKeepsItsRules()
+    {
+        var index = await Make([F("authors/joe.md", ("name", "Joe")), F("pages/a.de.md")]);
+
+        _ = await Assert.That((await Expect<AuthorRoute>(index, "/authors/joe/")).Language).IsEqualTo("en");
+        _ = await Assert.That((await index.GetLocalizedAuthorsAsync("en", default)).Count).IsEqualTo(1);
     }
 
     [Test]
