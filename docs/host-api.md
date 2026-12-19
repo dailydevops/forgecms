@@ -105,7 +105,7 @@ Passed to `AddFlatFileStore(o => ...)` and also bound from the configuration sec
 | --- | --- | --- | --- |
 | `ContentRoot` | `string` | `content` | The content root. A relative path starts at the application content root (`IHostEnvironment.ContentRootPath`); an absolute path may lie anywhere. Must not be empty, must exist and be readable. |
 | `WatchForChanges` | `bool` | `true` | Watch the content root and apply changes while the application runs. Read when the services are registered. With `false`, changes are picked up on the next start. |
-| `WatchDebounce` | `TimeSpan` | 200 ms | Bursts of file events are collapsed into one change. Must not be negative. |
+| `WatchDebounce` | `TimeSpan` | 200 ms | Bursts of file events are collapsed into one change. Waits on the host's `TimeProvider`. Must not be negative. |
 | `MaxDegreeOfParallelism` | `int` | processor count | Files read in parallel while the index is built. At least 1. |
 | `MaxAssetBytes` | `long` | 10 MB | Largest asset written through the asset store. At least 1. |
 
