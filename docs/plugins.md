@@ -97,6 +97,29 @@ When the admin is installed, `AddAdminPages<TMarker>()` makes the routable compo
 
 The core publishes an event only after the write it reports has succeeded. A handler that throws is caught at the one place every event passes (the event dispatcher of the core): the failure is logged as an error naming the handler, the event and the affected content or asset path (none for events without a path, such as a site configuration change), the other handlers still run, and the command counts as successful. This applies to **all** event handlers, not only those of plugins. It does not hide the failure of the write itself or of the authorization, which happen before the event, and a cancelled request still cancels.
 
+## Dropping cached pages
+
+Rendered pages stay in the page cache until a content, asset or configuration change drops them. A directive that shows data from a background service of the plugin (fetched numbers, for example) would show stale data. Inject `ISiteCacheInvalidator` (namespace `NetEvolve.ForgeCMS.Abstractions.Caching`, registered by the core as a singleton; plugins call it and never implement it) and call `InvalidateAllAsync` **after** the data is updated:
+
+```csharp
+public sealed class StatsRefresher(StatsStore store, ISiteCacheInvalidator invalidator)
+{
+    public async Task RefreshAsync(CancellationToken ct)
+    {
+        store.Update(await FetchAsync(ct)); // update the data first ...
+        await invalidator.InvalidateAllAsync(ct); // ... then drop the cached pages
+    }
+}
+```
+
+- **Scope**: all cached rendered pages including feeds and the sitemap, and the files of [static on demand](static-on-demand.md) (the stored files first, then the page cache; an inactive store still clears the page cache). Not the Markdown fragments. There is no narrower scope.
+- **No side effects**: no `ContentChanged` event, no audit entry, no search index rebuild.
+- **Frequent calls are merged**: the first call clears at once; calls within the following 60 seconds (a fixed time on the host `TimeProvider`, not an option) cause exactly one more clear at the end of that time, so the last change is never lost. The returned task completes when the call is accepted; a merged or delayed call is not visible to the caller.
+- **Failures**: a failure of the cache or the file system is logged as an error and never thrown. Only a call whose token is already cancelled throws `OperationCanceledException`; the delayed clear runs without the caller's token.
+- **Log**: one information line per executed clear with the number of merged calls.
+- **Small window**: a render that started before the call may still store the old data; it stays until the next invalidation. Update the data before the call and refresh again on the next change.
+- **Static export** runs no hosted services, so a plugin does not run there; the export renders every page once from the current data.
+
 ## Data flow
 
 The core itself sends nothing outward. A plugin that contacts a service, loads something from another origin or passes data to a third party must say so: **every plugin states its data flow in its README** (what is sent, to whom, when, and the origins it adds to the Content Security Policy). Operators decide on that statement; see [Data flow](data-flow.md).
