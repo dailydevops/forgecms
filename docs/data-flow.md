@@ -9,9 +9,10 @@ What ForgeCMS stores, what it sends, and what it sets in the browser. This page 
 | The content root (files) | Pages as Markdown with front matter, `forgecms.yaml`, page-local files, `media/` | Read by the flat-file store. Written only by the admin (Markdown files) and by code that uses the asset store (below `media/` only). Writes are atomic. |
 | Memory of the process | The index of all content, rendered Markdown fragments, rendered pages, the diagnostics | In-process (`HybridCache` without a second level). The core registers no `IDistributedCache`; if your host registers one, HybridCache can use it as its second level, so decide that deliberately. The core writes nothing to disk for caching. |
 | The application log | Content problems with file paths, rejected addresses (cleaned of control characters), render errors | Paths come from your content. |
+| The metrics directory (files), only if `ForgeCmsOptions.Metrics.DataDirectory` is set | Per UTC day: page views per page address, number of searches, number of searches without results | No IP address, user agent, referrer, query string, cookie, visitor identifier or search text. Without a directory the counters live in memory only. See [Page view counters](metrics.md). |
 | The host | The authentication cookie, the data protection keys | Not part of ForgeCMS. See [Security](security.md). |
 
-ForgeCMS has no database in Milestone 1 and keeps no visitor data of its own: no visitor accounts and no analytics.
+ForgeCMS has no database in Milestone 1 and keeps no visitor data of its own: no visitor accounts and no tracking of single visitors. It counts page views per address and day, in aggregate (see [Page view counters](metrics.md)). Consent is not needed for this: no cookie, no browser storage, no identifier and nothing is sent to a third party.
 
 ## What is sent
 

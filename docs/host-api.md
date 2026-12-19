@@ -227,14 +227,14 @@ The core records who changed what and when. A handler turns the existing events 
 
 ## Metrics: `IMetricsStore`
 
-`IMetricsStore` (`NetEvolve.ForgeCMS.Abstractions.Metrics`) keeps daily counters: page views per page address, the number of searches and the number of searches without results. Nothing calls it yet; recording, a file store, the dashboard and the search counters are separate work packages.
+`IMetricsStore` (`NetEvolve.ForgeCMS.Abstractions.Metrics`) keeps daily counters: page views per page address, the number of searches and the number of searches without results. The core records page views and ships a file store, see [Page view counters](metrics.md); the dashboard and the search counters are separate work packages.
 
 - **Privacy:** aggregated per UTC day only. No IP address, cookie, identifier, referrer, user agent, status code, single request or search text. The only text in the contract is the key of a page view, an address the route index confirmed; no member can carry other free text.
 - **`AddAsync(batch, ct)`:** adds deltas to the counters of `batch.Day`. The caller passes the day in; a store never reads a clock. Atomic per key, commutative (the order of batches does not change the sums) and all-or-nothing. A counter saturates at `long.MaxValue` and never wraps. A PostgreSQL store maps it to `INSERT ... ON CONFLICT DO UPDATE SET n = n + @delta`.
 - **Rejected with `ArgumentException`** (`ArgumentOutOfRangeException` for numbers): a page view delta of zero or less, a negative search count, more searches without results than searches, a key that is empty, longer than `MetricsLimits.MaxKeyLength` (256), contains a control character or equals `MetricsLimits.CollectiveKey`, and `null` page views. A search count of 0 is fine. An empty batch is accepted and adds nothing. `MetricsBatch.Validate()` holds the rules for every store.
 - **Bounds:** at most `MaxKeysPerDay` (5,000) distinct keys per day; page views of further keys go into the row `MetricsLimits.CollectiveKey` (`(other)`), so the total of a day stays right. Within a batch keys are added in ordinal order, so which keys are kept does not depend on dictionary order; across batches, the keys that arrived first are kept. Keys are case sensitive.
 - **`ReadAsync(query, ct)`:** the days with counters in an inclusive range of UTC days, oldest first; days without counters are left out. `From` after `To`, or a range over `MaxDays` (400) days, throws `ArgumentOutOfRangeException`. `MetricsReport.HasMore` is `true` when a store had to cut the result; the in-memory store never does. The result is a copy.
-- **Default:** the core registers the in-memory store (at most `MaxDays` days, the oldest are dropped; counters are lost on restart). A store you register, before or after `AddForgeCms`, replaces it. `MetricsStoreContractTests` in the contracts test project is the suite every implementation must pass.
+- **Default:** the core registers the file store when `ForgeCmsOptions.Metrics.DataDirectory` is set, otherwise the in-memory store (at most `MaxDays` days, the oldest are dropped; counters are lost on restart). A store you register, before or after `AddForgeCms`, replaces it. `MetricsStoreContractTests` in the contracts test project is the suite every implementation must pass.
 
 ## Hot reload
 

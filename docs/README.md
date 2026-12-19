@@ -11,6 +11,7 @@ Documentation for Milestone 1. The quick start is in the [repository README](../
 | [Host API and options](host-api.md) | Registration, request pipeline, every option, draft preview, hot reload |
 | [Admin](admin.md) | What the admin does, authentication and policy |
 | [Audit log](audit.md) | The audit file store: mandatory directory, format, retention, failures, erasing a subject |
+| [Page view counters](metrics.md) | What is counted (200 and 304), the file store, retention, damaged files, privacy |
 | [Diagnostics](diagnostics.md) | Diagnostic codes, where to read them, the draft check |
 | [Search](search.md) | The full-text search: query syntax, ranking, limits, what an index receives, the search page and its rules |
 | [Documents](documents.md) | Addresses without layout (sitemap, feeds, `robots.txt`): rules, headers, cache, export |

@@ -29,6 +29,10 @@ internal static class OutputDirectoryGuard
     /// <see langword="true"/> when the audit directory itself is validated: it is then not guarded against itself and a host
     /// without a protected directory provider passes. Every other target must not be, contain or lie inside the audit directory.
     /// </param>
+    /// <param name="isMetricsDirectory">
+    /// <see langword="true"/> when the metrics directory itself is validated; the same rules as for the audit directory. Every
+    /// other target, the audit directory included, must not be, contain or lie inside the metrics directory.
+    /// </param>
     /// <exception cref="ArgumentException">The directory is not allowed.</exception>
     /// <exception cref="InvalidOperationException">A protected directory provider is missing or fails (fails closed).</exception>
     internal static string Validate(
@@ -40,7 +44,8 @@ internal static class OutputDirectoryGuard
         IServiceProvider provider,
         string paramName,
         IEnumerable<string>? additionalGuarded = null,
-        bool isAuditDirectory = false
+        bool isAuditDirectory = false,
+        bool isMetricsDirectory = false
     )
     {
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
@@ -55,8 +60,11 @@ internal static class OutputDirectoryGuard
                 environment.ContentRootPath,
                 Path.GetFullPath(contentRoot, environment.ContentRootPath),
             }
-                .Concat(AnnouncedDirectories(subject, provider, requireProvider: !isAuditDirectory))
+                .Concat(
+                    AnnouncedDirectories(subject, provider, requireProvider: !isAuditDirectory && !isMetricsDirectory)
+                )
                 .Concat(isAuditDirectory ? [] : AuditDirectory(provider))
+                .Concat(isMetricsDirectory ? [] : MetricsDirectory(provider))
                 .Concat(additionalGuarded ?? [])
         )
         {
@@ -103,6 +111,13 @@ internal static class OutputDirectoryGuard
     // The audit directory is protected like a store directory: nothing else may be written into it.
     private static string[] AuditDirectory(IServiceProvider provider) =>
         provider.GetService<IOptions<ForgeCmsOptions>>()?.Value.Audit.DataDirectory is { Length: > 0 } directory
+        && !string.IsNullOrWhiteSpace(directory)
+            ? [Path.GetFullPath(directory)]
+            : [];
+
+    // The metrics directory is protected the same way.
+    private static string[] MetricsDirectory(IServiceProvider provider) =>
+        provider.GetService<IOptions<ForgeCmsOptions>>()?.Value.Metrics.DataDirectory is { Length: > 0 } directory
         && !string.IsNullOrWhiteSpace(directory)
             ? [Path.GetFullPath(directory)]
             : [];

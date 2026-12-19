@@ -107,16 +107,28 @@ internal sealed partial class RouteResolver(
         var decision = resolution switch
         {
             PageRoute { IsDraft: false } page => new Serve(
-                new ContentTarget(page, address == "/") { Language = LanguageOf(page.Language) }
+                new ContentTarget(page, address == "/") { Language = LanguageOf(page.Language), ViewAddress = address }
             ),
             SectionOverviewRoute overview => Overview(overview, address, query),
-            TermRoute term => new Serve(new TermTarget(term, 1) { Language = LanguageOf(term.Language) }),
-            TermOverviewRoute termOverview => new Serve(
-                new TermOverviewTarget(termOverview) { Language = LanguageOf(termOverview.Language) }
+            TermRoute term => new Serve(
+                new TermTarget(term, 1) { Language = LanguageOf(term.Language), ViewAddress = address }
             ),
-            AuthorRoute author => new Serve(new AuthorTarget(author, 1) { Language = LanguageOf(author.Language) }),
+            TermOverviewRoute termOverview => new Serve(
+                new TermOverviewTarget(termOverview)
+                {
+                    Language = LanguageOf(termOverview.Language),
+                    ViewAddress = address,
+                }
+            ),
+            AuthorRoute author => new Serve(
+                new AuthorTarget(author, 1) { Language = LanguageOf(author.Language), ViewAddress = address }
+            ),
             AuthorOverviewRoute authorOverview => new Serve(
-                new AuthorOverviewTarget(authorOverview) { Language = LanguageOf(authorOverview.Language) }
+                new AuthorOverviewTarget(authorOverview)
+                {
+                    Language = LanguageOf(authorOverview.Language),
+                    ViewAddress = address,
+                }
             ),
             PageRoute { IsDraft: true } page => new Draft(
                 new Serve(
@@ -220,7 +232,11 @@ internal sealed partial class RouteResolver(
         }
 
         return new Serve(
-            new OverviewTarget(overview, address, page, address == "/") { Language = LanguageOf(overview.Language) }
+            new OverviewTarget(overview, address, page, address == "/")
+            {
+                Language = LanguageOf(overview.Language),
+                ViewAddress = address,
+            }
         );
     }
 
@@ -274,6 +290,7 @@ internal sealed partial class RouteResolver(
                 new OverviewTarget(overview, baseAddress, page, baseAddress == "/")
                 {
                     Language = LanguageOf(overview.Language),
+                    ViewAddress = baseAddress,
                 }
             );
     }
@@ -317,10 +334,11 @@ internal sealed partial class RouteResolver(
         return hasSlash
             ? new Serve(
                 found is TermRoute term
-                    ? new TermTarget(term, page) { Language = LanguageOf(term.Language) }
+                    ? new TermTarget(term, page) { Language = LanguageOf(term.Language), ViewAddress = baseAddress }
                     : new AuthorTarget((AuthorRoute)found, page)
                     {
                         Language = LanguageOf(((AuthorRoute)found).Language),
+                        ViewAddress = baseAddress,
                     }
             )
             : new Moved(
