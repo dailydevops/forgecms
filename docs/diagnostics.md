@@ -73,6 +73,8 @@ A plugin that reports problems brings its own codes, documented here. Its entrie
 | --- | --- | --- | --- | --- |
 | `GitHubRepositoryNotAllowed` | `plugin.github` | A `::github` directive names a repository that is not on the allow-list of the host (or is not a valid `owner/name`). No file and no line: a directive does not know its source file. | `name` | Only the name is shown; nothing is fetched. |
 | `GitHubFetchFailed` | `plugin.github` | The figures of an allow-listed repository could not be fetched after the retries of the [GitHub plugin](plugins.md#github-plugin). No file and no line. The entry disappears with the next successful fetch. | `name` | The last known figures stay; without any, only the name is shown. |
+| `NuGetPackageNotListed` | `nuget.directive` | A `::nuget` directive names a package that is not on the list given to `AddNuGet`, or an id that is not a valid package id. At most 100 names are kept; each is reported once until the process stops. No file and no line. | `package` | The name is shown as a link without figures (an invalid id shows nothing); nothing is fetched. |
+| `NuGetFetchFailed` | `nuget.fetch` | The figures of a listed package could not be fetched, also not by the retries after 1, 5 and 15 minutes. No file and no line. The entry is replaced after every round and disappears when the fetch works again. | `package` | The last known figures stay; without any, only the name link is shown. |
 
 ## Arguments of the codes
 

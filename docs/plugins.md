@@ -126,6 +126,12 @@ public sealed class StatsRefresher(StatsStore store, ISiteCacheInvalidator inval
 
 `NetEvolve.ForgeCMS.Plugins.GitHub` adds the directive `::github{repo="owner/name"}`, registered with `builder.AddGitHub(["owner/name", ...])`. It is the pattern for a plugin that shows data from a service: a hosted background service fetches from one fixed host, the directive reads only an in-memory snapshot and never fetches during a request, the host's allow-list is the only source of names (author input never triggers a request), and `ISiteCacheInvalidator.InvalidateAllAsync` is called after a fetch that changed the figures. The optional token comes from the host configuration only. Rules, schedule, token and data flow: see the [plugin README](../src/NetEvolve.ForgeCMS.Plugins.GitHub/README.md); its codes are in [Diagnostics](diagnostics.md#codes-of-plugins).
 
+<!-- nuget-plugin:begin -->
+## First-party plugin: NuGet
+
+`NetEvolve.ForgeCMS.Plugins.NuGet` adds the directive `::nuget{id="Package.Id"}`: one line with the package name as a link to nuget.org, the total downloads and the latest stable version. A hosted background service fetches the figures of the packages the host lists in `AddNuGet([...])` (at most 20) from one fixed `https` host, first shortly after the start and then every 6 hours (10 s timeout, no redirects, 256 KB limit, retries after 1, 5 and 15 minutes). The directive only reads the in-memory result and never fetches while a visitor waits. After a fetch that changed the figures it calls `ISiteCacheInvalidator.InvalidateAllAsync`. A name that is not on the host's list shows the name link only and reports `NuGetPackageNotListed`. See the [plugin README](../src/NetEvolve.ForgeCMS.Plugins.NuGet/README.md) for the rules and the data flow.
+<!-- nuget-plugin:end -->
+
 ## Data flow
 
 The core itself sends nothing outward. A plugin that contacts a service, loads something from another origin or passes data to a third party must say so: **every plugin states its data flow in its README** (what is sent, to whom, when, and the origins it adds to the Content Security Policy). Operators decide on that statement; see [Data flow](data-flow.md).
