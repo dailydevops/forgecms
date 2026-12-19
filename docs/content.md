@@ -304,7 +304,7 @@ Markdown is rendered with [Markdig](https://github.com/xoofx/markdig) and its ad
 
 ### Links and images between files
 
-A link such as `[guide](/docs/guide/)` or an image such as `![x](diagram.png)` is a normal address. Relative targets are resolved the way a browser does, against the address of the page, which is why page-local files sit at `<page address>/<file>`. The link check reports targets that resolve to nothing (`BrokenInternalLink`, `BrokenAssetReference`). External links are only classified and never requested.
+A link such as `[guide](/docs/guide/)` or an image such as `![x](diagram.png)` is a normal address. Relative targets are resolved the way a browser does, against the address of the page, which is why page-local files sit at `<page address>/<file>`. The link check reports targets that resolve to nothing (`BrokenInternalLink`, `BrokenAssetReference`), also in raw HTML that is rendered (`<img src>`, `<a href>` and the other elements listed in [Diagnostics](diagnostics.md#raw-html)). External links are only classified and never requested.
 
 ## Files that are not Markdown
 

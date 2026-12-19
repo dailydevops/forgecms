@@ -34,8 +34,9 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `MissingFolder` | The `folder` of a collection does not exist. | The collection is empty. |
 | `Unreadable` | A file exists but cannot be read. | The last known entry is kept, if there is one. |
 | `InvalidPath` | A file name is not a valid content path. | The file is skipped. |
-| `BrokenInternalLink` | A Markdown link to an address of the site resolves to no page. A link to a draft is not broken. | None; the link is rendered as written. |
-| `BrokenAssetReference` | An image or a link to a file resolves to no asset. | None. |
+| `BrokenInternalLink` | A Markdown link, or an `a[href]` / `link[href]` of raw HTML that is rendered, to an address of the site resolves to no page. A link to a draft is not broken. | None; the link is rendered as written. |
+| `BrokenAssetReference` | An image or a link to a file resolves to no asset; in raw HTML that is rendered: `img`, `source`, `video`, `audio` references, and `a` / `link` references below `/media/`. | None. |
+| `LinkCheckLimit` | The link check stopped early for one page, once per page: the Markdown is longer than 1,048,576 characters (`bodyCut`, the text after that is not checked) or the page has more than 5,000 links and references (`linkLimit`, the rest are not checked). | The links that were checked are reported as usual; the rest are not looked at. |
 | `UnknownDirective` | A directive is not registered (reported when the page is rendered). | Rendered as text. |
 | `UnknownSlot` | The `slot` of a page or the `defaultSlot` of a collection is not `PageLayout` or `PostLayout` (reported when the page is rendered). | `PageLayout` is used. |
 | `DirectiveLimit` | A page exceeds the directive limits (reported when the page is rendered). | The rest is rendered as text. |
@@ -98,8 +99,15 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `Unreadable` |  | `file`, `detail` |
 | `InvalidPath` |  | `file` |
 | `BrokenInternalLink` | `link` | `reason`, `target`, `line` |
+| `BrokenInternalLink` | `a` | `reason`, `target`, `line` |
 | `BrokenAssetReference` | `link` | `reason`, `target`, `line` |
 | `BrokenAssetReference` | `image` | `reason`, `target`, `line` |
+| `BrokenAssetReference` | `a` | `reason`, `target`, `line` |
+| `BrokenAssetReference` | `img` | `reason`, `target`, `line` |
+| `BrokenAssetReference` | `source` | `reason`, `target`, `line` |
+| `BrokenAssetReference` | `video` | `reason`, `target`, `line` |
+| `BrokenAssetReference` | `audio` | `reason`, `target`, `line` |
+| `LinkCheckLimit` |  | `reason` |
 | `UnknownDirective` |  | `name`, `line` |
 | `UnknownSlot` | `page` | `slot` |
 | `UnknownSlot` | `collection` | `slot` |
@@ -153,8 +161,16 @@ Reason keys:
 | `port` | An external link uses a port other than 80 and 443. |
 | `address` | The host of an external link resolves to a non-public address. |
 | `redirect` | A redirect of an external link leads to a target that is not allowed. |
+| `bodyCut` | The Markdown of a page is longer than 1,048,576 characters; the link check read only the beginning. |
+| `linkLimit` | A page has more than 5,000 links and references; the link check stopped there. |
 
-The link codes come from a background pass that runs after every rebuild of the index. It parses the Markdown of all pages, drafts included, and looks the targets up in the route index and the asset store. It never requests a URL itself: external links (`http`, `mailto`, any scheme) are only classified and, for published pages, handed to the optional external link check below. At most 1,048,576 characters of Markdown and 5,000 links per page are examined.
+The link codes come from a background pass that runs after every rebuild of the index. It parses the Markdown of all pages, drafts included, and looks the targets up in the route index and the asset store. It never requests a URL itself: external links (`http`, `mailto`, any scheme) are only classified and, for published pages, handed to the optional external link check below. At most 1,048,576 characters of Markdown and 5,000 links and references per page are examined; when a page reaches one of these limits, one `LinkCheckLimit` entry says so.
+
+### Raw HTML
+
+Raw HTML is part of the link check **when the renderer outputs it** (`ForgeCmsOptions.DisableHtml` is `false`, the default). With `DisableHtml = true` raw HTML is text on the page and nothing in it is a reference. Only this fixed list counts: `img` (`src`, `srcset`), `a` (`href`), `source` (`src`, `srcset`), `video` (`src`, `poster`), `audio` (`src`) and `link` (`href`); `srcset` is split into its candidates. `script`, `iframe`, `object`, `embed`, `form`, `style` and event attributes are not looked at. Targets resolve by the rules of Markdown links; `data:`, `javascript:` and other external values are skipped and never requested. A broken target is reported as `BrokenAssetReference` or `BrokenInternalLink` with the element name as `kind` and the line where the tag starts. Raw HTML references share the 5,000 per page with the Markdown links, and one attribute value is read to at most 2,048 characters (a longer value is reported as not a valid target).
+
+The scan is a small tolerant reader, one forward pass over the text of HTML blocks and inlines, without a package and without a regular expression; it never fails and runs in linear time. It finds nothing in code spans and fenced code. Known gaps: values written with character references (`&#x2F;`) are not decoded, attributes built by script are not seen, and the error recovery of browsers for malformed markup is only approximated (the first of a repeated attribute wins, an unclosed quote runs to the end of the block). The link check reads Markdown with the same settings as the renderer (advanced extensions, raw HTML as configured), so a link that only an extension produces is checked as well. Existing sites can therefore get new warnings after an update.
 
 Warnings that depend on rendering (`UnknownDirective`, `UnknownSlot`, `DirectiveLimit`) appear once the page has been rendered, and are replaced by the next rendering of the page.
 
@@ -162,8 +178,8 @@ Warnings that depend on rendering (`UnknownDirective`, `UnknownSlot`, `Directive
 
 The same pass records which content uses which file, so `IAssetUsage.FindAsync(asset, limit, ct)` is a lookup: no scan and no store access per call. The map is built per pass and swapped in at its end; a failed pass keeps the previous map.
 
-- What counts is exactly what the link check evaluates: Markdown links and images with absolute, relative, percent-encoded and page-local targets. The key is the file that was found (for example `media/logo.png` or `pages/docs/guide/pic.png`). A target that resolves to nothing is not a use. An alias or a moved address resolves to a redirect and is not followed, so it records no use.
-- Not found: raw HTML (`<img src=...>`), front matter and directives. Case-insensitive file systems: references that differ only in case are not verified. These are limits; a delete dialog should say so.
+- What counts is exactly what the link check evaluates: Markdown links and images and, when raw HTML is rendered, the references of raw HTML (see [Raw HTML](#raw-html)), with absolute, relative, percent-encoded and page-local targets. The key is the file that was found (for example `media/logo.png` or `pages/docs/guide/pic.png`). A target that resolves to nothing is not a use. An alias or a moved address resolves to a redirect and is not followed, so it records no use.
+- Not found: references in raw HTML that the scan does not see (character references, script-built attributes), front matter and directives; with `DisableHtml = true` raw HTML is text and never a use. Case-insensitive file systems: references that differ only in case are not verified. These are limits; a delete dialog should say so.
 - The answer lists the content paths ordered by path (ordinal), drafts included, at most `limit` (1 to 100, otherwise `ArgumentOutOfRangeException`). `HasMore` says more exist. An unknown asset gives an empty list.
 - Bounds of one pass: 100 paths per asset (the smallest by path are kept, `HasMore` is set), 50,000 pairs and 10,000 assets in total. When a total bound is reached, or a page could not be read, the answer is `Incomplete`.
 - `Status`: `Current`, `Stale` (a change is not evaluated yet or a pass runs), `Incomplete`, `NotReady` (no pass has finished since the start). Only `Current` with an empty list means unused; in every other case the caller must warn.

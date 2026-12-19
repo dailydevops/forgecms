@@ -42,10 +42,13 @@ public static class ContentDiagnosticCodes
     /// <summary>A file name is not a valid content path.</summary>
     public const string InvalidPath = "InvalidPath";
 
-    /// <summary>An internal link in Markdown does not resolve to a page.</summary>
+    /// <summary>The link check stopped early for one document: its body was cut or it has too many links.</summary>
+    public const string LinkCheckLimit = "LinkCheckLimit";
+
+    /// <summary>An internal link in Markdown or raw HTML does not resolve to a page.</summary>
     public const string BrokenInternalLink = "BrokenInternalLink";
 
-    /// <summary>An image or a link to a file in Markdown does not resolve to an asset.</summary>
+    /// <summary>An image or a link to a file in Markdown or raw HTML does not resolve to an asset.</summary>
     public const string BrokenAssetReference = "BrokenAssetReference";
 
     /// <summary>A Markdown directive is not registered and is rendered as text.</summary>

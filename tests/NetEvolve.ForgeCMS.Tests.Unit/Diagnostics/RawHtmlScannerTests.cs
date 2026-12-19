@@ -69,7 +69,9 @@ public class RawHtmlScannerTests
         ct.ThrowIfCancellationRequested();
         var found = Scan("<img srcset=\"small.png 480w, /media/big.png 2x ,huge.png,  last.png 1.5x\" src=\"x.png\">");
 
-        _ = await Assert.That(found.Select(f => f.Value).ToArray()).IsEquivalentTo(["small.png", "/media/big.png", "huge.png", "last.png", "x.png"]);
+        _ = await Assert
+            .That(found.Select(f => f.Value).ToArray())
+            .IsEquivalentTo(["small.png", "/media/big.png", "huge.png", "last.png", "x.png"]);
         _ = await Assert.That(found.Count(f => f.Attribute == "srcset")).IsEqualTo(4);
     }
 

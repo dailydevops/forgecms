@@ -123,18 +123,18 @@ internal static class RawHtmlScanner
 
                 seen |= 1 << index;
                 var attributeName = rule!.Value.Attributes[index];
-                if (
-                    Add(found, max, rule.Value.Element, attributeName, value, cut, start)
-                )
+                if (Add(found, max, rule.Value.Element, attributeName, value, cut, start))
                 {
                     return true;
                 }
             }
 
             // The content of script, style and textarea is text, never markup.
-            if (name.Equals("script", StringComparison.OrdinalIgnoreCase)
+            if (
+                name.Equals("script", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("style", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("textarea", StringComparison.OrdinalIgnoreCase))
+                || name.Equals("textarea", StringComparison.OrdinalIgnoreCase)
+            )
             {
                 i = SkipRawText(html, i, name);
             }
