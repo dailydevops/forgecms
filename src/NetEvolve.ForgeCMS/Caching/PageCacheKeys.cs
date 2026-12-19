@@ -40,14 +40,15 @@ internal static class PageCacheKeys
         var identity = target switch
         {
             ContentTarget { IsPreview: true } => null,
-            ContentTarget c => $"content\0{c.Route.Path.Value}",
+            ContentTarget c =>
+                $"content\0{c.Route.Path.Value}{Language(c)}{(c.IsFallback ? "\0fallback" : string.Empty)}",
             // Only the registered address: never a value of the request.
             DocumentTarget d => $"document\0{d.Document.Address}",
-            OverviewTarget o => $"overview\0{o.Route.Collection}\0{o.Route.Folder.Value}\0{o.Page}",
-            TermTarget t => $"term\0{t.Route.Kind}\0{t.Route.Slug}\0{t.Page}",
-            TermOverviewTarget t => $"termoverview\0{t.Route.Kind}",
-            AuthorTarget t => $"author\0{t.Route.Language}\0{t.Route.Id}\0{t.Page}",
-            AuthorOverviewTarget t => $"authoroverview\0{t.Route.Language}",
+            OverviewTarget o => $"overview\0{o.Route.Collection}\0{o.Route.Folder.Value}\0{o.Page}{Language(o)}",
+            TermTarget t => $"term\0{t.Route.Kind}\0{t.Route.Slug}\0{t.Page}{Language(t)}",
+            TermOverviewTarget t => $"termoverview\0{t.Route.Kind}{Language(t)}",
+            AuthorTarget t => $"author\0{t.Route.Id}\0{t.Page}{Language(t)}",
+            AuthorOverviewTarget t => $"authoroverview{Language(t)}",
             _ => null,
         };
         return identity is null
@@ -59,6 +60,12 @@ internal static class PageCacheKeys
                     )
                 );
     }
+
+    // The language is part of the identity only on a multilingual site (the target carries none otherwise), so the keys of a
+    // single-language site stay as they were. It is the configured tag the resolver set, never a value of the request; a fallback
+    // page (the default page at the prefixed address) differs from every real page by its marker.
+    private static string Language(RenderTarget target) =>
+        target.Language is null ? string.Empty : $"\0lang\0{target.Language}";
 
     /// <summary>
     /// Gets the tags of a target: the page itself, the collections it shows in its menus, its own collection (overviews)
@@ -78,6 +85,12 @@ internal static class PageCacheKeys
         {
             case ContentTarget c:
                 tags.Add(Content(c.Route.Id));
+                // The switcher and the alternates of a page, and a fallback page, depend on the translations of its collection.
+                if (c.Language is not null)
+                {
+                    tags.Add(Collection(c.Route.Collection));
+                }
+
                 tags.AddRange(SectionFiles(c.Route.Path.Value).Select(Section));
                 break;
             case OverviewTarget o:

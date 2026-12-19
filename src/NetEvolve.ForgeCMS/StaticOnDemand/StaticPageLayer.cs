@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Caching;
 using NetEvolve.ForgeCMS.Export;
+using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Routing;
 
@@ -68,7 +69,13 @@ internal sealed class StaticPageLayer(StaticPageStore store, IContentRouteIndex 
                     return null;
                 }
 
-                (area, address) = (ContentArea, confirmed.Address);
+                // A fallback page lives at the prefixed address, never at the address of the default page it shows.
+                (area, address) = (
+                    ContentArea,
+                    content is { IsFallback: true, Language: { } language }
+                        ? LanguageAddresses.Prefixed(language, confirmed.Address)
+                        : confirmed.Address
+                );
                 break;
             case OverviewTarget overview:
                 (area, address) = (

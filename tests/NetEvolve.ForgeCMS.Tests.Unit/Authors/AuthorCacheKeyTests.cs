@@ -5,19 +5,9 @@ using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Caching;
 
-public class AuthorCacheAndUrlTests
+public class AuthorCacheKeyTests
 {
     private static readonly SiteConfiguration Single = new("Site", new Uri("https://example.test/"), []);
-
-    private static readonly SiteConfiguration Multi = new(
-        "Site",
-        new Uri("https://example.test/"),
-        [],
-        null,
-        "en",
-        [new SiteLanguage("en"), new SiteLanguage("de", "Deutsch")],
-        MissingTranslationMode.Fallback
-    );
 
     [Test]
     public async Task CacheKeys_ComeFromTheConfirmedRoute_AndCarryTheAuthorsTag()
@@ -25,9 +15,9 @@ public class AuthorCacheAndUrlTests
         var one = new AuthorTarget(new AuthorRoute("jane", "Jane"), 1);
         var sameIdOtherName = new AuthorTarget(new AuthorRoute("jane", "Other"), 1);
         var second = new AuthorTarget(new AuthorRoute("jane", "Jane"), 2);
-        var german = new AuthorTarget(new AuthorRoute("jane", "Jane") { Language = "de" }, 1);
+        var german = new AuthorTarget(new AuthorRoute("jane", "Jane"), 1) { Language = "de" };
         var overview = new AuthorOverviewTarget(new AuthorOverviewRoute());
-        var germanOverview = new AuthorOverviewTarget(new AuthorOverviewRoute { Language = "de" });
+        var germanOverview = new AuthorOverviewTarget(new AuthorOverviewRoute()) { Language = "de" };
 
         var keys = new[] { one, second, german }
             .Select(t => PageCacheKeys.KeyOf(t))
@@ -45,16 +35,5 @@ public class AuthorCacheAndUrlTests
             .Contains(PageCacheKeys.Authors)
             .And.Contains(PageCacheKeys.All);
         _ = await Assert.That(PageCacheKeys.TagsOf(overview, Single)).Contains(PageCacheKeys.Authors);
-    }
-
-    [Test]
-    public async Task Prefix_IsEmptyForTheDefaultLanguageAndASingleLanguageSite_AndTheLanguagePrefixOtherwise()
-    {
-        _ = await Assert.That(AuthorUrls.Prefix(Single, null)).IsEqualTo(string.Empty);
-        _ = await Assert.That(AuthorUrls.Prefix(Single, "de")).IsEqualTo(string.Empty);
-        _ = await Assert.That(AuthorUrls.Prefix(Multi, "en")).IsEqualTo(string.Empty);
-        _ = await Assert.That(AuthorUrls.Prefix(Multi, null)).IsEqualTo(string.Empty);
-        _ = await Assert.That(AuthorUrls.Prefix(Multi, "de")).IsEqualTo("/de");
-        _ = await Assert.That(AuthorUrls.Prefix(Multi, "fr")).IsEqualTo(string.Empty);
     }
 }

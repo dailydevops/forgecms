@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Rendering;
 
 using Microsoft.AspNetCore.Components;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
@@ -15,6 +16,7 @@ internal sealed partial class PageModelBuilder
     // whose address real content owns give no entry. Identifiers are read with the same rules as indexing (AuthorMap).
     private async ValueTask<List<AuthorProfile>> AuthorsOfAsync(
         ContentItem item,
+        SiteConfiguration site,
         string? language,
         CancellationToken ct
     )
@@ -30,10 +32,9 @@ internal sealed partial class PageModelBuilder
         var known = language is null
             ? await index.GetAuthorsAsync(ct).ConfigureAwait(false)
             : await index.GetLocalizedAuthorsAsync(language, ct).ConfigureAwait(false);
-        var prefix = AuthorUrls.Prefix(configuration.Current, language);
         foreach (var id in ids)
         {
-            if (known.FirstOrDefault(a => a.Id == id) is { } author && Profile(author, prefix) is { } profile)
+            if (known.FirstOrDefault(a => a.Id == id) is { } author && Profile(author, site, language) is { } profile)
             {
                 profiles.Add(profile);
             }
@@ -43,13 +44,13 @@ internal sealed partial class PageModelBuilder
     }
 
     // The index hands out checked data; a profile it should not have made is left out rather than failing the page.
-    private static AuthorProfile? Profile(AuthorSummary author, string prefix)
+    private static AuthorProfile? Profile(AuthorSummary author, SiteConfiguration site, string? language)
     {
         try
         {
             return new AuthorProfile(
                 author.Name,
-                Relative(AddressEncoder.Path(prefix + AuthorAddresses.Author(author.Id))),
+                Relative(AddressEncoder.Path(InLanguage(site, language, AuthorAddresses.Author(author.Id)))),
                 author.Bio,
                 author.Avatar,
                 author.Links
@@ -63,6 +64,8 @@ internal sealed partial class PageModelBuilder
 
     private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> AuthorPageAsync(
         AuthorTarget target,
+        SiteConfiguration site,
+        string? language,
         CancellationToken ct
     )
     {
@@ -70,10 +73,10 @@ internal sealed partial class PageModelBuilder
         var route = target.Route;
         var pageSize = TermPageSize.Of(options.Value);
         var listing = (
-            route.Language is null
+            language is null
                 ? await index.GetAuthorItemsAsync(route.Id, target.Page, pageSize, ct).ConfigureAwait(false)
                 : await index
-                    .GetLocalizedAuthorItemsAsync(route.Language, route.Id, target.Page, pageSize, ct)
+                    .GetLocalizedAuthorItemsAsync(language, route.Id, target.Page, pageSize, ct)
                     .ConfigureAwait(false)
         ) ?? throw new ContentNotFoundException("The author has no page.");
         var pageCount = Math.Max(1, (int)Math.Ceiling(listing.Items.TotalCount / (double)pageSize));
@@ -82,13 +85,16 @@ internal sealed partial class PageModelBuilder
             throw new ContentNotFoundException("The page is beyond the last page.");
         }
 
-        var prefix = AuthorUrls.Prefix(configuration.Current, route.Language);
         string Address(int page) =>
             AddressEncoder.Path(
-                prefix + (page == 1 ? AuthorAddresses.Author(route.Id) : AuthorAddresses.Page(route.Id, page))
+                InLanguage(
+                    site,
+                    language,
+                    page == 1 ? AuthorAddresses.Author(route.Id) : AuthorAddresses.Page(route.Id, page)
+                )
             );
 
-        var profile = Profile(listing.Author, prefix)
+        var profile = Profile(listing.Author, site, language)
             ?? throw new ContentNotFoundException("The author has no usable profile.");
         var cards = await CardsAsync(listing.Items.Paths, ct).ConfigureAwait(false);
         var model = new AuthorPageModel(
@@ -106,20 +112,23 @@ internal sealed partial class PageModelBuilder
     }
 
     private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> AuthorOverviewAsync(
-        AuthorOverviewTarget target,
+        SiteConfiguration site,
+        string? language,
         CancellationToken ct
     )
     {
         ct.ThrowIfCancellationRequested();
-        var language = target.Route.Language;
         var authors = language is null
             ? await index.GetAuthorsAsync(ct).ConfigureAwait(false)
             : await index.GetLocalizedAuthorsAsync(language, ct).ConfigureAwait(false);
-        var prefix = AuthorUrls.Prefix(configuration.Current, language);
         List<(string Name, Uri Url, int Count)> items =
         [
             .. authors.Select(a =>
-                (a.Name, Relative(AddressEncoder.Path(prefix + AuthorAddresses.Author(a.Id))), a.Count)
+                (
+                    a.Name,
+                    Relative(AddressEncoder.Path(InLanguage(site, language, AuthorAddresses.Author(a.Id)))),
+                    a.Count
+                )
             ),
         ];
         RenderFragment content = builder =>

@@ -69,13 +69,15 @@ internal sealed class StaticHost : IAsyncDisposable
         string? environment = null,
         string? work = null,
         string? store = null,
+        IReadOnlyList<SeedPage>? pages = null,
+        IReadOnlyList<SiteLanguage>? languages = null,
         CancellationToken cancellationToken = default
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
         var ownWork = work is null;
         work ??= Path.Combine(Path.GetTempPath(), "forgecms-sod-" + Guid.NewGuid().ToString("N"));
-        var parts = new RoutingHostParts(StandardSite.Collections(), StandardSite.Pages());
+        var parts = new RoutingHostParts(StandardSite.Collections(), pages ?? StandardSite.Pages(), languages);
         foreach (var item in parts.Items)
         {
             _ = await parts.Store.SaveAsync(item, null, cancellationToken);
