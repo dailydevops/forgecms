@@ -85,4 +85,37 @@ public class ScheduledPublishingTests
         _ = await Assert.That(sitemapAfter.Body).Contains("/posts/soon");
         _ = await Assert.That(feedAfter.Body).Contains("/posts/soon");
     }
+
+    [Test]
+    public async Task ItemInReview_IsNotPublic_AnywhereOnTheSite(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await RoutingHost.StartAsync(
+            StandardSite.Collections(),
+            [
+                new SeedPage("posts/stay.md", "Stays", "x", null, StandardSite.Day),
+                new SeedPage(
+                    "posts/inreview.md",
+                    "Unreviewed",
+                    "Review body",
+                    StandardSite.Meta(("draft", true), ("status", "review"), ("tags", "news")),
+                    StandardSite.Day.AddDays(1)
+                ),
+            ],
+            cancellationToken: ct
+        );
+
+        var page = await host.GetAsync("/posts/inreview", cancellationToken: ct);
+        var overview = await host.GetAsync("/posts/", cancellationToken: ct);
+        var term = await host.GetAsync("/tags/news/", cancellationToken: ct);
+        var sitemap = await host.GetAsync("/sitemap.xml", cancellationToken: ct);
+        var feed = await host.GetAsync("/feed.xml", cancellationToken: ct);
+
+        _ = await Assert.That(page.Status).IsEqualTo(404);
+        _ = await Assert.That(overview.Body).DoesNotContain("Unreviewed");
+        _ = await Assert.That(term.Status).IsEqualTo(404);
+        _ = await Assert.That(sitemap.Body).DoesNotContain("inreview");
+        _ = await Assert.That(feed.Body).DoesNotContain("inreview");
+        _ = await Assert.That(feed.Body).Contains("/posts/stay");
+    }
 }

@@ -2,8 +2,9 @@ namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>
 /// Answers which content uses an asset. The answer comes from the evaluation of the link check, not from a scan per call:
-/// it finds exactly the Markdown links and images that check evaluates (absolute, relative, percent-encoded and page-local
-/// references). Raw HTML, front matter and directives are not found. References that differ only in case on a
+/// it finds exactly the references that check evaluates: Markdown links and images and, when raw HTML is rendered
+/// (<c>DisableHtml</c> is off), the references of <c>img</c>, <c>a</c>, <c>source</c>, <c>video</c>, <c>audio</c> and <c>link</c>
+/// elements (absolute, relative, percent-encoded and page-local references). Front matter and directives are not found. References that differ only in case on a
 /// case-insensitive file system are not verified; this is a known limit. The service does no authorization; the caller
 /// decides who may ask. Without a registered implementation the usage of an asset is unknown.
 /// </summary>

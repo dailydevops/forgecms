@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NavAudit" xml:space="preserve"><value>Audit-Protokoll</value></data>
+  <data name="AuditTitle" xml:space="preserve"><value>Audit-Protokoll</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
+  <data name="TimesInUtc" xml:space="preserve"><value>Alle Zeiten sind in UTC.</value></data>
+  <data name="BoundedSearch" xml:space="preserve"><value>Ein sehr großes Protokoll wird nur in einem begrenzten Teil durchsucht: Es werden nur die neuesten Einträge geprüft, ältere Einträge werden unter Umständen nicht gefunden.</value></data>
+  <data name="FilterLegend" xml:space="preserve"><value>Filter</value></data>
+  <data name="FromLabel" xml:space="preserve"><value>Von (UTC, einschließlich)</value></data>
+  <data name="ToLabel" xml:space="preserve"><value>Bis (UTC, ausschließlich)</value></data>
+  <data name="SubjectLabel" xml:space="preserve"><value>Benutzer-ID</value></data>
+  <data name="TargetTypeLabel" xml:space="preserve"><value>Zieltyp</value></data>
+  <data name="AllTypes" xml:space="preserve"><value>Alle</value></data>
+  <data name="Apply" xml:space="preserve"><value>Filter anwenden</value></data>
+  <data name="InvalidFrom" xml:space="preserve"><value>Der Beginn ist keine gültige Datums- und Zeitangabe.</value></data>
+  <data name="InvalidTo" xml:space="preserve"><value>Das Ende ist keine gültige Datums- und Zeitangabe.</value></data>
+  <data name="InvalidRange" xml:space="preserve"><value>Das Ende muss nach dem Beginn liegen.</value></data>
+  <data name="InvalidSubject" xml:space="preserve"><value>Die Benutzer-ID ist ungültig.</value></data>
+  <data name="InvalidTargetType" xml:space="preserve"><value>Der Zieltyp ist ungültig.</value></data>
+  <data name="ReadFailed" xml:space="preserve"><value>Das Audit-Protokoll konnte nicht gelesen werden. Versuchen Sie es später erneut.</value></data>
+  <data name="Empty" xml:space="preserve"><value>Keine passenden Einträge.</value></data>
+  <data name="Caption" xml:space="preserve"><value>Audit-Protokoll, Seite {0}</value></data>
+  <data name="Time" xml:space="preserve"><value>Zeit</value></data>
+  <data name="Source" xml:space="preserve"><value>Quelle</value></data>
+  <data name="SubjectColumn" xml:space="preserve"><value>Benutzer-ID</value></data>
+  <data name="Action" xml:space="preserve"><value>Aktion</value></data>
+  <data name="TargetType" xml:space="preserve"><value>Zieltyp</value></data>
+  <data name="Path" xml:space="preserve"><value>Pfad</value></data>
+  <data name="TargetId" xml:space="preserve"><value>Ziel-ID</value></data>
+  <data name="Version" xml:space="preserve"><value>Version</value></data>
+  <data name="NoSubject" xml:space="preserve"><value>(kein Benutzer)</value></data>
+  <data name="SourceAdmin" xml:space="preserve"><value>Admin</value></data>
+  <data name="SourceFileSystem" xml:space="preserve"><value>Dateisystem</value></data>
+  <data name="ActionCreated" xml:space="preserve"><value>Angelegt</value></data>
+  <data name="ActionUpdated" xml:space="preserve"><value>Geändert</value></data>
+  <data name="ActionDeleted" xml:space="preserve"><value>Gelöscht</value></data>
+  <data name="TargetTypeContent" xml:space="preserve"><value>Inhalt</value></data>
+  <data name="TargetTypeAsset" xml:space="preserve"><value>Datei</value></data>
+  <data name="TargetTypeSettings" xml:space="preserve"><value>Einstellungen</value></data>
+  <data name="Pages" xml:space="preserve"><value>Seiten</value></data>
+  <data name="Previous" xml:space="preserve"><value>Zurück</value></data>
+  <data name="Next" xml:space="preserve"><value>Weiter</value></data>
+  <data name="PageN" xml:space="preserve"><value>Seite {0}</value></data>
+  <data name="SkipLimit" xml:space="preserve"><value>Das Ende des lesbaren Bereichs ist erreicht. Engen Sie den Filter ein, um ältere Einträge zu sehen.</value></data>
+</root>

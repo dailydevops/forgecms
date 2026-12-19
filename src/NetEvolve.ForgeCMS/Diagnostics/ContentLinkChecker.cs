@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS.Diagnostics;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
@@ -12,7 +13,7 @@ using NetEvolve.ForgeCMS.Routing;
 
 /// <summary>
 /// The link pass: after every index rebuild it parses the Markdown of all pages (drafts included) and reports internal
-/// links and asset references that resolve to neither a page nor an asset. Targets are only parsed and looked up in the
+/// links and asset references (Markdown and, when the renderer outputs it, raw HTML) that resolve to neither a page nor an asset. Targets are only parsed and looked up in the
 /// route index and the asset store; nothing is requested and no file is read by the pass itself. A link to a draft is
 /// not broken. The input per page is bounded and the Markdown AST is walked once. A failure is logged and swallowed.
 /// </summary>
@@ -20,7 +21,8 @@ internal sealed partial class ContentLinkChecker(
     IServiceScopeFactory scopes,
     IContentDiagnosticsSink sink,
     ILogger<ContentLinkChecker> logger,
-    IExternalLinkSink? externalLinks = null
+    IExternalLinkSink? externalLinks = null,
+    IOptions<ForgeCmsOptions>? options = null
 ) : IAssetUsage, IDisposable
 {
     internal const string Owner = "core.links";
@@ -222,6 +224,7 @@ internal sealed partial class ContentLinkChecker(
                     item.Body,
                     entry => pass.Add(path.Value, entry),
                     ct,
+                    disableHtml: options?.Value.DisableHtml ?? false,
                     external: item.Draft ? null : (url, line) => pass.AddExternal(path.Value, url, line),
                     used: asset => pass.Usage.Add(asset, path)
                 )
