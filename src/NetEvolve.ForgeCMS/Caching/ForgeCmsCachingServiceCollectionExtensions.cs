@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Caching;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
-using NetEvolve.ForgeCMS.ReadingAids;
 using NetEvolve.ForgeCMS.StaticOnDemand;
 using NetEvolve.Pulse.Extensibility;
 
@@ -15,7 +14,6 @@ internal static class ForgeCmsCachingServiceCollectionExtensions
     internal static IServiceCollection AddForgeCaching(this IServiceCollection services)
     {
         services.TryAddSingleton<PageCache>();
-        services.TryAddSingleton<ReadingAidsCache>();
         services.TryAddSingleton<ISiteCacheInvalidator>(sp => new SiteCacheInvalidator(
             sp.GetRequiredService<StaticPageStore>(),
             sp.GetRequiredService<HybridCache>(),
