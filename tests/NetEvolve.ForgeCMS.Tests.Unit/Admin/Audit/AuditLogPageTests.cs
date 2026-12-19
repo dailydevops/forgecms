@@ -2,7 +2,6 @@ namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Audit;
 
 using System.Globalization;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -16,15 +15,11 @@ public class AuditLogPageTests
 {
     private static IRenderedComponent<AuditLogPage> Render(AuditHost host) => host.Roles.Context.Render<AuditLogPage>();
 
-    // The router adds an inert <blazor-focus-on-navigate> element after a found page and none after "not found"; the
-    // element is not part of what the page answers (it is shell code, outside the audit folder), so it and the
-    // indentation of the markup are removed before two answers are compared. Everything else must be equal.
+    // The markup as rendered, without any normalization: a hidden page and an unknown address must be byte for byte equal.
     private static string RenderAt(AuditHost host, string path)
     {
         host.Roles.Context.Services.GetRequiredService<NavigationManager>().NavigateTo(path);
-        var markup = Wrapped<AdminRoutes>(host).Markup;
-        markup = Regex.Replace(markup, "<blazor-focus-on-navigate[^>]*></blazor-focus-on-navigate>", string.Empty);
-        return Regex.Replace(markup, @"\s+", " ").Replace("> <", "><", StringComparison.Ordinal).Trim();
+        return Wrapped<AdminRoutes>(host).Markup;
     }
 
     private static IRenderedComponent<CascadingAuthenticationState> Wrapped<TComponent>(AuditHost host)

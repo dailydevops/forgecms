@@ -1,11 +1,11 @@
 @page "/audit"
+@attribute [HiddenAdminPage(CmsRight.ManageSettings)]
 @using System.Globalization
 @implements IDisposable
 @inject IAuditStore Store
 @inject ICurrentActorService Actors
 @inject ICmsAuthorizer Authorizer
 @inject IStringLocalizer<AuditResources> L
-@inject IStringLocalizer<AdminResources> Shell
 
 @if (!_checked)
 {
@@ -14,8 +14,7 @@
 @if (!_allowed)
 {
     @* The same answer as the router gives for an unknown address (see AdminRoutes); nothing else is revealed. *@
-    <PageTitle>@Shell["PageTitle", Shell["NotFound"]]</PageTitle>
-    <h1 tabindex="-1">@Shell["NotFound"]</h1>
+    <AdminNotFound />
     return;
 }
 <PageTitle>@L["PageTitle", L["AuditTitle"]]</PageTitle>
