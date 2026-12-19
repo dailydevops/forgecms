@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NavAudit" xml:space="preserve"><value>Audit log</value></data>
+  <data name="AuditTitle" xml:space="preserve"><value>Audit log</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
+  <data name="TimesInUtc" xml:space="preserve"><value>All times are in UTC.</value></data>
+  <data name="BoundedSearch" xml:space="preserve"><value>The search covers a bounded part of a very large log: only the newest entries are examined, so older entries may not be found.</value></data>
+  <data name="FilterLegend" xml:space="preserve"><value>Filter</value></data>
+  <data name="FromLabel" xml:space="preserve"><value>From (UTC, inclusive)</value></data>
+  <data name="ToLabel" xml:space="preserve"><value>To (UTC, exclusive)</value></data>
+  <data name="SubjectLabel" xml:space="preserve"><value>User ID</value></data>
+  <data name="TargetTypeLabel" xml:space="preserve"><value>Target type</value></data>
+  <data name="AllTypes" xml:space="preserve"><value>All</value></data>
+  <data name="Apply" xml:space="preserve"><value>Apply filter</value></data>
+  <data name="InvalidFrom" xml:space="preserve"><value>The start time is not a valid date and time.</value></data>
+  <data name="InvalidTo" xml:space="preserve"><value>The end time is not a valid date and time.</value></data>
+  <data name="InvalidRange" xml:space="preserve"><value>The end time must be after the start time.</value></data>
+  <data name="InvalidSubject" xml:space="preserve"><value>The user ID is not valid.</value></data>
+  <data name="InvalidTargetType" xml:space="preserve"><value>The target type is not valid.</value></data>
+  <data name="ReadFailed" xml:space="preserve"><value>The audit log could not be read. Try again later.</value></data>
+  <data name="Empty" xml:space="preserve"><value>No entries match.</value></data>
+  <data name="Caption" xml:space="preserve"><value>Audit log, page {0}</value></data>
+  <data name="Time" xml:space="preserve"><value>Time</value></data>
+  <data name="Source" xml:space="preserve"><value>Source</value></data>
+  <data name="SubjectColumn" xml:space="preserve"><value>User ID</value></data>
+  <data name="Action" xml:space="preserve"><value>Action</value></data>
+  <data name="TargetType" xml:space="preserve"><value>Target type</value></data>
+  <data name="Path" xml:space="preserve"><value>Path</value></data>
+  <data name="TargetId" xml:space="preserve"><value>Target ID</value></data>
+  <data name="Version" xml:space="preserve"><value>Version</value></data>
+  <data name="NoSubject" xml:space="preserve"><value>(no user)</value></data>
+  <data name="SourceAdmin" xml:space="preserve"><value>Admin</value></data>
+  <data name="SourceFileSystem" xml:space="preserve"><value>File system</value></data>
+  <data name="ActionCreated" xml:space="preserve"><value>Created</value></data>
+  <data name="ActionUpdated" xml:space="preserve"><value>Updated</value></data>
+  <data name="ActionDeleted" xml:space="preserve"><value>Deleted</value></data>
+  <data name="TargetTypeContent" xml:space="preserve"><value>Content</value></data>
+  <data name="TargetTypeAsset" xml:space="preserve"><value>Asset</value></data>
+  <data name="TargetTypeSettings" xml:space="preserve"><value>Settings</value></data>
+  <data name="Pages" xml:space="preserve"><value>Pages</value></data>
+  <data name="Previous" xml:space="preserve"><value>Previous</value></data>
+  <data name="Next" xml:space="preserve"><value>Next</value></data>
+  <data name="PageN" xml:space="preserve"><value>Page {0}</value></data>
+  <data name="SkipLimit" xml:space="preserve"><value>The end of the readable range is reached. Narrow the filter to see older entries.</value></data>
+</root>

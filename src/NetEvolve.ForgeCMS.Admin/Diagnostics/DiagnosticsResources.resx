@@ -53,6 +53,8 @@
   <data name="Reason.port" xml:space="preserve"><value>only the ports 80 and 443 are checked</value></data>
   <data name="Reason.address" xml:space="preserve"><value>the host resolves to an address that is not public</value></data>
   <data name="Reason.redirect" xml:space="preserve"><value>a redirect leads to an address that is not allowed</value></data>
+  <data name="Reason.bodyCut" xml:space="preserve"><value>the page is longer than 1,048,576 characters, so the text after that is not checked</value></data>
+  <data name="Reason.linkLimit" xml:space="preserve"><value>the page has more than 5,000 links and references, so the rest are not checked</value></data>
   <data name="Diag.InvalidFrontMatter" xml:space="preserve"><value>'{file}' is skipped: {detail}</value></data>
   <data name="Diag.IgnoredFile.page" xml:space="preserve"><value>'{file}' is ignored: '{winner}' serves '{route}'.</value></data>
   <data name="Diag.IgnoredFile.overview" xml:space="preserve"><value>'{file}' is ignored: page '{winner}' serves '{route}'.</value></data>
@@ -75,12 +77,20 @@
   <data name="Diag.AssetNotMoved.draft" xml:space="preserve"><value>The page-local file '{file}' does not follow the permalink '{permalink}' and would not be served: {reason}.</value></data>
   <data name="Diag.SymbolicLink.ignored" xml:space="preserve"><value>'{file}' is a symbolic link and is ignored.</value></data>
   <data name="Diag.SymbolicLink.blocked" xml:space="preserve"><value>'{file}' is not read: {detail}</value></data>
+  <data name="Diag.ReviewStatusContradiction" xml:space="preserve"><value>The page '{file}' has status: review but draft: false; it is published and the status is ignored.</value></data>
   <data name="Diag.MissingFolder" xml:space="preserve"><value>The collection folder '{file}' does not exist.</value></data>
   <data name="Diag.Unreadable" xml:space="preserve"><value>'{file}' cannot be read: {detail}</value></data>
   <data name="Diag.InvalidPath" xml:space="preserve"><value>'{file}' is not a valid content path.</value></data>
   <data name="Diag.BrokenInternalLink.link" xml:space="preserve"><value>Link target '{target}' {reason} (line {line} of the content).</value></data>
   <data name="Diag.BrokenAssetReference.link" xml:space="preserve"><value>Link target '{target}' {reason} (line {line} of the content).</value></data>
   <data name="Diag.BrokenAssetReference.image" xml:space="preserve"><value>Image target '{target}' {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenInternalLink.a" xml:space="preserve"><value>The link target '{target}' of an 'a' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenAssetReference.a" xml:space="preserve"><value>The link target '{target}' of an 'a' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenAssetReference.img" xml:space="preserve"><value>The image target '{target}' of an 'img' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenAssetReference.source" xml:space="preserve"><value>The target '{target}' of a 'source' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenAssetReference.video" xml:space="preserve"><value>The target '{target}' of a 'video' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.BrokenAssetReference.audio" xml:space="preserve"><value>The target '{target}' of an 'audio' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.LinkCheckLimit" xml:space="preserve"><value>The link check stopped early for this page: {reason}.</value></data>
   <data name="Diag.UnknownDirective" xml:space="preserve"><value>The directive '{name}' is unknown and rendered as plain text (line {line} of the content).</value></data>
   <data name="Diag.UnknownSlot.page" xml:space="preserve"><value>The slot '{slot}' is not one of PageLayout and PostLayout; PageLayout is used.</value></data>
   <data name="Diag.UnknownSlot.collection" xml:space="preserve"><value>The default slot '{slot}' of the collection is not one of PageLayout and PostLayout; PageLayout is used.</value></data>

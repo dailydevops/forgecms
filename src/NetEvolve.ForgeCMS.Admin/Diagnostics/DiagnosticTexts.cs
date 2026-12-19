@@ -41,6 +41,7 @@ internal static class DiagnosticTexts
         R(ContentDiagnosticCodes.InvalidAlias, "total", "file", "count", "limit"),
         R(ContentDiagnosticCodes.InvalidPublishAt, "stored", "file", "value"),
         R(ContentDiagnosticCodes.InvalidPublishAt, "draft", "file", "value"),
+        R(ContentDiagnosticCodes.ReviewStatusContradiction, null, "file"),
         R(ContentDiagnosticCodes.AliasCollision, "existing", "alias", "file"),
         R(ContentDiagnosticCodes.AliasCollision, "several", "alias", "files"),
         R(ContentDiagnosticCodes.AssetNotMoved, "stored", "file", "permalink", "reason"),
@@ -51,8 +52,15 @@ internal static class DiagnosticTexts
         R(ContentDiagnosticCodes.Unreadable, null, "file", "detail"),
         R(ContentDiagnosticCodes.InvalidPath, null, "file"),
         R(ContentDiagnosticCodes.BrokenInternalLink, "link", "reason", "target", "line"),
+        R(ContentDiagnosticCodes.BrokenInternalLink, "a", "reason", "target", "line"),
         R(ContentDiagnosticCodes.BrokenAssetReference, "link", "reason", "target", "line"),
         R(ContentDiagnosticCodes.BrokenAssetReference, "image", "reason", "target", "line"),
+        R(ContentDiagnosticCodes.BrokenAssetReference, "a", "reason", "target", "line"),
+        R(ContentDiagnosticCodes.BrokenAssetReference, "img", "reason", "target", "line"),
+        R(ContentDiagnosticCodes.BrokenAssetReference, "source", "reason", "target", "line"),
+        R(ContentDiagnosticCodes.BrokenAssetReference, "video", "reason", "target", "line"),
+        R(ContentDiagnosticCodes.BrokenAssetReference, "audio", "reason", "target", "line"),
+        R(ContentDiagnosticCodes.LinkCheckLimit, null, "reason"),
         R(ContentDiagnosticCodes.UnknownDirective, null, "name", "line"),
         R(ContentDiagnosticCodes.UnknownSlot, "page", "slot"),
         R(ContentDiagnosticCodes.UnknownSlot, "collection", "slot"),
@@ -132,6 +140,8 @@ internal static class DiagnosticTexts
         "port",
         "address",
         "redirect",
+        "bodyCut",
+        "linkLimit",
     ];
 
     private static readonly FrozenDictionary<(string, string?), Row> ByCode = Rows.ToFrozenDictionary(r =>
