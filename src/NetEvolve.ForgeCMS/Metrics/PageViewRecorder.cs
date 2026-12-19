@@ -4,9 +4,9 @@ using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Metrics;
 
 /// <summary>
-/// Counts page views. The request path only increments a counter in memory and never throws; the pending counters are
+/// Counts page views and searches. The request path only increments a counter in memory and never throws; the pending counters are
 /// handed to the store by <see cref="FlushAsync"/> (every minute and at host stop). A flush that fails keeps the counters
-/// for the next one. Nothing but the address key is kept: no request, query string, IP address or identifier.
+/// for the next one. Nothing but the address key and the two daily search numbers is kept: no request, query string, IP address or identifier.
 /// </summary>
 internal sealed partial class PageViewRecorder(IMetricsStore store, TimeProvider time, ILogger<PageViewRecorder> logger)
     : IDisposable
@@ -15,6 +15,8 @@ internal sealed partial class PageViewRecorder(IMetricsStore store, TimeProvider
     {
         public readonly Dictionary<string, long> Views = new(StringComparer.Ordinal);
         public long Collective;
+        public long Searches;
+        public long SearchesWithoutResults;
     }
 
     private readonly Lock _gate = new();
@@ -46,13 +48,46 @@ internal sealed partial class PageViewRecorder(IMetricsStore store, TimeProvider
         }
     }
 
-    private static void Count(Dictionary<DateOnly, Pending> pending, DateOnly day, string key, long delta)
+    /// <summary>
+    /// Counts one search (and, when <paramref name="withoutResults"/>, one without results) for the UTC day. Only the two
+    /// numbers are kept; the caller never hands over the query.
+    /// </summary>
+    internal void RecordSearch(bool withoutResults)
+    {
+        try
+        {
+            var day = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+            lock (_gate)
+            {
+                var entry = Entry(_pending, day);
+                entry.Searches++;
+                if (withoutResults)
+                {
+                    entry.SearchesWithoutResults++;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Counting must never reach the request.
+            LogRecordFailed(logger, ex.GetType().Name);
+        }
+    }
+
+    private static Pending Entry(Dictionary<DateOnly, Pending> pending, DateOnly day)
     {
         if (!pending.TryGetValue(day, out var entry))
         {
             entry = new Pending();
             pending[day] = entry;
         }
+
+        return entry;
+    }
+
+    private static void Count(Dictionary<DateOnly, Pending> pending, DateOnly day, string key, long delta)
+    {
+        var entry = Entry(pending, day);
 
         // The pending set is bounded like the store: the rest of a day is counted in the collective row.
         if (
@@ -113,12 +148,12 @@ internal sealed partial class PageViewRecorder(IMetricsStore store, TimeProvider
             var (day, entry) = days[i];
             try
             {
-                var batch = new MetricsBatch(day, entry.Views, 0, 0);
+                var batch = new MetricsBatch(day, entry.Views, entry.Searches, entry.SearchesWithoutResults);
                 if (store is IMetricsCollectiveStore collective)
                 {
                     await collective.AddAsync(batch, entry.Collective, cancellationToken).ConfigureAwait(false);
                 }
-                else if (entry.Views.Count > 0)
+                else if (entry.Views.Count > 0 || entry.Searches > 0)
                 {
                     // A host store cannot take the collective row; those views are not stored.
                     await store.AddAsync(batch, cancellationToken).ConfigureAwait(false);
@@ -151,16 +186,23 @@ internal sealed partial class PageViewRecorder(IMetricsStore store, TimeProvider
                 {
                     Count(_pending, day, MetricsLimits.CollectiveKey, entry.Collective);
                 }
+
+                if (entry.Searches > 0)
+                {
+                    var again = Entry(_pending, day);
+                    again.Searches += entry.Searches;
+                    again.SearchesWithoutResults += entry.SearchesWithoutResults;
+                }
             }
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "A page view could not be counted ({Reason}).")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A page view or search could not be counted ({Reason}).")]
     private static partial void LogRecordFailed(ILogger logger, string reason);
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "The page view counters could not be stored ({Reason}); they are kept and stored with the next attempt."
+        Message = "The page view and search counters could not be stored ({Reason}); they are kept and stored with the next attempt."
     )]
     private static partial void LogFlushFailed(ILogger logger, string reason);
 }

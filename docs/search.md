@@ -100,6 +100,8 @@ The core serves the search page; it needs a registered `SearchResults` component
 
 **Content at the address wins.** Published content (a page, a page-local file, an alias, an overview, a tag or category page or overview) or a registered document at the search address is served; the search is off there and the form is gone. The warning [`SearchShadowed`](diagnostics.md) names the address and the file; the core reports it after every build and every item update of the search index, and logs one warning when the address is first requested. A draft does not count.
 
+**Counters.** A GET for the first result page of an accepted query is counted in the metrics store as one search, and as one search without results when it has no hits and the index is ready. Nothing else leaves the search: see [Page view counters](metrics.md).
+
 **Static export.** The export writes no search page and exported pages carry no search form.
 
 **Privacy and logs.** The core logs no query text and builds no cache key, header, redirect or file name from it. The query is only shown normalized and encoded by the theme. Note that the request log of ASP.NET Core itself names the URL, including the query string; filter the `Microsoft.AspNetCore` categories if that matters for your site.
