@@ -13,6 +13,7 @@ using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Assets;
+using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Routing;
@@ -72,6 +73,7 @@ internal sealed partial class StaticExporter(
         }
 
         await ExportTermsAsync(ct).ConfigureAwait(false);
+        await ExportAuthorsAsync(ct).ConfigureAwait(false);
         await ExportMediaAsync(ct).ConfigureAwait(false);
         await ExportPageFilesAsync(ct).ConfigureAwait(false);
         await ExportThemeAssetsAsync(endpointSources, ct).ConfigureAwait(false);
@@ -268,6 +270,68 @@ internal sealed partial class StaticExporter(
             {
                 Fail(word, ex);
             }
+        }
+    }
+
+    // The overview of the authors, every author page and its following pages, exactly as the site serves them.
+    private async Task ExportAuthorsAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var pageSize = TermPageSize.Of(options.Value);
+        try
+        {
+            if (
+                await index.ResolveAsync(AuthorAddresses.Overview, ct).ConfigureAwait(false)
+                is AuthorOverviewRoute overview
+            )
+            {
+                await WriteAsync(AuthorAddresses.Overview, new AuthorOverviewTarget(overview), ct)
+                    .ConfigureAwait(false);
+            }
+
+            foreach (var author in await index.GetAuthorsAsync(ct).ConfigureAwait(false))
+            {
+                await ExportAuthorAsync(author.Id, pageSize, ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Fail("authors", ex);
+        }
+    }
+
+    private async Task ExportAuthorAsync(string id, int pageSize, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var address = AuthorAddresses.Author(id);
+        try
+        {
+            if (
+                await index.ResolveAsync(address, ct).ConfigureAwait(false) is not AuthorRoute route
+                || route.Id != id
+                || await index.GetAuthorItemsAsync(id, 1, pageSize, ct).ConfigureAwait(false) is not { } first
+            )
+            {
+                return;
+            }
+
+            await WriteAsync(address, new AuthorTarget(route, 1), ct).ConfigureAwait(false);
+            var pageCount = Math.Max(1, (int)Math.Ceiling(first.Items.TotalCount / (double)pageSize));
+            for (var page = 2; page <= pageCount; page++)
+            {
+                var pageAddress = AuthorAddresses.Page(id, page);
+                if (await index.ResolveAsync(pageAddress, ct).ConfigureAwait(false) is not RouteNotFound)
+                {
+                    Skip(LogText.Clean(pageAddress), "a content item owns this address");
+                    continue;
+                }
+
+                await WriteAsync(pageAddress, new AuthorTarget(route, page), ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Fail(LogText.Clean(address), ex);
         }
     }
 

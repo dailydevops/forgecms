@@ -33,6 +33,7 @@ public sealed class DefaultTheme : IForgeTheme
             .Use<ThemeToggle, DefaultThemeToggle>()
             .Use<NoteDirective, DefaultNoteDirective>()
             .Use<AuthorBox, DefaultAuthorBox>()
+            .Use<AuthorPage, DefaultAuthorPage>()
             .Use<PageToc, DefaultPageToc>()
             .Use<ReadingTime, DefaultReadingTime>()
             .Use<RelatedPosts, DefaultRelatedPosts>()

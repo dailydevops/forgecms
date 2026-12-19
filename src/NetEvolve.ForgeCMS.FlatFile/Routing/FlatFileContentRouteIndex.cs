@@ -315,6 +315,56 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     }
 
     /// <inheritdoc/>
+    /// <remarks>Cost: the author map is built with the route table; a call reads no file.</remarks>
+    public ValueTask<AuthorListing?> GetAuthorItemsAsync(string id, int page, int pageSize, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(id);
+
+        return ValueTask.FromResult(_table.Default.Authors.Listing(id, page, pageSize));
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<AuthorSummary>> GetAuthorsAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        return ValueTask.FromResult(_table.Default.Authors.Authors());
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<AuthorListing?> GetLocalizedAuthorItemsAsync(
+        string language,
+        string id,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(language);
+        ArgumentNullException.ThrowIfNull(id);
+        if (TableFor(language) is { } table)
+        {
+            return ValueTask.FromResult(table.Authors.Listing(id, page, pageSize));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, CollectionDefinition.MaxPageSize);
+        return ValueTask.FromResult<AuthorListing?>(null);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<IReadOnlyList<AuthorSummary>> GetLocalizedAuthorsAsync(string language, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(language);
+
+        return ValueTask.FromResult(TableFor(language)?.Authors.Authors() ?? []);
+    }
+
+    /// <inheritdoc/>
     public ValueTask<IReadOnlyList<TermSummary>> GetTermsAsync(TermKind kind, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -725,8 +775,22 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         var configuration = _configuration.Current;
         var languages = new FileLanguages(configuration);
         var inputs = configuration.Collections.Select(c => Scan(configuration, languages, c, kept)).ToList();
+
+        // The profile folder is a collection that serves nothing: the files of a configured collection with that folder,
+        // or of a built-in one when there is none. What the store would report for a configured one, this index reports
+        // for the built-in one.
+        var profiles = inputs.FirstOrDefault(i => i.Collection.Folder == AuthorMap.Folder);
+        if (profiles is null)
+        {
+            profiles = Scan(configuration, languages, ProfileCollection, kept, found);
+        }
+        else
+        {
+            _ = inputs.Remove(profiles);
+        }
+
         var tables = (languages.Active ? languages.Languages.Cast<SiteLanguage?>() : [null])
-            .Select(l => BuildLanguage(configuration, languages, l, inputs, kept, found))
+            .Select(l => BuildLanguage(configuration, languages, l, inputs, profiles, kept, found))
             .ToList();
         var main = languages.Active ? tables.First(t => t.Language == languages.Default) : tables[0];
 
@@ -785,7 +849,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         SiteConfiguration configuration,
         FileLanguages languages,
         CollectionDefinition collection,
-        Dictionary<string, (FrontMatterDocument, string)> kept
+        Dictionary<string, (FrontMatterDocument, string)> kept,
+        List<ContentDiagnostic>? report = null
     )
     {
         var empty = new CollectionFiles(collection, [], [], new(StringComparer.Ordinal));
@@ -818,6 +883,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             kept[path] = (ContentIndex.Retain(path, document), version);
         }
 
+        report?.AddRange(ignored.OrderBy(d => d.Path, StringComparer.Ordinal));
         return new(collection, pages, assets, parsed);
     }
 
@@ -828,6 +894,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         FileLanguages languages,
         SiteLanguage? language,
         List<CollectionFiles> inputs,
+        CollectionFiles profileInput,
         Dictionary<string, (FrontMatterDocument, string)> kept,
         List<ContentDiagnostic> found
     )
@@ -952,6 +1019,14 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         var served = CanonicalForms.Routes(routes, path => neutral.GetValueOrDefault(path, path));
         var terms = TermMap.Build(termSources);
         AddTermRoutes(served, claimed, terms, found);
+        var authors = AuthorMap.Build(
+            ProfileSources(languages, language, profileInput, kept),
+            languages.Active && language != languages.Default
+                ? ProfileSources(languages, languages.Default, profileInput, kept)
+                : [],
+            termSources
+        );
+        AddAuthorRoutes(served, claimed, authors, found);
 
         var canonical = addresses.ToDictionary(
             a => a.Key,
@@ -987,6 +1062,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 ),
             ],
             terms,
+            authors,
             neutral,
             canonical
                 .Where(c => neutral.ContainsKey(c.Key))
@@ -1019,6 +1095,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 PageAssetRoute a => a with { Language = language.Tag },
                 TermRoute t => t with { Language = language.Tag },
                 TermOverviewRoute t => t with { Language = language.Tag },
+                AuthorRoute a => a with { Language = language.Tag },
+                AuthorOverviewRoute a => a with { Language = language.Tag },
                 RouteRedirect r => r with { Target = languages.Prefixed(language, r.Target) },
                 _ => resolution,
             };
@@ -1125,6 +1203,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         Dictionary<string, List<ContentItem>> Listed,
         IReadOnlyList<AliasRoute> Aliases,
         TermMap Terms,
+        AuthorMap Authors,
         Dictionary<string, string> Neutral,
         Dictionary<string, ContentAddress> ByNeutral,
         Dictionary<string, (ContentId Id, bool IsDraft)> Scheduled,
@@ -1132,7 +1211,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     )
     {
         internal static LanguageTable Empty { get; } =
-            new(null, [], [], [], [], [], [], [], TermMap.Empty, [], [], [], null);
+            new(null, [], [], [], [], [], [], [], TermMap.Empty, AuthorMap.Empty, [], [], [], null);
     }
 
     private sealed record RouteTable(
@@ -1288,6 +1367,94 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         }
     }
 
+    // The built-in profile collection: its files are profiles, never pages.
+    private static CollectionDefinition ProfileCollection { get; } =
+        new("authors", AuthorMap.Folder, new UrlPattern("/{slug}"), null, "PageLayout");
+
+    // The visible profile files of a language: published, directly in the profile folder, one language by the file rules.
+    private List<AuthorSource> ProfileSources(
+        FileLanguages languages,
+        SiteLanguage? language,
+        CollectionFiles input,
+        Dictionary<string, (FrontMatterDocument, string)> kept
+    )
+    {
+        var prefix = AuthorMap.Folder + "/";
+        var sources = new List<AuthorSource>();
+        foreach (var claim in Claims(languages, language, input, []))
+        {
+            if (claim.Result is not PageRoute { IsDraft: false } || !kept.TryGetValue(claim.File, out var parsed))
+            {
+                continue;
+            }
+
+            var name = claim.Neutral.StartsWith(prefix, StringComparison.Ordinal) ? claim.Neutral[prefix.Length..] : "";
+            var stem =
+                name.EndsWith(".md", StringComparison.Ordinal)
+                && !name.Contains('/', StringComparison.Ordinal)
+                && name is not "index.md"
+                    ? name[..^3]
+                    : null;
+            sources.Add(new AuthorSource(new ContentPath(claim.File), stem, parsed.Item1.Values));
+        }
+
+        return sources;
+    }
+
+    // The author addresses are served unless real content lies there (it wins); the author is then dropped from the map.
+    private void AddAuthorRoutes(
+        Dictionary<string, RouteResolution> served,
+        Dictionary<string, List<string>> claimed,
+        AuthorMap authors,
+        List<ContentDiagnostic> found
+    )
+    {
+        foreach (var warning in authors.Warnings)
+        {
+            LogTermWarning(_logger, warning.Code, Clean(warning.Message), Clean(warning.File));
+            found.Add(new(warning.Code, warning.Message, warning.File) { Arguments = warning.Arguments });
+        }
+
+        var dropped = new List<string>();
+        foreach (var author in authors.Authors())
+        {
+            var address = AuthorAddresses.Author(author.Id);
+            if (
+                IsTaken(
+                    served,
+                    claimed,
+                    address,
+                    found,
+                    ContentDiagnosticCodes.AuthorAddressCollision,
+                    "an author address"
+                )
+            )
+            {
+                dropped.Add(author.Id);
+            }
+            else
+            {
+                Serve(served, address, new AuthorRoute(author.Id, author.Name));
+            }
+        }
+
+        authors.Remove(dropped);
+        if (
+            authors.Authors().Count > 0
+            && !IsTaken(
+                served,
+                claimed,
+                AuthorAddresses.Overview,
+                found,
+                ContentDiagnosticCodes.AuthorAddressCollision,
+                "an author address"
+            )
+        )
+        {
+            Serve(served, AuthorAddresses.Overview, new AuthorOverviewRoute());
+        }
+    }
+
     private static void Serve(Dictionary<string, RouteResolution> served, string address, RouteResolution route)
     {
         served[address] = route;
@@ -1298,7 +1465,9 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         Dictionary<string, RouteResolution> served,
         Dictionary<string, List<string>> claimed,
         string address,
-        List<ContentDiagnostic> found
+        List<ContentDiagnostic> found,
+        string code = ContentDiagnosticCodes.TermAddressCollision,
+        string what = "a term address"
     )
     {
         var plain = address.TrimEnd('/');
@@ -1308,16 +1477,11 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         }
 
         var files = claimed.GetValueOrDefault(plain) ?? [];
-        var message = $"The address '{address}' is taken by content and is not served as a term address.";
-        LogTermWarning(
-            _logger,
-            ContentDiagnosticCodes.TermAddressCollision,
-            Clean(message),
-            Clean(string.Join(", ", files))
-        );
+        var message = $"The address '{address}' is taken by content and is not served as {what}.";
+        LogTermWarning(_logger, code, Clean(message), Clean(string.Join(", ", files)));
         Report(
             found,
-            ContentDiagnosticCodes.TermAddressCollision,
+            code,
             message,
             files.Count == 0 ? [address] : files.Distinct(),
             ContentDiagnosticArguments.Of(("address", address))

@@ -11,6 +11,7 @@ public class OptionalSlotComponentTests
     private static readonly Type[] ThemeOptional =
     [
         typeof(AuthorBox),
+        typeof(AuthorPage),
         typeof(PageToc),
         typeof(ReadingTime),
         typeof(RelatedPosts),
@@ -31,15 +32,15 @@ public class OptionalSlotComponentTests
 
         var optional = registry.Slots.Where(s => s.IsDefined(typeof(OptionalSlotAttribute), false)).ToList();
 
-        _ = await Assert.That(optional.Count).IsEqualTo(9);
-        _ = await Assert.That(optional.Distinct().Count()).IsEqualTo(9);
+        _ = await Assert.That(optional.Count).IsEqualTo(10);
+        _ = await Assert.That(optional.Distinct().Count()).IsEqualTo(10);
         foreach (var slot in ThemeOptional)
         {
             _ = await Assert.That(optional).Contains(slot);
         }
 
         _ = await Assert.That(registry.Slots.Distinct().Count()).IsEqualTo(registry.Slots.Count);
-        _ = await Assert.That(registry.Slots.Count).IsEqualTo(21);
+        _ = await Assert.That(registry.Slots.Count).IsEqualTo(22);
     }
 
     [Test]
@@ -47,7 +48,6 @@ public class OptionalSlotComponentTests
     {
         var models = new Dictionary<Type, ForgeModel>
         {
-            [typeof(AuthorBox)] = new AuthorBoxModel([new AuthorProfile("Jane", Url)]),
             [typeof(PageToc)] = new PageTocModel([new TocEntry("a", "A", 2)]),
             [typeof(ReadingTime)] = new ReadingTimeModel(3, 600),
             [typeof(RelatedPosts)] = new RelatedPostsModel([]),
