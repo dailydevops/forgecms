@@ -132,7 +132,7 @@ public static class ContentDiagnosticCodes
     /// <summary>A published item cannot be indexed (it cannot be read or parsed); it is not searchable until it is indexed again.</summary>
     public const string SearchIndexingFailed = "SearchIndexingFailed";
 
-    /// <summary>The <c>showToc</c> of a page or post is not <c>true</c> or <c>false</c>; the page has no table of contents.</summary>
+    /// <summary>The <c>showToc</c> of a page or post is not <see langword="true"/> or <see langword="false"/>; the page has no table of contents.</summary>
     public const string InvalidShowToc = "InvalidShowToc";
 
     /// <summary>The <c>series</c> or <c>seriesOrder</c> of a post is not valid; the post is in no series.</summary>
