@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.FlatFile.Content;
+using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Theme.Standard;
 using NetEvolve.ForgeCMS.Theming;
 
@@ -35,7 +36,7 @@ internal sealed class BenchmarkSite : IDisposable
             .AddForgeCmsTheme<DefaultTheme>();
         _app = builder.Build();
         _ = _app.MapForgeCms();
-        _app.Start();
+        _app.StartAsync().GetAwaiter().GetResult();
         Client = _app.GetTestClient();
     }
 
@@ -57,7 +58,13 @@ internal sealed class BenchmarkSite : IDisposable
     internal string Get(string path)
     {
         using var response = Client.GetAsync(new Uri(path, UriKind.Relative)).GetAwaiter().GetResult();
-        _ = response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"{path} answered {(int)response.StatusCode} (Location: {response.Headers.Location})."
+            );
+        }
+
         return response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
     }
 

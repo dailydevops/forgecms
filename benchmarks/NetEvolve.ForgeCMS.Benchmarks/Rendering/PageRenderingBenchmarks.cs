@@ -10,7 +10,7 @@ using NetEvolve.ForgeCMS.Benchmarks.Support;
 [MemoryDiagnoser]
 public class PageRenderingBenchmarks
 {
-    private const string Post = "/posts/post-00001/";
+    private const string Post = "/posts/post-00001";
     private const string List = "/posts/";
 
     private string _root = null!;

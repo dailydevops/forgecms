@@ -17,8 +17,8 @@ internal static class BenchmarkContent
     /// <param name="bodyBytes">The approximate Markdown body size of each post.</param>
     internal static void Write(string root, int posts, int bodyBytes)
     {
-        Directory.CreateDirectory(Path.Combine(root, "pages"));
-        Directory.CreateDirectory(Path.Combine(root, "posts"));
+        _ = Directory.CreateDirectory(Path.Combine(root, "pages"));
+        _ = Directory.CreateDirectory(Path.Combine(root, "posts"));
         File.WriteAllText(
             Path.Combine(root, "forgecms.yaml"),
             """
@@ -40,7 +40,10 @@ internal static class BenchmarkContent
                 pageSize: 10
             """
         );
-        File.WriteAllText(Path.Combine(root, "pages", "index.md"), "---\ntitle: Home\n---\nWelcome to the synthetic site.\n");
+        File.WriteAllText(
+            Path.Combine(root, "pages", "index.md"),
+            "---\ntitle: Home\n---\nWelcome to the synthetic site.\n"
+        );
 
         var body = Body(bodyBytes);
         var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -68,7 +71,8 @@ internal static class BenchmarkContent
 
     private static string Body(int bytes)
     {
-        const string Section = "## Section heading\n\nParagraph with *emphasis*, **strong text**, `inline code` and a [link](https://example.org/page).\nLorem ipsum dolor sit amet, consectetur adipiscing elit.\n\n- first item\n- second item\n\n";
+        const string Section =
+            "## Section heading\n\nParagraph with *emphasis*, **strong text**, `inline code` and a [link](https://example.org/page).\nLorem ipsum dolor sit amet, consectetur adipiscing elit.\n\n- first item\n- second item\n\n";
         var builder = new StringBuilder();
         while (builder.Length < bytes)
         {

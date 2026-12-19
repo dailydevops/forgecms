@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Benchmarks.Store;
 
 using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Configs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -14,7 +15,7 @@ using NetEvolve.ForgeCMS.FlatFile.Content;
 /// filter (the term page over HTTP, the only tag filter ForgeCMS has) and the cold build of the index.
 /// </summary>
 [MemoryDiagnoser]
-[ShortRunJob]
+[Config(typeof(ShortInProcessConfig))]
 public class ContentStoreBenchmarks
 {
     private static readonly ContentPath Single = new("posts/post-00050.md");
@@ -67,7 +68,8 @@ public class ContentStoreBenchmarks
     /// <summary>Reads one item with its body.</summary>
     /// <returns>The item.</returns>
     [Benchmark]
-    public ContentItem? ReadSingle() => _store.GetAsync(Single, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+    public ContentItem? ReadSingle() =>
+        _store.GetAsync(Single, CancellationToken.None).AsTask().GetAwaiter().GetResult();
 
     /// <summary>Queries page 2 of the collection, newest first, 10 per page.</summary>
     /// <returns>The page.</returns>
