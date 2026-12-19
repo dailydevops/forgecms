@@ -23,9 +23,24 @@ internal static class SectionOverviews
         Dictionary<string, SortedSet<string>> folders
     )
     {
-        var value = item.Path.Value;
+        if (!item.Draft)
+        {
+            Collect(site, collection, item.Path.Value, item.Language, folders);
+        }
+    }
+
+    /// <summary>The same for a published item that is known only by its path and its language tag.</summary>
+    internal static void Collect(
+        SiteConfiguration site,
+        CollectionDefinition collection,
+        string path,
+        string? itemLanguage,
+        Dictionary<string, SortedSet<string>> folders
+    )
+    {
+        var value = path;
         var prefix = collection.Folder + "/";
-        var tag = site.IsMultilingual ? LanguageAddresses.TagOf(site, item.Language) : null;
+        var tag = site.IsMultilingual ? LanguageAddresses.TagOf(site, itemLanguage) : null;
         // A page in the folder of its language (de/docs/a.md) belongs to the language-neutral folder (docs/a.md).
         if (
             tag is not null
@@ -37,7 +52,7 @@ internal static class SectionOverviews
             value = value[(language.Prefix.Length + 1)..];
         }
 
-        if (item.Draft || !value.StartsWith(prefix, StringComparison.Ordinal))
+        if (!value.StartsWith(prefix, StringComparison.Ordinal))
         {
             return;
         }
@@ -78,11 +93,11 @@ internal static class SectionOverviews
 
     /// <summary>
     /// The confirmed section overview addresses of one collection and one language (<see langword="null"/>: the default
-    /// language), sorted ordinally by folder. Only the first page of each overview.
+    /// language), sorted ordinally by folder. Only the first page of each overview. The candidates come from the items
+    /// the route index lists for that language, so the store is not queried again.
     /// </summary>
     internal static async ValueTask<List<string>> ListAsync(
         SiteConfiguration site,
-        IContentStore store,
         IContentRouteIndex index,
         CollectionDefinition collection,
         SiteLanguage? language,
@@ -101,18 +116,27 @@ internal static class SectionOverviews
         for (var page = 1; ; page++)
         {
             ct.ThrowIfCancellationRequested();
-            var found = await store
-                .QueryAsync(
-                    new ContentQuery(collection.Name, CollectionDefinition.MaxPageSize, false, collection.Sort, page),
-                    ct
-                )
-                .ConfigureAwait(false);
-            foreach (var item in found.Items)
+            var listed = language is null
+                ? await index
+                    .GetListedItemsAsync(collection.Name, null, null, page, CollectionDefinition.MaxPageSize, ct)
+                    .ConfigureAwait(false)
+                : await index
+                    .GetLocalizedListedItemsAsync(
+                        collection.Name,
+                        language.Tag,
+                        null,
+                        null,
+                        page,
+                        CollectionDefinition.MaxPageSize,
+                        ct
+                    )
+                    .ConfigureAwait(false);
+            foreach (var path in listed.Paths)
             {
-                Collect(site, collection, item, folders);
+                Collect(site, collection, path.Value, language?.Tag, folders);
             }
 
-            if ((long)page * CollectionDefinition.MaxPageSize >= found.TotalCount || found.Items.Count == 0)
+            if ((long)page * CollectionDefinition.MaxPageSize >= listed.TotalCount || listed.Paths.Count == 0)
             {
                 break;
             }
