@@ -65,6 +65,9 @@ internal sealed class RoutingHost : IAsyncDisposable
             .AddSingleton(parts.Counter);
         _ = builder.Services.AddForgeCms(options).UseTempAuditDirectory().AddForgeCmsTheme<TestTheme>();
         services?.Invoke(builder.Services);
+        // The background build of the search index reads the route index at start; the tests of this host count
+        // the calls a request makes, so the index is not built here (its own tests start it explicitly).
+        _ = builder.Services.WithoutSearchIndexBuild();
 
         var app = builder.Build();
         endpoints?.Invoke(app);

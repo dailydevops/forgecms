@@ -26,7 +26,8 @@ internal static class ForgeCmsSearchServiceCollectionExtensions
             sp.GetServices<ISearchIndexObserver>(),
             sp.GetRequiredService<ILogger<SearchIndexer>>()
         ));
-        _ = services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<SearchIndexer>());
+        // A typed factory, so a test host can recognize and leave out the background build.
+        _ = services.AddSingleton<IHostedService, SearchIndexer>(sp => sp.GetRequiredService<SearchIndexer>());
         _ = services.AddSingleton<SearchIndexHandler>();
         _ = services.AddSingleton<IEventHandler<ContentChanged>>(sp => sp.GetRequiredService<SearchIndexHandler>());
         _ = services.AddSingleton<IEventHandler<SiteConfigurationChanged>>(sp =>
