@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Search;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Search;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
@@ -53,7 +54,9 @@ public class SearchAddressTests
         _ = await Assert.That(search.Status).IsEqualTo(unknown.Status);
         _ = await Assert.That(search.Header("Cache-Control")).IsEqualTo(unknown.Header("Cache-Control"));
         _ = await Assert.That(search.Header("X-Robots-Tag")).IsEqualTo(unknown.Header("X-Robots-Tag"));
-        _ = await Assert.That(search.Body.Replace("/search", "/unknown", StringComparison.Ordinal)).IsEqualTo(unknown.Body);
+        _ = await Assert
+            .That(search.Body.Replace("/search", "/unknown", StringComparison.Ordinal))
+            .IsEqualTo(unknown.Body);
     }
 
     [Test]
@@ -78,20 +81,16 @@ public class SearchAddressTests
     }
 
     [Test]
-    public async Task InvalidAddress_StopsTheStart_EvenWhenTheSearchIsOff(
-        CancellationToken ct
-    )
+    public async Task InvalidAddress_StopsTheStart_EvenWhenTheSearchIsOff(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
         _ = await Assert
-            .That(async () =>
-                await SearchHost.StartAsync(ct, o =>
+            .That(async () => await SearchHost.StartAsync(ct, o =>
                 {
                     o.Search.Enabled = false;
                     o.Search.Address = "nope";
-                })
-            )
+                }))
             .Throws<OptionsValidationException>();
     }
 
@@ -119,7 +118,13 @@ public class SearchAddressTests
         _ = await Assert
             .That(entry.Arguments)
             .IsEqualTo(ContentDiagnosticArguments.Of(("address", "/search"), ("file", "pages/find.md")));
-        _ = await Assert.That(host.Parts.Logs.Entries.Count(e => e.Message.Contains("hides the search page"))).IsEqualTo(1);
+        _ = await Assert
+            .That(
+                host.Parts.Logs.Entries.Count(e =>
+                    e.Message.Contains("hides the search page", StringComparison.Ordinal)
+                )
+            )
+            .IsEqualTo(1);
     }
 
     [Test]
@@ -137,7 +142,9 @@ public class SearchAddressTests
         ct.ThrowIfCancellationRequested();
         var pages = StandardSite
             .Pages()
-            .Append(new SeedPage("pages/d.md", "Draft", "x", StandardSite.Meta(("permalink", "/search"), ("draft", true))))
+            .Append(
+                new SeedPage("pages/d.md", "Draft", "x", StandardSite.Meta(("permalink", "/search"), ("draft", true)))
+            )
             .ToList();
         await using var host = await SearchHost.StartAsync(ct, pages: pages);
 
@@ -156,12 +163,8 @@ public class SearchAddressTests
             .Append(new SeedPage("pages/find.md", "Real content", "real", StandardSite.Meta(("permalink", "/search"))))
             .ToList();
         var built = new BuildSignal();
-        await using var host = await SearchHost.StartAsync(
-            ct,
-            pages: pages,
-            fill: false,
-            build: true,
-            services: s => s.AddSingleton<ISearchIndexObserver>(built)
+        await using var host = await SearchHost.StartAsync(ct, pages: pages, fill: false, build: true, services: s =>
+            s.AddSingleton<ISearchIndexObserver>(built)
         );
 
         await built.Finished.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
@@ -174,7 +177,10 @@ public class SearchAddressTests
         _ = await Assert.That(entries.Count).IsEqualTo(1);
     }
 
-    private static async Task<IReadOnlyList<ContentDiagnosticEntry>> ShadowsAsync(RoutingHost host, CancellationToken ct)
+    private static async Task<IReadOnlyList<ContentDiagnosticEntry>> ShadowsAsync(
+        RoutingHost host,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
         using var scope = host.Services.CreateScope();

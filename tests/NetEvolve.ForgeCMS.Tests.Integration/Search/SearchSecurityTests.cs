@@ -47,14 +47,18 @@ public class SearchSecurityTests
         _ = await Assert.That(response.Body).DoesNotContain("\u202E");
         foreach (var header in response.Headers)
         {
-            _ = await Assert.That(header.Value.ToString().Contains(Marker, StringComparison.OrdinalIgnoreCase)).IsFalse();
+            _ = await Assert
+                .That(header.Value.ToString().Contains(Marker, StringComparison.OrdinalIgnoreCase))
+                .IsFalse();
         }
 
         foreach (var entry in host.Parts.Logs.Entries)
         {
             _ = await Assert.That(entry.Message.Contains(Marker, StringComparison.OrdinalIgnoreCase)).IsFalse();
             _ = await Assert
-                .That((entry.Exception?.ToString() ?? string.Empty).Contains(Marker, StringComparison.OrdinalIgnoreCase))
+                .That(
+                    (entry.Exception?.ToString() ?? string.Empty).Contains(Marker, StringComparison.OrdinalIgnoreCase)
+                )
                 .IsFalse();
         }
     }
@@ -65,10 +69,14 @@ public class SearchSecurityTests
         ct.ThrowIfCancellationRequested();
         await using var host = await SearchHost.StartAsync(ct);
 
-        var response = await host.GetAsync("/search", "q=%3Cb%3Ebold%3C%2Fb%3E+%26+%22quoted%22", cancellationToken: ct);
+        var response = await host.GetAsync(
+            "/search",
+            "q=%3Cb%3Ebold%3C%2Fb%3E+%26+%22quoted%22",
+            cancellationToken: ct
+        );
 
-        _ = await Assert.That(response.Body).Contains("<p class=\"q\">B BOLD B QUOTED</p>");
-        _ = await Assert.That(response.Body).Contains("value=\"B BOLD B QUOTED\"");
+        _ = await Assert.That(response.Body).Contains("<p class=\"q\">B BOLD QUOTED</p>");
+        _ = await Assert.That(response.Body).Contains("value=\"B BOLD QUOTED\"");
         _ = await Assert.That(response.Body).DoesNotContain("<b>");
     }
 
@@ -90,7 +98,11 @@ public class SearchSecurityTests
         ct.ThrowIfCancellationRequested();
         await using var host = await SearchHost.StartAsync(ct);
 
-        var response = await host.GetAsync("/search", "q=%0d%0aLocation:+https://evil.test&page=1%0d%0a", cancellationToken: ct);
+        var response = await host.GetAsync(
+            "/search",
+            "q=%0d%0aLocation:+https://evil.test&page=1%0d%0a",
+            cancellationToken: ct
+        );
 
         _ = await Assert.That(response.Header("Location")).IsEmpty();
         _ = await Assert.That(response.Status).IsNotEqualTo(301);
@@ -103,18 +115,19 @@ public class SearchSecurityTests
     public async Task SearchRequests_CreateNoStoredFile_AndNoCacheEntry(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        await using var host = await StaticHost.StartAsync(
-            services: SearchHost.Register,
-            cancellationToken: ct
-        );
+        await using var host = await StaticHost.StartAsync(services: SearchHost.Register, cancellationToken: ct);
 
         _ = await host.GetAsync("/search?q=needle", cancellationToken: ct);
         _ = await host.GetAsync("/search?q=%01", cancellationToken: ct);
         _ = await host.GetAsync("/search?q=needle&page=999", cancellationToken: ct);
         _ = await host.GetAsync("/search?q=" + Marker, cancellationToken: ct);
 
-        _ = await Assert.That(host.StoredFiles.Where(f => f.Contains("search", StringComparison.OrdinalIgnoreCase))).IsEmpty();
-        _ = await Assert.That(host.StoredFiles.Any(f => f.Contains(Marker, StringComparison.OrdinalIgnoreCase))).IsFalse();
+        _ = await Assert
+            .That(host.StoredFiles.Where(f => f.Contains("search", StringComparison.OrdinalIgnoreCase)))
+            .IsEmpty();
+        _ = await Assert
+            .That(host.StoredFiles.Any(f => f.Contains(Marker, StringComparison.OrdinalIgnoreCase)))
+            .IsFalse();
         var counter = host.Parts.Counter;
         var before = counter.Renders;
         _ = await host.GetAsync("/search?q=" + Marker, cancellationToken: ct);

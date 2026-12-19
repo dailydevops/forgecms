@@ -66,7 +66,11 @@ public sealed class TestSiteLayout : SiteLayout
         if (Model.Search is { } search)
         {
             builder.OpenComponent<ForgeTemplate>(50);
-            builder.AddAttribute(51, nameof(ForgeTemplate.Slot), typeof(NetEvolve.ForgeCMS.Abstractions.Search.SearchForm));
+            builder.AddAttribute(
+                51,
+                nameof(ForgeTemplate.Slot),
+                typeof(NetEvolve.ForgeCMS.Abstractions.Search.SearchForm)
+            );
             builder.AddAttribute(52, nameof(ForgeTemplate.Model), search);
             builder.CloseComponent();
         }

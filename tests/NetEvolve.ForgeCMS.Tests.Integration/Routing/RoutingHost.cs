@@ -43,8 +43,8 @@ internal sealed class RoutingHost : IAsyncDisposable
         Action<WebApplication>? endpoints = null,
         IReadOnlyList<SiteLanguage>? languages = null,
         MissingTranslationMode missing = MissingTranslationMode.Fallback,
-        CancellationToken cancellationToken = default,
-        bool searchIndexBuild = false
+        bool searchIndexBuild = false,
+        CancellationToken cancellationToken = default
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -96,7 +96,7 @@ internal sealed class RoutingHost : IAsyncDisposable
                 {
                     c.Request.Method = method;
                     c.Request.Path = new PathString(path);
-                    c.Request.QueryString = new QueryString(query);
+                    c.Request.QueryString = new QueryString(query.Length > 0 && query[0] != '?' ? "?" + query : query);
                     headers?.Invoke(c.Request.Headers);
                 },
                 cancellationToken

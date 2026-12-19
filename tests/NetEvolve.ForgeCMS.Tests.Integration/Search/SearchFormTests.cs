@@ -20,7 +20,7 @@ public class SearchFormTests
         var response = await host.GetAsync(path, cancellationToken: ct);
 
         _ = await Assert.That(response.Body).Contains("<form class=\"search-form\" action=\"/search\">");
-        _ = await Assert.That(response.Body).Contains("<input name=\"q\" value=\"\">");
+        _ = await Assert.That(response.Body).Contains("<input name=\"q\" value=\"\" />");
     }
 
     [Test]
@@ -31,7 +31,7 @@ public class SearchFormTests
 
         var response = await host.GetAsync("/search", "q=Hello,+World", cancellationToken: ct);
 
-        _ = await Assert.That(response.Body).Contains("<input name=\"q\" value=\"HELLO WORLD\">");
+        _ = await Assert.That(response.Body).Contains("<input name=\"q\" value=\"HELLO WORLD\" />");
     }
 
     [Test]
@@ -71,8 +71,12 @@ public class SearchFormTests
             await host.Parts.Index.ResolveAsync("/about", ct);
 
         var live = System.Text.Encoding.UTF8.GetString(await renderer.RenderAsync(new ContentTarget(route, false), ct));
-        var plain = System.Text.Encoding.UTF8.GetString(await renderer.RenderPlainAsync(new ContentTarget(route, false), ct));
-        var plainNotFound = System.Text.Encoding.UTF8.GetString(await renderer.RenderPlainAsync(new NotFoundTarget("/x"), ct));
+        var plain = System.Text.Encoding.UTF8.GetString(
+            await renderer.RenderPlainAsync(new ContentTarget(route, false), ct)
+        );
+        var plainNotFound = System.Text.Encoding.UTF8.GetString(
+            await renderer.RenderPlainAsync(new NotFoundTarget("/x"), ct)
+        );
 
         _ = await Assert.That(live).Contains("search-form");
         _ = await Assert.That(plain).DoesNotContain("search-form");

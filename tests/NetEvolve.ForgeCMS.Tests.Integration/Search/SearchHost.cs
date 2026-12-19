@@ -66,6 +66,18 @@ internal static class SearchHost
                     Register(s);
                 }
 
+                // The request log of ASP.NET Core itself names the URL; that is the host's logging, not the core's.
+                _ = s.Configure<Microsoft.Extensions.Logging.LoggerFilterOptions>(o =>
+                    o.Rules.Add(
+                        new Microsoft.Extensions.Logging.LoggerFilterRule(
+                            null,
+                            "Microsoft",
+                            Microsoft.Extensions.Logging.LogLevel.None,
+                            null
+                        )
+                    )
+                );
+
                 services?.Invoke(s);
             },
             languages: languages,

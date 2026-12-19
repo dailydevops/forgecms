@@ -33,7 +33,8 @@ internal sealed partial class PageRenderer(
         }
 
         var warnings = target is ContentTarget content ? new RenderWarnings(content.Route.Path.Value) : null;
-        var model = await builder.BuildAsync(target, ct, warnings).ConfigureAwait(false);
+        // Output that leaves the process (the export) carries no search form.
+        var model = await builder.BuildAsync(target, ct, warnings, withSearch: withProvider).ConfigureAwait(false);
         var parameters = ParameterView.FromDictionary(
             new Dictionary<string, object?>
             {

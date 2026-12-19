@@ -31,6 +31,7 @@ public sealed class TestSearchResults : SearchResults
         foreach (var item in Model.Results)
         {
             builder.OpenElement(11, "li");
+            builder.AddAttribute(25, "class", "hit");
             builder.OpenElement(12, "a");
             builder.AddAttribute(13, "href", item.Url.OriginalString);
             builder.AddContent(14, item.Title);

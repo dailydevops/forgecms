@@ -99,7 +99,9 @@ public class SearchRequestParserTests
         var rejected = SearchRequestParser.Parse(Query(("q", ["%"])))!;
 
         _ = await Assert.That(PageCacheKeys.KeyOf(form)).IsNotNull();
-        _ = await Assert.That(PageCacheKeys.KeyOf(form, "Production")).IsNotEqualTo(PageCacheKeys.KeyOf(form, "Development"));
+        _ = await Assert
+            .That(PageCacheKeys.KeyOf(form, "Production"))
+            .IsNotEqualTo(PageCacheKeys.KeyOf(form, "Development"));
         _ = await Assert.That(PageCacheKeys.KeyOf(result)).IsNull();
         _ = await Assert.That(PageCacheKeys.KeyOf(rejected)).IsNull();
     }

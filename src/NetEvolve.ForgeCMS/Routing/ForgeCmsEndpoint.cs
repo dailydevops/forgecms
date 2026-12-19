@@ -30,6 +30,8 @@ internal sealed partial class ForgeCmsEndpoint(
     private const string HtmlType = "text/html; charset=utf-8";
     private const string NoStore = "no-store";
     private const string PreviewNoStore = "no-store, private";
+    private const string RobotsHeader = "X-Robots-Tag";
+    private const string RobotsValue = "noindex, nofollow";
 
     internal async Task HandleAsync(HttpContext context, CancellationToken ct)
     {
@@ -157,6 +159,17 @@ internal sealed partial class ForgeCmsEndpoint(
     )
     {
         ct.ThrowIfCancellationRequested();
+        if (target is SearchTarget search)
+        {
+            context.Response.Headers[RobotsHeader] = RobotsValue;
+            // A result or rejection page is rendered for this one request: no cache, no file, no validators.
+            if (!search.IsForm)
+            {
+                await SearchAsync(context.Response, search, isHead, ct).ConfigureAwait(false);
+                return;
+            }
+        }
+
         byte[] body;
         try
         {
@@ -191,6 +204,14 @@ internal sealed partial class ForgeCmsEndpoint(
 
         var contentType = target is DocumentTarget document ? document.Document.ContentType.Header() : HtmlType;
         await WriteHtmlAsync(response, StatusCodes.Status200OK, body, isHead, ct, contentType).ConfigureAwait(false);
+    }
+
+    private async Task SearchAsync(HttpResponse response, SearchTarget target, bool isHead, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var body = await renderer.RenderAsync(target, ct).ConfigureAwait(false);
+        response.Headers.CacheControl = NoStore;
+        await WriteHtmlAsync(response, StatusCodes.Status200OK, body, isHead, ct).ConfigureAwait(false);
     }
 
     // A permitted request sees a draft: never read from or written to the page cache, no validators, no 304.

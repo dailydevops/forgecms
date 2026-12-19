@@ -1,5 +1,7 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Search;
 
+using NetEvolve.ForgeCMS.Tests.Integration.Routing;
+
 public class SearchPageTests
 {
     [Test]
@@ -31,7 +33,7 @@ public class SearchPageTests
         _ = await Assert.That(response.Body).DoesNotContain("Gone");
         _ = await Assert.That(response.Body).DoesNotContain("pages/secret");
         // Ten per page: five public posts remain of the seven candidates.
-        _ = await Assert.That(response.Body.Split("<li>").Length - 1).IsEqualTo(5);
+        _ = await Assert.That(response.Body.Split("class=\"hit\"").Length - 1).IsEqualTo(5);
     }
 
     [Test]
@@ -140,7 +142,7 @@ public class SearchPageTests
         _ = await Assert.That(response.Status).IsEqualTo(200);
         _ = await Assert.That(response.Header("Cache-Control")).IsEqualTo("no-store");
         _ = await Assert.That(response.Body).Contains("data-error=\"InvalidPaging\"");
-        _ = await Assert.That(response.Body).DoesNotContain("<li>");
+        _ = await Assert.That(response.Body).DoesNotContain("class=\"hit\"");
     }
 
     [Test]
@@ -153,7 +155,7 @@ public class SearchPageTests
 
         _ = await Assert.That(response.Status).IsEqualTo(200);
         _ = await Assert.That(response.Body).Contains("data-error=\"none\"");
-        _ = await Assert.That(response.Body).DoesNotContain("<li>");
+        _ = await Assert.That(response.Body).DoesNotContain("class=\"hit\"");
         _ = await Assert.That(response.Body).Contains("class=\"prev\" href=\"/search?q=NEEDLE\"");
     }
 
@@ -169,12 +171,12 @@ public class SearchPageTests
 
         _ = await Assert.That(first.Body).Contains("data-total=\"25\"");
         _ = await Assert.That(first.Body).Contains("data-pages=\"3\"");
-        _ = await Assert.That(first.Body.Split("<li>").Length - 1).IsEqualTo(10);
+        _ = await Assert.That(first.Body.Split("class=\"hit\"").Length - 1).IsEqualTo(10);
         _ = await Assert.That(first.Body).Contains("class=\"next\" href=\"/search?q=NEEDLE%20BODY&amp;page=2\"");
         _ = await Assert.That(first.Body).DoesNotContain("class=\"prev\"");
         _ = await Assert.That(second.Body).Contains("class=\"prev\" href=\"/search?q=NEEDLE%20BODY\"");
         _ = await Assert.That(second.Body).Contains("class=\"next\" href=\"/search?q=NEEDLE%20BODY&amp;page=3\"");
-        _ = await Assert.That(third.Body.Split("<li>").Length - 1).IsEqualTo(5);
+        _ = await Assert.That(third.Body.Split("class=\"hit\"").Length - 1).IsEqualTo(5);
         _ = await Assert.That(third.Body).DoesNotContain("class=\"next\"");
     }
 
@@ -226,7 +228,7 @@ public class SearchPageTests
         _ = await Assert.That(response.Header("Cache-Control")).IsEqualTo("no-store");
         _ = await Assert.That(response.Header("X-Robots-Tag")).IsEqualTo("noindex, nofollow");
         _ = await Assert.That(response.Body).Contains($"data-error=\"{error}\"");
-        _ = await Assert.That(response.Body).DoesNotContain("<li>");
+        _ = await Assert.That(response.Body).DoesNotContain("class=\"hit\"");
         _ = await Assert.That(response.Body).Contains("<p class=\"q\"></p>");
     }
 }

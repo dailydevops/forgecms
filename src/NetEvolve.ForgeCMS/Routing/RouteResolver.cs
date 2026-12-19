@@ -10,6 +10,7 @@ using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Rendering;
+using NetEvolve.ForgeCMS.Search;
 
 /// <summary>
 /// Turns a request path into a decision. The lookup rules live in <see cref="IContentRouteIndex"/>; this class only
@@ -22,6 +23,7 @@ internal sealed partial class RouteResolver(
     ReservedPathPolicy reserved,
     DocumentRegistry documents,
     LanguageFallback languages,
+    SearchSettings search,
     ILogger<RouteResolver> logger
 )
 {
@@ -72,6 +74,34 @@ internal sealed partial class RouteResolver(
                     LogShadowed(logger, LogText.Clean(path), file);
                 }
             }
+        }
+        // The search page: real content wins, then a registered document; only an address nothing else holds is the search.
+        else if (!trailing && search.IsAvailable && string.Equals(path, search.Address, StringComparison.Ordinal))
+        {
+            if (DocumentRegistry.IsFree(resolution))
+            {
+                if (SearchRequestParser.Parse(query) is { } target)
+                {
+                    fallback = new Serve(target with { Language = LanguageOf(configuration.Current.Language) });
+                }
+                else if (resolution is RouteNotFound)
+                {
+                    return Missing.Instance;
+                }
+            }
+            else
+            {
+                var file = LogText.Clean(Describe(resolution));
+                if (search.FirstShadow(file))
+                {
+                    LogSearchShadowed(logger, LogText.Clean(path), file);
+                }
+            }
+        }
+
+        if (fallback is not null && resolution is RouteNotFound)
+        {
+            return fallback;
         }
 
         var decision = resolution switch
@@ -311,6 +341,12 @@ internal sealed partial class RouteResolver(
         Message = "Content at '{Address}' ({File}) hides the document registered for this address; serving the content."
     )]
     private static partial void LogShadowed(ILogger logger, string address, string file);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Content at '{Address}' ({File}) hides the search page registered for this address; serving the content."
+    )]
+    private static partial void LogSearchShadowed(ILogger logger, string address, string file);
 
     [LoggerMessage(
         Level = LogLevel.Warning,
