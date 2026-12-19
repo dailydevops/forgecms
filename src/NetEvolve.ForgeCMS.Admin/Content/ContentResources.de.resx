@@ -65,4 +65,28 @@
   <data name="PageTitle" xml:space="preserve"><value>{0} – ForgeCMS-Administration</value></data>
   <data name="NotPermitted" xml:space="preserve"><value>Diese Aktion ist für Ihre Rolle nicht erlaubt.</value></data>
   <data name="ReadOnly" xml:space="preserve"><value>Dieser Eintrag ist für Ihre Rolle schreibgeschützt.</value></data>
+  <data name="InReview" xml:space="preserve"><value>In Prüfung</value></data>
+  <data name="ScheduledFor" xml:space="preserve"><value>Geplant für {0}</value></data>
+  <data name="StateLabel" xml:space="preserve"><value>Status</value></data>
+  <data name="FilterState" xml:space="preserve"><value>Status</value></data>
+  <data name="StateAll" xml:space="preserve"><value>Alle</value></data>
+  <data name="SubmitReview" xml:space="preserve"><value>Zur Prüfung einreichen</value></data>
+  <data name="WithdrawReview" xml:space="preserve"><value>Aus der Prüfung zurückziehen</value></data>
+  <data name="Approve" xml:space="preserve"><value>Freigeben</value></data>
+  <data name="Reject" xml:space="preserve"><value>Ablehnen</value></data>
+  <data name="Schedule" xml:space="preserve"><value>Planen</value></data>
+  <data name="PublishAtUtc" xml:space="preserve"><value>Veröffentlichen am (UTC)</value></data>
+  <data name="PublishAtHint" xml:space="preserve"><value>Datum und Uhrzeit in UTC. Freigeben mit Zeitpunkt plant den Eintrag, ohne Zeitpunkt wird er sofort veröffentlicht.</value></data>
+  <data name="NowInReview" xml:space="preserve"><value>Zur Prüfung eingereicht.</value></data>
+  <data name="NowWithdrawn" xml:space="preserve"><value>Aus der Prüfung zurückgezogen.</value></data>
+  <data name="NowApproved" xml:space="preserve"><value>Freigegeben und veröffentlicht.</value></data>
+  <data name="NowApprovedScheduled" xml:space="preserve"><value>Freigegeben und geplant.</value></data>
+  <data name="NowRejected" xml:space="preserve"><value>Abgelehnt; der Eintrag ist wieder ein Entwurf.</value></data>
+  <data name="NowScheduled" xml:space="preserve"><value>Geplant.</value></data>
+  <data name="PublishAtPast" xml:space="preserve"><value>Der Zeitpunkt muss in der Zukunft liegen.</value></data>
+  <data name="PublishAtRequired" xml:space="preserve"><value>Bitte einen Zeitpunkt eingeben.</value></data>
+  <data name="PublishAtInvalid" xml:space="preserve"><value>Der Zeitpunkt ist ungültig.</value></data>
+  <data name="SaveFirst" xml:space="preserve"><value>Bitte zuerst die Änderungen speichern.</value></data>
+  <data name="InvalidTransition" xml:space="preserve"><value>Der Eintrag hat nicht mehr den Status, den diese Aktion braucht. Seite neu laden, um den aktuellen Status zu sehen.</value></data>
+  <data name="Scheduled" xml:space="preserve"><value>Geplant</value></data>
 </root>
