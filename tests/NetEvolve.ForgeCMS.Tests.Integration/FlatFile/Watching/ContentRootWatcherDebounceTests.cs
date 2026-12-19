@@ -19,15 +19,15 @@ public class ContentRootWatcherDebounceTests
         );
 
         h.Write("docs/a.md", Doc("A"));
-        await clock.WaitForTimersAsync(1);
+        await clock.WaitForTimersAsync(1, ct);
         h.Write("docs/b.md", Doc("B"));
         clock.AdvanceInterval();
         // The second signal came inside the window: the watcher waits once more instead of running a pass.
-        await clock.WaitForTimersAsync(2);
+        await clock.WaitForTimersAsync(2, ct);
         h.Write("docs/c.md", Doc("C"));
         _ = await Assert.That(h.Content.Events).IsEmpty();
         clock.AdvanceInterval();
-        await clock.WaitForTimersAsync(3);
+        await clock.WaitForTimersAsync(3, ct);
         _ = await Assert.That(h.Content.Events).IsEmpty();
         clock.AdvanceInterval();
         var events = await h.Content.WaitAsync(e => e.Count == 3, WatcherHarness.Timeout);
@@ -46,11 +46,11 @@ public class ContentRootWatcherDebounceTests
         );
 
         h.Write("docs/a.md", Doc("A"));
-        await clock.WaitForTimersAsync(1);
+        await clock.WaitForTimersAsync(1, ct);
         clock.AdvanceInterval();
         var first = await h.Content.WaitAsync(e => e.Count == 1, WatcherHarness.Timeout);
         h.Write("docs/b.md", Doc("B"));
-        await clock.WaitForTimersAsync(2);
+        await clock.WaitForTimersAsync(2, ct);
         _ = await Assert.That(h.Content.Events.Count).IsEqualTo(1);
         clock.AdvanceInterval();
         var second = await h.Content.WaitAsync(e => e.Count == 2, WatcherHarness.Timeout);

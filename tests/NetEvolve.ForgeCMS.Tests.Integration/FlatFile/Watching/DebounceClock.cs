@@ -43,7 +43,9 @@ internal sealed class DebounceClock(TimeSpan interval) : FakeTimeProvider
     }
 
     /// <summary>Waits until at least <paramref name="count"/> debounce timers were created (the guard only ends a failing test).</summary>
-    public Task WaitForTimersAsync(int count)
+    /// <param name="count">The number of timers.</param>
+    /// <param name="ct">The cancellation token.</param>
+    public Task WaitForTimersAsync(int count, CancellationToken ct)
     {
         TaskCompletionSource reached;
         lock (_gate)
@@ -57,7 +59,7 @@ internal sealed class DebounceClock(TimeSpan interval) : FakeTimeProvider
             _waiters.Add((count, reached));
         }
 
-        return reached.Task.WaitAsync(WatcherHarness.Timeout);
+        return reached.Task.WaitAsync(WatcherHarness.Timeout, ct);
     }
 
     /// <summary>Advances the clock by the debounce interval, which ends the wait of the watcher.</summary>
