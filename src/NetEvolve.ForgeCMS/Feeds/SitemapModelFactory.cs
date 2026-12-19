@@ -78,8 +78,7 @@ internal static partial class SitemapModelFactory
         }
     }
 
-    // One language: the start page, the overviews, the published items, the terms (the default language also the
-    // authors). A language other than the default names only what it has of its own; fallback pages are never named.
+    // One language: the start page, the overviews, the published items, the terms and the authors. A language other than the default names only what it has of its own; fallback pages are never named.
     private static async ValueTask<bool> FillLanguageAsync(
         SiteConfiguration site,
         SiteLanguage? language,
@@ -179,16 +178,14 @@ internal static partial class SitemapModelFactory
             }
         }
 
-        if (language is not null)
-        {
-            return true;
-        }
-
-        var authors = await index.GetAuthorsAsync(ct).ConfigureAwait(false);
+        var authors = language is null
+            ? await index.GetAuthorsAsync(ct).ConfigureAwait(false)
+            : await index.GetLocalizedAuthorsAsync(language.Tag, ct).ConfigureAwait(false);
         if (
             authors.Count > 0
-            && await index.ResolveAsync(AuthorAddresses.Overview, ct).ConfigureAwait(false) is AuthorOverviewRoute
-            && !list.Add(AuthorAddresses.Overview, null)
+            && await index.ResolveAsync(Local(AuthorAddresses.Overview), ct).ConfigureAwait(false)
+                is AuthorOverviewRoute
+            && !list.Add(Local(AuthorAddresses.Overview), null)
         )
         {
             return false;
@@ -196,7 +193,7 @@ internal static partial class SitemapModelFactory
 
         foreach (var author in authors)
         {
-            if (!list.Add(AuthorAddresses.Author(author.Id), null))
+            if (!list.Add(Local(AuthorAddresses.Author(author.Id)), null))
             {
                 return false;
             }
