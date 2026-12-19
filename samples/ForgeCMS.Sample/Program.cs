@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using ForgeCMS.Sample;
 using ForgeCMS.Sample.Authentication;
 using ForgeCMS.ServiceDefaults;
@@ -39,6 +40,21 @@ builder
     .Services.AddForgeCms(o => o.Audit.DataDirectory = Path.Combine(Path.GetTempPath(), "forgecms-sample-audit"))
     .AddFlatFileStore()
     .AddForgeCmsTheme<DefaultTheme>();
+
+// The core processes no IP addresses: limiting the search per visitor is the host's job. This limits only the search
+// address (the default /search) to 30 requests per minute and visitor address; adjust it behind a proxy (forwarded headers).
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        context.Request.Path == "/search"
+            ? RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }
+            )
+            : RateLimitPartition.GetNoLimiter("other")
+    );
+});
 
 // Fail closed: the development handler exists only in Development. Switching it on anywhere else is a startup error,
 // and no setting can register it outside Development.
@@ -107,6 +123,7 @@ app.UseForgeCmsSecurityHeaders();
 app.MapForgeCmsAdmin("/cms");
 
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseForgeCmsCompression();
