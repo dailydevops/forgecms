@@ -84,10 +84,11 @@ internal sealed partial class StaticExporter(
         }
 
         await ExportTermsAsync(null, ct).ConfigureAwait(false);
-        await ExportAuthorsAsync(ct).ConfigureAwait(false);
+        await ExportAuthorsAsync(null, ct).ConfigureAwait(false);
         foreach (var language in OtherLanguages())
         {
             await ExportTermsAsync(language, ct).ConfigureAwait(false);
+            await ExportAuthorsAsync(language, ct).ConfigureAwait(false);
         }
 
         // After everything a language has of its own: a fallback page never takes the place of real content.
@@ -358,32 +359,34 @@ internal sealed partial class StaticExporter(
         }
     }
 
-    // The overview of the authors, every author page and its following pages, exactly as the site serves them.
     private static string Localized(SiteLanguage? language, string address) =>
         language is null ? address : LanguageAddresses.Prefixed(language.Tag, address);
 
-    private async Task ExportAuthorsAsync(CancellationToken ct)
+    // The overview of the authors, every author page and its following pages, exactly as the site serves them. A
+    // language other than the default names the authors the index serves for it (own profile or the default one).
+    private async Task ExportAuthorsAsync(SiteLanguage? language, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var pageSize = TermPageSize.Of(options.Value);
         try
         {
-            if (
-                await index.ResolveAsync(AuthorAddresses.Overview, ct).ConfigureAwait(false)
-                is AuthorOverviewRoute overview
-            )
+            var overviewAddress = Localized(language, AuthorAddresses.Overview);
+            if (await index.ResolveAsync(overviewAddress, ct).ConfigureAwait(false) is AuthorOverviewRoute overview)
             {
                 await WriteAsync(
-                        AuthorAddresses.Overview,
+                        overviewAddress,
                         new AuthorOverviewTarget(overview) { Language = LanguageOf(overview.Language) },
                         ct
                     )
                     .ConfigureAwait(false);
             }
 
-            foreach (var author in await index.GetAuthorsAsync(ct).ConfigureAwait(false))
+            var authors = language is null
+                ? await index.GetAuthorsAsync(ct).ConfigureAwait(false)
+                : await index.GetLocalizedAuthorsAsync(language.Tag, ct).ConfigureAwait(false);
+            foreach (var author in authors)
             {
-                await ExportAuthorAsync(author.Id, pageSize, ct).ConfigureAwait(false);
+                await ExportAuthorAsync(language, author.Id, pageSize, ct).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -392,16 +395,23 @@ internal sealed partial class StaticExporter(
         }
     }
 
-    private async Task ExportAuthorAsync(string id, int pageSize, CancellationToken ct)
+    private async Task ExportAuthorAsync(SiteLanguage? language, string id, int pageSize, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var address = AuthorAddresses.Author(id);
+        var address = Localized(language, AuthorAddresses.Author(id));
         try
         {
             if (
                 await index.ResolveAsync(address, ct).ConfigureAwait(false) is not AuthorRoute route
                 || route.Id != id
-                || await index.GetAuthorItemsAsync(id, 1, pageSize, ct).ConfigureAwait(false) is not { } first
+                || (
+                    language is null
+                        ? await index.GetAuthorItemsAsync(id, 1, pageSize, ct).ConfigureAwait(false)
+                        : await index
+                            .GetLocalizedAuthorItemsAsync(language.Tag, id, 1, pageSize, ct)
+                            .ConfigureAwait(false)
+                )
+                    is not { } first
             )
             {
                 return;
@@ -412,7 +422,7 @@ internal sealed partial class StaticExporter(
             var pageCount = Math.Max(1, (int)Math.Ceiling(first.Items.TotalCount / (double)pageSize));
             for (var page = 2; page <= pageCount; page++)
             {
-                var pageAddress = AuthorAddresses.Page(id, page);
+                var pageAddress = Localized(language, AuthorAddresses.Page(id, page));
                 if (await index.ResolveAsync(pageAddress, ct).ConfigureAwait(false) is not RouteNotFound)
                 {
                     Skip(LogText.Clean(pageAddress), "a content item owns this address");
