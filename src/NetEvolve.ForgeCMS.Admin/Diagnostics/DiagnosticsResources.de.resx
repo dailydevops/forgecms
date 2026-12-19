@@ -140,6 +140,11 @@
   <data name="Diag.SearchLimitExceeded.tag" xml:space="preserve"><value>Ein Tag von „{file}“ ist länger als {limit} Zeichen; nur sein Anfang ist durchsuchbar.</value></data>
   <data name="Diag.SearchLimitExceeded.tags" xml:space="preserve"><value>„{file}“ hat mehr als {limit} Tags; nur die ersten {limit} sind durchsuchbar.</value></data>
   <data name="Diag.SearchIndexingFailed" xml:space="preserve"><value>„{file}“ konnte nicht indexiert werden; dieser Inhalt ist nicht durchsuchbar.</value></data>
+  <data name="Diag.InvalidShowToc" xml:space="preserve"><value>„showToc“ in „{file}“ muss true oder false sein; die Seite hat kein Inhaltsverzeichnis.</value></data>
+  <data name="Diag.InvalidSeries.name" xml:space="preserve"><value>„series“ in „{file}“ muss ein Text mit 1 bis {limit} Zeichen sein; der Beitrag gehört zu keiner Serie.</value></data>
+  <data name="Diag.InvalidSeries.order" xml:space="preserve"><value>„seriesOrder“ in „{file}“ muss eine ganze Zahl sein; der Beitrag gehört zu keiner Serie.</value></data>
+  <data name="Diag.ReadingAidsLimitExceeded.collection" xml:space="preserve"><value>Die Sammlung „{collection}“ hat in dieser Sprache mehr als {limit} Beiträge; es gibt keine Serien-Navigation und keine Vor-/Zurück-Links.</value></data>
+  <data name="Diag.ReadingAidsLimitExceeded.toc" xml:space="preserve"><value>Das Inhaltsverzeichnis von „{file}“ ist gekürzt: Es zeigt höchstens {limit} Einträge.</value></data>
   <data name="Diag.UnknownLanguage.suffix" xml:space="preserve"><value>„{file}“ endet auf „.{marker}“, aber „{marker}“ ist keine konfigurierte Sprache; die Endung bleibt Teil des Dateinamens.</value></data>
   <data name="Diag.UnknownLanguage.folder" xml:space="preserve"><value>„{file}“ liegt im Ordner „{marker}“, aber „{marker}“ ist keine konfigurierte Sprache; die Datei wird nicht als Übersetzung ausgeliefert.</value></data>
   <data name="Diag.ConflictingLanguage" xml:space="preserve"><value>„{file}“ hat die Sprachendung „{suffix}“, liegt aber im Sprachordner „{folder}“; die Datei wird ignoriert.</value></data>

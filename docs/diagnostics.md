@@ -42,6 +42,9 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `UnknownDirective` | A directive is not registered (reported when the page is rendered). | Rendered as text. |
 | `UnknownSlot` | The `slot` of a page or the `defaultSlot` of a collection is not `PageLayout` or `PostLayout` (reported when the page is rendered). | `PageLayout` is used. |
 | `DirectiveLimit` | A page exceeds the directive limits (reported when the page is rendered). | The rest is rendered as text. |
+| `InvalidShowToc` | `showToc` of a page or post is not `true` or `false` (reported when the page is rendered). | The page has no table of contents. |
+| `InvalidSeries` | `series` of a post is not a text of 1 to 100 characters, or `seriesOrder` is not an integer (reported when the page is rendered). | The post is in no series; the page is unaffected. |
+| `ReadingAidsLimitExceeded` | A [reading aid](content.md#reading-aids) hit a limit (reported when the page is rendered): the collection has more than 5,000 posts in the language of the page (`collection`), or the table of contents has more than 100 entries (`toc`). | No series navigation and no previous/next link for `collection`; the table of contents is cut to its first 100 entries for `toc`. |
 | `InvalidTerm` | A `tags` or `categories` value is not a text or a list of texts, an entry is not a text, is empty after the address form is built (no letter or digit, for example only combining marks), or is longer than 64 characters. The file is named. | The entry (or the whole value) is ignored; the rest of the page is unaffected. |
 | `TermSpellingCollision` | Two spellings of a tag or category give the same address (`C#` and `C`; not `DotNet` and `dotnet`, which differ only in case). Both files and both spellings are named. | The spellings are merged into one term; its name is the spelling of the first file in sorted order. |
 | `TermLimitExceeded` | A page has more than 50 tags or 50 categories, or the site has more than 5,000 distinct tags or categories. The file is named. | The entries beyond the limit are ignored. |
@@ -168,6 +171,11 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `SearchLimitExceeded` | `tag` | `file`, `limit` |
 | `SearchLimitExceeded` | `tags` | `file`, `limit` |
 | `SearchIndexingFailed` |  | `file` |
+| `InvalidShowToc` |  | `file` |
+| `InvalidSeries` | `name` | `file`, `limit` |
+| `InvalidSeries` | `order` | `file` |
+| `ReadingAidsLimitExceeded` | `collection` | `collection`, `limit` |
+| `ReadingAidsLimitExceeded` | `toc` | `file`, `limit` |
 
 Texts of `BrokenInternalLink`, `BrokenAssetReference`, `UnknownDirective` and the external link codes contain the `line` of the content; an entry without a line shows the English message.
 
@@ -205,7 +213,7 @@ Raw HTML is part of the link check **when the renderer outputs it** (`ForgeCmsOp
 
 The scan is a small tolerant reader, one forward pass over the text of HTML blocks and inlines, without a package and without a regular expression; it never fails and runs in linear time. It finds nothing in code spans and fenced code. Known gaps: values written with character references (`&#x2F;`) are not decoded, attributes built by script are not seen, and the error recovery of browsers for malformed markup is only approximated (the first of a repeated attribute wins, an unclosed quote runs to the end of the block). The link check reads Markdown with the same settings as the renderer (advanced extensions, raw HTML as configured), so a link that only an extension produces is checked as well. Existing sites can therefore get new warnings after an update.
 
-Warnings that depend on rendering (`UnknownDirective`, `UnknownSlot`, `DirectiveLimit`) appear once the page has been rendered, and are replaced by the next rendering of the page.
+Warnings that depend on rendering (`UnknownDirective`, `UnknownSlot`, `DirectiveLimit`, `InvalidShowToc`, `InvalidSeries`, `ReadingAidsLimitExceeded`) appear once the page has been rendered, and are replaced by the next rendering of the page.
 
 ## Which content uses an asset
 
