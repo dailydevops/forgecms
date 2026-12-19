@@ -5,32 +5,6 @@ using NetEvolve.ForgeCMS.Abstractions.Audit;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Tests.Unit.Admin.Roles;
 
-/// <summary>An audit store double that records every query and answers with a configurable page.</summary>
-internal sealed class FakeAuditStore : IAuditStore
-{
-    public List<AuditQuery> Queries { get; } = [];
-
-    public Func<AuditQuery, AuditPage> Respond { get; set; } = _ => new AuditPage([], false);
-
-    public Exception? Failure { get; set; }
-
-    public ValueTask AppendAsync(AuditEntry entry, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
-
-    public ValueTask<AuditPage> ReadAsync(AuditQuery query, CancellationToken cancellationToken)
-    {
-        Queries.Add(query);
-        return Failure is { } failure ? throw failure : ValueTask.FromResult(Respond(query));
-    }
-}
-
-/// <summary>An authorizer that fails for every question.</summary>
-internal sealed class ThrowingAuthorizer : ICmsAuthorizer
-{
-    public ValueTask<bool> HasPermissionAsync(CmsActor actor, CmsRight permission, CancellationToken ct) =>
-        throw new InvalidOperationException("authorizer-secret");
-}
-
 /// <summary>The role host with the audit store replaced by a double.</summary>
 internal sealed class AuditHost : IDisposable
 {
@@ -40,7 +14,7 @@ internal sealed class AuditHost : IDisposable
         _ = Roles.Context.Services.AddSingleton<IAuditStore>(Store);
         if (throwingAuthorizer)
         {
-            _ = Roles.Context.Services.AddScoped<ICmsAuthorizer, ThrowingAuthorizer>();
+            _ = Roles.Context.Services.AddScoped<ICmsAuthorizer>(_ => new ThrowingAuthorizer());
         }
     }
 

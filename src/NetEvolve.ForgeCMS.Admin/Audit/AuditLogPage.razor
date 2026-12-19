@@ -164,7 +164,7 @@ else
         AuditTargetType? type = null;
         if (_typeText.Length > 0)
         {
-            if (Enum.TryParse<AuditTargetType>(_typeText, false, out var parsed) && parsed.ToString() == _typeText)
+            if (Enum.TryParse<AuditTargetType>(_typeText, false, out var parsed) && Enum.IsDefined(parsed) && parsed.ToString() == _typeText)
             {
                 type = parsed;
             }

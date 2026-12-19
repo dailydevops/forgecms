@@ -2,8 +2,10 @@ namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Audit;
 
 using System.Globalization;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Audit;
 using NetEvolve.ForgeCMS.Admin.Audit;
@@ -14,11 +16,20 @@ public class AuditLogPageTests
 {
     private static IRenderedComponent<AuditLogPage> Render(AuditHost host) => host.Roles.Context.Render<AuditLogPage>();
 
+    // The router adds an inert <blazor-focus-on-navigate> element after a found page and none after "not found"; the
+    // element is not part of what the page answers (it is shell code, outside the audit folder), so it and the
+    // indentation of the markup are removed before two answers are compared. Everything else must be equal.
     private static string RenderAt(AuditHost host, string path)
     {
         host.Roles.Context.Services.GetRequiredService<NavigationManager>().NavigateTo(path);
-        return host.Roles.Context.Render<AdminRoutes>().Markup;
+        var markup = Wrapped<AdminRoutes>(host).Markup;
+        markup = Regex.Replace(markup, "<blazor-focus-on-navigate[^>]*></blazor-focus-on-navigate>", string.Empty);
+        return Regex.Replace(markup, @"\s+", " ").Replace("> <", "><", StringComparison.Ordinal).Trim();
     }
+
+    private static IRenderedComponent<CascadingAuthenticationState> Wrapped<TComponent>(AuditHost host)
+        where TComponent : IComponent =>
+        host.Roles.Context.Render<CascadingAuthenticationState>(p => p.AddChildContent<TComponent>());
 
     private static void Fill(IRenderedComponent<AuditLogPage> cut, string id, string value) =>
         cut.Find($"#{id}").Change(value);
@@ -560,7 +571,7 @@ public class AuditLogPageTests
         await cut.WaitForAssertionAsync(() => _ = cut.Find("a"));
 
         host.Roles.State.Replace("author-1", RoleHost.EditorClaim, raise: true);
-        await cut.WaitForAssertionAsync(() => _ = Assert.That(cut.FindAll("a")).IsEmpty());
+        await cut.WaitForStateAsync(() => cut.FindAll("a").Count == 0);
     }
 
     [Test]
@@ -579,8 +590,8 @@ public class AuditLogPageTests
         using var admin = new AuditHost();
         using var editor = new AuditHost(RoleHost.EditorClaim);
 
-        var forAdmin = admin.Roles.Context.Render<AdminLayout>();
-        var forEditor = editor.Roles.Context.Render<AdminLayout>();
+        var forAdmin = Wrapped<AdminLayout>(admin);
+        var forEditor = Wrapped<AdminLayout>(editor);
 
         _ = await Assert.That(forAdmin.Markup).Contains("Audit log");
         _ = await Assert.That(forEditor.Markup).DoesNotContain("Audit log");
