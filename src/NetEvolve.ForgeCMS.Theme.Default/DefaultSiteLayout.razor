@@ -34,11 +34,7 @@
         <div class="forge-preview-notice" role="status">Preview – this content is not published</div>
     }
     <a class="forge-skip-link" href="#main">Skip to content</a>
-    @if (Consent is { } consent)
-    {
-        <DefaultConsentBanner Config="consent" />
-    }
-    <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />@Switcher
+    <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />@Switcher@Banner
     <div class="forge-columns">
         <main id="main" class="forge-main">@Model.Content</main>
         <ForgeTemplate Slot="typeof(Sidebar)" Model="Model.Sidebar" />
@@ -73,6 +69,16 @@
         var key = $"{DefaultTheme.Assets.TrimStart('/')}/{name}";
         return "/" + (Services.GetService<ResourceAssetCollection>()?[key] ?? key).TrimStart('/');
     }
+
+    // Nothing at all without a banner, like the switcher, so that the markup of such a site stays as it was byte for byte.
+    private RenderFragment? Banner => Consent is { } consent
+        ? builder =>
+        {
+            builder.OpenComponent<DefaultConsentBanner>(0);
+            builder.AddAttribute(1, nameof(DefaultConsentBanner.Config), consent);
+            builder.CloseComponent();
+        }
+        : null;
 
     // Null (no banner, nothing rendered) unless the operator switched the banner on in forgecms.yaml.
     private ConsentBannerConfiguration? Consent => Services.GetService<ISiteConfigurationProvider>()?.Current.ConsentBanner;
