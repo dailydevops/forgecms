@@ -556,7 +556,9 @@ public interface IContentRouteIndex
     /// </summary>
     /// <remarks>
     /// A failed refresh throws and leaves the old state in place; the caller decides how to go on. An index that
-    /// always reads the store at the time of the call completes without work.
+    /// always reads the store at the time of the call completes without work. When a refresh fails, the core reports
+    /// <c>RouteIndexRefreshFailed</c> to the diagnostics sink under the owner <c>core.refresh</c>; an implementation that
+    /// keeps an index clears those entries after every successful build with <c>ReplaceAll("core.refresh", [])</c>.
     /// </remarks>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task that completes when the index reflects the store.</returns>

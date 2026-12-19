@@ -39,7 +39,7 @@ internal static partial class RouteIndexRefresh
                 [
                     new ContentDiagnosticEntry(
                         ContentDiagnosticSeverity.Warning,
-                        ContentDiagnosticCodes.Unreadable,
+                        ContentDiagnosticCodes.RouteIndexRefreshFailed,
                         path.Value,
                         null,
                         null,
@@ -53,7 +53,8 @@ internal static partial class RouteIndexRefresh
         }
     }
 
-    // Replaces the entry of this file: empty after a successful refresh, so a former failure disappears.
+    // Replaces the entry of this file: empty after a successful refresh. Entries of other files are cleared by the
+    // route index after its next successful build.
     private static void Report(
         IContentDiagnosticsSink? sink,
         ILogger logger,

@@ -33,10 +33,11 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `LanguagePrefixCollision` | An address of the default language (derived, permalink or alias) starts with the prefix of another language. | The address is not served in the default language. |
 | `SymbolicLink` | A symbolic link below the content root. | It is ignored. |
 | `MissingFolder` | The `folder` of a collection does not exist. | The collection is empty. |
-| `Unreadable` | A file exists but cannot be read. Also: the route index could not be refreshed after a save or delete command wrote the file; the file is named. | The last known entry is kept, if there is one. After a failed refresh the command still succeeds and publishes its event; the index keeps its old state until the next file watcher pass. The entry is replaced by the next successful refresh after a save or delete of that file. |
+| `Unreadable` | A file exists but cannot be read. | The last known entry is kept, if there is one. |
 | `InvalidPath` | A file name is not a valid content path. | The file is skipped. |
 | `BrokenInternalLink` | A Markdown link, or an `a[href]` / `link[href]` of raw HTML that is rendered, to an address of the site resolves to no page. A link to a draft is not broken. | None; the link is rendered as written. |
 | `BrokenAssetReference` | An image or a link to a file resolves to no asset; in raw HTML that is rendered: `img`, `source`, `video`, `audio` references, and `a` / `link` references below `/media/`. | None. |
+| `RouteIndexRefreshFailed` | A save, delete or review command wrote the file, but the route index could not be refreshed afterwards; the file is named. | The change is saved, the command succeeds and publishes its event, and the route index keeps its old state: the site shows the change only after the next successful build of the route index. The entry disappears after any later successful build (file watcher pass, scheduled re-evaluation, refresh by another command) and after the next successful refresh of the same file. |
 | `LinkCheckLimit` | The link check stopped early for one page, once per page: the Markdown is longer than 1,048,576 characters (`bodyCut`, the text after that is not checked) or the page has more than 5,000 links and references (`linkLimit`, the rest are not checked). | The links that were checked are reported as usual; the rest are not looked at. |
 | `UnknownDirective` | A directive is not registered (reported when the page is rendered). | Rendered as text. |
 | `UnknownSlot` | The `slot` of a page or the `defaultSlot` of a collection is not `PageLayout` or `PostLayout` (reported when the page is rendered). | `PageLayout` is used. |
@@ -115,6 +116,7 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `BrokenAssetReference` | `source` | `reason`, `target`, `line` |
 | `BrokenAssetReference` | `video` | `reason`, `target`, `line` |
 | `BrokenAssetReference` | `audio` | `reason`, `target`, `line` |
+| `RouteIndexRefreshFailed` |  | `file`, `detail` |
 | `LinkCheckLimit` |  | `reason` |
 | `UnknownDirective` |  | `name`, `line` |
 | `UnknownSlot` | `page` | `slot` |

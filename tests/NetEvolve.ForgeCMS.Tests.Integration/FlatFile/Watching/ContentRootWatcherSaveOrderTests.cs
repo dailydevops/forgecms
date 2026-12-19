@@ -195,8 +195,87 @@ public class ContentRootWatcherSaveOrderTests
         _ = await Assert
             .That(h.Errors.Any(e => e.Contains("Refreshing the route index", StringComparison.Ordinal)))
             .IsTrue();
-        _ = await Assert.That(sink.Entries.Single().Code).IsEqualTo(ContentDiagnosticCodes.Unreadable);
+        _ = await Assert.That(sink.Entries.Single().Code).IsEqualTo(ContentDiagnosticCodes.RouteIndexRefreshFailed);
         _ = await Assert.That(sink.Entries.Single().SourcePath).IsEqualTo("docs/f.md");
+    }
+
+    // The first refresh of a command throws, the later ones work; the real collector holds the diagnostics.
+    private static WatcherHarness FailingFirstRefresh(out Func<WrappedIndex> wrapped)
+    {
+        WrappedIndex? created = null;
+        wrapped = () => created!;
+        var calls = 0;
+        return new WatcherHarness(configure: s =>
+            s.AddSingleton<IContentRouteIndex>(sp =>
+                created = new WrappedIndex(
+                    sp.GetRequiredService<NetEvolve.ForgeCMS.FlatFile.Routing.FlatFileContentRouteIndex>()
+                )
+                {
+                    BeforeRefresh = () =>
+                    {
+                        if (Interlocked.Increment(ref calls) == 1)
+                        {
+                            throw new InvalidOperationException("boom");
+                        }
+                    },
+                }
+            )
+        );
+    }
+
+    private static List<string> RefreshFailures(WatcherHarness h) =>
+        [
+            .. h
+                .Services.GetRequiredService<IContentDiagnostics>()
+                .GetEntries()
+                .Where(e => e.Code == ContentDiagnosticCodes.RouteIndexRefreshFailed)
+                .Select(e => e.SourcePath),
+        ];
+
+    [Test]
+    public async Task RefreshFails_ThenACommandOnAnotherFileSucceeds_TheEntryIsGone(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var h = FailingFirstRefresh(out _);
+        _ = await h.StartAsync(ct);
+
+        _ = await h.SendAsync<SaveContent, ContentItem>(new(Item("docs/f.md", false), null), ct);
+        _ = await Assert.That(RefreshFailures(h)).IsEquivalentTo(["docs/f.md"]);
+
+        _ = await h.SendAsync<SaveContent, ContentItem>(new(Item("docs/other.md", false), null), ct);
+
+        _ = await Assert.That(RefreshFailures(h)).IsEmpty();
+    }
+
+    [Test]
+    public async Task RefreshFails_ThenTheWatcherPassSucceeds_TheEntryIsGone(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var h = FailingFirstRefresh(out _);
+        _ = await h.StartAsync(ct);
+        _ = await h.SendAsync<SaveContent, ContentItem>(new(Item("docs/f.md", false), null), ct);
+        _ = await Assert.That(RefreshFailures(h)).IsEquivalentTo(["docs/f.md"]);
+
+        h.Write("docs/zz.md", "---\ntitle: zz\n---\nx\n");
+        _ = await h.Content.WaitAsync(e => e.Any(x => x.Path.Value == "docs/zz.md"), WatcherHarness.Timeout);
+
+        _ = await Assert.That(RefreshFailures(h)).IsEmpty();
+    }
+
+    [Test]
+    public async Task RefreshFails_ThenReEvaluationSucceeds_TheEntryIsGone(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var h = FailingFirstRefresh(out _);
+        _ = await h.StartAsync(ct);
+        _ = await h.SendAsync<SaveContent, ContentItem>(new(Item("docs/f.md", false), null), ct);
+        _ = await Assert.That(RefreshFailures(h)).IsEquivalentTo(["docs/f.md"]);
+
+        _ = await h
+            .Services.GetRequiredService<NetEvolve.ForgeCMS.FlatFile.Routing.FlatFileContentRouteIndex>()
+            .ReEvaluateAsync(DateTimeOffset.UtcNow, ct);
+
+        _ = await Assert.That(RefreshFailures(h)).IsEmpty();
     }
 
     [Test]

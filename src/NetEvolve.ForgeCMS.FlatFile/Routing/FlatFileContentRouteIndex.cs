@@ -666,6 +666,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 _table = Build(kept, found);
                 _parsed = kept;
                 ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.RouteOwner, found);
+                // The route table is current again: failed refreshes reported by the core are obsolete.
+                ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.RefreshOwner, []);
                 ContentDiagnosticReporter.Rebuilt(_sink, _logger);
                 return true;
             }
