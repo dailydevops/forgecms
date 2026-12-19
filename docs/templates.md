@@ -41,6 +41,8 @@ The twelve slots above are required. The slots below are marked `[OptionalSlot]`
 | `SeriesNavigation` | `SeriesNavigationModel` (`Name`, `Entries`) | The other posts of a series. |
 | `PostNavigation` | `PostNavigationModel` (`Previous`, `Next`) | The previous and next post. |
 | `LanguageSwitcher` | `LanguageSwitcherModel` (`Languages`) | Links to other languages of the page. |
+| `SearchForm` | `SearchFormModel` (`Action`, `Query`, `ParameterName`) | A GET form to the search page. `SiteLayoutModel.Search` carries the model, `null` when the site has no search page. See [search](search.md). |
+| `SearchResults` | `SearchResultsModel` (`Query`, `Error`, `State`, `Results`, `TotalCount`, `Page`, `PageCount`, `PreviousPageUrl`, `NextPageUrl`) | The search page: form, hits with snippets and paging. Every string is plain text. See [search](search.md). |
 
 ## Tags and categories
 

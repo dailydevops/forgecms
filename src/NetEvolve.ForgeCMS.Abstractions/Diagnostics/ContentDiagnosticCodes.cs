@@ -114,6 +114,9 @@ public static class ContentDiagnosticCodes
     /// <summary>The site has more addresses than one sitemap may hold; <c>/sitemap.xml</c> lists the first ones only.</summary>
     public const string SitemapTruncated = "SitemapTruncated";
 
+    /// <summary>Published content lies at the address of the search page and hides it; the content is served there and the search is off at that address.</summary>
+    public const string SearchShadowed = "SearchShadowed";
+
     /// <summary>
     /// A file name suffix (<c>about.fr.md</c>) or a language folder above a collection folder (<c>fr/pages/about.md</c>)
     /// looks like a language marker but names no configured language. Only reported when the site has a language list.
