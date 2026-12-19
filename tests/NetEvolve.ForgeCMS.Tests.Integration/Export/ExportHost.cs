@@ -45,9 +45,9 @@ internal sealed class ExportHost : IAsyncDisposable
         Action<IServiceCollection, RoutingHostParts>? configureServices = null,
         string? environment = null,
         bool serve = false,
-        CancellationToken cancellationToken = default,
         IReadOnlyList<SiteLanguage>? languages = null,
-        MissingTranslationMode missing = MissingTranslationMode.Fallback
+        MissingTranslationMode missing = MissingTranslationMode.Fallback,
+        CancellationToken cancellationToken = default
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -111,7 +111,7 @@ internal sealed class ExportHost : IAsyncDisposable
             configureServices,
             environment,
             serve,
-            cancellationToken
+            cancellationToken: cancellationToken
         );
 
     internal async Task<NetEvolve.ForgeCMS.Export.ExportResult> ExportAsync(
