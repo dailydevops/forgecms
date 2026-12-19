@@ -30,6 +30,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private TermMap _terms = TermMap.Empty;
     private AuthorMap _authors = AuthorMap.Empty;
     private readonly List<RouteSeedFile> _fallbackProfiles;
+    private readonly bool _otherLanguage;
     private readonly List<RouteSeedFile> _files;
     private DateTimeOffset? _at;
     private Dictionary<string, (ContentId Id, bool IsDraft)> _scheduled = new(StringComparer.Ordinal);
@@ -71,6 +72,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         _files = all;
         _collections = collections.ToList();
         _fallbackProfiles = fallbackProfiles?.ToList() ?? [];
+        _otherLanguage = fallbackProfiles is not null;
         if (!_collections.Any(c => c.Folder == AuthorMap.Folder))
         {
             _collections.Add(new RouteSeedSource("authors", AuthorMap.Folder, "/{slug}"));
@@ -170,6 +172,17 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             ),
             termSources
         );
+        if (_otherLanguage)
+        {
+            // A language serves an author only with a visible post or an own valid profile.
+            var own = AuthorMap
+                .Build(ProfileSources(profile, all, seeds), [], [])
+                .Authors()
+                .Select(x => x.Id)
+                .ToHashSet(StringComparer.Ordinal);
+            _authors.Remove([.. _authors.Authors().Where(x => x.Count == 0 && !own.Contains(x.Id)).Select(x => x.Id)]);
+        }
+
         AddAuthorRoutes();
     }
 
