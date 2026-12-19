@@ -54,7 +54,7 @@ The core ships a default component for `TermOverview`: a heading and a list of l
 
 `PostModel` also carries `Url` (site-relative address, `null` when unknown), `Tags` and `Categories` (`TermItem` lists), `Authors` (`AuthorProfile` list; a theme renders `new AuthorBoxModel(Model.Authors)`) and `Comments` (`CommentsModel`, `null` when comments are off); the lists default to empty. `SiteLayoutModel.LanguageSwitcher` is the model of the `LanguageSwitcher` slot, `null` when the site has one language.
 
-`PostModel.Aids` (`ReadingAidsModel`) bundles the reading aids of a post; a member is `null` when the aid does not apply. The default theme registers an empty component for `AuthorBox`, `PageToc`, `ReadingTime`, `RelatedPosts`, `SeriesNavigation`, `PostNavigation` and `LanguageSwitcher`; the feature that owns a slot fills it. It registers none for `Comments` or for the slots the core provides defaults for.
+`PostModel.Aids` (`ReadingAidsModel`) bundles the reading aids of a post; a member is `null` when the aid does not apply. The default theme registers an empty component for `AuthorBox`, `PageToc`, `ReadingTime`, `RelatedPosts`, `SeriesNavigation` and `PostNavigation`; the feature that owns a slot fills it. Its `LanguageSwitcher` renders the links when the page has at least two languages (see [Serving languages](content.md#serving-languages)), and its layout writes the canonical and `hreflang` alternate links from `SiteLayoutModel.Head`. It registers none for `Comments` or for the slots the core provides defaults for.
 
 The models validate their input when they are created, also through `with`:
 

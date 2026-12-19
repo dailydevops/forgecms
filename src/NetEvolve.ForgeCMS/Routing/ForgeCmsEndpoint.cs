@@ -64,55 +64,14 @@ internal sealed partial class ForgeCmsEndpoint(
                 return;
             }
 
-            switch (await resolver.ResolveAsync(path, request.Query, ct).ConfigureAwait(false))
-            {
-                case Moved moved:
-                    response.StatusCode = StatusCodes.Status301MovedPermanently;
-                    response.Headers.Location = moved.Location;
-                    break;
-                case Serve serve:
-                    await ServeAsync(context, serve.Target, path, isHead, ct).ConfigureAwait(false);
-                    break;
-                case ServeAsset file:
-                    if (
-                        !await context
-                            .RequestServices.GetRequiredService<AssetDelivery>()
-                            .DeliverAsync(context, file.Path, ct)
-                            .ConfigureAwait(false)
-                    )
-                    {
-                        await NotFoundAsync(response, path, isHead, ct).ConfigureAwait(false);
-                    }
-
-                    break;
-                case Draft draft:
-                    // Asked only now, after the index reported a draft: published and unknown addresses never reach the authorizer.
-                    if (
-                        await context
-                            .RequestServices.GetRequiredService<PreviewGate>()
-                            .MayPreviewAsync(context, draft, ct)
-                            .ConfigureAwait(false)
-                    )
-                    {
-                        await PreviewAsync(context, draft.Inner, path, isHead, ct).ConfigureAwait(false);
-                    }
-                    else if (draft.Otherwise is Serve otherwise)
-                    {
-                        await ServeAsync(context, otherwise.Target, path, isHead, ct).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await NotFoundAsync(response, path, isHead, ct).ConfigureAwait(false);
-                    }
-
-                    break;
-                case Missing:
-                    await NotFoundAsync(response, path, isHead, ct).ConfigureAwait(false);
-                    break;
-                default:
-                    Bare404(response);
-                    break;
-            }
+            await DecideAsync(
+                    context,
+                    await resolver.ResolveAsync(path, request.Query, ct).ConfigureAwait(false),
+                    path,
+                    isHead,
+                    ct
+                )
+                .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex)
@@ -124,6 +83,68 @@ internal sealed partial class ForgeCmsEndpoint(
                 response.StatusCode = StatusCodes.Status500InternalServerError;
                 response.Headers.CacheControl = NoStore;
             }
+        }
+    }
+
+    private async Task DecideAsync(
+        HttpContext context,
+        RouteDecision decision,
+        string path,
+        bool isHead,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var response = context.Response;
+        switch (decision)
+        {
+            case Moved moved:
+                response.StatusCode = StatusCodes.Status301MovedPermanently;
+                response.Headers.Location = moved.Location;
+                break;
+            case Serve serve:
+                await ServeAsync(context, serve.Target, path, isHead, ct).ConfigureAwait(false);
+                break;
+            case ServeAsset file:
+                if (
+                    !await context
+                        .RequestServices.GetRequiredService<AssetDelivery>()
+                        .DeliverAsync(context, file.Path, ct)
+                        .ConfigureAwait(false)
+                )
+                {
+                    await NotFoundAsync(response, path, isHead, ct).ConfigureAwait(false);
+                }
+
+                break;
+            case Draft draft:
+                // Asked only now, after the index reported a draft: published and unknown addresses never reach the authorizer.
+                if (
+                    await context
+                        .RequestServices.GetRequiredService<PreviewGate>()
+                        .MayPreviewAsync(context, draft, ct)
+                        .ConfigureAwait(false)
+                )
+                {
+                    await PreviewAsync(context, draft.Inner, path, isHead, ct).ConfigureAwait(false);
+                }
+                else if (draft.Otherwise is { } otherwise)
+                {
+                    // What the public gets instead: the fallback page or file, or a redirect (never a draft again).
+                    await DecideAsync(context, otherwise, path, isHead, ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    await NotFoundAsync(response, path, isHead, ct).ConfigureAwait(false);
+                }
+
+                break;
+            case Missing:
+                await NotFoundAsync(response, path, isHead, ct).ConfigureAwait(false);
+                break;
+            default:
+                Bare404(response);
+                break;
         }
     }
 
