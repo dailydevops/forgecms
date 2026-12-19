@@ -1,6 +1,8 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Authors;
 
 using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Templates;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
@@ -248,5 +250,46 @@ public class AuthorPageTests
         _ = await Assert.That(real.Body).Contains("Real page");
         _ = await Assert.That(joe.Status).IsEqualTo(200);
         _ = await Assert.That(post.Body).DoesNotContain("/authors/jane-doe/").And.Contains("/authors/joe/");
+    }
+
+    private static ContentChanged Changed(string path) =>
+        new()
+        {
+            ContentId = new ContentId(Guid.NewGuid()),
+            Path = new ContentPath(path),
+            Kind = ChangeKind.Updated,
+            Version = new ContentVersion("v"),
+        };
+
+    [Test]
+    public async Task Cache_AuthorPageIsServedFromTheCache_AndAnyContentChangeClearsIt(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync(ct: ct);
+
+        _ = await host.GetAsync("/authors/jane-doe/", cancellationToken: ct);
+        _ = await host.GetAsync("/authors/jane-doe/", cancellationToken: ct);
+        var cached = host.Parts.Counter.Renders;
+        await host.PublishAsync(Changed("posts/p1.md"), ct);
+        _ = await host.GetAsync("/authors/jane-doe/", cancellationToken: ct);
+
+        _ = await Assert.That(cached).IsEqualTo(1);
+        _ = await Assert.That(host.Parts.Counter.Renders).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Cache_AChangedProfile_ClearsThePostPagesThatShowTheBox(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync(ct: ct);
+
+        _ = await host.GetAsync("/posts/p1", cancellationToken: ct);
+        _ = await host.GetAsync("/posts/p1", cancellationToken: ct);
+        var cached = host.Parts.Counter.Renders;
+        await host.PublishAsync(Changed("authors/jane-doe.md"), ct);
+        _ = await host.GetAsync("/posts/p1", cancellationToken: ct);
+
+        _ = await Assert.That(cached).IsEqualTo(1);
+        _ = await Assert.That(host.Parts.Counter.Renders).IsEqualTo(2);
     }
 }

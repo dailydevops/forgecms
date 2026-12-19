@@ -1,11 +1,18 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Authors;
 
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
 
 /// <summary>A post layout that renders the author box of the model, to test what the core puts there.</summary>
 public sealed class AuthoredPostLayout : PostLayout
 {
+    [Inject]
+    private RenderCounter Counter { get; set; } = default!;
+
+    protected override void OnInitialized() => Counter.Count();
+
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
