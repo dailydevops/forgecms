@@ -1,8 +1,8 @@
 namespace NetEvolve.ForgeCMS.Caching;
 
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Caching;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;

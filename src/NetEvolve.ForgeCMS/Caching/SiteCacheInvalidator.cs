@@ -43,7 +43,7 @@ internal sealed partial class SiteCacheInvalidator(
             _timer = time.CreateTimer(OnTimer, null, LockTime, Timeout.InfiniteTimeSpan);
         }
 
-        return ClearAsync(1);
+        return ClearAsync(1, CancellationToken.None);
     }
 
     private void OnTimer(object? state)
@@ -70,16 +70,17 @@ internal sealed partial class SiteCacheInvalidator(
             _ = _timer?.Change(LockTime, Timeout.InfiniteTimeSpan);
         }
 
-        _ = ClearAsync(merged);
+        _ = ClearAsync(merged, CancellationToken.None);
     }
 
-    private async Task ClearAsync(int merged)
+    private async Task ClearAsync(int merged, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         try
         {
             // Store first: a page read from a not yet deleted file cannot get into the cache afterwards.
             store.Clear();
-            await cache.RemoveByTagAsync(PageCacheKeys.All, CancellationToken.None).ConfigureAwait(false);
+            await cache.RemoveByTagAsync(PageCacheKeys.All, ct).ConfigureAwait(false);
             LogCleared(logger, merged);
         }
         catch (Exception ex)
