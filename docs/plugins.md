@@ -42,7 +42,7 @@ public static class WidgetsPluginExtensions
 | Head contribution | `AddHeadContribution<TComponent>()` | See [below](#head-contributions). |
 | Content Security Policy source | `AddContentSecurityPolicySource(directive, source)` | See [below](#content-security-policy-sources). |
 | Admin pages | `AddAdminPages<TMarker>()` | See [below](#admin-pages). |
-| Navigation entry | `AddAdminNavigationItem(title, path, order)` | See [below](#admin-pages). |
+| Navigation entry | `AddAdminNavigationItem(title, path, order)` or `AddAdminNavigationItem(title, path, requiredRight, order)` | See [below](#admin-pages). |
 | Event handler | `ConfigureServices` and `IEventHandler<TEvent>` | An exception in a handler never fails the command, see [below](#event-handlers). |
 
 ## Layers and conflicts
@@ -89,8 +89,10 @@ An accepted source is normalized (lower-case host, the default port `443` droppe
 When the admin is installed, `AddAdminPages<TMarker>()` makes the routable components (`@page` or `[Route]`) of the assembly of `TMarker` pages of the admin.
 
 - **Every route of that assembly must start with the segments `/plugins/<name>`** (exact case, at a segment boundary: `/plugins/widgetsx` does not count). Any other route makes `AddAdminPages` throw, so the host does not start. Put the pages of a plugin into an assembly that contains no other routable component.
-- The pages are endpoints of the admin's own branch and fall under the admin policy like every admin page: anonymous callers get `401`, callers without the right `403`. Commands a page sends run through the command authorization like everyone else's ([Permissions in commands](security.md#permissions-in-commands)). A `SaveAsset` a plugin sends also passes the upload check of the core (path below `media/`, allowed type with matching signature, size, scanners), and a plugin cannot switch it off; a refusal throws `UploadRejectedException`.
+- The pages are endpoints of the admin's own branch and fall under the admin policy like every admin page: anonymous callers get `401`, callers without the admin role `403`. Commands a page sends run through the command authorization like everyone else's ([Permissions in commands](security.md#permissions-in-commands)). A `SaveAsset` a plugin sends also passes the upload check of the core (path below `media/`, allowed type with matching signature, size, scanners), and a plugin cannot switch it off; a refusal throws `UploadRejectedException`.
 - A navigation entry has a title of 1 to 64 characters without control characters (always HTML-encoded when rendered) and a path below `/plugins/<name>` of at most 128 characters using lower-case letters, digits, `-`, `_` and `/`. Plugin entries follow the built-in entries, ordered by `order`, then by title.
+- **Required right.** A page can demand one right from the existing `CmsRight` list with `[RequiresAdminRight(CmsRight.ManageSettings)]` (public, in `NetEvolve.ForgeCMS.Abstractions.Plugins`; one per class, inherited). The right belongs to the single page, not to the `/plugins/<name>` prefix; a page without the attribute stays open to every admin user, with no hint at start. For a user without the right the address answers exactly like an unknown admin address (status, headers and body, so not `403`): a direct request is decided before the page renders, inside an open session the router checks on every navigation and renders nothing of the page before the check has finished. A check that throws counts as "no". Anonymous callers still get `401`.
+- **Navigation entry with a right.** The interface member `IForgePluginBuilder.AddAdminNavigationItem(string title, string path, CmsRight requiredRight, int order = 1000)` is new (it is mandatory on the interface; the existing overload and all existing calls stay unchanged, and the exposed record `ForgeAdminNavigationItem` gained `RequiredRight`, `null` meaning every admin user). The entry renders only for users who hold the right, fails closed and follows a changed sign-in state. The entry's right is stated explicitly and is not derived from the page: state the same right on both.
 - Without the admin installed, admin pages and navigation entries are ignored.
 
 ## Event handlers
@@ -123,6 +125,12 @@ public sealed class StatsRefresher(StatsStore store, ISiteCacheInvalidator inval
 ## GitHub plugin
 
 `NetEvolve.ForgeCMS.Plugins.GitHub` adds the directive `::github{repo="owner/name"}`, registered with `builder.AddGitHub(["owner/name", ...])`. It is the pattern for a plugin that shows data from a service: a hosted background service fetches from one fixed host, the directive reads only an in-memory snapshot and never fetches during a request, the host's allow-list is the only source of names (author input never triggers a request), and `ISiteCacheInvalidator.InvalidateAllAsync` is called after a fetch that changed the figures. The optional token comes from the host configuration only. Rules, schedule, token and data flow: see the [plugin README](../src/NetEvolve.ForgeCMS.Plugins.GitHub/README.md); its codes are in [Diagnostics](diagnostics.md#codes-of-plugins).
+
+<!-- nuget-plugin:begin -->
+## First-party plugin: NuGet
+
+`NetEvolve.ForgeCMS.Plugins.NuGet` adds the directive `::nuget{id="Package.Id"}`: one line with the package name as a link to nuget.org, the total downloads and the latest stable version. A hosted background service fetches the figures of the packages the host lists in `AddNuGet([...])` (at most 20) from one fixed `https` host, first shortly after the start and then every 6 hours (10 s timeout, no redirects, 256 KB limit, retries after 1, 5 and 15 minutes). The directive only reads the in-memory result and never fetches while a visitor waits. After a fetch that changed the figures it calls `ISiteCacheInvalidator.InvalidateAllAsync`. A name that is not on the host's list shows the name link only and reports `NuGetPackageNotListed`. See the [plugin README](../src/NetEvolve.ForgeCMS.Plugins.NuGet/README.md) for the rules and the data flow.
+<!-- nuget-plugin:end -->
 
 ## Data flow
 

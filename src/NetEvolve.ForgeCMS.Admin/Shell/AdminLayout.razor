@@ -12,10 +12,9 @@
         <NetEvolve.ForgeCMS.Admin.Assets.AssetsNav />
         <NetEvolve.ForgeCMS.Admin.Diagnostics.DiagnosticsNav />
         <NetEvolve.ForgeCMS.Admin.Audit.AuditNav />
-        @* Plugin entries: the title is plain text, encoded by Razor; the path was checked at registration. *@
         @foreach (var item in PluginNavigation)
         {
-            <a href="@($"{Nav.BaseUri}{item.Path.TrimStart('/')}")">@item.Title</a>
+            <PluginNavigationItem Item="item" />
         }
     </nav>
     <AuthorizeView>
