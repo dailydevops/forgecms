@@ -39,6 +39,9 @@ internal sealed class RoleHost : IDisposable
         _ = Context
             .Services.AddLogging()
             .AddSingleton<IContentStore>(Store)
+            .AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
+                new NetEvolve.ForgeCMS.Tests.Contracts.Routing.InMemoryContentRouteIndex([], [])
+            )
             .AddSingleton<IAssetStore>(Assets)
             .AddSingleton<ISiteConfigurationProvider, FakeSiteConfigurationProvider>()
             .AddSingleton<IMarkdownRenderer, EchoMarkdownRenderer>()

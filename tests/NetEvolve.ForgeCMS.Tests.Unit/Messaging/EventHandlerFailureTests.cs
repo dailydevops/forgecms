@@ -35,6 +35,9 @@ public sealed class EventHandlerFailureTests : IDisposable
             .AddSingleton(authorizer)
             .AddSingleton<ICurrentActorService>(new FixedActorService())
             .AddSingleton<IContentStore>(_content)
+            .AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
+                new NetEvolve.ForgeCMS.Tests.Contracts.Routing.InMemoryContentRouteIndex([], [])
+            )
             .AddSingleton<IAssetStore>(new InMemoryAssetStore())
             .AddSingleton<IEventHandler<ContentChanged>, ThrowingContentChangedHandler>()
             .AddSingleton<IEventHandler<ContentChanged>>(_recorder)

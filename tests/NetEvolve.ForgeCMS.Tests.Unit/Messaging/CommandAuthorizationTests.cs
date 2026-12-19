@@ -40,6 +40,9 @@ public sealed class CommandAuthorizationTests : IDisposable
         _ = services
             .AddLogging()
             .AddSingleton<IContentStore>(spy ? _spy : _content)
+            .AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
+                new NetEvolve.ForgeCMS.Tests.Contracts.Routing.InMemoryContentRouteIndex([], [])
+            )
             .AddSingleton(assets ?? _assets)
             .AddSingleton<IEventHandler<ContentChanged>>(_contentEvents)
             .AddSingleton<IEventHandler<AssetChanged>>(_assetEvents)
