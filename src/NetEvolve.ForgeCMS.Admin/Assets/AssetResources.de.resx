@@ -47,7 +47,7 @@
   <data name="DeleteUsedBy" xml:space="preserve"><value>Diese Inhalte verwenden die Datei:</value></data>
   <data name="DeleteMore" xml:space="preserve"><value>und weitere Inhalte</value></data>
   <data name="DeleteUnknown" xml:space="preserve"><value>Es ist nicht bekannt, welche Inhalte diese Datei verwenden. Die Liste kann unvollständig oder nicht verfügbar sein.</value></data>
-  <data name="DeleteLimits" xml:space="preserve"><value>Verweise in rohem HTML, im Front Matter und in Direktiven werden nicht gefunden. Inhalte, die die Datei so verwenden, zeigen nach dem Löschen defekte Verweise.</value></data>
+  <data name="DeleteLimits" xml:space="preserve"><value>Verweise im Front Matter und in Direktiven werden nicht gefunden. Inhalte, die die Datei so verwenden, zeigen nach dem Löschen defekte Verweise.</value></data>
   <data name="DeleteConfirm" xml:space="preserve"><value>Endgültig löschen</value></data>
   <data name="DeleteCancel" xml:space="preserve"><value>Abbrechen</value></data>
 </root>

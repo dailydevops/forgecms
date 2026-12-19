@@ -130,7 +130,7 @@ public class AssetDeleteTests
         var text = cut.Find("#asset-delete-text").TextContent;
         _ = await Assert.That(text).Contains("No content uses this asset");
         _ = await Assert.That(text).DoesNotContain("not known");
-        _ = await Assert.That(text).Contains("raw HTML, front matter and directives");
+        _ = await Assert.That(text).Contains("front matter and directives");
         _ = await Assert.That(dialog.GetAttribute("aria-labelledby")).IsEqualTo("asset-delete-title");
         _ = await Assert.That(dialog.GetAttribute("aria-describedby")).IsEqualTo("asset-delete-text");
     }
@@ -193,7 +193,7 @@ public class AssetDeleteTests
         var text = cut.Find("#asset-delete-text").TextContent;
         _ = await Assert.That(text).Contains("not known which content uses");
         _ = await Assert.That(text).DoesNotContain("No content uses");
-        _ = await Assert.That(text).Contains("raw HTML, front matter and directives");
+        _ = await Assert.That(text).Contains("front matter and directives");
         _ = await Assert.That(await ExistsAsync(host)).IsTrue();
     }
 
