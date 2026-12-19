@@ -15,6 +15,7 @@ public class SearchCountingTests
 
         public ValueTask AddAsync(MetricsBatch batch, CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             Batches.Add(batch);
             return ValueTask.CompletedTask;
         }
@@ -43,6 +44,7 @@ public class SearchCountingTests
     [Test]
     public async Task SearchWithResults_CountsOneSearch(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new RecordingStore();
         await using var host = await StartAsync(store, ct);
 
@@ -54,6 +56,7 @@ public class SearchCountingTests
     [Test]
     public async Task SearchWithoutResults_CountsOneSearchAndOneWithoutResults(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new RecordingStore();
         await using var host = await StartAsync(store, ct);
 
@@ -65,6 +68,7 @@ public class SearchCountingTests
     [Test]
     public async Task SearchWhileBuilding_CountsASearch_NeverWithoutResults(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new RecordingStore();
         await using var host = await StartAsync(store, ct, fill: false, build: true);
 
@@ -78,6 +82,7 @@ public class SearchCountingTests
     [Test]
     public async Task SecondResultPage_CountsNothing_FirstPageExplicitlyCounts(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new RecordingStore();
         await using var host = await StartAsync(store, ct);
 
@@ -93,6 +98,7 @@ public class SearchCountingTests
     [Test]
     public async Task Head_CountsNothing(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new RecordingStore();
         await using var host = await StartAsync(store, ct);
 
@@ -113,6 +119,7 @@ public class SearchCountingTests
     [Arguments("q=%00%01")]
     public async Task EmptyRejectedAndInvalidPageQueries_CountNothing(string query, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new RecordingStore();
         await using var host = await StartAsync(store, ct);
 
@@ -124,6 +131,7 @@ public class SearchCountingTests
     [Test]
     public async Task QueryText_NeverReachesTheStore(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new RecordingStore();
         await using var host = await StartAsync(store, ct);
 
@@ -147,6 +155,7 @@ public class SearchCountingTests
     [Test]
     public async Task SearchPageThatDoesNotExist_CountsNothing(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new RecordingStore();
         await using var host = await StartAsync(store, ct, options: o => o.Search.Enabled = false);
 
@@ -158,6 +167,7 @@ public class SearchCountingTests
     [Test]
     public async Task ShadowedSearchAddress_CountsNothing(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var store = new RecordingStore();
         var pages = StandardSite
             .Pages()
@@ -175,6 +185,7 @@ public class SearchCountingTests
     [Test]
     public async Task Counters_SurviveARestart_WithTheFileStore(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var dir = new TempDir();
         await using (var host = await SearchHost.StartAsync(ct, o => o.Metrics.DataDirectory = dir.Path))
         {

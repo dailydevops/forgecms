@@ -225,14 +225,20 @@ public sealed class PageViewRecorderTests
     }
 
     private static async Task<MetricsDay> DayAsync(InMemoryMetricsStore store) =>
-        (await store.ReadAsync(new MetricsQuery(new DateOnly(2031, 5, 6), new DateOnly(2031, 5, 6)), default)).Days.Single();
+        (
+            await store.ReadAsync(new MetricsQuery(new DateOnly(2031, 5, 6), new DateOnly(2031, 5, 6)), default)
+        ).Days.Single();
 
     [Test]
     public async Task RecordSearch_CountsSearchesAndThoseWithoutResults(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var store = new InMemoryMetricsStore();
-        using var recorder = new PageViewRecorder(store, new FakeTimeProvider(Now), NullLogger<PageViewRecorder>.Instance);
+        using var recorder = new PageViewRecorder(
+            store,
+            new FakeTimeProvider(Now),
+            NullLogger<PageViewRecorder>.Instance
+        );
 
         recorder.RecordSearch(false);
         recorder.RecordSearch(true);
@@ -250,7 +256,11 @@ public sealed class PageViewRecorderTests
     {
         ct.ThrowIfCancellationRequested();
         var host = new FailingStore { Fail = false };
-        using var recorder = new PageViewRecorder(host, new FakeTimeProvider(Now), NullLogger<PageViewRecorder>.Instance);
+        using var recorder = new PageViewRecorder(
+            host,
+            new FakeTimeProvider(Now),
+            NullLogger<PageViewRecorder>.Instance
+        );
 
         recorder.RecordSearch(true);
         _ = await recorder.FlushAsync(ct);
@@ -265,7 +275,11 @@ public sealed class PageViewRecorderTests
     {
         ct.ThrowIfCancellationRequested();
         var host = new FailingStore();
-        using var recorder = new PageViewRecorder(host, new FakeTimeProvider(Now), NullLogger<PageViewRecorder>.Instance);
+        using var recorder = new PageViewRecorder(
+            host,
+            new FakeTimeProvider(Now),
+            NullLogger<PageViewRecorder>.Instance
+        );
         recorder.RecordSearch(true);
         recorder.RecordSearch(false);
 
@@ -283,7 +297,11 @@ public sealed class PageViewRecorderTests
     public async Task RecordSearch_NeverThrows_WhenTheClockFails(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        using var recorder = new PageViewRecorder(new InMemoryMetricsStore(), new ThrowingClock(), NullLogger<PageViewRecorder>.Instance);
+        using var recorder = new PageViewRecorder(
+            new InMemoryMetricsStore(),
+            new ThrowingClock(),
+            NullLogger<PageViewRecorder>.Instance
+        );
 
         recorder.RecordSearch(true);
 
