@@ -52,12 +52,7 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
         _sink = sink;
         _logger = logger;
 
-        var builder = new MarkdownPipelineBuilder().UseAdvancedExtensions();
-        if (_disableHtml)
-        {
-            _ = builder.DisableHtml();
-        }
-
+        var builder = MarkdownPipelines.CreateBuilder(_disableHtml);
         foreach (var configurator in configurators)
         {
             configurator.Configure(builder);

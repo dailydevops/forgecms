@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS.Messaging;
 
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
@@ -15,6 +16,7 @@ internal sealed class SaveContentHandler(
     IMediator mediator,
     IContentRouteIndex index,
     ILogger<SaveContentHandler> logger,
+    ISiteConfigurationProvider? configuration = null,
     ICmsAuthorizer? authorizer = null,
     ICurrentActorService? actors = null,
     IContentDiagnosticsSink? sink = null
@@ -38,10 +40,19 @@ internal sealed class SaveContentHandler(
         cancellationToken.ThrowIfCancellationRequested();
 
         var access = await CommandAccess.ResolveAsync(authorizer, actors, cancellationToken).ConfigureAwait(false);
-        var owner = await AuthorizeAsync(command, access, cancellationToken).ConfigureAwait(false);
+        var (owner, keepReview) = await AuthorizeAsync(command, access, cancellationToken).ConfigureAwait(false);
+        var metadata = keepReview ? ReviewRules.With(command.Item.Metadata, "review", false) : command.Item.Metadata;
 
         var saved = await store
-            .SaveAsync(command.Item with { OwnerId = owner }, command.ExpectedVersion, cancellationToken)
+            .SaveAsync(
+                command.Item with
+                {
+                    OwnerId = owner,
+                    Metadata = metadata,
+                },
+                command.ExpectedVersion,
+                cancellationToken
+            )
             .ConfigureAwait(false);
         // The event promises that the route index reflects the change.
         await RouteIndexRefresh.RunAsync(index, sink, logger, saved.Path, cancellationToken).ConfigureAwait(false);
@@ -62,7 +73,12 @@ internal sealed class SaveContentHandler(
     }
 
     // Returns the owner the server stores: the actor on create, the stored owner on update. A value of the client is never used.
-    private async ValueTask<string?> AuthorizeAsync(SaveContent command, CommandAccess access, CancellationToken ct)
+    // KeepReview: the stored item is in review and the save is by an actor who may edit all content; the status stays.
+    private async ValueTask<(string? Owner, bool KeepReview)> AuthorizeAsync(
+        SaveContent command,
+        CommandAccess access,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
         var item = command.Item;
@@ -81,6 +97,15 @@ internal sealed class SaveContentHandler(
         {
             RefuseSectionFile(item.Path);
             RefuseReservedKeys(item.Metadata);
+            if (configuration?.Current.ReviewRequired == true)
+            {
+                // With the review step on, only the review commands publish or set the status for such an actor.
+                RefuseStatusKey(item.Metadata);
+                if (!item.Draft)
+                {
+                    throw CommandAccess.Denied(CmsRight.Publish);
+                }
+            }
         }
 
         // The exact-path lookup decides. On a case-insensitive file system another spelling can hit an existing file
@@ -98,7 +123,7 @@ internal sealed class SaveContentHandler(
                 await access.RequireAsync(CmsRight.Publish, ct).ConfigureAwait(false);
             }
 
-            return access.Actor.SubjectId;
+            return (access.Actor.SubjectId, false);
         }
 
         if (existing is null)
@@ -111,12 +136,26 @@ internal sealed class SaveContentHandler(
             throw CommandAccess.Denied(CmsRight.EditAny);
         }
 
+        var inReview = ReviewRules.IsInReview(existing);
+        if (!editAny && inReview)
+        {
+            throw CommandAccess.Denied(CmsRight.EditAny);
+        }
+
         if (!item.Draft && existing.Draft)
         {
             await access.RequireAsync(CmsRight.Publish, ct).ConfigureAwait(false);
         }
 
-        return existing.OwnerId;
+        return (existing.OwnerId, inReview && item.Draft && !ReviewRules.HasReviewStatus(item.Metadata));
+    }
+
+    private static void RefuseStatusKey(IReadOnlyDictionary<string, object?> metadata)
+    {
+        if (metadata.Keys.Contains(ReviewRules.StatusKey, StringComparer.OrdinalIgnoreCase))
+        {
+            throw CommandAccess.Denied(CmsRight.EditAny);
+        }
     }
 
     private static void RefuseSectionFile(ContentPath path)

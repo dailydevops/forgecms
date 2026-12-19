@@ -36,6 +36,12 @@ public sealed record SiteConfiguration
     public SiteLanguage? FindLanguage(string tag) =>
         Languages.FirstOrDefault(l => string.Equals(l.Tag, tag, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Gets whether the review step is on (<c>publishing.review</c> in <c>forgecms.yaml</c>, default <see langword="false"/>):
+    /// an actor without the right to edit all content cannot publish and submits drafts for review instead.
+    /// </summary>
+    public bool ReviewRequired { get; }
+
     /// <summary>Gets the collections; names are unique (ordinal, case-sensitive).</summary>
     public IReadOnlyList<CollectionDefinition> Collections { get; }
 
@@ -67,6 +73,7 @@ public sealed record SiteConfiguration
     /// <param name="language">The default language tag.</param>
     /// <param name="languages">The content languages; empty for a site without a list.</param>
     /// <param name="missingTranslation">What a visitor gets for a missing translation.</param>
+    /// <param name="reviewRequired">Whether the review step is on.</param>
     /// <exception cref="ArgumentException">
     /// As for the other constructor, and: <paramref name="languages"/> has more than <see cref="MaxLanguages"/> entries,
     /// two entries have the same <see cref="SiteLanguage.Prefix"/>, a non-empty list does not contain
@@ -80,7 +87,8 @@ public sealed record SiteConfiguration
         IReadOnlyDictionary<string, object?>? sections,
         string language,
         IReadOnlyList<SiteLanguage> languages,
-        MissingTranslationMode missingTranslation
+        MissingTranslationMode missingTranslation,
+        bool reviewRequired = false
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -156,6 +164,7 @@ public sealed record SiteConfiguration
         Language = language;
         Languages = languages;
         MissingTranslation = missingTranslation;
+        ReviewRequired = reviewRequired;
         BaseUrl = baseUrl;
         Collections = collections;
         Sections = sections ?? new Dictionary<string, object?>();

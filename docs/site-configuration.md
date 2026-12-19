@@ -36,7 +36,7 @@ collections:
 
 ## Rules for the whole file
 
-- The root must be a mapping with the keys `site` (required) and `collections` (optional).
+- The root must be a mapping with the keys `site` (required), `collections` and `publishing` (optional).
 - Any other top-level key is kept as an unknown section and exposed through `SiteConfiguration.Sections`. The core and the default theme do not read it.
 - Inside `site` and inside a collection, unknown keys are an error (`Unknown key 'x'.`), and so is a repeated key. Keys are case-sensitive.
 - Values must be scalars unless a key says otherwise.
@@ -50,6 +50,12 @@ collections:
 | `language` | no | text | `en` | The language of the site as a BCP 47 tag of the form `language[-script][-region]` (for example `de` or `en-US`). It becomes the `lang` attribute of the page. Error: `'<value>' is not a valid language tag.` |
 | `languages` | no | list | none | The content languages, for a site with several. Each entry is a tag (`de`, `en-US`) or a mapping `{ code, name }` with the visible name (1 to 100 characters, no control character). At most 20 entries; tags are compared ignoring case. The list must contain `language`. A list with one entry, or no list, is a single-language site and changes nothing. Errors: `'languages' must be a list...`, `'languages' must not be an empty list...`, `'languages' has more than 20 entries.`, `'<value>' is not a valid language tag...`, `The language '<tag>' is listed twice...`, `'languages' does not contain the default language '<tag>'...`, `The prefix '/<prefix>' of the language '<tag>' is a reserved path prefix of the host.` See [Content: Languages](content.md#languages). |
 | `missingTranslation` | no | text | `fallback` | What a visitor gets at the prefixed address of a page without a translation: `fallback` (the core serves the published default-language page there) or `notFound`. Case-insensitive. Only allowed with a `languages` list of at least two entries. Errors: `'missingTranslation' must be 'fallback' or 'notFound'.`, `'missingTranslation' has no effect without 'languages' with at least two entries.` |
+
+## `publishing`
+
+| Key | Required | Type | Default | Meaning and validation |
+| --- | --- | --- | --- | --- |
+| `review` | no | `true` or `false` | `false` | Switches the [review step](content.md#review-step) on. Only the plain values `true` and `false` are accepted (not `yes`, `1` or a quoted text). Read as `SiteConfiguration.ReviewRequired`. Errors: `'publishing' must be a mapping.`, `Unknown key 'x'.`, `'publishing.review' must be true or false.` Like every configuration error, they stop the start; on a reload the last valid value stays. |
 
 ## `collections`
 
