@@ -31,6 +31,10 @@ Fields: time (UTC), the technical subject id (missing for changes from the file 
 
 `ReadAsync` returns one bounded page (at most 200 entries) newest first. It reads the newest files from their end and stops once it has the page; one call looks at no more than about 256 MiB (then `HasMore` is `true`). A line that is not valid JSON, not a valid entry, longer than 64 KiB or cut off by a crash is skipped, counted and reported as one warning in the application log per read. A record after a cut-off line starts on a new line.
 
+## Reading in the admin
+
+The Admin role can read the entries on the page `/audit`, see [Admin](admin.md#audit-view). Lines the store skips are not shown there.
+
 ## When a write fails
 
 A change never fails because its audit entry could not be written (disk full, no permission, directory removed). The store then

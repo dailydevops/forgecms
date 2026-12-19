@@ -12,6 +12,7 @@
 | New item | `/content/<collection>/new` | Title, slug, date (UTC), draft flag, permalink and Markdown body. The file is created as `<collection folder>/<slug>.md`; the slug allows lowercase letters, digits and single hyphens. |
 | Edit item | `/content/<collection>/edit/<path>` | The same fields for an existing file. Delete with a confirmation. A preview pane renders the Markdown while you type (in a sandboxed frame). |
 | Diagnostics | `/diagnostics` | The current content diagnostics, 50 per page, with a link to the editor of the affected file, see [Diagnostics](diagnostics.md). |
+| Audit log | `/audit` | Admin only: the audit entries, newest first, 50 per page, see [Audit view](#audit-view). |
 
 Further behavior:
 
@@ -62,6 +63,7 @@ Admin includes Editor and Editor includes Author. The rights (`CmsRight`) behind
 | `_index.md`, the keys `cascade`, `slot`, `permalink`, `owner`, `author`, `authors` | no | yes | yes |
 | Replace an existing asset | no | yes | yes |
 | Diagnostics page | no | yes | yes |
+| Audit view (`ManageSettings`) | no | no | yes |
 | Delete an asset, settings, migration | no | no | yes |
 
 The enforcement lives in the command handlers of the core, which ask the admin's authorizer; the admin only hides what the role cannot do (the publish switch and permalink field, delete buttons, the diagnostics page and its link) and shows a note when a command is refused. Every mapped role reads all content: the collection list shows every item to every role. For an Author, an item opens read-only (no save, publish or delete action) unless it is an own draft without a reserved key; that covers items of others, items without owner, own published items and own drafts with a reserved key. Handlers that are reached anyway do nothing in a read-only form, and the commands refuse every write the role may not do. Every mapped role previews all drafts on the public site, including files beside them and redirects of them.
@@ -115,11 +117,21 @@ The language stays the same in the interactive session after the first click; an
 
 **Diagnostic texts are localized.** The warnings on the diagnostics page and in the draft check before saving (broken link, invalid permalink and so on) are built in the page language from the code and the named arguments of each entry, see [Arguments of the codes](diagnostics.md#arguments-of-the-codes). Values from content are shown encoded. An entry with an unknown code, an unknown `kind` or `reason`, or a missing value (for example from a foreign store or a plugin) shows its English message; system error texts stay untranslated.
 
+### Audit view
+
+The page `/audit` and its menu entry belong to the right `ManageSettings`, which only the Admin role holds. Author and Editor get the same answer as for an unknown admin address ("Page not found"), no menu entry and no data; the page never reads the store for them. The right is read again (actor and authorizer) when the page opens, on every page change, on every filter change and right before every read; a refused or failing check means no store call, and a right removed during the session takes effect with the next action.
+
+- **Content.** The entries of [`IAuditStore`](audit.md), newest first, 50 per page ("Page N", previous and next; there is no total count). The columns are time, source (`Admin` or "File system"), user ID in full, action, target type, path, target ID and version. Every value is shown as encoded text, never as markup or link. An entry without a user (a change found in the file system) shows a placeholder. Going past the contract's skip limit (1,000,000 entries) is not possible: "Next" is disabled and a note asks to narrow the filter.
+- **Filters** live in the form only, nothing in the address: a time range (two date-time fields, start inclusive, end exclusive), the user ID and the target type. Invalid input (not a date, an end that is not after the start, a user ID with white space, control characters or more than 256 characters) gives a localized message and no read.
+- **Times** are shown and entered in UTC and marked as such (`2031-05-06 07:08:09 UTC`), in both languages.
+- **Skipped lines.** The store skips lines it cannot read (damaged, cut off, too long) and only logs them. The view does not show them. A very large log is searched only in a bounded part (the newest data, about 256 MiB per read); the page says so.
+- **Read errors.** When the store cannot read, the page shows a neutral message in an alert and keeps the form, the paging and the navigation usable; no exception text reaches the page.
+
 ### Adding a language
 
-Texts live in resource files next to the components: `Shell/AdminResources.resx`, `Content/ContentResources.resx` and `Diagnostics/DiagnosticsResources.resx`. The neutral file is English; `*.de.resx` is German. To offer another language:
+Texts live in resource files next to the components: `Shell/AdminResources.resx`, `Content/ContentResources.resx` and `Diagnostics/DiagnosticsResources.resx` and `Audit/AuditResources.resx`. The neutral file is English; `*.de.resx` is German. To offer another language:
 
-1. Ship the texts as satellite assemblies for the admin's three resource types (`NetEvolve.ForgeCMS.Admin.Shell.AdminResources`, `...Content.ContentResources`, `...Diagnostics.DiagnosticsResources`) with the usual .NET mechanism, for example `*.fr.resx` files compiled into `NetEvolve.ForgeCMS.Admin.resources.dll` in a `fr` folder next to the admin assembly. A key that is missing in your language falls back to English.
+1. Ship the texts as satellite assemblies for the admin's three resource types (`NetEvolve.ForgeCMS.Admin.Shell.AdminResources`, `...Content.ContentResources`, `...Diagnostics.DiagnosticsResources`, `...Audit.AuditResources`) with the usual .NET mechanism, for example `*.fr.resx` files compiled into `NetEvolve.ForgeCMS.Admin.resources.dll` in a `fr` folder next to the admin assembly. A key that is missing in your language falls back to English.
 2. Add the culture name to the option:
 
 ```csharp
