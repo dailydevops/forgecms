@@ -5,6 +5,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.ForgeCMS.Documents;
+using NetEvolve.ForgeCMS.Metrics;
 using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Routing;
 
@@ -18,6 +19,7 @@ internal sealed class SearchPage(
     ISearchIndex search,
     IContentRouteIndex routes,
     ISiteConfigurationProvider configuration,
+    PageViewRecorder views,
     DocumentRegistry? documents = null
 )
 {
@@ -49,6 +51,12 @@ internal sealed class SearchPage(
         }
 
         var result = await search.SearchAsync(query, ct).ConfigureAwait(false);
+        if (target.Counted && query.Page == 1)
+        {
+            // Only the first result page of a GET counts; a search answered while the index builds is never "without results".
+            views.RecordSearch(result.TotalCount == 0 && result.State == SearchIndexState.Ready);
+        }
+
         var site = configuration.Current;
         var start = await SearchDocumentFactory.StartPageAsync(routes, ct).ConfigureAwait(false);
         var items = new List<SearchResultItem>(result.Hits.Count);
