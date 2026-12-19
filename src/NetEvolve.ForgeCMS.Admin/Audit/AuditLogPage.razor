@@ -1,5 +1,5 @@
 @page "/audit"
-@attribute [HiddenAdminPage(CmsRight.ManageSettings)]
+@attribute [NetEvolve.ForgeCMS.Abstractions.Plugins.RequiresAdminRight(CmsRight.ManageSettings)]
 @using System.Globalization
 @implements IDisposable
 @inject IAuditStore Store
