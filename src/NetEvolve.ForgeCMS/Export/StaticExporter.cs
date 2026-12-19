@@ -165,7 +165,7 @@ internal sealed partial class StaticExporter(
                     .ConfigureAwait(false);
                 foreach (var item in result.Items)
                 {
-                    CollectSectionFolders(collection, item);
+                    SectionOverviews.Collect(configuration.Current, collection, item, _sectionFolders);
                     await ExportItemAsync(item, ct).ConfigureAwait(false);
                 }
 
@@ -229,43 +229,6 @@ internal sealed partial class StaticExporter(
         }
     }
 
-    // Candidate section folders: every folder between the collection folder and a published item. The route index
-    // confirms each candidate; a folder it does not serve as an overview of this collection is never exported.
-    private void CollectSectionFolders(CollectionDefinition collection, ContentItem item)
-    {
-        var value = item.Path.Value;
-        var prefix = collection.Folder + "/";
-        var tag = LanguageOf(item.Language);
-        // A page in the folder of its language (de/docs/a.md) belongs to the language-neutral folder (docs/a.md).
-        if (
-            tag is not null
-            && configuration.Current.FindLanguage(tag) is { } language
-            && !LanguageAddresses.IsDefault(configuration.Current, language)
-            && value.StartsWith(language.Prefix + "/", StringComparison.Ordinal)
-        )
-        {
-            value = value[(language.Prefix.Length + 1)..];
-        }
-
-        if (item.Draft || !value.StartsWith(prefix, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        if (!_sectionFolders.TryGetValue(tag ?? string.Empty, out var folders))
-        {
-            folders = new SortedSet<string>(StringComparer.Ordinal);
-            _sectionFolders[tag ?? string.Empty] = folders;
-        }
-
-        var at = value.IndexOf('/', prefix.Length, StringComparison.Ordinal);
-        while (at > 0)
-        {
-            _ = folders.Add(value[prefix.Length..at]);
-            at = value.IndexOf('/', at + 1, StringComparison.Ordinal);
-        }
-    }
-
     private async Task ExportSectionOverviewsAsync(
         CollectionDefinition collection,
         SiteLanguage? language,
@@ -287,13 +250,14 @@ internal sealed partial class StaticExporter(
             foreach (var folder in folders)
             {
                 ct.ThrowIfCancellationRequested();
-                var address = root.TrimEnd('/') + "/" + folder + "/";
+                var address = SectionOverviews.AddressOf(root, folder);
                 try
                 {
                     if (
-                        await index.ResolveAsync(address, ct).ConfigureAwait(false) is SectionOverviewRoute route
-                        && route.Collection == collection.Name
-                        && route.Folder.Value == collection.Folder + "/" + folder
+                        await SectionOverviews
+                            .ConfirmAsync(index, collection, folder, address, ct)
+                            .ConfigureAwait(false) is
+                        { } route
                     )
                     {
                         await ExportOverviewPagesAsync(collection, address, route, LogText.Clean(address), language, ct)

@@ -7,11 +7,12 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Routing;
 
 /// <summary>
-/// Builds the model of the sitemap in a fixed order: the home page, the overviews of the collections, every published item
+/// Builds the model of the sitemap in a fixed order: the home page, the overviews of the collections, the section overviews, every published item
 /// (collection by collection, in the order of the index), the term overviews and the first page of every term. Visibility
 /// comes only from the route index. Enumeration stops as soon as the bound is reached.
 /// </summary>
@@ -78,7 +79,7 @@ internal static partial class SitemapModelFactory
         }
     }
 
-    // One language: the start page, the overviews, the published items, the terms and the authors. A language other than the default names only what it has of its own; fallback pages are never named.
+    // One language: the start page, the overviews, the section overviews, the published items, the terms and the authors. A language other than the default names only what it has of its own; fallback pages are never named.
     private static async ValueTask<bool> FillLanguageAsync(
         SiteConfiguration site,
         SiteLanguage? language,
@@ -117,6 +118,25 @@ internal static partial class SitemapModelFactory
             )
             {
                 return false;
+            }
+        }
+
+        // Only the overviews the route index confirms, first page only; the same enumeration as the static export.
+        foreach (var collection in site.Collections)
+        {
+            var root = language is null
+                ? await index.GetOverviewAddressAsync(collection.Name, ct).ConfigureAwait(false)
+                : await index.GetLocalizedOverviewAddressAsync(collection.Name, language.Tag, ct).ConfigureAwait(false);
+            foreach (
+                var address in await SectionOverviews
+                    .ListAsync(site, index, collection, language, root, ct)
+                    .ConfigureAwait(false)
+            )
+            {
+                if (!list.Add(address, null))
+                {
+                    return false;
+                }
             }
         }
 
