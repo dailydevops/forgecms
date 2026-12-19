@@ -230,6 +230,7 @@ public class AuthorMapTests
     [Arguments("https://example.org/a.png", false)]
     [Arguments("http://example.org/a.png", false)]
     [Arguments("//example.org/a.png", false)]
+    [Arguments("/a//b.png", false)]
     [Arguments("javascript:alert(1)", false)]
     [Arguments("data:image/png;base64,AAAA", false)]
     [Arguments("jane.png", false)]

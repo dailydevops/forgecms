@@ -9,6 +9,7 @@ using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Markdown.Directives;
 using NetEvolve.ForgeCMS.Routing;
@@ -51,6 +52,8 @@ internal sealed partial class PageModelBuilder(
             OverviewTarget o => await OverviewAsync(o, site, expander, ct).ConfigureAwait(false),
             TermTarget t => await TermPageAsync(t, ct).ConfigureAwait(false),
             TermOverviewTarget t => await TermOverviewAsync(t, ct).ConfigureAwait(false),
+            AuthorTarget t => await AuthorPageAsync(t, ct).ConfigureAwait(false),
+            AuthorOverviewTarget t => await AuthorOverviewAsync(t, ct).ConfigureAwait(false),
             NotFoundTarget n => (null, false, Slot(typeof(NotFound), new NotFoundModel(n.RequestedPath))),
             _ => throw new ArgumentException("Unknown render target.", nameof(target)),
         };
@@ -90,7 +93,7 @@ internal sealed partial class PageModelBuilder(
         var slot = ContentSlot(route, site.Collections.FirstOrDefault(c => c.Name == route.Collection), warnings);
         ForgeModel model =
             slot == typeof(PostLayout)
-                ? await PostAsync(item, body, ct).ConfigureAwait(false)
+                ? await PostAsync(item, body, route.Language, ct).ConfigureAwait(false)
                 : new PageModel(item.Title, body);
         return (item.Title, target.IsStart, Slot(slot, model));
     }
@@ -175,7 +178,12 @@ internal sealed partial class PageModelBuilder(
 
     // The tags and categories of a post that have a page: the index decides, so a term only drafts carry gets no link.
     // The terms are read with the same rules as indexing (see TermMap); a rejected term is left out.
-    private async ValueTask<PostModel> PostAsync(ContentItem item, RenderFragment body, CancellationToken ct)
+    private async ValueTask<PostModel> PostAsync(
+        ContentItem item,
+        RenderFragment body,
+        string? language,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
         var own = TermMap.Build([new TermSource(item.Path, item.Title, item.Date, item.Metadata)]);
@@ -183,6 +191,7 @@ internal sealed partial class PageModelBuilder(
         {
             Tags = await ItemsAsync(own, TermKind.Tag, ct).ConfigureAwait(false),
             Categories = await ItemsAsync(own, TermKind.Category, ct).ConfigureAwait(false),
+            Authors = await AuthorsOfAsync(item, language, ct).ConfigureAwait(false),
         };
     }
 

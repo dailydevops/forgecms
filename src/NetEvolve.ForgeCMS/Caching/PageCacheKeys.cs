@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Rendering;
 
 /// <summary>
@@ -20,6 +21,9 @@ internal static class PageCacheKeys
 
     /// <summary>The tag of every term page and term overview: any content change clears them all at once.</summary>
     internal const string Terms = "forge:terms";
+
+    /// <summary>The tag of every author page and the author overview: any content change clears them all at once.</summary>
+    internal const string Authors = "forge:authors";
 
     internal static string Content(ContentId id) => $"forge:content:{id}";
 
@@ -42,6 +46,8 @@ internal static class PageCacheKeys
             OverviewTarget o => $"overview\0{o.Route.Collection}\0{o.Route.Folder.Value}\0{o.Page}",
             TermTarget t => $"term\0{t.Route.Kind}\0{t.Route.Slug}\0{t.Page}",
             TermOverviewTarget t => $"termoverview\0{t.Route.Kind}",
+            AuthorTarget t => $"author\0{t.Route.Language}\0{t.Route.Id}\0{t.Page}",
+            AuthorOverviewTarget t => $"authoroverview\0{t.Route.Language}",
             _ => null,
         };
         return identity is null
@@ -79,6 +85,9 @@ internal static class PageCacheKeys
                 break;
             case TermTarget or TermOverviewTarget:
                 tags.Add(Terms);
+                break;
+            case AuthorTarget or AuthorOverviewTarget:
+                tags.Add(Authors);
                 break;
             default:
                 break;

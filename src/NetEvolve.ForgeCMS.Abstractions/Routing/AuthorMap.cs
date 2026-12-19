@@ -506,7 +506,7 @@ public sealed class AuthorMap
     private static bool IsSiteRelative(string text) =>
         text.Length is > 1 and <= MaxAddressLength
         && text[0] == '/'
-        && text[1] != '/'
+        && !text.Contains("//", StringComparison.Ordinal)
         && !text.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c is '\\' or '?' or '#' or '%')
         && !text.Split('/').Any(s => s is "." or "..");
 

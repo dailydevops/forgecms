@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Assets;
+using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Rendering;
@@ -77,6 +78,8 @@ internal sealed partial class RouteResolver(
             SectionOverviewRoute overview => Overview(overview, address, query),
             TermRoute term => new Serve(new TermTarget(term, 1)),
             TermOverviewRoute termOverview => new Serve(new TermOverviewTarget(termOverview)),
+            AuthorRoute author => new Serve(new AuthorTarget(author, 1)),
+            AuthorOverviewRoute authorOverview => new Serve(new AuthorOverviewTarget(authorOverview)),
             PageRoute { IsDraft: true } page => new Draft(
                 new Serve(new ContentTarget(page, address == "/") { IsPreview = true }),
                 page.Path
@@ -122,6 +125,8 @@ internal sealed partial class RouteResolver(
             SectionOverviewRoute overview => "the overview of the collection " + overview.Collection,
             TermRoute term => $"the page of the {TermAddresses.Word(term.Kind)} entry '{term.Title}'",
             TermOverviewRoute termOverview => $"the overview of the {TermAddresses.Word(termOverview.Kind)}",
+            AuthorRoute author => $"the page of the author '{author.Name}'",
+            AuthorOverviewRoute => "the overview of the authors",
             _ => "other content",
         };
 
@@ -208,7 +213,7 @@ internal sealed partial class RouteResolver(
             : new Serve(new OverviewTarget(overview, baseAddress, page, baseAddress == "/"));
     }
 
-    // A following page of a term page, /tags/dotnet/page/2/. Unlike the pages of an overview its canonical form ends with
+    // A following page of a term page or an author page, /tags/dotnet/page/2/. Unlike the pages of an overview its canonical form ends with
     // a slash; the form without it moves there. Null when the address has not this shape or its base is no term page, so
     // that the generic rules answer (a draft-only term is then not found, exactly like an unknown one).
     private async ValueTask<RouteDecision?> TermPagedAsync(string path, IQueryCollection query, CancellationToken ct)
@@ -228,7 +233,8 @@ internal sealed partial class RouteResolver(
         }
 
         var baseAddress = plain[..(segmentAt + 1)];
-        if (await index.ResolveAsync(baseAddress, ct).ConfigureAwait(false) is not TermRoute term)
+        var found = await index.ResolveAsync(baseAddress, ct).ConfigureAwait(false);
+        if (found is not (TermRoute or AuthorRoute))
         {
             return null;
         }
@@ -244,7 +250,9 @@ internal sealed partial class RouteResolver(
         }
 
         return hasSlash
-            ? new Serve(new TermTarget(term, page))
+            ? new Serve(
+                found is TermRoute term ? new TermTarget(term, page) : new AuthorTarget((AuthorRoute)found, page)
+            )
             : new Moved(
                 AddressEncoder.Path($"{baseAddress}{TermAddresses.PagingSegment}/{page}/") + AddressEncoder.Query(query)
             );

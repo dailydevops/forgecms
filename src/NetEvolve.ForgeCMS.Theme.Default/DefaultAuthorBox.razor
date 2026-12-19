@@ -1,1 +1,33 @@
 @inherits AuthorBox
+@if (Model.Authors.Count > 0)
+{
+    <aside class="forge-authors" aria-label="Authors">
+        @foreach (var author in Model.Authors)
+        {
+            var avatar = ThemeAddress.Href(author.Avatar);
+            var profile = ThemeAddress.Href(author.Url);
+            <div class="forge-author">
+                @if (avatar is not null)
+                {
+                    <img class="forge-author-avatar" src="@avatar" alt="" width="64" height="64" loading="lazy" />
+                }
+                <div class="forge-author-text">
+                    <p class="forge-author-name">
+                        @if (profile is not null)
+                        {
+                            <a href="@profile">@author.Name</a>
+                        }
+                        else
+                        {
+                            @author.Name
+                        }
+                    </p>
+                    @if (!string.IsNullOrEmpty(author.Bio))
+                    {
+                        <p class="forge-author-bio">@author.Bio</p>
+                    }
+                </div>
+            </div>
+        }
+    </aside>
+}

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.Pulse.Extensibility;
 
 /// <summary>
@@ -40,10 +41,19 @@ internal sealed partial class ForgeCacheInvalidator(
                 PageCacheKeys.Documents,
                 collection is null ? PageCacheKeys.All : PageCacheKeys.Collection(collection.Name),
                 PageCacheKeys.Terms,
+                PageCacheKeys.Authors,
+                // The author box of every post shows the profile: a changed profile clears everything.
+                .. IsProfile(path) ? [PageCacheKeys.All] : Array.Empty<string>(),
             ];
         }
 
         return RemoveAsync(tags, cancellationToken);
+    }
+
+    private static bool IsProfile(string path)
+    {
+        var segments = path.Split('/', 3);
+        return segments[0] == AuthorMap.Folder || (segments.Length > 2 && segments[1] == AuthorMap.Folder);
     }
 
     public Task HandleAsync(AssetChanged message, CancellationToken cancellationToken) =>
