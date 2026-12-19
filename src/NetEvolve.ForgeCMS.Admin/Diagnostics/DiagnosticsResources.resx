@@ -90,6 +90,7 @@
   <data name="Diag.BrokenAssetReference.source" xml:space="preserve"><value>The target '{target}' of a 'source' element {reason} (line {line} of the content).</value></data>
   <data name="Diag.BrokenAssetReference.video" xml:space="preserve"><value>The target '{target}' of a 'video' element {reason} (line {line} of the content).</value></data>
   <data name="Diag.BrokenAssetReference.audio" xml:space="preserve"><value>The target '{target}' of an 'audio' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.RouteIndexRefreshFailed" xml:space="preserve"><value>'{file}' is saved, but the route index could not be refreshed ({detail}); the site shows the change only after the next successful refresh of the route index.</value></data>
   <data name="Diag.LinkCheckLimit" xml:space="preserve"><value>The link check stopped early for this page: {reason}.</value></data>
   <data name="Diag.UnknownDirective" xml:space="preserve"><value>The directive '{name}' is unknown and rendered as plain text (line {line} of the content).</value></data>
   <data name="Diag.UnknownSlot.page" xml:space="preserve"><value>The slot '{slot}' is not one of PageLayout and PostLayout; PageLayout is used.</value></data>

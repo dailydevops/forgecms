@@ -90,6 +90,7 @@
   <data name="Diag.BrokenAssetReference.source" xml:space="preserve"><value>Das Ziel „{target}“ eines source-Elements {reason} (Zeile {line} des Inhalts).</value></data>
   <data name="Diag.BrokenAssetReference.video" xml:space="preserve"><value>Das Ziel „{target}“ eines video-Elements {reason} (Zeile {line} des Inhalts).</value></data>
   <data name="Diag.BrokenAssetReference.audio" xml:space="preserve"><value>Das Ziel „{target}“ eines audio-Elements {reason} (Zeile {line} des Inhalts).</value></data>
+  <data name="Diag.RouteIndexRefreshFailed" xml:space="preserve"><value>„{file}“ ist gespeichert, aber der Routenindex konnte nicht aktualisiert werden ({detail}); die Website zeigt die Änderung erst nach der nächsten erfolgreichen Aktualisierung des Routenindex.</value></data>
   <data name="Diag.LinkCheckLimit" xml:space="preserve"><value>Die Linkprüfung wurde für diese Seite vorzeitig beendet: {reason}.</value></data>
   <data name="Diag.UnknownDirective" xml:space="preserve"><value>Die Direktive „{name}“ ist unbekannt und wird als einfacher Text dargestellt (Zeile {line} des Inhalts).</value></data>
   <data name="Diag.UnknownSlot.page" xml:space="preserve"><value>Der Slot „{slot}“ ist weder PageLayout noch PostLayout; PageLayout wird verwendet.</value></data>

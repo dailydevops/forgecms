@@ -666,6 +666,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 _table = Build(kept, found);
                 _parsed = kept;
                 ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.RouteOwner, found);
+                // The route table is current again: failed refreshes reported by the core are obsolete.
+                ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.RefreshOwner, []);
                 ContentDiagnosticReporter.Rebuilt(_sink, _logger);
                 return true;
             }
@@ -710,6 +712,17 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             _announced = table.Scheduled;
             return ValueTask.FromResult(new ReEvaluation(changed, table.NextDue));
         }
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>Cost: a rebuild of the route table. A failed rebuild throws and keeps the old table.</remarks>
+    public ValueTask RefreshAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return Rebuild()
+            ? ValueTask.CompletedTask
+            : throw new InvalidOperationException("Rebuilding the route index failed; the old index is kept.");
     }
 
     [LoggerMessage(

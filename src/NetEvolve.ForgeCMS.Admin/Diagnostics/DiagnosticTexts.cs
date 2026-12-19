@@ -60,6 +60,7 @@ internal static class DiagnosticTexts
         R(ContentDiagnosticCodes.BrokenAssetReference, "source", "reason", "target", "line"),
         R(ContentDiagnosticCodes.BrokenAssetReference, "video", "reason", "target", "line"),
         R(ContentDiagnosticCodes.BrokenAssetReference, "audio", "reason", "target", "line"),
+        R(ContentDiagnosticCodes.RouteIndexRefreshFailed, null, "file", "detail"),
         R(ContentDiagnosticCodes.LinkCheckLimit, null, "reason"),
         R(ContentDiagnosticCodes.UnknownDirective, null, "name", "line"),
         R(ContentDiagnosticCodes.UnknownSlot, "page", "slot"),

@@ -29,6 +29,9 @@ public class MessagingHandlerTests
             .AddSingleton<ICmsAuthorizer>(FixedRightsAuthorizer.AllowAll)
             .AddSingleton<ICurrentActorService>(new FixedActorService())
             .AddSingleton<IContentStore>(_content)
+            .AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
+                new NetEvolve.ForgeCMS.Tests.Contracts.Routing.InMemoryContentRouteIndex([], [])
+            )
             .AddSingleton<IAssetStore>(_assets)
             .AddSingleton<IEventHandler<ContentChanged>>(_contentEvents)
             .AddSingleton<IEventHandler<AssetChanged>>(_assetEvents)
@@ -233,7 +236,13 @@ public class MessagingHandlerTests
     public async Task AddForgeCms_CalledTwiceAlongsideHostPulse_StillResolves()
     {
         var services = new ServiceCollection();
-        _ = services.AddLogging().AddSingleton<IContentStore>(_content).AddSingleton<IAssetStore>(_assets);
+        _ = services
+            .AddLogging()
+            .AddSingleton<IContentStore>(_content)
+            .AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
+                new NetEvolve.ForgeCMS.Tests.Contracts.Routing.InMemoryContentRouteIndex([], [])
+            )
+            .AddSingleton<IAssetStore>(_assets);
         _ = services.AddPulse();
         _ = services.AddForgeCms().UseTempAuditDirectory();
         using var provider = services.BuildServiceProvider();

@@ -19,6 +19,11 @@ public class ScriptedIndex : DispatchProxy
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         ArgumentNullException.ThrowIfNull(args);
+        if (targetMethod?.Name == nameof(IContentRouteIndex.RefreshAsync))
+        {
+            return ValueTask.CompletedTask;
+        }
+
         if (targetMethod?.Name != nameof(IContentRouteIndex.ReEvaluateAsync))
         {
             throw new NotSupportedException(targetMethod?.Name);

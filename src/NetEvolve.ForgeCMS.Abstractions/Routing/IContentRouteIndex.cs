@@ -548,4 +548,19 @@ public interface IContentRouteIndex
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The changed pages and the next instant at which a page becomes visible.</returns>
     ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Brings the index up to date with the content store now, instead of waiting for the next file watcher pass. The
+    /// save and delete commands call it before they publish <c>ContentChanged</c>, so that a handler of the event sees
+    /// the change in every answer of this contract. It keeps the instant of the last <see cref="ReEvaluateAsync"/>.
+    /// </summary>
+    /// <remarks>
+    /// A failed refresh throws and leaves the old state in place; the caller decides how to go on. An index that
+    /// always reads the store at the time of the call completes without work. When a refresh fails, the core reports
+    /// <c>RouteIndexRefreshFailed</c> to the diagnostics sink under the owner <c>core.refresh</c>; an implementation that
+    /// keeps an index clears those entries after every successful build with <c>ReplaceAll("core.refresh", [])</c>.
+    /// </remarks>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the index reflects the store.</returns>
+    ValueTask RefreshAsync(CancellationToken cancellationToken);
 }

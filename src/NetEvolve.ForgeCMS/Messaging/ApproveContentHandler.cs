@@ -1,9 +1,12 @@
 namespace NetEvolve.ForgeCMS.Messaging;
 
 using System.Globalization;
+using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.Pulse.Extensibility;
 using NetEvolve.Pulse.Extensibility.Attributes;
 
@@ -11,9 +14,12 @@ using NetEvolve.Pulse.Extensibility.Attributes;
 internal sealed class ApproveContentHandler(
     IContentStore store,
     IMediator mediator,
+    IContentRouteIndex index,
+    ILogger<ApproveContentHandler> logger,
     ICmsAuthorizer? authorizer = null,
     ICurrentActorService? actors = null,
-    TimeProvider? time = null
+    TimeProvider? time = null,
+    IContentDiagnosticsSink? sink = null
 ) : ICommandHandler<ApproveContent, ContentItem>
 {
     public async Task<ContentItem> HandleAsync(ApproveContent command, CancellationToken cancellationToken)
@@ -45,6 +51,9 @@ internal sealed class ApproveContentHandler(
             .SaveAsync(
                 store,
                 mediator,
+                index,
+                sink,
+                logger,
                 existing with
                 {
                     Draft = false,

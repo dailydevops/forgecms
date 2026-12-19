@@ -1303,6 +1303,14 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         return ValueTask.FromResult(_multi is { } set ? set.ReEvaluate(at) : Evaluate(at));
     }
 
+    /// <inheritdoc/>
+    public ValueTask RefreshAsync(CancellationToken cancellationToken)
+    {
+        // The state is seeded and never read from a store, so there is nothing to bring up to date.
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.CompletedTask;
+    }
+
     private ReEvaluation Evaluate(DateTimeOffset at)
     {
         // The state is rebuilt in place, which is not safe against concurrent reads: nothing that is not scheduled and
