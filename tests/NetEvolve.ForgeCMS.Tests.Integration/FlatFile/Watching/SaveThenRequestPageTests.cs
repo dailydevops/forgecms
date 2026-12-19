@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
@@ -47,6 +49,8 @@ public class SaveThenRequestPageTests
                 o.ContentRoot = fixture.Root;
                 o.WatchForChanges = false;
             });
+        // The publishing scheduler rebuilds the index on every change event; without it only the command refreshes it.
+        _ = builder.Services.RemoveAll<IHostedService>();
         var app = builder.Build();
         _ = app.MapForgeCms();
         await app.StartAsync(ct);
