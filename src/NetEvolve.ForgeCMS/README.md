@@ -1,6 +1,6 @@
 # NetEvolve.ForgeCMS
 
-The ForgeCMS core: the Markdown pipeline with directives, page rendering through replaceable Razor Component slots, routing and redirects, page and fragment caching, draft preview, security headers, response compression, asset delivery, the content diagnostics and the link check (Markdown links and the references of rendered raw HTML), hot reload in Development, scheduled publishing (`publishAt`), the in-memory full-text search index (filled in the background, see `docs/search.md`), static export and optional static on demand (rendered pages as files, off by default).
+The ForgeCMS core: the Markdown pipeline with directives, page rendering through replaceable Razor Component slots, routing and redirects, page and fragment caching, draft preview, security headers, response compression, asset delivery, the content diagnostics and the link check (Markdown links and the references of rendered raw HTML), hot reload in Development, scheduled publishing (`publishAt`), the in-memory full-text search index (filled in the background) and the public search page at `/search` (`ForgeCmsOptions.Search`, see `docs/search.md`), static export and optional static on demand (rendered pages as files, off by default).
 
 The core does not read content itself. It needs a store (for example `NetEvolve.ForgeCMS.FlatFile`) and a theme (for example `NetEvolve.ForgeCMS.Theme.Default`).
 
