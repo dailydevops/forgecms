@@ -28,7 +28,11 @@ public class HiddenAdminPageTests
             ValueTask.FromResult(new AuditPage([], false));
     }
 
-    private static async Task<WebApplication> StartAsync(string prefix, CancellationToken ct, bool throwingAuthorizer = false)
+    private static async Task<WebApplication> StartAsync(
+        string prefix,
+        CancellationToken ct,
+        bool throwingAuthorizer = false
+    )
     {
         ct.ThrowIfCancellationRequested();
         var builder = WebApplication.CreateBuilder();
@@ -38,7 +42,7 @@ public class HiddenAdminPageTests
             .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);
         if (throwingAuthorizer)
         {
-            _ = builder.Services.AddScoped<ICmsAuthorizer, ThrowingAuthorizer>();
+            _ = builder.Services.AddScoped<ICmsAuthorizer>(_ => new ThrowingAuthorizer());
         }
 
         _ = builder.Services.AddForgeCmsAdmin(o =>

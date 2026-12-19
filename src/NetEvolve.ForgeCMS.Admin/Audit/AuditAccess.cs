@@ -13,6 +13,7 @@ internal static class AuditAccess
         CancellationToken ct
     )
     {
+        ct.ThrowIfCancellationRequested();
         return HiddenAdminPageAttribute.AllowedAsync(actors, authorizer, CmsRight.ManageSettings, ct);
     }
 }
