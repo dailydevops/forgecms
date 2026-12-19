@@ -45,11 +45,13 @@ internal sealed class ExportHost : IAsyncDisposable
         Action<IServiceCollection, RoutingHostParts>? configureServices = null,
         string? environment = null,
         bool serve = false,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<SiteLanguage>? languages = null,
+        MissingTranslationMode missing = MissingTranslationMode.Fallback
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var parts = new RoutingHostParts(collections, pages);
+        var parts = new RoutingHostParts(collections, pages, languages, missing);
         foreach (var item in parts.Items)
         {
             _ = await parts.Store.SaveAsync(item, null, cancellationToken);
