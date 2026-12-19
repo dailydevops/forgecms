@@ -6,21 +6,16 @@ using NetEvolve.ForgeCMS.Abstractions.Metrics;
 /// Keeps the daily counters in memory, at most <see cref="MetricsLimits.MaxDays"/> days (the oldest are dropped).
 /// Counters are lost on restart.
 /// </summary>
-internal sealed class InMemoryMetricsStore : IMetricsStore
+internal sealed class InMemoryMetricsStore : IMetricsStore, IMetricsCollectiveStore
 {
-    private sealed class Day
-    {
-        public readonly Dictionary<string, long> PageViews = new(StringComparer.Ordinal);
-        public int RealKeys;
-        public long Searches;
-        public long SearchesWithoutResults;
-    }
-
     // ponytail: one lock for all days; counting is a few additions, shard per day if contention ever shows.
     private readonly Lock _gate = new();
-    private readonly SortedDictionary<DateOnly, Day> _days = [];
+    private readonly SortedDictionary<DateOnly, DayCounters> _days = [];
 
-    public ValueTask AddAsync(MetricsBatch batch, CancellationToken cancellationToken)
+    public ValueTask AddAsync(MetricsBatch batch, CancellationToken cancellationToken) =>
+        AddAsync(batch, 0, cancellationToken);
+
+    public ValueTask AddAsync(MetricsBatch batch, long collectiveViews, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(batch);
         cancellationToken.ThrowIfCancellationRequested();
@@ -30,24 +25,11 @@ internal sealed class InMemoryMetricsStore : IMetricsStore
         {
             if (!_days.TryGetValue(batch.Day, out var day))
             {
-                day = new Day();
+                day = new DayCounters();
                 _days[batch.Day] = day;
             }
 
-            foreach (var (key, delta) in batch.PageViews.OrderBy(p => p.Key, StringComparer.Ordinal))
-            {
-                var known = day.PageViews.ContainsKey(key);
-                var target = known || day.RealKeys < MetricsLimits.MaxKeysPerDay ? key : MetricsLimits.CollectiveKey;
-                if (!known && target == key)
-                {
-                    day.RealKeys++;
-                }
-
-                day.PageViews[target] = Add(day.PageViews.GetValueOrDefault(target), delta);
-            }
-
-            day.Searches = Add(day.Searches, batch.Searches);
-            day.SearchesWithoutResults = Add(day.SearchesWithoutResults, batch.SearchesWithoutResults);
+            day.Apply(batch, collectiveViews);
 
             while (_days.Count > MetricsLimits.MaxDays)
             {
@@ -71,21 +53,11 @@ internal sealed class InMemoryMetricsStore : IMetricsStore
             {
                 if (date >= query.From && date <= query.To)
                 {
-                    days.Add(
-                        new MetricsDay(
-                            date,
-                            new Dictionary<string, long>(day.PageViews, StringComparer.Ordinal),
-                            day.Searches,
-                            day.SearchesWithoutResults
-                        )
-                    );
+                    days.Add(day.ToDay(date));
                 }
             }
         }
 
         return ValueTask.FromResult(new MetricsReport(days, false));
     }
-
-    private static long Add(long current, long delta) =>
-        long.MaxValue - current < delta ? long.MaxValue : current + delta;
 }
