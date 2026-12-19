@@ -199,9 +199,29 @@ public class ContentRootWatcherSaveOrderTests
         _ = await Assert.That(sink.Entries.Single().SourcePath).IsEqualTo("docs/f.md");
     }
 
+    [Test]
+    public async Task SinkThrows_CommandStillSucceeds_AndTheEventIsPublished(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var h = new WatcherHarness(configure: s =>
+            s.AddSingleton<IContentDiagnosticsSink>(new RecordingSink { Throws = true })
+        );
+        _ = await h.StartAsync(ct);
+
+        var saved = await h.SendAsync<SaveContent, ContentItem>(new(Item("docs/t.md", false), null), ct);
+
+        _ = await Assert.That(saved.Path.Value).IsEqualTo("docs/t.md");
+        _ = await Assert.That(h.Content.Events.Any(e => e.Path.Value == "docs/t.md")).IsTrue();
+        _ = await Assert
+            .That(h.Warnings.Any(w => w.Contains("Reporting the failed", StringComparison.Ordinal)))
+            .IsTrue();
+    }
+
     private sealed class RecordingSink : IContentDiagnosticsSink
     {
         public List<ContentDiagnosticEntry> Entries { get; } = [];
+
+        public bool Throws { get; init; }
 
         public void ReplaceForSource(
             string owner,
@@ -209,6 +229,11 @@ public class ContentRootWatcherSaveOrderTests
             IReadOnlyCollection<ContentDiagnosticEntry> entries
         )
         {
+            if (Throws)
+            {
+                throw new InvalidOperationException("sink");
+            }
+
             _ = Entries.RemoveAll(e => e.SourcePath == sourcePath);
             Entries.AddRange(entries);
         }
