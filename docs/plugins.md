@@ -120,6 +120,10 @@ public sealed class StatsRefresher(StatsStore store, ISiteCacheInvalidator inval
 - **Small window**: a render that started before the call may still store the old data; it stays until the next invalidation. Update the data before the call and refresh again on the next change.
 - **Static export** runs no hosted services, so a plugin does not run there; the export renders every page once from the current data.
 
+## GitHub plugin
+
+`NetEvolve.ForgeCMS.Plugins.GitHub` adds the directive `::github{repo="owner/name"}`, registered with `builder.AddGitHub(["owner/name", ...])`. It is the pattern for a plugin that shows data from a service: a hosted background service fetches from one fixed host, the directive reads only an in-memory snapshot and never fetches during a request, the host's allow-list is the only source of names (author input never triggers a request), and `ISiteCacheInvalidator.InvalidateAllAsync` is called after a fetch that changed the figures. The optional token comes from the host configuration only. Rules, schedule, token and data flow: see the [plugin README](../src/NetEvolve.ForgeCMS.Plugins.GitHub/README.md); its codes are in [Diagnostics](diagnostics.md#codes-of-plugins).
+
 <!-- nuget-plugin:begin -->
 ## First-party plugin: NuGet
 

@@ -65,21 +65,16 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `SearchLimitExceeded` | A published item exceeds a limit of the [search index](search.md): the index already holds 50,000 documents (`documents`, the item is not searchable), the text is longer than 262,144 characters (`body`), the title longer than 512 (`title`), a tag longer than 64 (`tag`) or there are more than 50 tags (`tags`); in these cases the beginning is searchable. `SourcePath` is the file; no search text is part of the entry. | The item is searchable as far as the limit allows (not at all for `documents`). The entry is replaced with every build of the index and every update of the item, so it disappears when the item is within the limits again or is removed. |
 | `SearchIndexingFailed` | A published item could not be read or parsed for the search index. `SourcePath` is the file; no search text is part of the entry. | The item is skipped and is not searchable; the site and the rest of the index are not affected. The entry disappears as soon as the item is indexed again (it was saved, or the index was rebuilt) or is removed. |
 
-<!-- nuget-plugin:begin -->
 ## Codes of plugins
 
-Plugins report through the same sink with codes of their own. Their entries have no file and no line (`SourcePath` is empty); the package or repository name is in the message and in the argument `package`. The admin shows the English message.
+A plugin that reports problems brings its own codes, documented here. Its entries have the English `Message` and named arguments; the admin shows the English message because it has no German text for them. The owner of the entries is named below.
 
-| Code | Reported by | Cause | Effect |
-| --- | --- | --- | --- |
-| `NuGetPackageNotListed` | NuGet plugin | A `::nuget` directive names a package that is not on the list given to `AddNuGet`, or an id that is not a valid package id. At most 100 names are kept; each is reported once until the process stops. | The name is shown as a link without figures (an invalid id shows nothing); nothing is fetched. |
-| `NuGetFetchFailed` | NuGet plugin | The figures of a listed package could not be fetched, also not by the retries after 1, 5 and 15 minutes. The entry is replaced after every round and disappears when the fetch works again. | The last known figures stay; without any, only the name link is shown. |
-
-| Code | Arguments |
-| --- | --- |
-| `NuGetPackageNotListed` | `package` |
-| `NuGetFetchFailed` | `package` |
-<!-- nuget-plugin:end -->
+| Code | Owner | Reported when | Arguments | Effect |
+| --- | --- | --- | --- | --- |
+| `GitHubRepositoryNotAllowed` | `plugin.github` | A `::github` directive names a repository that is not on the allow-list of the host (or is not a valid `owner/name`). No file and no line: a directive does not know its source file. | `name` | Only the name is shown; nothing is fetched. |
+| `GitHubFetchFailed` | `plugin.github` | The figures of an allow-listed repository could not be fetched after the retries of the [GitHub plugin](plugins.md#github-plugin). No file and no line. The entry disappears with the next successful fetch. | `name` | The last known figures stay; without any, only the name is shown. |
+| `NuGetPackageNotListed` | `nuget.directive` | A `::nuget` directive names a package that is not on the list given to `AddNuGet`, or an id that is not a valid package id. At most 100 names are kept; each is reported once until the process stops. No file and no line. | `package` | The name is shown as a link without figures (an invalid id shows nothing); nothing is fetched. |
+| `NuGetFetchFailed` | `nuget.fetch` | The figures of a listed package could not be fetched, also not by the retries after 1, 5 and 15 minutes. No file and no line. The entry is replaced after every round and disappears when the fetch works again. | `package` | The last known figures stay; without any, only the name link is shown. |
 
 ## Arguments of the codes
 
