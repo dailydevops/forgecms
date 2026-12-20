@@ -1,0 +1,8 @@
+@inherits TermOverview
+@* The markup is written without whitespace between the tags: the English output equals the core default byte for byte. *@
+<section class="forge-term-overview"><h1>@(Model.Kind == TermKind.Tag ? T["Tags"] : T["Categories"])</h1><ul>@foreach (var term in Model.Terms){<li><a href="@ThemeAddress.Href(term.Url)">@term.Name</a>@if (term.Count is { } count){<text> (@count.ToString(System.Globalization.CultureInfo.InvariantCulture))</text>}</li>}</ul></section>
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
+}

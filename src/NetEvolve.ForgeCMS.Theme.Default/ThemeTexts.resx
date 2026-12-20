@@ -7,6 +7,8 @@
   <data name="SkipToContent" xml:space="preserve"><value>Skip to content</value></data>
   <data name="PreviewNotice" xml:space="preserve"><value>Preview – this content is not published</value></data>
   <data name="Authors" xml:space="preserve"><value>Authors</value></data>
+  <data name="Tags" xml:space="preserve"><value>Tags</value></data>
+  <data name="Categories" xml:space="preserve"><value>Categories</value></data>
   <data name="Pagination" xml:space="preserve"><value>Pagination</value></data>
   <data name="Previous" xml:space="preserve"><value>Previous</value></data>
   <data name="Next" xml:space="preserve"><value>Next</value></data>

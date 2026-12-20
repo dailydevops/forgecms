@@ -54,6 +54,9 @@ public sealed record HeadModel : ForgeModel
     /// <summary>Gets the publication date, or <see langword="null"/>.</summary>
     public DateTimeOffset? Published { get; init; }
 
+    /// <summary>Gets the kind of terms of a term page or term overview (<see cref="HeadPageKind.TermPage"/>, <see cref="HeadPageKind.TermOverview"/>), or <see langword="null"/> for every other page.</summary>
+    public TermKind? Term { get; init; }
+
     /// <summary>Gets the author names.</summary>
     public IReadOnlyList<string> Authors { get; init; } = [];
 }
