@@ -365,7 +365,9 @@ public partial class PluginDiagnosticTextsTests
     {
         foreach (var (_, resources, _) in FirstParty())
         {
-            _ = await Assert.That(resources.Assembly.GetManifestResourceNames()).Contains($"{resources.FullName}.resources");
+            _ = await Assert
+                .That(resources.Assembly.GetManifestResourceNames())
+                .Contains($"{resources.FullName}.resources");
             var german = resources.Assembly.GetSatelliteAssembly(new CultureInfo("de"));
             _ = await Assert.That(german).IsNotNull();
         }
