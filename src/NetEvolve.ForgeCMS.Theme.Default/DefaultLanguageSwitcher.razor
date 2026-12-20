@@ -1,7 +1,7 @@
 @inherits LanguageSwitcher
 @if (Model.Languages.Count > 1)
 {
-    <nav class="forge-language-switcher" aria-label="Language">
+    <nav class="forge-language-switcher" aria-label="@T["Language"]">
         <ul>
             @foreach (var language in Model.Languages)
             {
@@ -19,4 +19,9 @@
             }
         </ul>
     </nav>
+}
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
 }

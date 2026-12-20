@@ -33,6 +33,35 @@ internal static class ThemeRender
         );
     }
 
+    /// <summary>Renders a slot below the cascade the layout provides, here for a given language.</summary>
+    internal static async Task<string> SlotInAsync(string language, Type slot, ForgeModel model)
+    {
+        var services = new ServiceCollection().AddLogging();
+        _ = services.AddForgeCms().UseTempAuditDirectory().AddForgeCmsTheme<DefaultTheme>();
+        using var provider = services.BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        RenderFragment child = b =>
+        {
+            b.OpenComponent<ForgeTemplate>(0);
+            b.AddAttribute(1, nameof(ForgeTemplate.Slot), slot);
+            b.AddAttribute(2, nameof(ForgeTemplate.Model), model);
+            b.CloseComponent();
+        };
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+            (
+                await renderer.RenderComponentAsync<CascadingValue<ThemeTexts>>(
+                    ParameterView.FromDictionary(
+                        new Dictionary<string, object?>
+                        {
+                            ["Value"] = ThemeTexts.For(language),
+                            ["ChildContent"] = child,
+                        }
+                    )
+                )
+            ).ToHtmlString()
+        );
+    }
+
     internal static async Task<string> ComponentAsync<TComponent>(Dictionary<string, object?> parameters)
         where TComponent : IComponent
     {
