@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+    <data name="Title" xml:space="preserve"><value>Dashboard</value></data>
+  <data name="NoteCrawlers" xml:space="preserve"><value>The page views include crawlers and other automated requests; they are not told apart from people.</value></data>
+  <data name="NoteRevalidation" xml:space="preserve"><value>A repeated cache revalidation (status 304) counts as a view.</value></data>
+  <data name="NoteUtc" xml:space="preserve"><value>Days are given in UTC and cover the last 30 days up to today.</value></data>
+  <data name="InMemory" xml:space="preserve"><value>The counters are kept in memory only and are lost when the host restarts.</value></data>
+  <data name="ContentHeading" xml:space="preserve"><value>Content and files</value></data>
+  <data name="ContentCaption" xml:space="preserve"><value>Content and file figures</value></data>
+  <data name="Figure" xml:space="preserve"><value>Figure</value></data>
+  <data name="Value" xml:space="preserve"><value>Value</value></data>
+  <data name="ContentTotal" xml:space="preserve"><value>Content items in total</value></data>
+  <data name="ContentPublished" xml:space="preserve"><value>Content items published</value></data>
+  <data name="AssetTotal" xml:space="preserve"><value>Files in total</value></data>
+  <data name="ReadFailed" xml:space="preserve"><value>The figure could not be read.</value></data>
+  <data name="ViewsHeading" xml:space="preserve"><value>Page views</value></data>
+  <data name="ViewsCaption" xml:space="preserve"><value>Page views per day (UTC, last 30 days)</value></data>
+  <data name="ViewsError" xml:space="preserve"><value>The page views could not be read.</value></data>
+  <data name="HasMore" xml:space="preserve"><value>The store holds more data than could be read; the figures may be incomplete.</value></data>
+  <data name="DayUtc" xml:space="preserve"><value>Day (UTC)</value></data>
+  <data name="Views" xml:space="preserve"><value>Views</value></data>
+  <data name="Address" xml:space="preserve"><value>Address</value></data>
+  <data name="TopCaption" xml:space="preserve"><value>The {0} most viewed addresses over the last 30 days</value></data>
+  <data name="TopEmpty" xml:space="preserve"><value>No page views in this period.</value></data>
+  <data name="SearchesCaption" xml:space="preserve"><value>Searches per day (UTC, last 30 days)</value></data>
+  <data name="Searches" xml:space="preserve"><value>Searches</value></data>
+  <data name="WithoutResults" xml:space="preserve"><value>Without results</value></data>
+  <data name="SearchShare" xml:space="preserve"><value>Share of searches without results: {0}</value></data>
+  <data name="TechnicalHeading" xml:space="preserve"><value>Technical figures</value></data>
+  <data name="TechnicalCaption" xml:space="preserve"><value>Technical figures since start</value></data>
+  <data name="WorkingSet" xml:space="preserve"><value>Process memory (working set)</value></data>
+  <data name="Allocated" xml:space="preserve"><value>GC heap allocated in total</value></data>
+  <data name="Gen0" xml:space="preserve"><value>GC collections, generation 0</value></data>
+  <data name="Gen1" xml:space="preserve"><value>GC collections, generation 1</value></data>
+  <data name="Gen2" xml:space="preserve"><value>GC collections, generation 2</value></data>
+  <data name="Threads" xml:space="preserve"><value>Thread pool threads</value></data>
+  <data name="Queue" xml:space="preserve"><value>Thread pool queue length</value></data>
+  <data name="Requests" xml:space="preserve"><value>Requests handled</value></data>
+  <data name="MeanDuration" xml:space="preserve"><value>Mean request duration</value></data>
+  <data name="Active" xml:space="preserve"><value>Active requests</value></data>
+  <data name="NotYet" xml:space="preserve"><value>Not reported yet</value></data>
+</root>
