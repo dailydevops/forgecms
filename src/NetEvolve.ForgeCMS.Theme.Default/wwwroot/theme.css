@@ -431,3 +431,60 @@ mark {
   background: var(--forge-mark-bg);
   color: var(--forge-mark-fg);
 }
+
+.forge-aid-title {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.forge-toc,
+.forge-series {
+  margin: 0 0 1.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--forge-surface);
+  border: 1px solid var(--forge-border);
+  border-radius: 0.25rem;
+}
+
+.forge-toc ul,
+.forge-series ol,
+.forge-related ul,
+.forge-post-nav ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.forge-toc ul ul {
+  margin-top: 0.25rem;
+}
+
+.forge-series [aria-current="page"] {
+  font-weight: 700;
+  color: var(--forge-fg);
+}
+
+.forge-related,
+.forge-post-nav {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--forge-border);
+}
+
+.forge-post-nav ul {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-left: 0;
+  list-style: none;
+}
+
+.forge-post-nav-next {
+  margin-left: auto;
+  text-align: right;
+}
+
+.forge-post-nav .forge-meta {
+  display: block;
+  margin: 0;
+}
