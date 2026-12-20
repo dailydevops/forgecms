@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
 using NetEvolve.ForgeCMS.Markdown.Directives;
 
-/// <summary>Stops the start when plugins conflict: same plugin name, same directive name, a built-in directive name, or the same slot.</summary>
+/// <summary>Stops the start when plugins conflict: same plugin name, same directive name, a built-in directive name, the same slot, or the same diagnostic code.</summary>
 internal sealed class PluginConflictValidator(IEnumerable<ForgePluginRegistration> plugins)
     : IValidateOptions<ForgePluginOptions>
 {
@@ -66,6 +66,19 @@ internal sealed class PluginConflictValidator(IEnumerable<ForgePluginRegistratio
         {
             failures.Add(
                 $"The slot {group.Key.Name} is filled by several plugins: {string.Join(", ", group.Select(static x => x.Plugin).Distinct(StringComparer.Ordinal))}."
+            );
+        }
+
+        foreach (
+            var group in all.SelectMany(static p =>
+                    p.DiagnosticTexts.SelectMany(static t => t.Codes).Select(c => (Plugin: p.Name, c.Code))
+                )
+                .GroupBy(static x => x.Code, StringComparer.OrdinalIgnoreCase)
+                .Where(static g => g.Select(static x => x.Plugin).Distinct(StringComparer.Ordinal).Count() > 1)
+        )
+        {
+            failures.Add(
+                $"The diagnostic code '{group.Key}' is claimed by several plugins: {string.Join(", ", group.Select(static x => x.Plugin).Distinct(StringComparer.Ordinal))}."
             );
         }
 

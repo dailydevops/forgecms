@@ -13,5 +13,9 @@ public sealed class GitHubPlugin : IForgePlugin
     {
         ArgumentNullException.ThrowIfNull(plugin);
         _ = plugin.AddDirective<GitHubDirective, DefaultGitHub>("github");
+        _ = plugin.AddDiagnosticTexts<GitHubDiagnosticResources>(
+            new ForgePluginDiagnosticCode(GitHubDiagnostics.NotAllowed, "name"),
+            new ForgePluginDiagnosticCode(GitHubDiagnostics.FetchFailed, "name")
+        );
     }
 }

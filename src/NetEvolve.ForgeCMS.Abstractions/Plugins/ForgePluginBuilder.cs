@@ -126,6 +126,79 @@ internal sealed class ForgePluginBuilder(ForgePluginRegistration registration) :
         return this;
     }
 
+    public IForgePluginBuilder AddDiagnosticTexts<TResources>(params ForgePluginDiagnosticCode[] codes)
+    {
+        ArgumentNullException.ThrowIfNull(codes);
+        if (Array.Exists(codes, static c => c is null))
+        {
+            throw new ArgumentNullException(nameof(codes), "A code is null.");
+        }
+
+        var known = registration
+            .DiagnosticTextList.SelectMany(static t => t.Codes)
+            .Select(static c => c.Code)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in codes)
+        {
+            var code = entry.Code;
+            if (!ForgePluginRules.IsValidDiagnosticCode(code))
+            {
+                throw new ArgumentException(
+                    $"The diagnostic code '{code}' must match ^[A-Za-z][A-Za-z0-9]{{0,63}}$.",
+                    nameof(codes)
+                );
+            }
+
+            if (!ForgePluginRules.StartsWithPluginName(code, PluginName))
+            {
+                throw new ArgumentException(
+                    $"The diagnostic code '{code}' must start with the plugin name '{PluginName}'.",
+                    nameof(codes)
+                );
+            }
+
+            if (ForgePluginRules.IsCoreCode(code))
+            {
+                throw new ArgumentException($"The diagnostic code '{code}' is a core code.", nameof(codes));
+            }
+
+            if (!known.Add(code))
+            {
+                throw new ArgumentException(
+                    $"The plugin '{PluginName}' declares the diagnostic code '{code}' twice.",
+                    nameof(codes)
+                );
+            }
+
+            if (known.Count > ForgePluginRules.MaxDiagnosticCodes)
+            {
+                throw new ArgumentException(
+                    $"A plugin has at most {ForgePluginRules.MaxDiagnosticCodes} diagnostic codes.",
+                    nameof(codes)
+                );
+            }
+
+            if (
+                entry.Arguments.Count > ForgePluginRules.MaxDiagnosticArguments
+                || entry.Arguments.Any(static a => !ForgePluginRules.IsValidArgumentName(a))
+                || entry.Arguments.Distinct(StringComparer.Ordinal).Count() != entry.Arguments.Count
+            )
+            {
+                throw new ArgumentException(
+                    $"The arguments of the diagnostic code '{code}' are at most {ForgePluginRules.MaxDiagnosticArguments} distinct names of 1 to 32 ASCII letters or digits, starting with a letter.",
+                    nameof(codes)
+                );
+            }
+        }
+
+        if (codes.Length > 0)
+        {
+            registration.DiagnosticTextList.Add(new ForgePluginDiagnosticTexts(typeof(TResources), [.. codes]));
+        }
+
+        return this;
+    }
+
     public IForgePluginBuilder AddAdminPages<TMarker>()
     {
         var assembly = typeof(TMarker).Assembly;

@@ -13,5 +13,9 @@ public sealed class NuGetPlugin : IForgePlugin
     {
         ArgumentNullException.ThrowIfNull(plugin);
         _ = plugin.AddDirective<NuGetDirective, NuGetComponent>("nuget");
+        _ = plugin.AddDiagnosticTexts<NuGetDiagnosticResources>(
+            new ForgePluginDiagnosticCode(NuGetDiagnostics.NotListedCode, "package"),
+            new ForgePluginDiagnosticCode(NuGetDiagnostics.FetchFailedCode, "package")
+        );
     }
 }

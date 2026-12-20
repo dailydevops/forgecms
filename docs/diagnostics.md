@@ -75,7 +75,7 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 
 ## Codes of plugins
 
-A plugin that reports problems brings its own codes, documented here. Its entries have the English `Message` and named arguments; the admin shows the English message because it has no German text for them. The owner of the entries is named below.
+A plugin that reports problems brings its own codes, documented here. Its entries have the English `Message` and named arguments. A plugin that declares its codes with `AddDiagnosticTexts` (see [Diagnostic texts of a plugin](plugins.md#diagnostic-texts-of-a-plugin)) ships the texts in its own resources, and the admin shows them in its language; for a code without a declared text the admin shows the English message. The owner of the entries is named below.
 
 | Code | Owner | Reported when | Arguments | Effect |
 | --- | --- | --- | --- | --- |
@@ -93,7 +93,7 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 - **`kind`.** Variants of one code are told apart by the value `kind`, not by new codes. A row without a kind is the only variant.
 - **`reason`.** A nested reason is a stable key (table below); the admin replaces it by its localized text.
 - **`detail`.** The text of a system error (for example an `IOException`) stays untranslated and is shown as it is.
-- **Contract.** Adding an argument is additive; renaming or removing one, or changing the meaning of a `kind` or `reason` key, is a breaking change. A test requires, for every code in `ContentDiagnosticCodes`, a row here and an English and a German text with the same placeholders; a plugin that adds codes brings its own table and texts.
+- **Contract.** Adding an argument is additive; renaming or removing one, or changing the meaning of a `kind` or `reason` key, is a breaking change. A test requires, for every code in `ContentDiagnosticCodes`, a row here and an English and a German text with the same placeholders; a plugin that adds codes declares them with their argument names and brings its own English and German texts in its resources (key `Diag.{Code}`, placeholders `{argumentName}` for the declared arguments only, no `kind`, no `reason` mapping). A plugin never replaces the text of a core code: the admin looks at the table of the core first and asks the plugin texts only for a code without a core row. The test for the first-party plugins requires, for every declared code, an English and a German text with the same placeholders and a row in the table of the plugin codes above.
 - **Where the draft check gets them.** `PermalinkValidation.Arguments`, `AddressCollision.Arguments` and `UnmovedFile.ReasonCode` (route index) carry the same arguments (kinds `draft` and `draftFile`) and reason keys. `LookupWarning.Arguments` (flat-file lookup) carries them for the stored-content entries. `file` values of the lookup warnings are relative to the collection folder, as in the English message.
 
 | Code | Kind | Arguments |
