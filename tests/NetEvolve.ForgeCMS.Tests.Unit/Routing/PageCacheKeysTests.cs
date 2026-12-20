@@ -81,6 +81,7 @@ public class PageCacheKeysTests
                 PageCacheKeys.All,
                 PageCacheKeys.Collection("posts"),
                 PageCacheKeys.Content(id),
+                PageCacheKeys.Collection("pages"),
                 PageCacheKeys.Section("pages/docs/_index.md"),
                 PageCacheKeys.Section("pages/_index.md"),
                 PageCacheKeys.Section("_index.md"),
@@ -152,6 +153,29 @@ public class PageCacheKeysTests
         var overridden = PageCacheKeys.TagsOf(new ContentTarget(slotted, false), site);
 
         _ = await Assert.That(post).Contains(PageCacheKeys.Collection("posts"));
-        _ = await Assert.That(overridden).DoesNotContain(PageCacheKeys.Collection("posts"));
+        _ = await Assert.That(overridden).Contains(PageCacheKeys.Collection("posts"));
+    }
+
+    [Test]
+    public async Task TagsOf_APageOfAnUnlistedNonPostCollection_CarriesTheTagOfItsCollection(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var site = new SiteConfiguration(
+            "Site",
+            new Uri("https://example.test/"),
+            [new("pages", "pages", new UrlPattern("/{path}"), null, "PageLayout", ListingPlaces.None)]
+        );
+        var route = new PageRoute(
+            new ContentPath("pages/docs/a.md"),
+            ContentId.New(),
+            "pages",
+            new Dictionary<string, object?>(),
+            false,
+            null
+        );
+
+        var tags = PageCacheKeys.TagsOf(new ContentTarget(route, false), site);
+
+        _ = await Assert.That(tags).Contains(PageCacheKeys.Collection("pages"));
     }
 }
