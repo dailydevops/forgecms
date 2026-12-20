@@ -3,4 +3,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Abstractions\NetEvolve.ForgeCMS.Abstractions.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NetEvolve.ForgeCMS.Tests.Unit" />
+    <InternalsVisibleTo Include="NetEvolve.ForgeCMS.Tests.Integration" />
+  </ItemGroup>
 </Project>

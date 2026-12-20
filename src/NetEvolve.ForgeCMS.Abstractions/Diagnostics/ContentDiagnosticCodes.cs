@@ -168,4 +168,7 @@ public static class ContentDiagnosticCodes
 
     /// <summary>A <c>robots.txt</c> file in the web root of the host is served before the core and hides the core document; the file is served, the document is not.</summary>
     public const string RobotsFileHidden = "RobotsFileHidden";
+
+    /// <summary>The SEO plugin left an image out of the head: the <c>DefaultImage</c> option or the image of a page is not a usable address (absolute <c>http</c>/<c>https</c> or site-relative). Owner <c>plugin.seo</c>.</summary>
+    public const string SeoImageInvalid = "SeoImageInvalid";
 }
