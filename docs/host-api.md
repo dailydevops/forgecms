@@ -236,6 +236,38 @@ The core records who changed what and when. A handler turns the existing events 
 - **`ReadAsync(query, ct)`:** the days with counters in an inclusive range of UTC days, oldest first; days without counters are left out. `From` after `To`, or a range over `MaxDays` (400) days, throws `ArgumentOutOfRangeException`. `MetricsReport.HasMore` is `true` when a store had to cut the result; the in-memory store never does. The result is a copy.
 - **Default:** the core registers the file store when `ForgeCmsOptions.Metrics.DataDirectory` is set, otherwise the in-memory store (at most `MaxDays` days, the oldest are dropped; counters are lost on restart). A store you register, before or after `AddForgeCms`, replaces it. `MetricsStoreContractTests` in the contracts test project is the suite every implementation must pass.
 
+## Metrics: `System.Diagnostics.Metrics` of the core
+
+**Experimental until 1.0:** names, units and tags may change before then.
+
+The core publishes figures about its own work on the meter `NetEvolve.ForgeCMS`; the FlatFile project adds `NetEvolve.ForgeCMS.FlatFile`. Every ForgeCMS meter name starts with `NetEvolve.ForgeCMS`, so one wildcard subscribes to all of them (`NetEvolve.ForgeCMS*`); a plugin that publishes metrics should use `NetEvolve.ForgeCMS.<Plugin>`. The meters are created through `IMeterFactory` (the core calls `AddMetrics()`, which a host already did) and carry the assembly version. In OpenTelemetry, subscribe with `AddMeter("NetEvolve.ForgeCMS*")`; the sample host names both meters in `aspire/ForgeCMS.ServiceDefaults`.
+
+| Instrument | Type, unit | Tags |
+| --- | --- | --- |
+| `forgecms.route.index.build.duration` (FlatFile meter) | histogram, `s` | `outcome`: `success`, `failure` |
+| `forgecms.search.index.build.duration` | histogram, `s` | `outcome`: `success`, `failure` |
+| `forgecms.search.index.updates` | counter, `{item}` | none |
+| `forgecms.markdown.parse.duration` | histogram, `s` | none |
+| `forgecms.page.render.duration` | histogram, `s` | `target`, `outcome` |
+| `forgecms.page.render.errors` | counter, `{error}` | `target` |
+| `forgecms.page.cache.requests` | counter, `{request}` | `result`: `hit`, `miss`, `bypass`, `error` |
+| `forgecms.static.requests` | counter, `{request}` | `result`: `hit`, `miss`, `bypass` |
+
+Durations are seconds as a floating point number; the histograms advise second-scale bucket boundaries (1 ms to 60 s).
+
+What is measured:
+
+- **Render:** the whole page render, including documents and the export. A failure is recorded with `outcome=failure` (and counted in `forgecms.page.render.errors`) and the original exception is thrown on unchanged. A cancelled render records nothing. `target` is one of `content`, `overview`, `term`, `term_overview`, `author`, `author_overview`, `search`, `document`, `not_found`, `other` (a target kind not in the list).
+- **Page cache:** `miss` means the render function ran (the cache gives no hit signal), `hit` means it did not. When concurrent requests ask for the same key, only the first counts as a miss and the others as hits. `bypass` means the page has no cache key or `PageCacheDuration` is zero; `error` means the cache failed and the page was rendered without it. A failing render is not a cache result.
+- **Static on demand:** `hit` means stored bytes were served, `miss` means the page was rendered and written, `bypass` means a signed-in user, a cookie, an inactive store or a page that has no stored form.
+- **Markdown:** the whole parse and render of one Markdown text. A fragment served from the cache records nothing, so the figure counts real work.
+- **Search index:** a full build records its duration; a build cancelled by a configuration change or the shutdown records nothing. The updates counter adds the items updated outside a full build. File watcher and search queries are not measured.
+- **Route index:** every build of the route table, the first one at start included.
+
+Tags only ever carry values from the fixed sets above. No content path, address, language, search text, host, user, status code or exception text is a tag, so the number of series is bounded and no visitor data is involved. Page views and search counters are a different thing: see [Page view counters](metrics.md).
+
+Measuring never changes a result: each record call checks whether anybody listens before it takes a time or builds a tag (nothing is allocated without a listener), and a listener that throws is logged once per instrument and otherwise ignored.
+
 ## Hot reload
 
 In `Development` (and unless `EnableHotReload` is `false`) the page endpoint appends a small same-origin script, `/_forgecms/reload.js`, to every page. It opens an event stream at `/_forgecms/reload` and reloads the page when content, assets or the configuration change. Outside `Development` neither the script nor the stream exists; both addresses are reserved and answer `404`.
