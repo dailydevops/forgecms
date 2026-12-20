@@ -1,16 +1,56 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 
+using System.Text;
+using System.Text.Json;
+
 /// <summary>Talks to the Nu HTML Checker (<c>ghcr.io/validator/validator</c>) and reads its JSON answer.</summary>
 internal static class HtmlChecker
 {
     /// <summary>Reads the JSON the checker answers with (<c>?out=json</c>).</summary>
-    internal static HtmlCheckResult Parse(string json) => new([], []);
+    internal static HtmlCheckResult Parse(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var errors = new List<string>();
+        var warnings = new List<string>();
+        if (document.RootElement.TryGetProperty("messages", out var messages))
+        {
+            foreach (var message in messages.EnumerateArray())
+            {
+                var type = Text(message, "type");
+                var line = message.TryGetProperty("lastLine", out var l) ? l.ToString() : "?";
+                var column = message.TryGetProperty("lastColumn", out var c) ? c.ToString() : "?";
+                var text = $"{line}:{column} {Text(message, "message")} {Text(message, "extract")}".TrimEnd();
+                if (type is "error" or "non-document-error")
+                {
+                    errors.Add(text);
+                }
+                else if (Text(message, "subType") == "warning")
+                {
+                    warnings.Add(text);
+                }
+            }
+        }
+
+        return new HtmlCheckResult(errors, warnings);
+    }
+
+    private static string Text(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) ? value.GetString() ?? string.Empty : string.Empty;
 
     /// <summary>Posts <paramref name="html"/> to the checker at <paramref name="checker"/> and reads the answer.</summary>
-    internal static Task<HtmlCheckResult> CheckAsync(
+    internal static async Task<HtmlCheckResult> CheckAsync(
         HttpClient client,
         Uri checker,
         string html,
         CancellationToken cancellationToken
-    ) => Task.FromResult(new HtmlCheckResult([], []));
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var content = new StringContent(html, Encoding.UTF8, "text/html");
+        using var response = await client
+            .PostAsync(new Uri(checker, "?out=json"), content, cancellationToken)
+            .ConfigureAwait(false);
+        _ = response.EnsureSuccessStatusCode();
+        return Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+    }
 }

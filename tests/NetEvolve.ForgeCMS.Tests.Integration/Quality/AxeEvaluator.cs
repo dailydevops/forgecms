@@ -9,5 +9,11 @@ internal static class AxeEvaluator
     internal static readonly string[] Tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
     /// <summary>Returns one text per violation; an empty list means the page is clean.</summary>
-    internal static IReadOnlyList<string> Evaluate(string page, AxeResult result) => [];
+    internal static IReadOnlyList<string> Evaluate(string page, AxeResult result) =>
+        [
+            .. result.Violations.Select(v =>
+                $"{page}: {v.Id} ({v.Impact}) {v.Help}: "
+                + string.Join("; ", v.Nodes.Select(static n => string.Join(' ', n.Target.ToString())))
+            ),
+        ];
 }

@@ -3,7 +3,7 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 using System.Net;
 using System.Text;
 using Deque.AxeCore.Commons;
-using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 /// <summary>
 /// The checkers fail when they must: no browser, no container. The checker answers come from fixed sample files
@@ -114,7 +114,7 @@ public class CheckerTests
     [Test]
     public async Task Axe_ReportsAKnownViolation()
     {
-        var result = JsonConvert.DeserializeObject<AxeResult>(Sample("axe-color-contrast-violation.json"))!;
+        var result = new AxeResult(JObject.Parse(Sample("axe-color-contrast-violation.json")));
 
         var violations = AxeEvaluator.Evaluate("/synthetic/", result);
 
@@ -129,7 +129,7 @@ public class CheckerTests
     [Test]
     public async Task Axe_AcceptsACleanResult()
     {
-        var result = JsonConvert.DeserializeObject<AxeResult>(Sample("axe-clean.json"))!;
+        var result = new AxeResult(JObject.Parse(Sample("axe-clean.json")));
 
         _ = await Assert.That(AxeEvaluator.Evaluate("/synthetic/", result)).IsEmpty();
     }
