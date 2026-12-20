@@ -92,12 +92,13 @@ public sealed class ActivityCollector : IDisposable
         CancellationToken cancellationToken = default
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(condition);
-        var deadline = TimeProvider.System.GetTimestamp();
+        var started = TimeProvider.System.GetTimestamp();
         var limit = timeout ?? TimeSpan.FromSeconds(5);
         while (!condition(Activities))
         {
-            if (TimeProvider.System.GetElapsedTime(deadline) >= limit)
+            if (TimeProvider.System.GetElapsedTime(started) >= limit)
             {
                 throw new TimeoutException($"Timed out after {limit} waiting for {missing}.");
             }

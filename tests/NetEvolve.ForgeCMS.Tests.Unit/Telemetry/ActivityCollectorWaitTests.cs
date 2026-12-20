@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Telemetry;
 
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Telemetry;
 using NetEvolve.ForgeCMS.Tests.Contracts.Telemetry;
@@ -9,6 +10,7 @@ public sealed class ActivityCollectorWaitTests
     [Test]
     public async Task WaitForAsync_ReturnsAsSoonAsTheSpanArrivesLate(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var provider = new ServiceCollection().AddLogging().AddForgeTracing().BuildServiceProvider();
         var activities = provider.GetRequiredService<ForgeCmsActivities>();
         using var collector = new ActivityCollector(provider.GetRequiredService<ActivitySourceFactory>());
