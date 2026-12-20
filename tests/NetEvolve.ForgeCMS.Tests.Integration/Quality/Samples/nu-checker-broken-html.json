@@ -1,0 +1,26 @@
+{
+  "url": "",
+  "messages": [
+    {
+      "type": "error",
+      "lastLine": 4,
+      "lastColumn": 12,
+      "firstColumn": 6,
+      "message": "Stray end tag \u201cdiv\u201d.",
+      "extract": "<body></div></body>",
+      "hiliteStart": 6,
+      "hiliteLength": 6
+    },
+    {
+      "type": "info",
+      "subType": "warning",
+      "lastLine": 1,
+      "lastColumn": 15,
+      "firstColumn": 1,
+      "message": "Consider adding a \u201clang\u201d attribute to the \u201chtml\u201d start tag.",
+      "extract": "<html>",
+      "hiliteStart": 0,
+      "hiliteLength": 6
+    }
+  ]
+}

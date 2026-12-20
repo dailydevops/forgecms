@@ -1,0 +1,16 @@
+{
+  "url": "",
+  "messages": [
+    {
+      "type": "info",
+      "subType": "warning",
+      "lastLine": 1,
+      "lastColumn": 15,
+      "firstColumn": 1,
+      "message": "Consider adding a \u201clang\u201d attribute to the \u201chtml\u201d start tag.",
+      "extract": "<html>",
+      "hiliteStart": 0,
+      "hiliteLength": 6
+    }
+  ]
+}
