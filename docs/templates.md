@@ -144,6 +144,16 @@ if (Model.Aids.Toc is { } toc)
 
 Every aid is its own slot and is replaced on its own (`ReplaceTemplate<ReadingTime, MyReadingTime>()`); the others keep their components. `TocEntry.Text`, titles and the series name are plain text and must be encoded by the component (the default Razor syntax does that). All addresses are site-relative and point to publicly listed content only.
 
+## Texts and languages of the default theme
+
+The fixed texts of the default theme (navigation labels, "Previous" and "Next", "Page N of M", the skip link, the preview notice, the search texts, the note labels and so on) live in resource files of the theme package: `ThemeTexts.resx` (English, the neutral language) and `ThemeTexts.de.resx` (German). Only `en` and `de` ship.
+
+- The language is `SiteLayoutModel.Language`, also on a fallback page. `DefaultSiteLayout` cascades it to every component below it, nested slots and the page content included. A tag resolves from the specific to the general (`de-AT` to `de` to English); an unknown or invalid tag gives English. English is the fixed fallback and there is no option for it. A component rendered alone, without the layout, shows English.
+- A key that is missing in a language falls back to English. A key missing in English too (a coding error) shows the key name and writes one log warning; it never throws.
+- Plurals are two keys (one and other), numbers are written culture-invariant, quotation marks are part of the text (German uses „ “), and the markup stays in the component. Only languages with two plural forms are modeled.
+- A host adds a language as a satellite assembly of the theme resources (`ThemeTexts.<culture>.resx`), or replaces a whole component with `ReplaceTemplate`. There is no mechanism to override single texts, and plugins have no extension point for their texts.
+- Known limit: the title of the search page ("Search", set by the core in `PageModelBuilder`) stays English in the `<title>` element, also on a German site.
+
 ## Replacing a template
 
 `ReplaceTemplate<TSlot, TComponent>()` renders `TSlot` with `TComponent`. The component **inherits the slot**; it does not derive from `ForgeTemplate<TModel>` directly. That ties it to the model of the slot.
@@ -192,7 +202,7 @@ A theme is a class that implements `IForgeTheme` and registers one component per
 
 ### Reading aids in the default theme
 
-The default theme fills the five reading-aid slots; each aid renders only when its model is there and nothing at all when its list is empty. The texts are fixed English, like the rest of the theme.
+The default theme fills the five reading-aid slots; each aid renders only when its model is there and nothing at all when its list is empty. The texts follow the language of the page, like the rest of the theme (see [Texts and languages of the default theme](#texts-and-languages-of-the-default-theme)).
 
 | Slot | Markup |
 |---|---|

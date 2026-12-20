@@ -1,8 +1,8 @@
 @inherits RelatedPosts
 @if (Model.Posts.Count > 0)
 {
-    <section class="forge-related" aria-label="Related posts">
-        <h2 class="forge-aid-title">Related posts</h2>
+    <section class="forge-related" aria-label="@T["RelatedPosts"]">
+        <h2 class="forge-aid-title">@T["RelatedPosts"]</h2>
         <ul>
             @foreach (var post in Model.Posts)
             {
@@ -24,4 +24,9 @@
             }
         </ul>
     </section>
+}
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
 }
