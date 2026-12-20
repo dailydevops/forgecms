@@ -4,11 +4,15 @@
 }
 @if (roots.Count > 0)
 {
-    <nav class="forge-toc" aria-label="Table of contents">
+    <nav class="forge-toc" aria-label="@T["TableOfContents"]">
         @List(roots)
     </nav>
 }
 @code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
+
     private sealed record Node(TocEntry Entry)
     {
         internal List<Node> Children { get; } = [];

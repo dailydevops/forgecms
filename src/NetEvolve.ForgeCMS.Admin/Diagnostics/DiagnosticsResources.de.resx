@@ -153,6 +153,8 @@
   <data name="Diag.UnknownLanguage.folder" xml:space="preserve"><value>„{file}“ liegt im Ordner „{marker}“, aber „{marker}“ ist keine konfigurierte Sprache; die Datei wird nicht als Übersetzung ausgeliefert.</value></data>
   <data name="Diag.ConflictingLanguage" xml:space="preserve"><value>„{file}“ hat die Sprachendung „{suffix}“, liegt aber im Sprachordner „{folder}“; die Datei wird ignoriert.</value></data>
   <data name="Diag.LanguagePrefixCollision" xml:space="preserve"><value>Die Adresse „{address}“ von „{file}“ beginnt mit dem Sprachpräfix „{prefix}“ und wird in der Standardsprache nicht ausgeliefert.</value></data>
+  <data name="Diag.SeoImageInvalid.default" xml:space="preserve"><value>Die Option DefaultImage des SEO-Plugins („{value}“) ist keine brauchbare Adresse, Seiten ohne eigenes Bild erhalten deshalb kein Bild im Kopf.</value></data>
+  <data name="Diag.SeoImageInvalid.page" xml:space="preserve"><value>Das Bild der Seite „{page}“ ist keine brauchbare Adresse, das SEO-Plugin lässt es im Kopf weg.</value></data>
   <data name="Diag.RobotsRuleInvalid" xml:space="preserve"><value>Das Plugin „{plugin}“ hat einen ungültigen Eintrag für die robots.txt geliefert, er wird weggelassen: {reason}.</value></data>
   <data name="Diag.RobotsRulesTruncated" xml:space="preserve"><value>Plugins haben mehr Einträge für die robots.txt geliefert, als das Limit von {limit} erlaubt; der Rest wird weggelassen.</value></data>
   <data name="Diag.RobotsFileHidden" xml:space="preserve"><value>Die Datei „{file}“ im Web-Stamm wird unter „{address}“ vor dem Core ausgeliefert; die robots.txt des Core ist verdeckt.</value></data>

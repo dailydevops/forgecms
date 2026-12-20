@@ -5,9 +5,14 @@
 }
 @if (action is not null)
 {
-    <form class="forge-search-form" method="get" action="@action" role="search" aria-label="Site search">
-        <label class="forge-visually-hidden" for="forge-search-input">Search</label>
+    <form class="forge-search-form" method="get" action="@action" role="search" aria-label="@T["SiteSearch"]">
+        <label class="forge-visually-hidden" for="forge-search-input">@T["SearchAction"]</label>
         <input id="forge-search-input" type="search" name="@Model.ParameterName" value="@Model.Query" maxlength="@SearchLimits.MaxQueryLength">
-        <button type="submit">Search</button>
+        <button type="submit">@T["SearchAction"]</button>
     </form>
+}
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
 }
