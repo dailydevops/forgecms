@@ -42,7 +42,7 @@ builder
     .AddForgeCmsTheme<DefaultTheme>();
 
 // The request line of ASP.NET Core ("Request starting ... ?q=...") names the URL including the search text. This hides
-// it, and the request lines of every other address, from the log. The trace tag url.query is not affected.
+// it, and the request lines of every other address, from the log. The trace tag url.query is redacted by AddServiceDefaults.
 _ = builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 
 // The core processes no IP addresses: limiting the search per visitor is the host's job. This limits only the search

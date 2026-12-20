@@ -135,5 +135,7 @@ public class ServiceDefaultsTelemetryTests
         _ = await Assert.That(spans.Any(s => s.Contains(Marker, StringComparison.Ordinal))).IsFalse();
         _ = await Assert.That(logs.Any(l => l.Contains(Marker, StringComparison.Ordinal))).IsFalse();
         _ = await Assert.That(spans).Contains("Microsoft.AspNetCore|url.query=[redacted]");
+        // The HttpClient span of the request itself already carries url.full with the query masked by .NET.
+        _ = await Assert.That(spans.Any(s => s.StartsWith("System.Net.Http|url.full=", StringComparison.Ordinal) && s.EndsWith("/search?*", StringComparison.Ordinal))).IsTrue();
     }
 }
