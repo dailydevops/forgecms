@@ -152,7 +152,7 @@ The fixed texts of the default theme (navigation labels, "Previous" and "Next", 
 - A key that is missing in a language falls back to English. A key missing in English too (a coding error) shows the key name and writes one log warning; it never throws.
 - Plurals are two keys (one and other), numbers are written culture-invariant, quotation marks are part of the text (German uses „ “), and the markup stays in the component. Only languages with two plural forms are modeled.
 - A host adds a language as a satellite assembly of the theme resources (`ThemeTexts.<culture>.resx`), or replaces a whole component with `ReplaceTemplate`. There is no mechanism to override single texts, and plugins have no extension point for their texts.
-- Known limit: the title of the search page ("Search", set by the core in `PageModelBuilder`) stays English in the `<title>` element, also on a German site.
+- The `<title>` element of the search page is translated by the theme (`Search` / `Suche`). Known limit: `Head.Title` of the generated search page stays English, because the core sets it, so head plugins such as SEO see "Search" on a German site.
 
 ## Replacing a template
 
