@@ -12,7 +12,7 @@ using NetEvolve.Pulse.Extensibility;
 /// <summary>
 /// Clears the page cache by tag when content, assets or configuration change. Changed content clears its page, the documents, the
 /// overviews and menus of its collection and the pages its section files cascade into; changed configuration and assets
-/// clear everything, and so does content that takes or releases <c>/feed.xml</c> or <c>/rss.xml</c> (every page shows the feed links).
+/// clear everything, and so does content that takes or releases <c>/feed.xml</c> or <c>/rss.xml</c> (every page links them).
 /// </summary>
 internal sealed partial class ForgeCacheInvalidator(
     HybridCache cache,
@@ -24,10 +24,10 @@ internal sealed partial class ForgeCacheInvalidator(
     private const string RssAddress = "/rss.xml";
 
     // Static, so that the invalidator owns nothing disposable; the one instance of a host is all that contends for it.
-    private static readonly SemaphoreSlim _feedGate = new(1, 1);
+    private static readonly SemaphoreSlim FeedGate = new(1, 1);
 
-    // Whether the two feed addresses are occupied by content, as of the last event; null while unknown (before the first event
-    // and after a failed lookup), which counts as a change.
+    // Whether the two feed addresses are occupied by content, as of the last event; null while unknown (before the
+    // first event and after a failed lookup), which counts as a change.
     private (bool Feed, bool Rss)? _occupied;
 
     public async Task HandleAsync(ContentChanged message, CancellationToken cancellationToken)
@@ -67,7 +67,7 @@ internal sealed partial class ForgeCacheInvalidator(
     private async Task<bool> FeedAddressChangedAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        await _feedGate.WaitAsync(ct).ConfigureAwait(false);
+        await FeedGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             (bool, bool)? now;
@@ -95,7 +95,7 @@ internal sealed partial class ForgeCacheInvalidator(
         }
         finally
         {
-            _ = _feedGate.Release();
+            _ = FeedGate.Release();
         }
     }
 

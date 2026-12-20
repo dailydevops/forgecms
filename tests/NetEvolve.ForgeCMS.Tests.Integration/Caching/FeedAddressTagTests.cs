@@ -7,7 +7,7 @@ using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Tests.Integration.Head;
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
-/// <summary>A page that takes or releases a feed address clears every cached page, whatever its collection (WP-203k).</summary>
+/// <summary>A page that takes or releases a feed address clears every cached page of any collection (WP-203k).</summary>
 public class FeedAddressTagTests
 {
     private const string Both =
