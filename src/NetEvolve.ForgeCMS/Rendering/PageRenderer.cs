@@ -11,6 +11,7 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.ForgeCMS.Metrics;
+using NetEvolve.ForgeCMS.Telemetry;
 
 /// <summary>Runs <see cref="HtmlRenderer"/> on the root slot <see cref="SiteLayout"/>.</summary>
 internal sealed partial class PageRenderer(
@@ -18,7 +19,8 @@ internal sealed partial class PageRenderer(
     IServiceProvider services,
     ILoggerFactory loggers,
     IContentDiagnosticsSink? sink = null,
-    ForgeCmsMeters? meters = null
+    ForgeCmsMeters? meters = null,
+    ForgeCmsActivities? activities = null
 ) : IPageRenderer
 {
     public ValueTask<byte[]> RenderAsync(RenderTarget target, CancellationToken ct) => RenderAsync(target, true, ct);
@@ -31,16 +33,25 @@ internal sealed partial class PageRenderer(
     {
         ct.ThrowIfCancellationRequested();
         var started = meters?.BeginRender() ?? 0;
+        var activity = activities?.Start(ForgeCmsActivities.Spans.PageRender);
+        var kind = ForgeCmsMeters.Tags.TargetOf(target);
         try
         {
             var bytes = await RenderCoreAsync(target, withProvider, ct).ConfigureAwait(false);
             meters?.EndRender(started, target, true);
+            activities?.Stop(activity, kind, ForgeCmsMeters.Tags.Success);
             return bytes;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // A cancelled render is not a failure of the page.
             meters?.EndRender(started, target, false);
+            activities?.Stop(activity, kind, ForgeCmsMeters.Tags.Failure, error: true);
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            activities?.Stop(activity, kind);
             throw;
         }
     }
