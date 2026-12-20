@@ -58,7 +58,7 @@ The core ships a default component for `TermOverview`: a heading and a list of l
 
 A post that names authors (`authors: [jane-doe]`) gets `PostModel.Authors`: the profiles that exist and are public, each with its address (`/authors/jane-doe/`). A layout renders them with the `AuthorBox` slot (`new AuthorBoxModel(Model.Authors)`). The page `/authors/<id>/` uses the optional `AuthorPage` slot with an `AuthorPageModel` (`Author`, and `Posts`, a `PostListModel` that a component renders with `PostList`). The overview `/authors/` is rendered by a default core component (heading and a list of links with the count); it has no slot. `AuthorProfile.Bio` is plain text and every text is encoded by the component; a component must emit a link only for `http` and `https` addresses and set `rel="nofollow noopener noreferrer"` on it (the loader already drops other schemes). The default theme registers components for `AuthorBox` and `AuthorPage`; its post layout renders the box only when the post has authors.
 
-`PostModel.Aids` (`ReadingAidsModel`) bundles the reading aids of a post; a member is `null` when the aid does not apply. The default theme registers an empty component for `PageToc`, `ReadingTime`, `RelatedPosts`, `SeriesNavigation` and `PostNavigation`; the feature that owns a slot fills it. Its `LanguageSwitcher` renders the links when the page has at least two languages (see [Serving languages](content.md#serving-languages)), and its layout writes the canonical and `hreflang` alternate links from `SiteLayoutModel.Head`. It registers none for `Comments` or for the slots the core provides defaults for.
+`PostModel.Aids` (`ReadingAidsModel`) bundles the reading aids of a post; a member is `null` when the aid does not apply. The default theme renders the five reading aids (see [Reading aids in the default theme](#reading-aids-in-the-default-theme)). Its `LanguageSwitcher` renders the links when the page has at least two languages (see [Serving languages](content.md#serving-languages)), and its layout writes the canonical and `hreflang` alternate links from `SiteLayoutModel.Head`. It registers none for `Comments` or for the slots the core provides defaults for.
 
 The models validate their input when they are created, also through `with`:
 
@@ -146,3 +146,17 @@ A theme is a class that implements `IForgeTheme` and registers one component per
 - No external URLs: stylesheet, scripts and the syntax highlighter (highlight.js 11.13.0, "common" build) are served from the site itself. The highlighter is loaded only on pages that contain a `pre code` element.
 - Skip link, landmarks and a visible preview notice for drafts.
 - Component classes carry the prefix `forge-` (`forge-article`, `forge-card`, `forge-note`).
+
+### Reading aids in the default theme
+
+The default theme fills the five reading-aid slots; each aid renders only when its model is there and nothing at all when its list is empty. The texts are fixed English, like the rest of the theme.
+
+| Slot | Markup |
+|---|---|
+| `ReadingTime` | A paragraph with plain text, for example `5 min read`. |
+| `SeriesNavigation` | `nav` named "Series": the series name and an ordered list; the current entry is a `span` with `aria-current="page"`, the others are links. |
+| `PageToc` | `nav` named "Table of contents": the flat entries are nested by `Level` in lists; entries without an id or text are left out. |
+| `PostNavigation` | `nav` named "Previous and next posts": the previous and next link with `rel="prev"` and `rel="next"`; one side alone is fine. |
+| `RelatedPosts` | A `section` named "Related posts" with a heading and a list of links (title, date when known). |
+
+`DefaultPostLayout` writes them in this order: title, date, reading time, series, table of contents, content, authors, previous/next, related posts. `DefaultPageLayout` writes the table of contents after the title. Addresses that are not a site path or an http/https address are shown as plain text; all values are encoded; the styles are in `theme.css` (variables of the theme only), there is no script and no inline style. Replace one aid with `ReplaceTemplate<ReadingTime, MyReadingTime>()`; the other four keep the default.

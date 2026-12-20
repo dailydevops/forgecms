@@ -1,5 +1,9 @@
 @inherits PageLayout
 <article class="forge-article">
     <h1>@Model.Title</h1>
+    @if (Model.Toc is { } toc)
+    {
+        <ForgeTemplate Slot="typeof(PageToc)" Model="toc" />
+    }
     <div class="forge-content">@Model.Content</div>
 </article>

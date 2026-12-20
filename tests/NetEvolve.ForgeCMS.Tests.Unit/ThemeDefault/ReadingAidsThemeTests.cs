@@ -16,14 +16,12 @@ public partial class ReadingAidsThemeTests
     private static Uri Path(string path) => new(path, UriKind.Relative);
 
     private static PageTocModel Toc() =>
-        new(
-            [
-                new TocEntry("intro", "Intro", 2),
-                new TocEntry("setup", "Setup", 3),
-                new TocEntry("details", "Details", 4),
-                new TocEntry("usage", "Usage", 2),
-            ]
-        );
+        new([
+            new TocEntry("intro", "Intro", 2),
+            new TocEntry("setup", "Setup", 3),
+            new TocEntry("details", "Details", 4),
+            new TocEntry("usage", "Usage", 2),
+        ]);
 
     private static SeriesNavigationModel Series() =>
         new(
@@ -36,12 +34,10 @@ public partial class ReadingAidsThemeTests
         );
 
     private static RelatedPostsModel Related() =>
-        new(
-            [
-                new PostCardModel(Path("/posts/a"), "Post A", Date, "Summary A."),
-                new PostCardModel(Path("/posts/b"), "Post B", null, string.Empty),
-            ]
-        );
+        new([
+            new PostCardModel(Path("/posts/a"), "Post A", Date, "Summary A."),
+            new PostCardModel(Path("/posts/b"), "Post B", null, string.Empty),
+        ]);
 
     private static PostNavigationModel Navigation() =>
         new(new NavigationItem("Older post", Path("/posts/old")), new NavigationItem("Newer post", Path("/posts/new")));
@@ -213,19 +209,17 @@ public partial class ReadingAidsThemeTests
     {
         var html = await ThemeRender.SlotAsync(
             typeof(PageToc),
-            new PageTocModel(
-                [
-                    new TocEntry("", "No id", 2),
-                    new TocEntry("blank", "  ", 2),
-                    new TocEntry("a", "A", 3),
-                    new TocEntry("b", "B", 2),
-                ]
-            )
+            new PageTocModel([
+                new TocEntry("", "No id", 2),
+                new TocEntry("blank", "  ", 2),
+                new TocEntry("a", "A", 3),
+                new TocEntry("b", "B", 2),
+            ])
         );
 
         // A level 3 entry first: it is a root; the level 2 entry after it is a root as well, nothing is nested.
         _ = await Assert.That(html).DoesNotContain("No id").And.DoesNotContain("blank");
-        _ = await Assert.That(Regex.Matches(html, "<ul>").Count).IsEqualTo(1);
+        _ = await Assert.That(Regex.Count(html, "<ul>")).IsEqualTo(1);
     }
 
     [Test]
@@ -233,7 +227,7 @@ public partial class ReadingAidsThemeTests
     {
         var html = await ThemeRender.SlotAsync(typeof(SeriesNavigation), Series());
 
-        _ = await Assert.That(Regex.Matches(html, "aria-current=\"page\"").Count).IsEqualTo(1);
+        _ = await Assert.That(Regex.Count(html, "aria-current=\"page\"")).IsEqualTo(1);
         _ = await Assert.That(html).Contains("aria-current=\"page\">Part two<");
     }
 
@@ -261,13 +255,18 @@ public partial class ReadingAidsThemeTests
     [Test]
     public async Task NewStyles_UseOnlyThemeVariables_AndNoInlineStyleIsRendered()
     {
-        var css = await File.ReadAllTextAsync(System.IO.Path.Combine(ThemeRender.ProjectDirectory, "wwwroot", "theme.css"));
+        var css = await File.ReadAllTextAsync(
+            System.IO.Path.Combine(ThemeRender.ProjectDirectory, "wwwroot", "theme.css")
+        );
         var rules = Regex
-            .Matches(css, @"(?<sel>[^{}]*\.forge-(?:toc|series|post-nav|related|reading-time|aid-title)[^{}]*)\{(?<body>[^}]*)\}")
+            .Matches(
+                css,
+                @"(?<sel>[^{}]*\.forge-(?:toc|series|post-nav|related|reading-time|aid-title)[^{}]*)\{(?<body>[^}]*)\}"
+            )
             .ToList();
 
         _ = await Assert.That(rules.Count).IsGreaterThanOrEqualTo(4);
-        foreach (Match rule in rules)
+        foreach (var rule in rules)
         {
             _ = await Assert.That(rule.Groups["body"].Value).DoesNotContain("#").Because(rule.Groups["sel"].Value);
         }
@@ -281,16 +280,4 @@ public partial class ReadingAidsThemeTests
 
     [GeneratedRegex("aria-label=\"([^\"]*)\"")]
     private static partial Regex AriaLabel();
-
-    private sealed class ReplacedReadingTime : ReadingTime
-    {
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            ArgumentNullException.ThrowIfNull(builder);
-            builder.OpenElement(0, "p");
-            builder.AddAttribute(1, "class", "replaced-reading-time");
-            builder.AddContent(2, Model.Minutes);
-            builder.CloseElement();
-        }
-    }
 }

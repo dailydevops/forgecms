@@ -1,1 +1,28 @@
 @inherits PostNavigation
+@if (Model.Previous is not null || Model.Next is not null)
+{
+    <nav class="forge-post-nav" aria-label="Previous and next posts">
+        <ul>
+            @if (Model.Previous is { } previous)
+            {
+                <li class="forge-post-nav-previous">
+                    <span class="forge-meta">Previous</span>
+                    @Link(previous, "prev")
+                </li>
+            }
+            @if (Model.Next is { } next)
+            {
+                <li class="forge-post-nav-next">
+                    <span class="forge-meta">Next</span>
+                    @Link(next, "next")
+                </li>
+            }
+        </ul>
+    </nav>
+}
+@code {
+    private static RenderFragment Link(NavigationItem item, string rel) =>
+        ThemeAddress.Href(item.Url) is { } href
+            ? @<a href="@href" rel="@rel">@item.Title</a>
+            : @<span>@item.Title</span>;
+}

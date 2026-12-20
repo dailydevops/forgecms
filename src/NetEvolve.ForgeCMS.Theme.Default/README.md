@@ -6,6 +6,7 @@ The default ForgeCMS theme: components for every slot, plain CSS, light and dark
 - The theme sets no cookie. Stylesheet, scripts and the syntax highlighter (highlight.js, loaded only on pages with a code block) come from the site itself, so the default Content Security Policy of ForgeCMS is enough.
 - The type is `DefaultTheme` in the namespace `NetEvolve.ForgeCMS.Theme.Standard` (the namespace avoids the reserved word `Default`).
 - Search: when the site has a search page, the layout renders the `SearchForm` slot directly after the header, and `DefaultSearchResults` renders the result page (heading, state, hits with highlighted snippets, paging). The texts are fixed English, like the rest of the theme.
+- Reading aids: the table of contents, reading time, series navigation, previous/next and related posts are rendered by the post layout (the page layout renders the table of contents), each as an accessible, named landmark that appears only when the core computed it. Each aid is its own slot and can be replaced on its own.
 
 ## Minimal usage
 

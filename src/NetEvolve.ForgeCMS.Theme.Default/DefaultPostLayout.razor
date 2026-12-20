@@ -5,9 +5,29 @@
     {
         <p class="forge-meta"><time datetime="@ThemeAddress.Day(date)">@ThemeAddress.Day(date)</time></p>
     }
+    @if (Model.Aids.ReadingTime is { } readingTime)
+    {
+        <ForgeTemplate Slot="typeof(ReadingTime)" Model="readingTime" />
+    }
+    @if (Model.Aids.Series is { } series)
+    {
+        <ForgeTemplate Slot="typeof(SeriesNavigation)" Model="series" />
+    }
+    @if (Model.Aids.Toc is { } toc)
+    {
+        <ForgeTemplate Slot="typeof(PageToc)" Model="toc" />
+    }
     <div class="forge-content">@Model.Content</div>
     @if (Model.Authors.Count > 0)
     {
         <ForgeTemplate Slot="typeof(AuthorBox)" Model="new AuthorBoxModel(Model.Authors)" />
+    }
+    @if (Model.Aids.Navigation is { } navigation)
+    {
+        <ForgeTemplate Slot="typeof(PostNavigation)" Model="navigation" />
+    }
+    @if (Model.Aids.RelatedPosts is { } related)
+    {
+        <ForgeTemplate Slot="typeof(RelatedPosts)" Model="related" />
     }
 </article>

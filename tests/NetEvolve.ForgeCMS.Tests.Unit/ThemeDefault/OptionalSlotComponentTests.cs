@@ -48,11 +48,6 @@ public class OptionalSlotComponentTests
     {
         var models = new Dictionary<Type, ForgeModel>
         {
-            [typeof(PageToc)] = new PageTocModel([new TocEntry("a", "A", 2)]),
-            [typeof(ReadingTime)] = new ReadingTimeModel(3, 600),
-            [typeof(RelatedPosts)] = new RelatedPostsModel([]),
-            [typeof(SeriesNavigation)] = new SeriesNavigationModel("S", [new SeriesEntry("A", Url, true)]),
-            [typeof(PostNavigation)] = new PostNavigationModel(new NavigationItem("A", Url), null),
             [typeof(LanguageSwitcher)] = new LanguageSwitcherModel([new LanguageLink("de", "Deutsch", Url, false)]),
         };
 
