@@ -347,4 +347,35 @@ public class DashboardPageTests
 
         _ = await Verify(cut.Markup, "html").ScrubInlineGuids();
     }
+
+    [Test]
+    [Arguments("en", "de-DE", "en-US")]
+    [Arguments("de", "de-DE", "en-US")]
+    [Arguments("de", "fr-FR", "ar-SA")]
+    public async Task Page_Numbers_DoNotDependOnTheHostCulture(string ui, string first, string second)
+    {
+        var previous = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+        try
+        {
+            string Markup(string culture)
+            {
+                CultureInfo.CurrentCulture = new CultureInfo(culture);
+                CultureInfo.CurrentUICulture = new CultureInfo(ui);
+                using var host = new DashboardHost(persistent: false);
+                Seed(host);
+                host.FeedTechnicalFigures();
+                return host.Render().Markup;
+            }
+
+            var a = Markup(first);
+            var b = Markup(second);
+
+            _ = await Assert.That(b).IsEqualTo(a);
+            _ = await Assert.That(a).Contains("40.0%");
+        }
+        finally
+        {
+            (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = previous;
+        }
+    }
 }

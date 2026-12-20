@@ -118,7 +118,7 @@
                     }
                 </tbody>
             </table>
-            <p id="dashboard-search-share">@L["SearchShare", (_totalWithoutResults / (double)_totalSearches).ToString("P1", CultureInfo.CurrentUICulture)]</p>
+            <p id="dashboard-search-share">@L["SearchShare", (100d * _totalWithoutResults / _totalSearches).ToString("0.0", CultureInfo.InvariantCulture) + "%"]</p>
         }
     }
 </section>
@@ -258,17 +258,17 @@
         _maxTop = Math.Max(1, _top.Max(t => (long?)t.Views) ?? 1);
     }
 
-    private static string Number(long value) => value.ToString("N0", CultureInfo.CurrentUICulture);
+    private static string Number(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
 
     private string Figure(long? value) => value is { } v ? Number(v) : L["ReadFailed"].Value;
 
     private string Count(long? value) => value is { } v ? Number(v) : L["NotYet"].Value;
 
     private string Bytes(long? value) =>
-        value is { } v ? (v / 1048576d).ToString("N1", CultureInfo.CurrentUICulture) + " MiB" : L["NotYet"].Value;
+        value is { } v ? (v / 1048576d).ToString("N1", CultureInfo.InvariantCulture) + " MiB" : L["NotYet"].Value;
 
     private string Milliseconds(double? value) =>
-        value is { } v ? v.ToString("N1", CultureInfo.CurrentUICulture) + " ms" : L["NotYet"].Value;
+        value is { } v ? v.ToString("N1", CultureInfo.InvariantCulture) + " ms" : L["NotYet"].Value;
 
     // A meter with its number next to it: the number is always visible, the bar only adds to it.
     private RenderFragment Bar(long value, long max, string label) => builder =>
