@@ -47,8 +47,13 @@ internal sealed partial class ForgeCacheInvalidator(
             ];
         }
 
+        ClearReadingAids();
         return RemoveAsync(tags, cancellationToken);
     }
+
+    // The reading-aid snapshots go before the page-cache tags: a page rendered between the two drops would otherwise be
+    // cached with the old neighbours. Remaining window: a render that started before this clear and ends after the tag removal.
+    private void ClearReadingAids() => services.GetService<ReadingAids.ReadingAidsCache>()?.Clear();
 
     private static bool IsProfile(string path)
     {
@@ -59,8 +64,12 @@ internal sealed partial class ForgeCacheInvalidator(
     public Task HandleAsync(AssetChanged message, CancellationToken cancellationToken) =>
         RemoveAsync([PageCacheKeys.All], cancellationToken);
 
-    public Task HandleAsync(SiteConfigurationChanged message, CancellationToken cancellationToken) =>
-        RemoveAsync([PageCacheKeys.All], cancellationToken);
+    public Task HandleAsync(SiteConfigurationChanged message, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ClearReadingAids();
+        return RemoveAsync([PageCacheKeys.All], cancellationToken);
+    }
 
     private async Task RemoveAsync(string[] tags, CancellationToken ct)
     {
