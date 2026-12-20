@@ -1,0 +1,6 @@
+﻿{
+  Next: {
+    Title: Beta,
+    Url: /posts/beta
+  }
+}

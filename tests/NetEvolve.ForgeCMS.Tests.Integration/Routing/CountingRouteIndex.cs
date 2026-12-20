@@ -11,6 +11,14 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
     private int _calls;
     private int _termCalls;
 
+    private readonly TaskCompletionSource _firstEvaluation = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Completes when the first re-evaluation (the scheduler's, at start) has ended. The in-memory index rebuilds its
+    /// state in place then, which is not safe against concurrent reads, so a request must not overlap it.
+    /// </summary>
+    internal Task WaitForFirstEvaluationAsync(CancellationToken ct) => _firstEvaluation.Task.WaitAsync(ct);
+
     internal int Calls => Volatile.Read(ref _calls);
 
     /// <summary>Gets the number of term listing calls, kept apart from <see cref="Calls"/>.</summary>
@@ -174,7 +182,20 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
     public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return inner.ReEvaluateAsync(at, cancellationToken);
+        return EvaluateAsync(at, cancellationToken);
+    }
+
+    private async ValueTask<ReEvaluation> EvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            return await inner.ReEvaluateAsync(at, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = _firstEvaluation.TrySetResult();
+        }
     }
 
     public ValueTask RefreshAsync(CancellationToken cancellationToken)

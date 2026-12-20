@@ -47,10 +47,12 @@ internal sealed partial class PublishingScheduler(
         while (!stoppingToken.IsCancellationRequested)
         {
             TimeSpan? wait;
+            var armedAt = time.GetUtcNow();
             try
             {
                 var next = await EvaluateAsync(stoppingToken).ConfigureAwait(false);
-                wait = next is { } due ? Min(due - time.GetUtcNow(), MaxWait) : null;
+                armedAt = time.GetUtcNow();
+                wait = next is { } due ? Min(due - armedAt, MaxWait) : null;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -64,7 +66,7 @@ internal sealed partial class PublishingScheduler(
 
             try
             {
-                await WaitAsync(wait, stoppingToken).ConfigureAwait(false);
+                await WaitAsync(wait, armedAt, stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -82,12 +84,19 @@ internal sealed partial class PublishingScheduler(
     private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
 
     // Waits for the due instant (null: no timer, only a wake-up ends the wait), a wake-up or the stop.
-    private async Task WaitAsync(TimeSpan? wait, CancellationToken ct)
+    private async Task WaitAsync(TimeSpan? wait, DateTimeOffset armedAt, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         using var timeout = wait is { } span
             ? new CancellationTokenSource(span < TimeSpan.Zero ? TimeSpan.Zero : span, time)
             : new CancellationTokenSource();
+        // The timer counts from the clock at its creation, not from the instant the wait was computed: when the clock moved
+        // by the whole wait in between, the due instant is already reached and no timer would ever fire for it.
+        if (wait is { } span2 && time.GetUtcNow() - armedAt >= span2)
+        {
+            await timeout.CancelAsync().ConfigureAwait(false);
+        }
+
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         try
         {

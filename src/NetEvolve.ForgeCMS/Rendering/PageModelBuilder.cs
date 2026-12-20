@@ -14,6 +14,7 @@ using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Markdown.Directives;
+using NetEvolve.ForgeCMS.ReadingAids;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Search;
 using NetEvolve.ForgeCMS.Taxonomy;
@@ -30,6 +31,7 @@ internal sealed partial class PageModelBuilder(
     IMarkdownRenderer markdown,
     DirectiveRegistry directives,
     IOptions<ForgeCmsOptions> options,
+    ReadingAidsComputer readingAids,
     ILogger<PageModelBuilder> logger,
     SearchPage? search = null
 )
@@ -190,19 +192,33 @@ internal sealed partial class PageModelBuilder(
             throw new ContentNotFoundException("The content item is not available.");
         }
 
-        var body = expander.Expand(await markdown.RenderAsync(item, ct).ConfigureAwait(false));
-        var slot = ContentSlot(route, site.Collections.FirstOrDefault(c => c.Name == route.Collection), warnings);
-        ForgeModel model =
-            slot == typeof(PostLayout)
-                ? await PostAsync(
-                        item,
-                        body,
-                        site,
-                        site.IsMultilingual ? ContentLanguage(target, site, target.Language) : null,
-                        ct
-                    )
-                    .ConfigureAwait(false)
-                : new PageModel(item.Title, body);
+        var html = await markdown.RenderAsync(item, ct).ConfigureAwait(false);
+        var body = expander.Expand(html);
+        var collection = site.Collections.FirstOrDefault(c => c.Name == route.Collection);
+        var slot = ContentSlot(route, collection, warnings);
+        var isPost = slot == typeof(PostLayout);
+        var language = site.IsMultilingual ? ContentLanguage(target, site, target.Language) : null;
+        var own = TermMap.Build([new TermSource(item.Path, item.Title, item.Date, item.Metadata)]);
+        var aids = await readingAids
+            .ComputeAsync(
+                new ReadingAidRequest(
+                    item,
+                    route.Metadata,
+                    html,
+                    isPost,
+                    target.IsPreview,
+                    collection,
+                    route.Collection,
+                    language,
+                    [.. own.Terms(TermKind.Tag).Take(ReadingAidLimits.RelatedTags).Select(t => t.Slug)],
+                    warnings
+                ),
+                ct
+            )
+            .ConfigureAwait(false);
+        ForgeModel model = isPost
+            ? await PostAsync(item, body, site, language, own, aids, ct).ConfigureAwait(false)
+            : new PageModel(item.Title, body) { Toc = aids.Toc };
         return (item.Title, target.IsStart, Slot(slot, model));
     }
 
@@ -304,16 +320,26 @@ internal sealed partial class PageModelBuilder(
         RenderFragment body,
         SiteConfiguration site,
         string? language,
+        TermMap own,
+        ReadingAidResult aids,
         CancellationToken ct
     )
     {
         ct.ThrowIfCancellationRequested();
-        var own = TermMap.Build([new TermSource(item.Path, item.Title, item.Date, item.Metadata)]);
+        var related = await CardsAsync(aids.Related, ct).ConfigureAwait(false);
         return new PostModel(item.Title, item.Date, body)
         {
             Tags = await ItemsAsync(own, TermKind.Tag, site, language, ct).ConfigureAwait(false),
             Categories = await ItemsAsync(own, TermKind.Category, site, language, ct).ConfigureAwait(false),
             Authors = await AuthorsOfAsync(item, site, language, ct).ConfigureAwait(false),
+            Aids = new ReadingAidsModel
+            {
+                Toc = aids.Toc,
+                ReadingTime = aids.ReadingTime,
+                RelatedPosts = related.Count == 0 ? null : new RelatedPostsModel(related),
+                Series = aids.Series,
+                Navigation = aids.Navigation,
+            },
         };
     }
 
