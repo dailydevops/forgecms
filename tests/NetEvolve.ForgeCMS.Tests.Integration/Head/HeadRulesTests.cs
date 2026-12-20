@@ -91,8 +91,11 @@ public class HeadRulesTests
         _ = await Assert.That(response.Status).IsEqualTo(200);
         _ = await Assert.That(HeadSite.Line(HeadSite.Dump(response.Body), "Desc")).IsEmpty();
         _ = await Assert
-            .That(host.Parts.Logs.Entries.Any(e => e.Level >= Microsoft.Extensions.Logging.LogLevel.Warning))
-            .IsFalse();
+            .That(
+                host.Parts.Logs.Entries.Where(e => e.Level >= Microsoft.Extensions.Logging.LogLevel.Warning)
+                    .Select(e => e.Message)
+            )
+            .IsEmpty();
     }
 
     [Test]

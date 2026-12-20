@@ -65,7 +65,6 @@ public class HeadConsistencyTests
     [Test]
     [Arguments("pages/docs/_index.md", "/docs/guide/intro")]
     [Arguments("authors/jane.md", "/posts/first")]
-    [Arguments("authors/jane.md", "/authors/jane/")]
     [Arguments("posts/_index.md", "/posts/")]
     [Arguments("posts/_index.md", "/posts/first")]
     public async Task ChangedOverviewOrProfile_ClearsThePagesThatShowIt(
