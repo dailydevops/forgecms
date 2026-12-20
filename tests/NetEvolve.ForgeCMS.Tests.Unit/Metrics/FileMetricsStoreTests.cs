@@ -510,4 +510,83 @@ public sealed class FileMetricsStoreTests : IDisposable
 
         _ = await Assert.That((await ReadDayAsync(without, Day)).PageViews["/a"]).IsEqualTo(1L);
     }
+
+    [Test]
+    [Arguments("[]", "invalidJson")]
+    [Arguments("{\"version\":1,\"extra\":1,\"days\":{}}", "invalidJson")]
+    [Arguments("{\"version\":1}", "invalidJson")]
+    [Arguments("{\"version\":1,\"days\":{\"nope\":{}}}", "invalidJson")]
+    [Arguments("{\"version\":1,\"days\":{\"2031-06-06\":{}}}", "invalidJson")]
+    [Arguments("{\"version\":1,\"days\":{\"2031-05-06\":[]}}", "invalidJson")]
+    [Arguments("{\"version\":1,\"days\":{\"2031-05-06\":{\"x\":1}}}", "invalidJson")]
+    [Arguments("{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{}}}}", "invalidJson")]
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{},\"searches\":1,\"searchesWithoutResults\":2}}}",
+        "negativeCount"
+    )]
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\":0},\"searches\":0,\"searchesWithoutResults\":0}}}",
+        "negativeCount"
+    )]
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"/a\":1,\"/a\":2},\"searches\":0,\"searchesWithoutResults\":0}}}",
+        "invalidKey"
+    )]
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{},\"searches\":0,\"searchesWithoutResults\":0},\"2031-05-06\":{\"pageViews\":{},\"searches\":0,\"searchesWithoutResults\":0}}}",
+        "invalidJson"
+    )]
+    public async Task DamagedFile_OtherShapes_HaveTheirReasonWords(string content, string reason, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = Directory.CreateDirectory(Data);
+        await File.WriteAllTextAsync(MayFile, content, ct);
+
+        await NewStore().AddAsync(Batch(Day, ("/a", 1)), default);
+
+        _ = await Assert.That(Last().Single().Arguments.Values["reason"]).IsEqualTo(reason);
+    }
+
+    private sealed class ThrowingSink(Exception exception) : IContentDiagnosticsSink
+    {
+        public void ReplaceForSource(
+            string owner,
+            string sourcePath,
+            IReadOnlyCollection<ContentDiagnosticEntry> entries
+        ) => throw exception;
+
+        public void ReplaceAll(
+            string owner,
+            IReadOnlyCollection<ContentDiagnosticEntry> entries,
+            int droppedByReporter = 0
+        ) => throw exception;
+
+        public void NotifyIndexRebuilt() { }
+    }
+
+    [Test]
+    [Arguments(typeof(IOException))]
+    [Arguments(typeof(UnauthorizedAccessException))]
+    [Arguments(typeof(InvalidOperationException))]
+    public async Task ASinkThatFails_IsLogged_AndCountingContinues(Type exceptionType, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = Directory.CreateDirectory(Data);
+        await File.WriteAllTextAsync(MayFile, "not json", ct);
+        var options = new ForgeCmsOptions();
+        var store = new FileMetricsStore(
+            Options.Create(options),
+            _time,
+            _factory.CreateLogger<FileMetricsStore>(),
+            new ThrowingSink((Exception)Activator.CreateInstance(exceptionType)!)
+        );
+        store.Initialize(Data);
+
+        await store.AddAsync(Batch(Day, ("/a", 1)), default);
+
+        _ = await Assert.That((await ReadDayAsync(store, Day)).PageViews["/a"]).IsEqualTo(1L);
+        _ = await Assert
+            .That(_logs.Entries.Any(e => e.Message.Contains("could not be reported", StringComparison.Ordinal)))
+            .IsTrue();
+    }
 }
