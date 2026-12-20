@@ -51,7 +51,8 @@ internal static class SearchHost
         IReadOnlyList<SiteLanguage>? languages = null,
         Action<IServiceCollection>? services = null,
         bool build = false,
-        int posts = 5
+        int posts = 5,
+        bool silenceFramework = true
     )
     {
         ct.ThrowIfCancellationRequested();
@@ -67,16 +68,19 @@ internal static class SearchHost
                 }
 
                 // The request log of ASP.NET Core itself names the URL; that is the host's logging, not the core's.
-                _ = s.Configure<Microsoft.Extensions.Logging.LoggerFilterOptions>(o =>
-                    o.Rules.Add(
-                        new Microsoft.Extensions.Logging.LoggerFilterRule(
-                            null,
-                            "Microsoft",
-                            Microsoft.Extensions.Logging.LogLevel.None,
-                            null
+                if (silenceFramework)
+                {
+                    _ = s.Configure<Microsoft.Extensions.Logging.LoggerFilterOptions>(o =>
+                        o.Rules.Add(
+                            new Microsoft.Extensions.Logging.LoggerFilterRule(
+                                null,
+                                "Microsoft",
+                                Microsoft.Extensions.Logging.LogLevel.None,
+                                null
+                            )
                         )
-                    )
-                );
+                    );
+                }
 
                 services?.Invoke(s);
             },
