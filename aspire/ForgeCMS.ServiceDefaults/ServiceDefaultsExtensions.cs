@@ -49,7 +49,14 @@ public static class ServiceDefaultsExtensions
                 )
             )
             .WithTracing(t =>
-                t.AddSource(builder.Environment.ApplicationName, "Microsoft.AspNetCore", "System.Net.Http")
+                t.AddSource(
+                    builder.Environment.ApplicationName,
+                    "Microsoft.AspNetCore",
+                    "System.Net.Http",
+                    // The core and the FlatFile project, named explicitly (no wildcard).
+                    "NetEvolve.ForgeCMS",
+                    "NetEvolve.ForgeCMS.FlatFile"
+                )
             );
 
         // Export only when a collector is configured (the Aspire AppHost sets the variable); otherwise nothing is sent.

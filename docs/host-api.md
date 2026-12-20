@@ -268,6 +268,37 @@ Tags only ever carry values from the fixed sets above. No content path, address,
 
 Measuring never changes a result: each record call checks whether anybody listens before it takes a time or builds a tag (nothing is allocated without a listener), and a listener that throws is logged once per instrument and otherwise ignored.
 
+## Traces: `System.Diagnostics.ActivitySource` of the core
+
+**Experimental until 1.0:** span names and attributes may change before then.
+
+The same measuring points as the metrics are also published as spans, so the Aspire dashboard (or any OpenTelemetry back end) shows a trace per request. The core publishes on the source `NetEvolve.ForgeCMS`; the FlatFile project adds `NetEvolve.ForgeCMS.FlatFile` for the route index. Both are created through `ActivitySourceFactory` (the core calls `AddTracing()`, which a host already did) and carry the assembly version. In OpenTelemetry, name both sources with `AddSource("NetEvolve.ForgeCMS", "NetEvolve.ForgeCMS.FlatFile")`; the sample host does so in `aspire/ForgeCMS.ServiceDefaults`. A plugin that publishes spans should use `NetEvolve.ForgeCMS.<Plugin>`.
+
+All spans have the kind `Internal`.
+
+| Span | Source | Attributes | Status `Error` when |
+| --- | --- | --- | --- |
+| `forgecms.page.render` | core | `target`, `outcome`: `success`, `failure` | the render failed |
+| `forgecms.markdown.parse` | core | none | the parse failed |
+| `forgecms.page.cache` | core | `result`: `hit`, `miss`, `bypass`, `error` | the cache failed (`result=error`) or the render inside it failed |
+| `forgecms.static.request` | core | `result`: `hit`, `miss`, `bypass` | the request failed |
+| `forgecms.search.index.build` | core | `outcome`: `success`, `failure` | the build failed |
+| `forgecms.route.index.build` | FlatFile | `outcome`: `success`, `failure` | the build failed |
+
+The attributes use the keys and value sets of the [metrics](#metrics-systemdiagnosticsmetrics-of-the-core) (`target` is one of `content`, `overview`, `term`, `term_overview`, `author`, `author_overview`, `search`, `document`, `not_found`, `other`). No count, address, search text, user, host, status text or exception text is ever an attribute.
+
+What is traced:
+
+- **Page cache:** a span on every page request; the result is the information. The render (and the static layer) runs inside it.
+- **Markdown:** a span only when work happens; a fragment served from the cache has none.
+- **Not traced:** the updates counter of the search index, the file watcher and search queries.
+
+Parents: the render spans hang under the span that is current when the request enters the core, that is the ASP.NET Core request activity (`Activity.Current`), through `forgecms.page.cache` and `forgecms.static.request`. The core carries the parent across the page cache, which may call the render on another thread. The search index build and the route index build are roots (nobody asks for them); the search build span is started with a back-dated start time (end minus duration), because the indexer only reports a finished build. When concurrent requests ask for the same cache key, only the first one has a render span; the others wait for its result and have a `hit` cache span.
+
+Errors: a failure ends its span with the status `Error` without a description. No exception is recorded and there is no `error.type`; the original exception is thrown on unchanged. A cancellation is not an error.
+
+Cost and safety: before a span is started the source is asked whether anybody listens (without a listener nothing is allocated), and attributes are set only when the span records data. Tracing never changes a result: a listener that throws is logged once per kind and otherwise ignored. Sampling belongs to the host; the core never samples.
+
 ## Hot reload
 
 In `Development` (and unless `EnableHotReload` is `false`) the page endpoint appends a small same-origin script, `/_forgecms/reload.js`, to every page. It opens an event stream at `/_forgecms/reload` and reloads the page when content, assets or the configuration change. Outside `Development` neither the script nor the stream exists; both addresses are reserved and answer `404`.

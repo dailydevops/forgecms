@@ -34,6 +34,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly IContentDiagnosticsSink? _sink;
     private readonly ReservedPrefixSet? _reserved;
     private readonly FlatFileMeters? _meters;
+    private readonly FlatFileActivities? _activities;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
         new Dictionary<string, (FrontMatterDocument, string)>();
     private volatile RouteTable _table = RouteTable.Empty;
@@ -65,7 +66,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         FlatFileContentStore? store,
         IContentDiagnosticsSink? sink = null,
         ReservedPrefixSet? reserved = null,
-        FlatFileMeters? meters = null
+        FlatFileMeters? meters = null,
+        FlatFileActivities? activities = null
     )
     {
         ArgumentNullException.ThrowIfNull(guard);
@@ -81,6 +83,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         _sink = sink;
         _reserved = reserved;
         _meters = meters;
+        _activities = activities;
         _ = Rebuild();
         _announced = _table.Scheduled;
     }
@@ -663,6 +666,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             }
 
             var started = _meters?.Begin() ?? 0;
+            var activity = _activities?.BeginBuild();
             try
             {
                 var kept = new Dictionary<string, (FrontMatterDocument, string)>(StringComparer.Ordinal);
@@ -674,6 +678,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.RefreshOwner, []);
                 ContentDiagnosticReporter.Rebuilt(_sink, _logger);
                 _meters?.End(started, true);
+                _activities?.EndBuild(activity, true);
                 return true;
             }
             catch (Exception ex)
@@ -686,6 +691,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             {
                 LogRebuildFailed(_logger, ex);
                 _meters?.End(started, false);
+                _activities?.EndBuild(activity, false);
                 return false;
             }
         }
