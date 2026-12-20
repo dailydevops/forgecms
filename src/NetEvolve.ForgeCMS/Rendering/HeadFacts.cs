@@ -11,6 +11,9 @@ internal sealed record HeadFacts(HeadPageKind Kind)
 {
     internal Uri? Url { get; init; }
 
+    /// <summary>Gets the kind of terms of a term page or term overview, or <see langword="null"/>.</summary>
+    internal TermKind? Term { get; init; }
+
     internal IReadOnlyList<NavigationItem>? Trail { get; init; }
 
     internal object? Description { get; init; }

@@ -335,4 +335,4 @@ These contracts are in `NetEvolve.ForgeCMS.Abstractions` and are documented with
 
 ## The sample's services
 
-The sample host also calls `AddServiceDefaults()` and `MapDefaultEndpoints()` from `aspire/ForgeCMS.ServiceDefaults`. They are not part of ForgeCMS. They add OpenTelemetry (exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set), a liveness check, service discovery and a resilient `HttpClient` default; the health endpoints `/health` and `/alive` exist only in `Development`.
+The sample host also calls `AddServiceDefaults()` and `MapDefaultEndpoints()` from `aspire/ForgeCMS.ServiceDefaults`. They are not part of ForgeCMS. They add OpenTelemetry (exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set), a liveness check, service discovery and a resilient `HttpClient` default; they replace the trace tag `url.query` of every span by `[redacted]` and do not export the ASP.NET Core request lines to OpenTelemetry, so that no search text leaves the process; the health endpoints `/health` and `/alive` exist only in `Development`.
