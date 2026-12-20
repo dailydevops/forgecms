@@ -62,7 +62,7 @@ internal sealed partial class PageModelBuilder
         }
     }
 
-    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> AuthorPageAsync(
+    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content, HeadFacts Head)> AuthorPageAsync(
         AuthorTarget target,
         SiteConfiguration site,
         string? language,
@@ -108,10 +108,27 @@ internal sealed partial class PageModelBuilder
                 target.Page < pageCount ? Relative(Address(target.Page + 1)) : null
             )
         );
-        return (listing.Author.Name, false, Slot(typeof(AuthorPage), model));
+        var authorUrl = AbsoluteOrNull(site, InLanguage(site, language, AuthorAddresses.Author(route.Id)));
+        return (
+            listing.Author.Name,
+            false,
+            Slot(typeof(AuthorPage), model),
+            new HeadFacts(HeadPageKind.Author)
+            {
+                Url =
+                    target.Page == 1
+                        ? authorUrl
+                        : AbsoluteOrNull(site, InLanguage(site, language, AuthorAddresses.Page(route.Id, target.Page))),
+                Trail = Crumbs(
+                    ("Authors", AbsoluteOrNull(site, InLanguage(site, language, AuthorAddresses.Overview))),
+                    (listing.Author.Name, authorUrl)
+                ),
+                Image = listing.Author.Avatar?.OriginalString,
+            }
+        );
     }
 
-    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> AuthorOverviewAsync(
+    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content, HeadFacts Head)> AuthorOverviewAsync(
         SiteConfiguration site,
         string? language,
         CancellationToken ct
@@ -137,6 +154,12 @@ internal sealed partial class PageModelBuilder
             builder.AddAttribute(1, nameof(AuthorOverviewList.Items), (IReadOnlyList<(string, Uri, int)>)items);
             builder.CloseComponent();
         };
-        return ("Authors", false, content);
+        var overviewUrl = AbsoluteOrNull(site, InLanguage(site, language, AuthorAddresses.Overview));
+        return (
+            "Authors",
+            false,
+            content,
+            new HeadFacts(HeadPageKind.AuthorOverview) { Url = overviewUrl, Trail = Crumbs(("Authors", overviewUrl)) }
+        );
     }
 }

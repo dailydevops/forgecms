@@ -27,7 +27,7 @@ The twelve slots above are required. The slots below are marked `[OptionalSlot]`
 
 | Slot | Model | What it renders |
 | --- | --- | --- |
-| `Head` | `HeadModel` (`CanonicalUrl`, `Description`, `Alternates`, `Feeds`, `Breadcrumbs`, `Published`, `Authors`) | Additions to the document head. The data is `SiteLayoutModel.Head`; the `hreflang` alternates are `Head.Alternates`. |
+| `Head` | `HeadModel` (`Title`, `SiteName`, `Language`, `Kind`, `Url`, `CanonicalUrl`, `Image`, `Description`, `Published`, `Modified`, `IsDraft`, `Authors`, `Breadcrumbs`, `Feeds`, `Alternates`) | Additions to the document head. The data is `SiteLayoutModel.Head`, see [The head model](#the-head-model); the `hreflang` alternates are `Head.Alternates`. |
 | `Comments` | `CommentsModel` (`PageUrl`, `Title`, `Language`) | The place for comments below a post. A plugin provides the component; without one there are no comments. |
 | `ConsentPlaceholder` | `ConsentPlaceholderModel` | A placeholder for an embed from a third party; nothing is requested before the click. |
 | `FeedTemplate` | `FeedModel` (`Format` is `Atom` or `Rss`) | An Atom or RSS feed. Entries carry a summary only. The core default writes `/feed.xml` and `/rss.xml`, see [Documents](documents.md#feeds-and-sitemap). |
@@ -43,6 +43,49 @@ The twelve slots above are required. The slots below are marked `[OptionalSlot]`
 | `LanguageSwitcher` | `LanguageSwitcherModel` (`Languages`) | Links to other languages of the page. |
 | `SearchForm` | `SearchFormModel` (`Action`, `Query`, `ParameterName`) | A GET form to the search page. `SiteLayoutModel.Search` carries the model, `null` when the search is off, has no `SearchResults` component or is hidden by content, and in the static export. See [search](search.md). |
 | `SearchResults` | `SearchResultsModel` (`Query`, `Error`, `State`, `Results`, `TotalCount`, `Page`, `PageCount`, `PreviousPageUrl`, `NextPageUrl`) | The search page: heading, state, hits with snippets and paging. It renders no form; the one form is the `SearchForm` slot, which the layout places after the header. Every string is plain text. See [search](search.md). |
+
+
+### The head model
+
+The core fills `SiteLayoutModel.Head` for every page it renders, so a head contribution (a plugin, see [Plugins](plugins.md#head-contributions)) writes description, Open Graph tags, feed links or structured data from data and never has to look at the request. The data is computed while the page model is built, so a served, a cached and an exported page carry the same head. The default theme writes only what it always wrote (the canonical and `hreflang` links); everything else is for a plugin. Documents (feeds, sitemap, `robots.txt`) have no head.
+
+Every text is plain: trimmed, free of control characters, whitespace collapsed to single spaces and cut at a text element boundary (no split emoji or combining sequence). The core never encodes a text for an output format; the contribution does, and a Razor component does it by default. Every address is absolute `http` or `https` and built from `BaseUrl`.
+
+| Member | Meaning |
+| --- | --- |
+| `Title` | The page title without a site name suffix, at most 200 characters; never empty (the site title when the page has none). On the start page it is the title of the page, not the empty text the layout passes to the document title. |
+| `SiteName` | The site title, at most 200 characters. |
+| `Language` | The language of the page as a BCP 47 tag, the same as `SiteLayoutModel.Language` (a fallback page is in the default language). |
+| `Kind` | `HeadPageKind`: `Page`, `Article` (layout `PostLayout`), `Home` (the start page or a start overview), `Overview`, `TermPage`, `TermOverview`, `Author`, `AuthorOverview`, `Search`, `NotFound`. |
+| `Url` | The address of the page itself, at which it is served: the prefixed address of a fallback page, the address of page *n* of a listing. `null` for the not-found page, the search page and a preview. It is not the canonical address. |
+| `CanonicalUrl` | Unchanged: only on multilingual sites and only for a published content page; the address of the default page for a fallback page. |
+| `Image` | `image` of the page (an author page: the avatar), or `null`. |
+| `Description` | `description`, else `summary`, of the page; on an overview the `description` of its `_index.md`; at most 300 characters; never derived from the body. |
+| `Published` | The `date` of the content item. |
+| `Modified` | A valid `updated` value. |
+| `IsDraft` | `true` for a preview of unpublished content; a plugin should keep such a page out of search engines. |
+| `Authors` | Only on a post: the names of the resolved public profiles, at most 10 names of at most 100 characters; no addresses. |
+| `Breadcrumbs` | Absolute addresses, at most 10 entries, titles at most 200 characters, outermost first, the page itself last: see below. |
+| `Feeds` | `/feed.xml` (Atom) and `/rss.xml` (RSS), titled with the site title, on every page with a public address. A link is left out when real content holds that address (the index is asked; the page cache absorbs the cost). |
+| `Alternates` | Unchanged: the `hreflang` versions of a published content page on a multilingual site. |
+
+What each target fills (everything else stays empty):
+
+| Target | `Kind` | Filled | Trail |
+| --- | --- | --- | --- |
+| Content page | `Page`, `Article` or `Home` | everything; `Authors` only on a post | home, the collection overview, the folders above the page that are section overviews (at most 8 together), the page; `Home` has none |
+| Overview | `Overview` or `Home` | `Title`, `Url` (page *n* carries its paging address), `Description` from `_index.md`, `Feeds` | home, the overview; page 2 and later keep the first page of the listing as the last entry; `Home` has none |
+| Term page | `TermPage` | `Title`, `Url`, `Feeds` | home, Tags or Categories, the term |
+| Term overview | `TermOverview` | `Title`, `Url`, `Feeds` | home, Tags or Categories |
+| Author page | `Author` | `Title`, `Url`, `Image` (avatar), `Feeds` | home, Authors, the name |
+| Author overview | `AuthorOverview` | `Title`, `Url`, `Feeds` | home, Authors |
+| Preview | as the page | everything of the page except `Url`, `CanonicalUrl`, `Alternates`, `Breadcrumbs` and `Feeds`; `IsDraft` is `true` | none |
+| Search page | `Search` | `Title`, `SiteName`, `Language`, `Kind` only | none |
+| Not-found page | `NotFound` | `Title` (the site title), `SiteName`, `Language`, `Kind` only | none |
+
+The home entry of a trail is titled with the site title and points at the start page of the language of the page. Of the folders above a page only those whose overview is generated or written in an `_index.md` appear; a folder whose address a page such as `index.md` holds is left out. There is no `noindex` front matter key: the plugin decides from `Kind` and `IsDraft`.
+
+Invalid `description`, `image` and `updated` values are ignored without a diagnostic; see [Front matter](content.md#front-matter).
 
 ## Tags and categories
 
