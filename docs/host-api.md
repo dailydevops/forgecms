@@ -299,7 +299,9 @@ Parents: the render spans hang under the span that is current when the request e
 
 Errors: a failure ends its span with the status `Error` without a description. No exception is recorded and there is no `error.type`; the original exception is thrown on unchanged. A cancellation is not an error.
 
-Cost and safety: before a span is started the source is asked whether anybody listens (without a listener nothing is allocated), and attributes are set only when the span records data. Tracing never changes a result: a listener that throws is logged once per kind and otherwise ignored. Sampling belongs to the host; the core never samples.
+Cost and safety: before a span is started the source is asked whether anybody listens (without a listener nothing is allocated), and attributes are set only when the span records data. Tracing never changes a result: for the calls of the core itself (starting a span, setting attributes and the status, ending a span) a listener that throws is logged once per kind and otherwise ignored. Sampling belongs to the host; the core never samples.
+
+**Listeners in your host.** An `ActivityListener` you attach in your host (or an OpenTelemetry tracer provider) also hears the ASP.NET Core and HTTP client sources. The core cannot guard those calls: an exception thrown in an `ActivityStarted`, `ActivityStopped` or `Sample` callback propagates into `StartActivity` or `Stop`/`Dispose` of the measured call and can fail or stall the request that triggered it. A listener registered later may not hear an activity that was already started. Subscribe only to what you need, with the prefix `NetEvolve.ForgeCMS*`: for an `ActivityListener` check `source.Name.StartsWith("NetEvolve.ForgeCMS", StringComparison.Ordinal)` in `ShouldListenTo`, for OpenTelemetry use `AddSource("NetEvolve.ForgeCMS*")`. Listener callbacks are host code and must not throw.
 
 ## Hot reload
 
