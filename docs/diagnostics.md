@@ -31,6 +31,9 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `UnknownLanguage` | With a language list: a file name suffix (`about.fr.md`) or a folder above a collection folder (`fr/pages/about.md`) looks like a language marker but names no configured language. | The file is served as before; the suffix stays part of the name, the folder is not a collection folder. |
 | `ConflictingLanguage` | A file has a language suffix and lies in a language folder of another language. | The file is ignored. |
 | `LanguagePrefixCollision` | An address of the default language (derived, permalink or alias) starts with the prefix of another language. | The address is not served in the default language. |
+| `RobotsRuleInvalid` | A user agent or a rule that a plugin handed to the core for [`/robots.txt`](documents.md#robotstxt) is not valid (user agent: 1 to 64 characters from `A-Za-z0-9._*-`; path: 1 to 200 printable ASCII characters, starting with `/` or `*`, no `#`; kind: Allow or Disallow). `SourcePath` is `/robots.txt`; the entry names the plugin and the reason (one entry per plugin and reason). Replaced with every build of the document, so it goes when the plugin is fixed; the log carries one summary warning. | The entry is left out of the document; the rest is served. |
+| `RobotsRulesTruncated` | Plugins contributed more groups or rules than a limit of the [robots.txt](documents.md#robotstxt) allows: 20 groups, 50 rules per group, 100 rules in total. `SourcePath` is `/robots.txt`; the entry names the limit that was hit (one entry per limit). | The surplus (in merge order) is left out of the document. |
+| `RobotsFileHidden` | The web root of the host holds a `robots.txt` file. The web server delivers it before the core sees the request, so the [core document](documents.md#robotstxt) is dead. Checked once at start (a file added later is not seen). `SourcePath` is the file; the log carries the same warning. | The file is served; the core document is not, and the static export skips it. |
 | `SymbolicLink` | A symbolic link below the content root. | It is ignored. |
 | `MissingFolder` | The `folder` of a collection does not exist. | The collection is empty. |
 | `Unreadable` | A file exists but cannot be read. | The last known entry is kept, if there is one. |
@@ -116,6 +119,9 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `UnknownLanguage` | `folder` | `file`, `marker` |
 | `ConflictingLanguage` |  | `file`, `suffix`, `folder` |
 | `LanguagePrefixCollision` |  | `file`, `address`, `prefix` |
+| `RobotsRuleInvalid` |  | `plugin`, `reason` |
+| `RobotsRulesTruncated` |  | `limit` |
+| `RobotsFileHidden` |  | `file`, `address` |
 | `AssetNotMoved` | `stored` | `file`, `permalink`, `reason` |
 | `AssetNotMoved` | `draft` | `file`, `permalink`, `reason` |
 | `SymbolicLink` | `ignored` | `file` |
@@ -215,6 +221,9 @@ Reason keys:
 | `redirect` | A redirect of an external link leads to a target that is not allowed. |
 | `bodyCut` | The Markdown of a page is longer than 1,048,576 characters; the link check read only the beginning. |
 | `linkLimit` | A page has more than 5,000 links and references; the link check stopped there. |
+| `robotsAgent` | The user agent of a plugin's robots.txt group is not 1 to 64 characters from `A-Za-z0-9._*-`. |
+| `robotsPath` | The path of a plugin's robots.txt rule is not 1 to 200 printable ASCII characters that start with `/` or `*` and contain no `#`. |
+| `robotsKind` | The kind of a plugin's robots.txt rule is neither Allow nor Disallow. |
 
 The link codes come from a background pass that runs after every rebuild of the index. It parses the Markdown of all pages, drafts included, and looks the targets up in the route index and the asset store. It never requests a URL itself: external links (`http`, `mailto`, any scheme) are only classified and, for published pages, handed to the optional external link check below. At most 1,048,576 characters of Markdown and 5,000 links and references per page are examined; when a page reaches one of these limits, one `LinkCheckLimit` entry says so.
 

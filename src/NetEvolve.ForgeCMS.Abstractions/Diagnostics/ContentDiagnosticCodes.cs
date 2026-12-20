@@ -156,4 +156,13 @@ public static class ContentDiagnosticCodes
     /// or an alias), which the language owns; the address is not served in the default language.
     /// </summary>
     public const string LanguagePrefixCollision = "LanguagePrefixCollision";
+
+    /// <summary>A user agent or a rule that a plugin contributed to <c>/robots.txt</c> is not valid; it is left out. The entry names the plugin and the reason.</summary>
+    public const string RobotsRuleInvalid = "RobotsRuleInvalid";
+
+    /// <summary>Plugins contributed more groups or rules to <c>/robots.txt</c> than a limit allows; the surplus is left out.</summary>
+    public const string RobotsRulesTruncated = "RobotsRulesTruncated";
+
+    /// <summary>A <c>robots.txt</c> file in the web root of the host is served before the core and hides the core document; the file is served, the document is not.</summary>
+    public const string RobotsFileHidden = "RobotsFileHidden";
 }

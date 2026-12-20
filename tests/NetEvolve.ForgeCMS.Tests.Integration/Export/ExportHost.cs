@@ -47,6 +47,7 @@ internal sealed class ExportHost : IAsyncDisposable
         bool serve = false,
         IReadOnlyList<SiteLanguage>? languages = null,
         MissingTranslationMode missing = MissingTranslationMode.Fallback,
+        Action<string>? prepareWebRoot = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -60,6 +61,7 @@ internal sealed class ExportHost : IAsyncDisposable
         var work = Path.Combine(Path.GetTempPath(), "forgecms-export-" + Guid.NewGuid().ToString("N"));
         var webRoot = Path.Combine(work, "wwwroot");
         _ = Directory.CreateDirectory(webRoot);
+        prepareWebRoot?.Invoke(webRoot);
         var builder = WebApplication.CreateBuilder(
             new WebApplicationOptions { EnvironmentName = environment, WebRootPath = webRoot }
         );

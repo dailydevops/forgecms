@@ -43,10 +43,14 @@
 <!DOCTYPE html><html lang="en-US"><head><title>Post 5</title></head><body><header><h1>Synthetic Site</h1><ul><li><a href="/posts/">All posts</a></li></ul></header><aside><ul><li><a href="/posts/">All posts</a></li></ul></aside><main><article class="post"><h1>Post 5</h1><time>2026-03-06</time><div><p>Body of post 5</p>
 </div></article></main><footer><small>Synthetic Site</small><ul><li><a href="/">Welcome</a></li></ul></footer></body></html>
 
+=== robots.txt
+Sitemap: https://example.test/sitemap.xml
+
+
 === rss.xml
 <?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Synthetic Site</title><link>https://example.test/</link><description>Synthetic Site</description><language>en-US</language><lastBuildDate>Fri, 06 Mar 2026 00:00:00 GMT</lastBuildDate><atom:link rel="self" type="application/rss&#x2B;xml" href="https://example.test/rss.xml"></atom:link><item><title>Post 5</title><link>https://example.test/posts/post-5</link><guid isPermaLink="true">https://example.test/posts/post-5</guid><pubDate>Fri, 06 Mar 2026 00:00:00 GMT</pubDate><description>Summary 5</description></item><item><title>Post 4</title><link>https://example.test/posts/post-4</link><guid isPermaLink="true">https://example.test/posts/post-4</guid><pubDate>Thu, 05 Mar 2026 00:00:00 GMT</pubDate><description>Summary 4</description></item><item><title>Post 3</title><link>https://example.test/posts/post-3</link><guid isPermaLink="true">https://example.test/posts/post-3</guid><pubDate>Wed, 04 Mar 2026 00:00:00 GMT</pubDate><description>Summary 3</description></item><item><title>Post 2</title><link>https://example.test/posts/post-2</link><guid isPermaLink="true">https://example.test/posts/post-2</guid><pubDate>Tue, 03 Mar 2026 00:00:00 GMT</pubDate><description>Summary 2</description></item><item><title>Post 1</title><link>https://example.test/posts/post-1</link><guid isPermaLink="true">https://example.test/posts/post-1</guid><pubDate>Mon, 02 Mar 2026 00:00:00 GMT</pubDate><description>Summary 1</description></item></channel></rss>
 
 === sitemap.xml
 <?xml version="1.0" encoding="utf-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.test/</loc></url><url><loc>https://example.test/posts/</loc></url><url><loc>https://example.test/about</loc></url><url><loc>https://example.test/posts/post-1</loc><lastmod>2026-03-02T00:00:00Z</lastmod></url><url><loc>https://example.test/posts/post-2</loc><lastmod>2026-03-03T00:00:00Z</lastmod></url><url><loc>https://example.test/posts/post-3</loc><lastmod>2026-03-04T00:00:00Z</lastmod></url><url><loc>https://example.test/posts/post-4</loc><lastmod>2026-03-05T00:00:00Z</lastmod></url><url><loc>https://example.test/posts/post-5</loc><lastmod>2026-03-06T00:00:00Z</lastmod></url></urlset>
 
-Exported: /, /about, /feed.xml, /posts/, /posts/page/2, /posts/page/3, /posts/post-1, /posts/post-2, /posts/post-3, /posts/post-4, /posts/post-5, /rss.xml, /sitemap.xml
+Exported: /, /about, /feed.xml, /posts/, /posts/page/2, /posts/page/3, /posts/post-1, /posts/post-2, /posts/post-3, /posts/post-4, /posts/post-5, /robots.txt, /rss.xml, /sitemap.xml

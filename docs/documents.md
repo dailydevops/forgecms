@@ -1,6 +1,6 @@
 # Documents
 
-A **document** is a response without the site layout: an XML sitemap, an Atom or RSS feed, a `robots.txt`. It has a fixed address, one of four content types and a slot that renders it. This page describes the infrastructure. The core ships three of them: `/feed.xml`, `/rss.xml` and `/sitemap.xml` (see [Feeds and sitemap](#feeds-and-sitemap)).
+A **document** is a response without the site layout: an XML sitemap, an Atom or RSS feed, a `robots.txt`. It has a fixed address, one of four content types and a slot that renders it. This page describes the infrastructure. The core ships four of them: `/feed.xml`, `/rss.xml`, `/sitemap.xml` (see [Feeds and sitemap](#feeds-and-sitemap)) and `/robots.txt` (see [robots.txt](#robotstxt)).
 
 Documents are internal to the core. A host or plugin cannot open a new address; it changes the look of a document by replacing the slot component, like every other slot (see [Templates](templates.md)).
 
@@ -56,7 +56,21 @@ The core default components are plain C# render-tree components in the lowest te
 - Several languages: the default language comes completely as above, then every further language in the configured order with the same structure (its start page where it has one of its own, its overviews, its section overviews, its items, its term overviews and term pages, its author overview and author pages), each under its prefix. One plain entry per language version; there are no `xhtml:link` alternates (the relation stays in the page head as `hreflang`). Fallback pages are never listed. The bound below counts all languages together, so a cut drops the later languages first. A site with one language gains the section overview entries only. An author page of a language other than the default is listed only if the author has a published post or a published profile of their own in that language, the author overview only if the language has such an author; the sitemap names exactly what the running site serves.
 - `lastmod`: the front matter key `updated` when it is a valid date, else `date`, else none. The file time is never used.
 - Bounds: at most 50,000 addresses; enumeration stops when the bound is reached. The rest is left out and `SitemapTruncated` is reported in the [diagnostics](diagnostics.md) and the log (a sitemap index is a follow-up). An address longer than 2,048 characters is left out with one warning in the log.
-- The `sitemap.xml` reference in `robots.txt` comes with the SEO work.
+- `robots.txt` names the sitemap, see [below](#robotstxt).
+
+## robots.txt
+
+The core serves `/robots.txt` as a document through the replaceable slot `RobotsTemplate` (model `RobotsModel`). It is **on by default**; `ForgeCmsOptions.Robots.Enabled = false` removes the document (the address answers 404, plugins' rules are not read, the static export writes no file). The value is read when the host starts.
+
+- **Default content** (no plugin): the single line `Sitemap: <baseUrl>/sitemap.xml`. The address is built from the configured `baseUrl` of the site, never from the request, so a forged `Host` header changes nothing. A `baseUrl` with a base path keeps the path (`https://example.test/blog/sitemap.xml`), but `robots.txt` is valid only at the root of a host (RFC 9309, section 2.3); on such a site the file is not found by crawlers. A sitemap address longer than 2,048 characters or not printable ASCII is left out with a warning in the log. Plugins cannot add further sitemap lines.
+- **Plugin rules** are data: a plugin calls `AddRobotsGroup(userAgent, rules)` with `RobotsRule(RobotsRuleKind.Allow | Disallow, path)` (see [Plugins](plugins.md#robotstxt-rules)). The core checks, merges and limits them; plugins cannot write raw lines or comments.
+- **Merge:** plugins in the order of their names (ordinal), then registration order. Groups of the same user agent, ignoring case, become one group (the first spelling is kept); a rule that stands twice in a merged group is written once. Groups come in the order of their first appearance, each followed by an empty line; the `Sitemap` line is last.
+- **Checks:** a user agent has 1 to 64 characters from `A-Za-z0-9._*-`. A path has 1 to 200 printable ASCII characters (`!` to `~`), starts with `/` or `*` and contains no `#`. Anything else is dropped and reported as `RobotsRuleInvalid` (plugin and reason) in the [diagnostics](diagnostics.md) and the log; the start never stops. A `*` path is accepted as it is (many crawlers read `*` as "everything").
+- **Limits:** at most 20 groups, 50 rules per group and 100 rules in total. The surplus, in merge order, is dropped and reported as `RobotsRulesTruncated` with the limit. With these limits and the address bound above the file cannot exceed 32 KiB, which is far below the 500 KiB that RFC 9309 (section 2.5) asks crawlers to read at least.
+- **Output:** LF line endings, UTF-8 without a byte order mark, one directive per line (`User-agent:`, `Allow:`, `Disallow:`, `Sitemap:`), nothing else. The values are written as they are, not HTML-encoded (a path may contain `&`). Content type `text/plain; charset=utf-8`; cache, `ETag` and security headers as for the other documents; the core sends no `X-Robots-Tag`.
+- **One file per host:** the file is the same for every language of a multilingual site and exists only at `/robots.txt` (a language prefix such as `/de/robots.txt` is not served).
+- **Content and drafts:** published content at `/robots.txt` hides the document, with the usual `DocumentShadowed` warning; a draft does not.
+- **A static file in the web root hides the document.** A `robots.txt` in the web root of the host (`wwwroot`) is delivered by the web server before the core sees the request, so the core document is dead. The core checks once at start, logs a warning and reports `RobotsFileHidden` (file and address). A file added later is not noticed until the next start. The [static export](static-export.md) skips the document in that case.
 
 ## Static export
 

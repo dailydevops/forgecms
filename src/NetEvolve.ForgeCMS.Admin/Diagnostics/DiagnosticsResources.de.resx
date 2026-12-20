@@ -55,6 +55,9 @@
   <data name="Reason.redirect" xml:space="preserve"><value>eine Weiterleitung führt zu einer nicht erlaubten Adresse</value></data>
   <data name="Reason.bodyCut" xml:space="preserve"><value>die Seite ist länger als 1.048.576 Zeichen, der Text danach wird nicht geprüft</value></data>
   <data name="Reason.linkLimit" xml:space="preserve"><value>die Seite hat mehr als 5.000 Links und Verweise, der Rest wird nicht geprüft</value></data>
+  <data name="Reason.robotsAgent" xml:space="preserve"><value>der User-Agent ist ungültig (1 bis 64 Zeichen aus A-Z, a-z, 0-9, „.“, „_“, „*“ und „-“)</value></data>
+  <data name="Reason.robotsPath" xml:space="preserve"><value>der Pfad ist ungültig (1 bis 200 druckbare ASCII-Zeichen, beginnt mit „/“ oder „*“, ohne „#“)</value></data>
+  <data name="Reason.robotsKind" xml:space="preserve"><value>die Regel ist weder Allow noch Disallow</value></data>
   <data name="Diag.InvalidFrontMatter" xml:space="preserve"><value>„{file}“ wird übersprungen: {detail}</value></data>
   <data name="Diag.IgnoredFile.page" xml:space="preserve"><value>„{file}“ wird ignoriert: „{winner}“ liefert „{route}“ aus.</value></data>
   <data name="Diag.IgnoredFile.overview" xml:space="preserve"><value>„{file}“ wird ignoriert: Die Seite „{winner}“ liefert „{route}“ aus.</value></data>
@@ -149,5 +152,8 @@
   <data name="Diag.UnknownLanguage.folder" xml:space="preserve"><value>„{file}“ liegt im Ordner „{marker}“, aber „{marker}“ ist keine konfigurierte Sprache; die Datei wird nicht als Übersetzung ausgeliefert.</value></data>
   <data name="Diag.ConflictingLanguage" xml:space="preserve"><value>„{file}“ hat die Sprachendung „{suffix}“, liegt aber im Sprachordner „{folder}“; die Datei wird ignoriert.</value></data>
   <data name="Diag.LanguagePrefixCollision" xml:space="preserve"><value>Die Adresse „{address}“ von „{file}“ beginnt mit dem Sprachpräfix „{prefix}“ und wird in der Standardsprache nicht ausgeliefert.</value></data>
+  <data name="Diag.RobotsRuleInvalid" xml:space="preserve"><value>Das Plugin „{plugin}“ hat einen ungültigen Eintrag für die robots.txt geliefert, er wird weggelassen: {reason}.</value></data>
+  <data name="Diag.RobotsRulesTruncated" xml:space="preserve"><value>Plugins haben mehr Einträge für die robots.txt geliefert, als das Limit von {limit} erlaubt; der Rest wird weggelassen.</value></data>
+  <data name="Diag.RobotsFileHidden" xml:space="preserve"><value>Die Datei „{file}“ im Web-Stamm wird unter „{address}“ vor dem Core ausgeliefert; die robots.txt des Core ist verdeckt.</value></data>
   <data name="NotPermitted" xml:space="preserve"><value>Diese Seite ist für Ihre Rolle nicht erlaubt.</value></data>
 </root>

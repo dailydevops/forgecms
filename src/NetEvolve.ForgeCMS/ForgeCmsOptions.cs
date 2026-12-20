@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Audit;
 using NetEvolve.ForgeCMS.ExternalLinks;
 using NetEvolve.ForgeCMS.Metrics;
+using NetEvolve.ForgeCMS.Robots;
 using NetEvolve.ForgeCMS.Search;
 using NetEvolve.ForgeCMS.StaticOnDemand;
 using NetEvolve.ForgeCMS.Uploads;
@@ -91,4 +92,7 @@ public sealed class ForgeCmsOptions
 
     /// <summary>Gets the options of the page view counters; see <see cref="MetricsOptions"/>.</summary>
     public MetricsOptions Metrics { get; } = new();
+
+    /// <summary>Gets the options of the <c>/robots.txt</c> document; see <see cref="RobotsOptions"/>.</summary>
+    public RobotsOptions Robots { get; } = new();
 }

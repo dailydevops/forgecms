@@ -24,6 +24,7 @@ using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Publishing;
 using NetEvolve.ForgeCMS.ReadingAids;
 using NetEvolve.ForgeCMS.Redirects;
+using NetEvolve.ForgeCMS.Robots;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Search;
 using NetEvolve.ForgeCMS.SecurityHeaders;
@@ -73,6 +74,7 @@ public static class ForgeCmsServiceCollectionExtensions
             .AddForgeAudit()
             .AddForgeTaxonomy()
             .AddForgeFeeds()
+            .AddForgeRobots()
             .AddForgeSearch()
             .AddForgeLocalization()
             .AddForgeRedirects()
