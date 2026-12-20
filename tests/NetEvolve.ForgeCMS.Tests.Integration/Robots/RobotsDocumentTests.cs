@@ -91,7 +91,8 @@ public class RobotsDocumentTests
         _ = await Assert.That(response.Body).DoesNotContain("\u00e9");
         _ = await Assert.That(lines.Where(l => l.Length > 0 && !l.Contains(':', StringComparison.Ordinal))).IsEmpty();
 
-        _ = await Assert.That(entries.Count).IsEqualTo(HostileRobotsPlugin.Invalid);
+        // 15 invalid entries, one diagnostic per plugin and reason (the collector keeps identical entries once).
+        _ = await Assert.That(entries.Count).IsEqualTo(3);
         _ = await Assert.That(entries.All(e => e.Severity == ContentDiagnosticSeverity.Warning)).IsTrue();
         _ = await Assert.That(entries.All(e => e.Arguments.Values["plugin"] == "hostile")).IsTrue();
         _ = await Assert

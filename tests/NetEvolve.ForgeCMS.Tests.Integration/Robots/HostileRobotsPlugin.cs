@@ -4,8 +4,6 @@ using NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 internal sealed class HostileRobotsPlugin() : RobotsTestPlugin("hostile")
 {
-    internal const int Invalid = 15;
-
     public override void Configure(IForgePluginBuilder plugin) =>
         _ = plugin
             .AddRobotsGroup(
