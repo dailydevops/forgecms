@@ -136,9 +136,12 @@ public class ServiceDefaultsTelemetryTests
         _ = await http.GetStringAsync(new Uri($"{address}/search?q={marker}&page=2"), cancellationToken);
 
         // The server span ends after the response is sent and the logs are exported asynchronously to the
-        // response: wait for the own server span, the own client span and the end of the own request log.
+        // response: wait for the own server span, the own client span and the own request log record.
         var deadline = DateTime.UtcNow.AddSeconds(15);
-        bool Complete() => Has(spans, IsServerSpan) && Has(spans, IsClientSpan) && Has(logs, IsFinished);
+        // Without the service defaults the request line carries the marker: wait for it. With them the request
+        // lines are skipped by design, so no own log record exists to wait for.
+        bool LogReady() => withServiceDefaults || Has(logs, l => l.Contains(marker, StringComparison.Ordinal));
+        bool Complete() => Has(spans, IsServerSpan) && Has(spans, IsClientSpan) && LogReady();
         while (DateTime.UtcNow < deadline && !Complete())
         {
             await Task.Delay(25, cancellationToken);
@@ -148,7 +151,7 @@ public class ServiceDefaultsTelemetryTests
         {
             throw new TimeoutException(
                 $"Own telemetry incomplete after 15 s: server span={Has(spans, IsServerSpan)}, "
-                    + $"client span={Has(spans, IsClientSpan)}, request log={Has(logs, IsFinished)}."
+                    + $"client span={Has(spans, IsClientSpan)}, request log={LogReady()}."
             );
         }
 
@@ -159,8 +162,6 @@ public class ServiceDefaultsTelemetryTests
     private static bool IsServerSpan(string s) => s == "Microsoft.AspNetCore|url.path=/search";
 
     private static bool IsClientSpan(string s) => s.StartsWith("System.Net.Http|url.full=", StringComparison.Ordinal);
-
-    private static bool IsFinished(string s) => s.Contains("Request finished", StringComparison.Ordinal);
 
     private static bool Has(List<string> sink, Func<string, bool> predicate)
     {
