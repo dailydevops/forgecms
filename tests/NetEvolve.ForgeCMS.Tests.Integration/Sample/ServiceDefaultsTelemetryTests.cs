@@ -108,7 +108,21 @@ public class ServiceDefaultsTelemetryTests
 
         using var http = new HttpClient();
         _ = await http.GetStringAsync(new Uri($"{address}/search?q={Marker}&page=2"), cancellationToken);
-        await Task.Delay(300, cancellationToken);
+        // The server span ends after the response is sent: wait until it is exported.
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (DateTime.UtcNow < deadline)
+        {
+            lock (spans)
+            {
+                if (spans.Contains("Microsoft.AspNetCore|url.path=/search"))
+                {
+                    break;
+                }
+            }
+
+            await Task.Delay(25, cancellationToken);
+        }
+
         await app.StopAsync(cancellationToken);
         return (spans, logs);
     }
