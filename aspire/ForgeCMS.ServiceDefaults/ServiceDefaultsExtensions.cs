@@ -42,7 +42,10 @@ public static class ServiceDefaultsExtensions
                     "Microsoft.AspNetCore.Server.Kestrel",
                     "Microsoft.AspNetCore.Routing",
                     "System.Net.Http",
-                    "System.Net.NameResolution"
+                    "System.Net.NameResolution",
+                    // The core and the FlatFile project; the wildcard form NetEvolve.ForgeCMS* subscribes to every ForgeCMS meter.
+                    "NetEvolve.ForgeCMS",
+                    "NetEvolve.ForgeCMS.FlatFile"
                 )
             )
             .WithTracing(t =>

@@ -10,13 +10,15 @@ using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Documents;
+using NetEvolve.ForgeCMS.Metrics;
 
 /// <summary>Runs <see cref="HtmlRenderer"/> on the root slot <see cref="SiteLayout"/>.</summary>
 internal sealed partial class PageRenderer(
     PageModelBuilder builder,
     IServiceProvider services,
     ILoggerFactory loggers,
-    IContentDiagnosticsSink? sink = null
+    IContentDiagnosticsSink? sink = null,
+    ForgeCmsMeters? meters = null
 ) : IPageRenderer
 {
     public ValueTask<byte[]> RenderAsync(RenderTarget target, CancellationToken ct) => RenderAsync(target, true, ct);
@@ -24,7 +26,26 @@ internal sealed partial class PageRenderer(
     public ValueTask<byte[]> RenderPlainAsync(RenderTarget target, CancellationToken ct) =>
         RenderAsync(target, false, ct);
 
+    // The whole render (the document branch and the export included) is one measurement; a failure is recorded as such and rethrown unchanged.
     private async ValueTask<byte[]> RenderAsync(RenderTarget target, bool withProvider, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var started = meters?.BeginRender() ?? 0;
+        try
+        {
+            var bytes = await RenderCoreAsync(target, withProvider, ct).ConfigureAwait(false);
+            meters?.EndRender(started, target, true);
+            return bytes;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A cancelled render is not a failure of the page.
+            meters?.EndRender(started, target, false);
+            throw;
+        }
+    }
+
+    private async ValueTask<byte[]> RenderCoreAsync(RenderTarget target, bool withProvider, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (target is DocumentTarget document)

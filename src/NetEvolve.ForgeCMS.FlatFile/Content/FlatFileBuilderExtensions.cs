@@ -65,6 +65,9 @@ public static class FlatFileBuilderExtensions
             return loader;
         });
         services.TryAddSingleton<ISiteConfigurationProvider>(sp => sp.GetRequiredService<SiteConfigurationLoader>());
+        // A plain ServiceCollection has no IMeterFactory; AddMetrics registers it once (a host has it already).
+        _ = services.AddMetrics();
+        services.TryAddSingleton<FlatFileMeters>();
         services.TryAddSingleton<FlatFileContentStore>();
         services.TryAddSingleton<IContentStore>(sp => sp.GetRequiredService<FlatFileContentStore>());
         services.TryAddSingleton<IAssetStore, FlatFileAssetStore>();
@@ -75,7 +78,8 @@ public static class FlatFileBuilderExtensions
             sp.GetRequiredService<ILogger<FlatFileContentRouteIndex>>(),
             sp.GetRequiredService<FlatFileContentStore>(),
             sp.GetService<IContentDiagnosticsSink>(),
-            sp.GetService<ReservedPrefixSet>()
+            sp.GetService<ReservedPrefixSet>(),
+            sp.GetRequiredService<FlatFileMeters>()
         ));
         services.TryAddSingleton<IContentRouteIndex>(sp => sp.GetRequiredService<FlatFileContentRouteIndex>());
         ContentRootWatcherRegistration.AddContentRootWatcher(services, configure);

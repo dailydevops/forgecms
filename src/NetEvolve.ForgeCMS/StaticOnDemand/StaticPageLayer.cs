@@ -5,6 +5,7 @@ using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Caching;
 using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.Localization;
+using NetEvolve.ForgeCMS.Metrics;
 using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Routing;
 
@@ -13,7 +14,12 @@ using NetEvolve.ForgeCMS.Routing;
 /// A request that is signed in, a response that already carries a cookie, a draft, a preview and everything that is not a
 /// public page or overview is never read from or written to files.
 /// </summary>
-internal sealed class StaticPageLayer(StaticPageStore store, IContentRouteIndex index, ReservedPathPolicy reserved)
+internal sealed class StaticPageLayer(
+    StaticPageStore store,
+    IContentRouteIndex index,
+    ReservedPathPolicy reserved,
+    ForgeCmsMeters? meters = null
+)
 {
     private const string ContentArea = "c";
 
@@ -33,12 +39,14 @@ internal sealed class StaticPageLayer(StaticPageStore store, IContentRouteIndex 
             || await LocateAsync(target, ct).ConfigureAwait(false) is not var (area, address)
         )
         {
+            meters?.StaticRequest(ForgeCmsMeters.Tags.Bypass);
             return await render(ct).ConfigureAwait(false);
         }
 
         var generation = store.Generation;
         if (await store.TryReadAsync(area, address, ct).ConfigureAwait(false) is { } stored)
         {
+            meters?.StaticRequest(ForgeCmsMeters.Tags.Hit);
             return stored;
         }
 
@@ -47,6 +55,11 @@ internal sealed class StaticPageLayer(StaticPageStore store, IContentRouteIndex 
         if (!context.Response.Headers.ContainsKey("Set-Cookie"))
         {
             await store.TryWriteAsync(area, address, body, generation, ct).ConfigureAwait(false);
+            meters?.StaticRequest(ForgeCmsMeters.Tags.Miss);
+        }
+        else
+        {
+            meters?.StaticRequest(ForgeCmsMeters.Tags.Bypass);
         }
 
         return body;

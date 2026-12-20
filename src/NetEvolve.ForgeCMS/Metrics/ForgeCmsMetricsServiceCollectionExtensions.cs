@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Metrics;
+using NetEvolve.ForgeCMS.Search;
 
 internal static class ForgeCmsMetricsServiceCollectionExtensions
 {
@@ -13,6 +14,10 @@ internal static class ForgeCmsMetricsServiceCollectionExtensions
     internal static IServiceCollection AddForgeMetrics(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        // A plain ServiceCollection has no IMeterFactory; AddMetrics registers it once (a host has it already).
+        _ = services.AddMetrics();
+        services.TryAddSingleton<ForgeCmsMeters>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISearchIndexObserver, MeterSearchIndexObserver>());
         services.TryAddSingleton<IMetricsStore>(provider =>
             provider.GetService<IOptions<ForgeCmsOptions>>()?.Value.Metrics.DataDirectory is { } directory
             && !string.IsNullOrWhiteSpace(directory)
