@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.Dashboard;
 
 using System.Diagnostics.Metrics;
+using System.Globalization;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -19,8 +20,18 @@ internal sealed class DashboardHost : IDisposable
 {
     public static readonly DateOnly Today = new(2031, 5, 30);
 
-    public DashboardHost(bool persistent = true, bool failContent = false, bool failAssets = false)
+    private readonly CultureInfo _previousCulture = CultureInfo.CurrentCulture;
+    private readonly CultureInfo _previousUiCulture = CultureInfo.CurrentUICulture;
+
+    // language: the page language ("en" or "de"), pinned as culture so the tests do not depend on the LANG of the machine.
+    public DashboardHost(
+        bool persistent = true,
+        bool failContent = false,
+        bool failAssets = false,
+        string language = "en"
+    )
     {
+        CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = new CultureInfo(language);
         Metrics = new RecordingMetricsStore();
         Content = new RecordingContentStore(failContent);
         Assets = new RecordingAssetStore(failAssets);
@@ -84,6 +95,8 @@ internal sealed class DashboardHost : IDisposable
         Runtime.Dispose();
         Hosting.Dispose();
         Context.Dispose();
+        CultureInfo.CurrentCulture = _previousCulture;
+        CultureInfo.CurrentUICulture = _previousUiCulture;
     }
 
     public static MetricsDay Day(

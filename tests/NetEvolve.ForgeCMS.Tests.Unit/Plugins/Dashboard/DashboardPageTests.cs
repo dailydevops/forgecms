@@ -10,24 +10,6 @@ using NetEvolve.ForgeCMS.Plugins.Dashboard;
 
 public class DashboardPageTests
 {
-    private sealed class German : IDisposable
-    {
-        private readonly CultureInfo _previous = CultureInfo.CurrentUICulture;
-        private readonly CultureInfo _previousCulture = CultureInfo.CurrentCulture;
-
-        public German()
-        {
-            CultureInfo.CurrentUICulture = new CultureInfo("de");
-            CultureInfo.CurrentCulture = new CultureInfo("de");
-        }
-
-        public void Dispose()
-        {
-            CultureInfo.CurrentUICulture = _previous;
-            CultureInfo.CurrentCulture = _previousCulture;
-        }
-    }
-
     private static void Seed(DashboardHost host) =>
         host.Metrics.Report = new MetricsReport(
             [
@@ -338,8 +320,7 @@ public class DashboardPageTests
     [Test]
     public async Task Page_German_MatchesSnapshot()
     {
-        using var culture = new German();
-        using var host = new DashboardHost(persistent: false);
+        using var host = new DashboardHost(persistent: false, language: "de");
         Seed(host);
         host.FeedTechnicalFigures();
 
@@ -349,33 +330,36 @@ public class DashboardPageTests
     }
 
     [Test]
-    [Arguments("en", "de-DE", "en-US")]
-    [Arguments("de", "de-DE", "en-US")]
-    [Arguments("de", "fr-FR", "ar-SA")]
-    public async Task Page_Numbers_DoNotDependOnTheHostCulture(string ui, string first, string second)
+    [Arguments("en", "40.0%", "256.5 MiB", "3,072.0 MiB", "1,234", "25.0 ms")]
+    [Arguments("de", "40,0 %", "256,5 MiB", "3.072,0 MiB", "1.234", "25,0 ms")]
+    public async Task Page_Numbers_FollowThePageLanguage_NotTheHostCulture(
+        string language,
+        string share,
+        string workingSet,
+        string allocated,
+        string gen0,
+        string mean
+    )
     {
-        var previous = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
-        try
+        string Markup(string hostCulture)
         {
-            string Markup(string culture)
-            {
-                CultureInfo.CurrentCulture = new CultureInfo(culture);
-                CultureInfo.CurrentUICulture = new CultureInfo(ui);
-                using var host = new DashboardHost(persistent: false);
-                Seed(host);
-                host.FeedTechnicalFigures();
-                return host.Render().Markup;
-            }
-
-            var a = Markup(first);
-            var b = Markup(second);
-
-            _ = await Assert.That(b).IsEqualTo(a);
-            _ = await Assert.That(a).Contains("40.0%");
+            using var host = new DashboardHost(persistent: false, language: language);
+            CultureInfo.CurrentCulture = new CultureInfo(hostCulture);
+            Seed(host);
+            host.FeedTechnicalFigures();
+            return host.Render().Markup;
         }
-        finally
+
+        var reference = Markup("de-DE");
+        foreach (var hostCulture in new[] { "en-US", "fr-FR", "ar-SA" })
         {
-            (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = previous;
+            _ = await Assert.That(Markup(hostCulture)).IsEqualTo(reference);
         }
+
+        _ = await Assert.That(reference).Contains(": " + share + "</p>");
+        _ = await Assert.That(reference).Contains("<td>" + workingSet + "</td>");
+        _ = await Assert.That(reference).Contains("<td>" + allocated + "</td>");
+        _ = await Assert.That(reference).Contains("<td>" + gen0 + "</td>");
+        _ = await Assert.That(reference).Contains("<td>" + mean + "</td>");
     }
 }
