@@ -13,6 +13,7 @@
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Tests.Contracts\NetEvolve.ForgeCMS.Tests.Contracts.csproj" />
     <ProjectReference Include="..\..\samples\ForgeCMS.Sample\ForgeCMS.Sample.csproj" />
     <ProjectReference Include="..\..\aspire\ForgeCMS.AppHost\ForgeCMS.AppHost.csproj" Aliases="AppHost" />
+    <ProjectReference Include="..\..\benchmarks\NetEvolve.ForgeCMS.Benchmarks\NetEvolve.ForgeCMS.Benchmarks.csproj" Aliases="Benchmarks" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.GitHub\NetEvolve.ForgeCMS.Plugins.GitHub.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.NuGet\NetEvolve.ForgeCMS.Plugins.NuGet.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Dashboard\NetEvolve.ForgeCMS.Plugins.Dashboard.csproj" />
