@@ -391,7 +391,7 @@ public sealed class FileMetricsStoreTests : IDisposable
         "negativeCount"
     )]
     [Arguments(
-        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"bad\":1},\"searches\":0,\"searchesWithoutResults\":0}}}",
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"\":1},\"searches\":0,\"searchesWithoutResults\":0}}}",
         "invalidKey"
     )]
     public async Task DamagedFile_AfterSideline_ReportsOneEntryWithTheReasonWord(

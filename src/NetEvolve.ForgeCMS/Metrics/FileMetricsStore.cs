@@ -42,6 +42,7 @@ internal sealed partial class FileMetricsStore(
     private string? _cachedMonth;
     private SortedDictionary<DateOnly, DayCounters> _cached = [];
     private int _retentionMonth;
+
     // The reason word of a month damaged in this run; a file sidelined earlier has none ("unknown").
     private readonly Dictionary<string, string> _reasons = [];
 
