@@ -112,6 +112,20 @@ internal sealed class ForgePluginBuilder(ForgePluginRegistration registration) :
         return this;
     }
 
+    public IForgePluginBuilder AddRobotsGroup(string userAgent, IEnumerable<RobotsRule> rules)
+    {
+        ArgumentNullException.ThrowIfNull(userAgent);
+        ArgumentNullException.ThrowIfNull(rules);
+        var copy = rules.ToArray();
+        if (Array.Exists(copy, static r => r is null))
+        {
+            throw new ArgumentNullException(nameof(rules), "A rule is null.");
+        }
+
+        registration.RobotsList.Add(new RobotsGroup(userAgent, copy));
+        return this;
+    }
+
     public IForgePluginBuilder AddAdminPages<TMarker>()
     {
         var assembly = typeof(TMarker).Assembly;

@@ -38,6 +38,9 @@ public sealed class ForgePluginRegistration
     /// <summary>Gets the admin navigation entries.</summary>
     public IReadOnlyList<ForgeAdminNavigationItem> AdminNavigation => NavigationList;
 
+    /// <summary>Gets the groups of <c>robots.txt</c> rules, in registration order; the core validates and merges them.</summary>
+    public IReadOnlyList<RobotsGroup> RobotsGroups => RobotsList;
+
     internal List<ForgePluginDirective> DirectiveList { get; } = [];
 
     internal List<ForgePluginTemplate> TemplateList { get; } = [];
@@ -49,4 +52,6 @@ public sealed class ForgePluginRegistration
     internal List<Assembly> AssemblyList { get; } = [];
 
     internal List<ForgeAdminNavigationItem> NavigationList { get; } = [];
+
+    internal List<RobotsGroup> RobotsList { get; } = [];
 }
