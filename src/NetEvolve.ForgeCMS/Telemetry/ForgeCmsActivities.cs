@@ -56,12 +56,15 @@ internal sealed partial class ForgeCmsActivities : IDisposable
             return null;
         }
 
+        var current = Activity.Current;
         try
         {
             return _source.StartActivity(name, ActivityKind.Internal);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            // A listener that threw must not leave a half-started span as the parent of the next one.
+            Activity.Current = current;
             Failed(1, "start", ex);
             return null;
         }
@@ -120,6 +123,7 @@ internal sealed partial class ForgeCmsActivities : IDisposable
             return;
         }
 
+        var parent = activity.Parent;
         try
         {
             if (activity.IsAllDataRequested)
@@ -137,6 +141,7 @@ internal sealed partial class ForgeCmsActivities : IDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            Activity.Current = parent;
             Failed(2, "stop", ex);
         }
     }

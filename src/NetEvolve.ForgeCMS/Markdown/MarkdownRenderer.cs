@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Markdown;
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -85,8 +86,13 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
 
         return _cache.GetOrCreateAsync(
             key,
-            (Renderer: this, item.Body, Path: item.Path.Value),
-            static (state, _) => new ValueTask<string>(state.Renderer.Render(state.Body, state.Path)),
+            (Renderer: this, item.Body, Path: item.Path.Value, Parent: Activity.Current),
+            static (state, _) =>
+            {
+                // The factory may run detached from the caller's context; the span is still a child of the caller's activity.
+                Activity.Current = state.Parent;
+                return new ValueTask<string>(state.Renderer.Render(state.Body, state.Path));
+            },
             tags: [$"forge:md:{item.Id}"],
             cancellationToken: cancellationToken
         );
@@ -109,9 +115,10 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
         {
             html = RenderCore(markdown, path);
         }
-        catch
+        catch (Exception ex)
         {
-            _activities?.Stop(activity, error: true);
+            // A cancellation is not a failure.
+            _activities?.Stop(activity, error: ex is not OperationCanceledException);
             throw;
         }
 

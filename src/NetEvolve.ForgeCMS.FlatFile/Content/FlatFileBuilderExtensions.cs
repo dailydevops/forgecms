@@ -68,6 +68,9 @@ public static class FlatFileBuilderExtensions
         // A plain ServiceCollection has no IMeterFactory; AddMetrics registers it once (a host has it already).
         _ = services.AddMetrics();
         services.TryAddSingleton<FlatFileMeters>();
+        // A plain ServiceCollection has no ActivitySourceFactory; AddTracing registers it once (a host has it already).
+        _ = services.AddTracing();
+        services.TryAddSingleton<FlatFileActivities>();
         services.TryAddSingleton<FlatFileContentStore>();
         services.TryAddSingleton<IContentStore>(sp => sp.GetRequiredService<FlatFileContentStore>());
         services.TryAddSingleton<IAssetStore, FlatFileAssetStore>();
@@ -79,7 +82,8 @@ public static class FlatFileBuilderExtensions
             sp.GetRequiredService<FlatFileContentStore>(),
             sp.GetService<IContentDiagnosticsSink>(),
             sp.GetService<ReservedPrefixSet>(),
-            sp.GetRequiredService<FlatFileMeters>()
+            sp.GetRequiredService<FlatFileMeters>(),
+            sp.GetRequiredService<FlatFileActivities>()
         ));
         services.TryAddSingleton<IContentRouteIndex>(sp => sp.GetRequiredService<FlatFileContentRouteIndex>());
         ContentRootWatcherRegistration.AddContentRootWatcher(services, configure);

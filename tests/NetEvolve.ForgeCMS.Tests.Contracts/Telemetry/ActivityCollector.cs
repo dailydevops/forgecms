@@ -4,7 +4,7 @@ using System.Diagnostics;
 
 /// <summary>
 /// A plain <see cref="ActivityListener"/> that hears only the ForgeCMS sources of one <see cref="ActivitySourceFactory"/> (the
-/// test's own), so parallel tests never disturb each other. <c>extraSources</c> are heard too (a request-like parent made by the test).
+/// test's own), so parallel tests never disturb each other. <c>extraSourceNames</c> are heard too (a request-like parent made by the test, or the ASP.NET Core request activity).
 /// With <c>throwing</c> every start and stop callback throws, to test that a broken listener changes nothing.
 /// </summary>
 public sealed class ActivityCollector : IDisposable
@@ -16,14 +16,14 @@ public sealed class ActivityCollector : IDisposable
     public ActivityCollector(
         ActivitySourceFactory factory,
         bool throwing = false,
-        params IReadOnlyCollection<ActivitySource> extraSources
+        params IReadOnlyCollection<string> extraSourceNames
     )
     {
         ArgumentNullException.ThrowIfNull(factory);
         _listener = new ActivityListener
         {
             ShouldListenTo = source =>
-                extraSources.Contains(source)
+                extraSourceNames.Contains(source.Name)
                 || (
                     ReferenceEquals(source.Scope, factory)
                     && source.Name.StartsWith("NetEvolve.ForgeCMS", StringComparison.Ordinal)
