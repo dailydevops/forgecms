@@ -3,8 +3,8 @@ namespace NetEvolve.ForgeCMS.Tests.Contracts.Metrics;
 using System.Diagnostics.Metrics;
 
 /// <summary>
-/// A plain <see cref="MeterListener"/> that hears only the meters of one <see cref="IMeterFactory"/> (the test's own),
-/// so parallel tests never disturb each other. With <c>throwing</c> every callback throws, to test that a broken listener
+/// A plain <see cref="MeterListener"/> that hears only the ForgeCMS meters of one <see cref="IMeterFactory"/> (the test's own),
+/// so parallel tests never disturb each other and a throwing listener never reaches the meters of ASP.NET Core. With <c>throwing</c> every callback throws, to test that a broken listener
 /// changes nothing.
 /// </summary>
 public sealed class MeterCollector : IDisposable
@@ -18,7 +18,10 @@ public sealed class MeterCollector : IDisposable
         ArgumentNullException.ThrowIfNull(factory);
         _listener.InstrumentPublished = (instrument, listener) =>
         {
-            if (ReferenceEquals(instrument.Meter.Scope, factory))
+            if (
+                ReferenceEquals(instrument.Meter.Scope, factory)
+                && instrument.Meter.Name.StartsWith("NetEvolve.ForgeCMS", StringComparison.Ordinal)
+            )
             {
                 listener.EnableMeasurementEvents(instrument);
             }

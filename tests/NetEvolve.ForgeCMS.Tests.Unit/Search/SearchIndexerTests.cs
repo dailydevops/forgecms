@@ -589,4 +589,23 @@ public sealed class SearchIndexerTests : IAsyncDisposable
         await UntilAsync(() => ValueTask.FromResult(_builds.Count == 1), ct);
         _ = await Assert.That(_builds[0]).IsEqualTo((1, true));
     }
+
+    [Test]
+    public async Task Observer_IsNotToldAboutACancelledBuild(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = _site.Put(Item("a", "alpha"));
+        _index.Gate = new SemaphoreSlim(0);
+        await StartAsync(ct);
+        await UntilAsync(() => ValueTask.FromResult(_index.ReplaceCalls == 1), ct);
+
+        // A configuration change cancels the build that waits inside the index; the build it asked for follows.
+        await _handler.HandleAsync(new SiteConfigurationChanged { Kind = ChangeKind.Updated }, ct);
+        await UntilAsync(() => ValueTask.FromResult(_index.ReplaceCalls == 2), ct);
+        _ = _index.Gate.Release();
+        await ReadyAsync(ct);
+
+        await UntilAsync(() => ValueTask.FromResult(_builds.Count == 1), ct);
+        _ = await Assert.That(_builds[0]).IsEqualTo((1, true));
+    }
 }
