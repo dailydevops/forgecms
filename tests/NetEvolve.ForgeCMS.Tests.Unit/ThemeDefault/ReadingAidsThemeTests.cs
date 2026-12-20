@@ -253,9 +253,7 @@ public partial class ReadingAidsThemeTests
     }
 
     [Test]
-    public async Task NewStyles_UseOnlyThemeVariables_AndNoInlineStyleIsRendered(
-        CancellationToken cancellationToken
-    )
+    public async Task NewStyles_UseOnlyThemeVariables_AndNoInlineStyleIsRendered(CancellationToken cancellationToken)
     {
         var css = await File.ReadAllTextAsync(
             System.IO.Path.Combine(ThemeRender.ProjectDirectory, "wwwroot", "theme.css"),
