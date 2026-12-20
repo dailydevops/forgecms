@@ -2,6 +2,8 @@ namespace NetEvolve.ForgeCMS.Plugins.Dashboard;
 
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
 /// Collects a short fixed list of built-in meters in memory since the host started. Instruments and names (checked on .NET 11):
@@ -9,8 +11,9 @@ using Microsoft.Extensions.Hosting;
 /// (tag <c>gc.heap.generation</c> <c>gen0</c>..<c>gen2</c>), <c>dotnet.thread_pool.thread.count</c>, <c>dotnet.thread_pool.queue.length</c>;
 /// <c>Microsoft.AspNetCore.Hosting</c>: <c>http.server.request.duration</c> and <c>http.server.active_requests</c>.
 /// Tags other than the generation are never read, so no route or status ever reaches the page.
+/// The callbacks run inside the measured call and never throw: a failure is logged once per kind and swallowed.
 /// </summary>
-internal sealed class RuntimeMeterCollector : IHostedService, IDisposable
+internal sealed partial class RuntimeMeterCollector : IHostedService, IDisposable
 {
     private const string GenerationTag = "gc.heap.generation";
 
@@ -27,15 +30,40 @@ internal sealed class RuntimeMeterCollector : IHostedService, IDisposable
     private double _seconds;
     private long _active;
     private bool _started;
+    private readonly ILogger _logger;
+    private readonly Action<Kind>? _testHook;
+    private readonly int[] _warned = new int[4];
+
+    internal enum Kind
+    {
+        InstrumentPublished,
+        Long,
+        Double,
+        Snapshot,
+    }
 
     public RuntimeMeterCollector()
         : this("System.Runtime", "Microsoft.AspNetCore.Hosting") { }
 
-    // The names are parameters so that a test can use its own meters.
+    // The constructor the DI container picks: the only public one with a parameter.
+    public RuntimeMeterCollector(ILogger<RuntimeMeterCollector> logger)
+        : this("System.Runtime", "Microsoft.AspNetCore.Hosting", logger) { }
+
     internal RuntimeMeterCollector(string runtimeMeter, string hostingMeter)
+        : this(runtimeMeter, hostingMeter, NullLogger<RuntimeMeterCollector>.Instance) { }
+
+    // The names are parameters so that a test can use its own meters; the hook is null in production.
+    internal RuntimeMeterCollector(
+        string runtimeMeter,
+        string hostingMeter,
+        ILogger<RuntimeMeterCollector> logger,
+        Action<Kind>? testHook = null
+    )
     {
         _runtimeMeter = runtimeMeter;
         _hostingMeter = hostingMeter;
+        _logger = logger;
+        _testHook = testHook;
     }
 
     /// <summary>Starts listening; calling it again does nothing.</summary>
@@ -53,9 +81,17 @@ internal sealed class RuntimeMeterCollector : IHostedService, IDisposable
 
         _listener.InstrumentPublished = (instrument, listener) =>
         {
-            if (IsWanted(instrument))
+            try
             {
-                listener.EnableMeasurementEvents(instrument);
+                _testHook?.Invoke(Kind.InstrumentPublished);
+                if (IsWanted(instrument))
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Warn(Kind.InstrumentPublished, ex);
             }
         };
         _listener.SetMeasurementEventCallback<long>(OnLong);
@@ -66,7 +102,15 @@ internal sealed class RuntimeMeterCollector : IHostedService, IDisposable
     /// <summary>Reads the observable instruments once and returns what has been collected so far.</summary>
     internal RuntimeFigures Snapshot()
     {
-        _listener.RecordObservableInstruments();
+        try
+        {
+            _listener.RecordObservableInstruments();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Warn(Kind.Snapshot, ex);
+        }
+
         lock (_gate)
         {
             return new RuntimeFigures(
@@ -105,6 +149,19 @@ internal sealed class RuntimeMeterCollector : IHostedService, IDisposable
         ReadOnlySpan<KeyValuePair<string, object?>> tags,
         object? state
     )
+    {
+        try
+        {
+            _testHook?.Invoke(Kind.Long);
+            RecordLong(instrument, value, tags);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Warn(Kind.Long, ex);
+        }
+    }
+
+    private void RecordLong(Instrument instrument, long value, ReadOnlySpan<KeyValuePair<string, object?>> tags)
     {
         lock (_gate)
         {
@@ -155,17 +212,74 @@ internal sealed class RuntimeMeterCollector : IHostedService, IDisposable
         object? state
     )
     {
-        if (instrument.Name != "http.server.request.duration")
+        try
+        {
+            _testHook?.Invoke(Kind.Double);
+            if (instrument.Name != "http.server.request.duration")
+            {
+                return;
+            }
+
+            lock (_gate)
+            {
+                _requests++;
+                _seconds += value;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Warn(Kind.Double, ex);
+        }
+    }
+
+    private void Warn(Kind kind, Exception exception)
+    {
+        if (Interlocked.Exchange(ref _warned[(int)kind], 1) != 0)
         {
             return;
         }
 
-        lock (_gate)
+        try
         {
-            _requests++;
-            _seconds += value;
+            switch (kind)
+            {
+                case Kind.InstrumentPublished:
+                    LogPublishedFailed(_logger, exception);
+                    break;
+                case Kind.Long:
+                    LogLongFailed(_logger, exception);
+                    break;
+                case Kind.Double:
+                    LogDoubleFailed(_logger, exception);
+                    break;
+                default:
+                    LogSnapshotFailed(_logger, exception);
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A failing logger must not turn the guard into the failure it guards against.
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "A dashboard meter listener failed while publishing an instrument."
+    )]
+    private static partial void LogPublishedFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A dashboard meter listener failed on an integer measurement.")]
+    private static partial void LogLongFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "A dashboard meter listener failed on a floating-point measurement."
+    )]
+    private static partial void LogDoubleFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Reading the observable instruments for the dashboard failed.")]
+    private static partial void LogSnapshotFailed(ILogger logger, Exception exception);
 
     /// <inheritdoc/>
     public Task StartAsync(CancellationToken cancellationToken)
