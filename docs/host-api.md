@@ -268,7 +268,7 @@ Tags only ever carry values from the fixed sets above. No content path, address,
 
 Measuring never changes a result: each record call checks whether anybody listens before it takes a time or builds a tag (nothing is allocated without a listener), and for the record calls of the core itself a listener that throws is logged once per instrument and otherwise ignored.
 
-**Listeners in your host.** A listener you attach to the `IMeterFactory` of your host (a `MeterListener` or an OpenTelemetry reader) also hears the ASP.NET Core and runtime meters. The core cannot guard those calls: an exception thrown in a listener callback propagates into the measured call and can fail or stall the request that triggered it. Subscribe only to what you need, with the prefix `NetEvolve.ForgeCMS*`: for a `MeterListener` check `instrument.Meter.Name.StartsWith("NetEvolve.ForgeCMS", StringComparison.Ordinal)` in `InstrumentPublished`, for OpenTelemetry use `AddMeter("NetEvolve.ForgeCMS*")`. Listener callbacks are host code and must not throw.
+**Listeners in your host.** A listener you attach to the `IMeterFactory` of your host (a `MeterListener` or an OpenTelemetry reader) also hears the ASP.NET Core and runtime meters. The core cannot guard those calls: an exception thrown in a listener callback propagates into the measured call and can fail or stall the request that triggered it. A throwing callback also starves the other listeners of the same meter (for example OpenTelemetry readers): they receive no measurement of that call. Subscribe only to what you need, with the prefix `NetEvolve.ForgeCMS*`: for a `MeterListener` check `instrument.Meter.Name.StartsWith("NetEvolve.ForgeCMS", StringComparison.Ordinal)` in `InstrumentPublished`, for OpenTelemetry use `AddMeter("NetEvolve.ForgeCMS*")`. Listener callbacks are host code and must not throw.
 
 ## Traces: `System.Diagnostics.ActivitySource` of the core
 
@@ -299,7 +299,9 @@ Parents: the render spans hang under the span that is current when the request e
 
 Errors: a failure ends its span with the status `Error` without a description. No exception is recorded and there is no `error.type`; the original exception is thrown on unchanged. A cancellation is not an error.
 
-Cost and safety: before a span is started the source is asked whether anybody listens (without a listener nothing is allocated), and attributes are set only when the span records data. Tracing never changes a result: a listener that throws is logged once per kind and otherwise ignored. Sampling belongs to the host; the core never samples.
+Cost and safety: before a span is started the source is asked whether anybody listens (without a listener nothing is allocated), and attributes are set only when the span records data. Tracing never changes a result: for the calls of the core itself (starting a span, setting attributes and the status, ending a span) a listener that throws is logged once per kind and otherwise ignored. Sampling belongs to the host; the core never samples.
+
+**Listeners in your host.** An `ActivityListener` you attach in your host (or an OpenTelemetry tracer provider) also hears the ASP.NET Core and HTTP client sources. The core cannot guard those calls: an exception thrown in an `ActivityStarted`, `ActivityStopped` or `Sample` callback propagates into `StartActivity` or `Stop`/`Dispose` of the measured call and can fail or stall the request that triggered it. A listener registered later may not hear an activity that was already started. A throwing `ActivityStarted` callback can also keep a listener registered after it from hearing that activity. Subscribe only to what you need, with the prefix `NetEvolve.ForgeCMS*`: for an `ActivityListener` check `source.Name.StartsWith("NetEvolve.ForgeCMS", StringComparison.Ordinal)` in `ShouldListenTo`, for OpenTelemetry use `AddSource("NetEvolve.ForgeCMS*")`. Listener callbacks are host code and must not throw.
 
 ## Hot reload
 
@@ -333,4 +335,4 @@ These contracts are in `NetEvolve.ForgeCMS.Abstractions` and are documented with
 
 ## The sample's services
 
-The sample host also calls `AddServiceDefaults()` and `MapDefaultEndpoints()` from `aspire/ForgeCMS.ServiceDefaults`. They are not part of ForgeCMS. They add OpenTelemetry (exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set), a liveness check, service discovery and a resilient `HttpClient` default; the health endpoints `/health` and `/alive` exist only in `Development`.
+The sample host also calls `AddServiceDefaults()` and `MapDefaultEndpoints()` from `aspire/ForgeCMS.ServiceDefaults`. They are not part of ForgeCMS. They add OpenTelemetry (exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set), a liveness check, service discovery and a resilient `HttpClient` default; they replace the trace tag `url.query` of every span by `[redacted]` and do not export the ASP.NET Core request lines to OpenTelemetry, so that no search text leaves the process; the health endpoints `/health` and `/alive` exist only in `Development`.

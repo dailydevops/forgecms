@@ -80,6 +80,33 @@ public sealed class ActivityCollector : IDisposable
         }
     }
 
+    /// <summary>
+    /// Waits (polling every 10 ms, no fixed sleep) until <paramref name="condition"/> holds for the recorded activities. A span is
+    /// recorded only when it stops, and a host can return its response before it has stopped its own request span.
+    /// Fails with a <see cref="TimeoutException"/> naming <paramref name="missing"/> when the deadline (default 5 s) passes.
+    /// </summary>
+    public async Task WaitForAsync(
+        Func<IReadOnlyList<RecordedActivity>, bool> condition,
+        string missing,
+        TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(condition);
+        var started = TimeProvider.System.GetTimestamp();
+        var limit = timeout ?? TimeSpan.FromSeconds(5);
+        while (!condition(Activities))
+        {
+            if (TimeProvider.System.GetElapsedTime(started) >= limit)
+            {
+                throw new TimeoutException($"Timed out after {limit} waiting for {missing}.");
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(10), cancellationToken);
+        }
+    }
+
     public IReadOnlyList<RecordedActivity> Of(string name) => [.. Activities.Where(a => a.Name == name)];
 
     public void Dispose() => _listener.Dispose();

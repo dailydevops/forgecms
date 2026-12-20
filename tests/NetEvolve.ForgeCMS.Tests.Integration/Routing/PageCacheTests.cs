@@ -146,6 +146,8 @@ public class PageCacheTests
     {
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(collections: Unlisted(), ct: ct);
+        // The first event after the start clears everything; it comes before any page is cached.
+        await host.PublishAsync(Changed(await host.UpdateBodyAsync("posts/post-1.md", "primed", ct)), ct);
         _ = await host.GetAsync("/about", cancellationToken: ct);
         _ = await host.GetAsync("/posts/", cancellationToken: ct);
         _ = await host.GetAsync("/posts/post-1", cancellationToken: ct);

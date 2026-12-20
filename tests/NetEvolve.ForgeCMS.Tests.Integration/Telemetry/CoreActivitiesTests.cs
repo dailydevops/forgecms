@@ -106,9 +106,15 @@ public class CoreActivitiesTests
 
         _ = await host.GetAsync("/about", cancellationToken: ct);
 
-        var all = collector.Activities.ToDictionary(a => a.SpanId);
         var cache = collector.Of("forgecms.page.cache").Single();
         // The ASP.NET Core sources are not scoped to this host: the request is the one the cache span hangs under.
+        // The response can be returned before the request span has stopped (a span is recorded only then), so wait for it.
+        await collector.WaitForAsync(
+            activities => activities.Any(a => a.TraceId == cache.TraceId && a.SpanId == cache.ParentSpanId),
+            $"the ASP.NET Core request span {cache.ParentSpanId} of trace {cache.TraceId}",
+            cancellationToken: ct
+        );
+        var all = collector.Activities.ToDictionary(a => a.SpanId);
         var request = all[cache.ParentSpanId!];
         _ = await Assert.That(request.Name).IsEqualTo("Microsoft.AspNetCore.Hosting.HttpRequestIn");
         var render = collector.Of("forgecms.page.render").Single(r => Tag(r, "target") == "content");

@@ -36,6 +36,7 @@ internal sealed partial class PageModelBuilder
             SiteName = siteName,
             Language = contentLanguage,
             Kind = facts.Kind,
+            Term = facts.Term,
             Url = facts.Url,
             Image = HeadText.Image(site, facts.Image),
             Description = HeadText.Clean(facts.Description as string, HeadText.MaxDescriptionLength)

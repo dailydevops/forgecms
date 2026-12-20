@@ -20,6 +20,8 @@ public class OptionalSlotComponentTests
         typeof(LanguageSwitcher),
         typeof(SearchForm),
         typeof(SearchResults),
+        typeof(TermOverview),
+        typeof(AuthorOverview),
     ];
 
     private static readonly Uri Url = new("/p", UriKind.Relative);
@@ -32,15 +34,15 @@ public class OptionalSlotComponentTests
 
         var optional = registry.Slots.Where(s => s.IsDefined(typeof(OptionalSlotAttribute), false)).ToList();
 
-        _ = await Assert.That(optional.Count).IsEqualTo(10);
-        _ = await Assert.That(optional.Distinct().Count()).IsEqualTo(10);
+        _ = await Assert.That(optional.Count).IsEqualTo(12);
+        _ = await Assert.That(optional.Distinct().Count()).IsEqualTo(12);
         foreach (var slot in ThemeOptional)
         {
             _ = await Assert.That(optional).Contains(slot);
         }
 
         _ = await Assert.That(registry.Slots.Distinct().Count()).IsEqualTo(registry.Slots.Count);
-        _ = await Assert.That(registry.Slots.Count).IsEqualTo(22);
+        _ = await Assert.That(registry.Slots.Count).IsEqualTo(24);
     }
 
     [Test]
