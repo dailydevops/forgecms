@@ -7,6 +7,7 @@
 @inject ISiteConfigurationProvider Site
 @inject NavigationManager Nav
 @inject IStringLocalizer<DiagnosticsResources> L
+@inject IServiceProvider Services
 
 <PageTitle>@L["PageTitle", L["DiagnosticsTitle"]]</PageTitle>
 <h1 tabindex="-1">@L["DiagnosticsTitle"]</h1>
@@ -45,7 +46,7 @@ else
                     <td>@entry.Code</td>
                     <td>@entry.SourcePath</td>
                     <td>@Position(entry)</td>
-                    <td>@DiagnosticTexts.Of(L, entry)</td>
+                    <td>@DiagnosticTexts.Of(L, entry, PluginTexts)</td>
                     <td>
                         @if (_links.TryGetValue(entry, out var url))
                         {
@@ -64,6 +65,8 @@ else
 }
 
 @code {
+    private PluginDiagnosticTexts? PluginTexts => Services.GetService<PluginDiagnosticTexts>();
+
     private const int PageSize = 50;
 
     private List<ContentDiagnosticEntry> _entries = [];

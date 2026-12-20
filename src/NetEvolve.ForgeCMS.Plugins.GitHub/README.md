@@ -37,6 +37,8 @@ Optional. Without a token the lower rate limits of the API apply. The token is r
 
 Both entries have no file and no line. See [Diagnostics](../../docs/diagnostics.md#codes-of-plugins).
 
+The plugin declares both codes with `AddDiagnosticTexts<GitHubDiagnosticResources>`; the English and German texts are in `GitHubDiagnosticResources.resx` and `.de.resx`, so the admin shows them in its language (see [Diagnostic texts of a plugin](../../docs/plugins.md#diagnostic-texts-of-a-plugin)).
+
 ## Source of the response shape
 
 GitHub REST API, [Get a repository](https://docs.github.com/en/rest/repos/repos?apiVersion=2022-11-28#get-a-repository): the fields `stargazers_count`, `forks_count`, `open_issues_count` (integers) and `language` (string or null). Required headers: [Getting started with the REST API](https://docs.github.com/en/rest/using-the-rest-api/getting-started-with-the-rest-api?apiVersion=2022-11-28).

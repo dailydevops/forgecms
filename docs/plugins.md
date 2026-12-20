@@ -44,6 +44,7 @@ public static class WidgetsPluginExtensions
 | Content Security Policy source | `AddContentSecurityPolicySource(directive, source)` | See [below](#content-security-policy-sources). |
 | Admin pages | `AddAdminPages<TMarker>()` | See [below](#admin-pages). |
 | Navigation entry | `AddAdminNavigationItem(title, path, order)` or `AddAdminNavigationItem(title, path, requiredRight, order)` | See [below](#admin-pages). |
+| Diagnostic texts | `AddDiagnosticTexts<TResources>(codes)` | See [below](#diagnostic-texts-of-a-plugin). |
 | Event handler | `ConfigureServices` and `IEventHandler<TEvent>` | An exception in a handler never fails the command, see [below](#event-handlers). |
 
 ## Layers and conflicts
@@ -101,6 +102,19 @@ When the admin is installed, `AddAdminPages<TMarker>()` makes the routable compo
 - **Required right.** A page can demand one right from the existing `CmsRight` list with `[RequiresAdminRight(CmsRight.ManageSettings)]` (public, in `NetEvolve.ForgeCMS.Abstractions.Plugins`; one per class, inherited). The right belongs to the single page, not to the `/plugins/<name>` prefix; a page without the attribute stays open to every admin user, with no hint at start. For a user without the right the address answers exactly like an unknown admin address (status, headers and body, so not `403`): a direct request is decided before the page renders, inside an open session the router checks on every navigation and renders nothing of the page before the check has finished. A check that throws counts as "no". Anonymous callers still get `401`.
 - **Navigation entry with a right.** The interface member `IForgePluginBuilder.AddAdminNavigationItem(string title, string path, CmsRight requiredRight, int order = 1000)` is new (it is mandatory on the interface; the existing overload and all existing calls stay unchanged, and the exposed record `ForgeAdminNavigationItem` gained `RequiredRight`, `null` meaning every admin user). The entry renders only for users who hold the right, fails closed and follows a changed sign-in state. The entry's right is stated explicitly and is not derived from the page: state the same right on both.
 - Without the admin installed, admin pages and navigation entries are ignored.
+
+## Diagnostic texts of a plugin
+
+A plugin that reports problems through the diagnostics sink brings its own codes. With `AddDiagnosticTexts<TResources>(params ForgePluginDiagnosticCode[] codes)` it declares them, each with the names of its arguments (`new ForgePluginDiagnosticCode("GitHubFetchFailed", "name")`), and names a resource marker type. The texts live in that type's resources: a neutral English `.resx` and one file per language (`.de.resx`), the key is `Diag.{Code}`, and a text may use `{argumentName}` placeholders for the declared arguments only. There is no `kind` and no `reason` mapping. Only types, strings and resources cross the boundary; no plugin code runs while the admin renders. The registration exposes the declaration as `ForgePluginRegistration.DiagnosticTexts`.
+
+Rules, checked when the plugin is registered (a violation throws `ArgumentException`, a host-code error that stops the start):
+
+- A code matches `^[A-Za-z][A-Za-z0-9]{0,63}$` and starts with the plugin name, ignoring case (hyphens of the name are left out: the plugin `comments-giscus` uses `CommentsGiscus...`).
+- A code is never a core code (`ContentDiagnosticCodes`) and is declared once per plugin; a plugin has at most 50 codes.
+- An argument name has 1 to 32 ASCII letters or digits and starts with a letter; a code has at most 6 and no name twice.
+- A code that two plugins declare stops the start (`PluginConflictValidator`).
+
+The admin looks at the table of the core first and asks the plugin texts only for a code without a core row, so a plugin never changes the text of a core code. The plugin text is cleaned with `ContentDiagnosticText.Clean` and output encoded: markup in a text is shown as text. For a missing key, a placeholder that is not declared or has no value, a culture without resources or an exception of the resources, the admin shows the English `Message` of the entry; a missing text never stops the start. List the codes in the table of [Diagnostics](diagnostics.md#codes-of-plugins).
 
 ## Event handlers
 
