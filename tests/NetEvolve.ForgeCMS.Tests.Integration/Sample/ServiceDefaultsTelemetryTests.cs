@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Sample;
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using global::ForgeCMS.ServiceDefaults;
 using Microsoft.AspNetCore.Builder;
@@ -21,7 +22,28 @@ public class ServiceDefaultsTelemetryTests
 
     // Microsoft.AspNetCore and System.Net.Http are process-wide sources: every host of the process hears
     // every request. Both exporters therefore keep only the data of the trace of the test's own request.
-    private sealed class SpanExporter(List<string> sink, ActivityTraceId traceId) : BaseExporter<Activity>
+    // RedactUrlQueryProcessor of another host mutates the one Activity instance all hosts of the process share,
+    // and the order against this host's exporter is not defined. The control probe (no service defaults in this
+    // host) therefore keeps a copy of the tags taken when the span starts, before any span can end.
+    private sealed class StartTags(
+        ActivityTraceId traceId,
+        ConcurrentDictionary<ActivitySpanId, List<KeyValuePair<string, object?>>> tags
+    ) : BaseProcessor<Activity>
+    {
+        public override void OnStart(Activity data)
+        {
+            if (data.TraceId == traceId)
+            {
+                tags[data.SpanId] = [.. data.TagObjects];
+            }
+        }
+    }
+
+    private sealed class SpanExporter(
+        List<string> sink,
+        ActivityTraceId traceId,
+        ConcurrentDictionary<ActivitySpanId, List<KeyValuePair<string, object?>>>? startTags
+    ) : BaseExporter<Activity>
     {
         public override ExportResult Export(in Batch<Activity> batch)
         {
@@ -37,6 +59,14 @@ public class ServiceDefaultsTelemetryTests
                     foreach (var tag in activity.TagObjects)
                     {
                         sink.Add($"{activity.Source.Name}|{tag.Key}={tag.Value}");
+                    }
+
+                    if (startTags is not null && startTags.TryRemove(activity.SpanId, out var atStart))
+                    {
+                        foreach (var tag in atStart)
+                        {
+                            sink.Add($"{activity.Source.Name}|{tag.Key}={tag.Value}");
+                        }
                     }
                 }
             }
@@ -99,6 +129,7 @@ public class ServiceDefaultsTelemetryTests
         var spans = new List<string>();
         var logs = new List<string>();
         var traceId = ActivityTraceId.CreateRandom();
+        var startTags = new ConcurrentDictionary<ActivitySpanId, List<KeyValuePair<string, object?>>>();
         var builder = WebApplication.CreateBuilder();
         builder.Configuration["urls"] = "http://127.0.0.1:0";
         if (withServiceDefaults)
@@ -114,7 +145,12 @@ public class ServiceDefaultsTelemetryTests
             .Services.AddOpenTelemetry()
             .WithTracing(t =>
                 t.AddSource("Microsoft.AspNetCore", "System.Net.Http", ProbeSource)
-                    .AddProcessor(new SimpleActivityExportProcessor(new SpanExporter(spans, traceId)))
+                    .AddProcessor(new StartTags(traceId, startTags))
+                    .AddProcessor(
+                        new SimpleActivityExportProcessor(
+                            new SpanExporter(spans, traceId, withServiceDefaults ? null : startTags)
+                        )
+                    )
             );
 
         await using var app = builder.Build();
