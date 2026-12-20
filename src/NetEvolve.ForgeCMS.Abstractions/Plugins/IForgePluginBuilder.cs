@@ -79,4 +79,16 @@ public interface IForgePluginBuilder
     /// <exception cref="ArgumentException">The title or the path breaks the rules above.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="requiredRight"/> is not a member of <see cref="CmsRight"/>.</exception>
     IForgePluginBuilder AddAdminNavigationItem(string title, string path, CmsRight requiredRight, int order = 1000);
+
+    /// <summary>
+    /// Adds rules for one crawler to the <c>/robots.txt</c> the core serves. The plugin hands over data only; the core checks it
+    /// when it builds the document, drops (and reports) a user agent or rule that is not valid or exceeds a limit, and merges the groups
+    /// of all plugins ordered by plugin name, then registration order. Groups of the same user agent (ignoring case) become one group and a rule
+    /// is written once. A plugin cannot add raw lines, comments or sitemap lines.
+    /// </summary>
+    /// <param name="userAgent">The user agent token, or <c>*</c>.</param>
+    /// <param name="rules">The rules, in order; the list is copied.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="userAgent"/> or <paramref name="rules"/> is <see langword="null"/>, or <paramref name="rules"/> contains <see langword="null"/>.</exception>
+    IForgePluginBuilder AddRobotsGroup(string userAgent, IEnumerable<RobotsRule> rules);
 }

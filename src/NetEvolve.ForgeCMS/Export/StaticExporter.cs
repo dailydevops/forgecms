@@ -18,6 +18,7 @@ using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Rendering;
+using NetEvolve.ForgeCMS.Robots;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Taxonomy;
 
@@ -669,6 +670,13 @@ internal sealed partial class StaticExporter(
                         name,
                         $"published content hides the document ({LogText.Clean(RouteResolver.Describe(found))})"
                     );
+                    continue;
+                }
+
+                // The web server would deliver the static file first; the exported site has no better reason to carry the document.
+                if (document.Address == RobotsModelFactory.Address && RobotsStaticFile.Find(provider) is not null)
+                {
+                    Skip(name, "a robots.txt file in the web root hides it");
                     continue;
                 }
 

@@ -129,6 +129,9 @@ internal static class DiagnosticTexts
         R(ContentDiagnosticCodes.UnknownLanguage, "folder", "file", "marker"),
         R(ContentDiagnosticCodes.ConflictingLanguage, null, "file", "suffix", "folder"),
         R(ContentDiagnosticCodes.LanguagePrefixCollision, null, "file", "address", "prefix"),
+        R(ContentDiagnosticCodes.RobotsRuleInvalid, null, "plugin", "reason"),
+        R(ContentDiagnosticCodes.RobotsRulesTruncated, null, "limit"),
+        R(ContentDiagnosticCodes.RobotsFileHidden, null, "file", "address"),
     ];
 
     /// <summary>The stable reason keys; the resource of each is <c>Reason.&lt;key&gt;</c>.</summary>
@@ -155,6 +158,9 @@ internal static class DiagnosticTexts
         "redirect",
         "bodyCut",
         "linkLimit",
+        "robotsAgent",
+        "robotsPath",
+        "robotsKind",
     ];
 
     private static readonly FrozenDictionary<(string, string?), Row> ByCode = Rows.ToFrozenDictionary(r =>

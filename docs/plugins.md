@@ -40,6 +40,7 @@ public static class WidgetsPluginExtensions
 | Directive | `AddDirective<TSlot, TComponent>(name)` | `TSlot` derives from `ForgeDirective<TModel>` and lives in the plugin's assembly; the name has letters, digits and `-`; the plugin must not use a built-in name (`note`) or a name another plugin uses. `TComponent` inherits the slot and renders it by default. |
 | Slot component | `UseTemplate<TSlot, TComponent>()` | Only for a slot of the plugin's own assembly or an [optional slot](templates.md#optional-slots), never for a required slot of the theme contract. A slot can be filled by one plugin only. |
 | Head contribution | `AddHeadContribution<TComponent>()` | See [below](#head-contributions). |
+| `robots.txt` rules | `AddRobotsGroup(userAgent, rules)` | See [below](#robotstxt-rules). |
 | Content Security Policy source | `AddContentSecurityPolicySource(directive, source)` | See [below](#content-security-policy-sources). |
 | Admin pages | `AddAdminPages<TMarker>()` | See [below](#admin-pages). |
 | Navigation entry | `AddAdminNavigationItem(title, path, order)` or `AddAdminNavigationItem(title, path, requiredRight, order)` | See [below](#admin-pages). |
@@ -68,6 +69,10 @@ These conflicts stop the start (`OptionsValidationException` naming the parties)
 A head contribution is a component deriving from `HeadContribution` (a `ForgeTemplate<HeadModel>`). Any number of contributions render: ordered by plugin name, then by registration order within the plugin. The core renders each one with its own renderer, so a contribution that throws is left out of the page with a logged warning (`The head contribution ... of the plugin ... failed and is left out of the page.`) and the rest of the page and the other contributions are not affected. What a contribution writes through Razor is HTML-encoded like everything else.
 
 To support plugins, a theme must place `<HeadContributions Model="Model.Head" />` inside its `<head>`; a theme without that line shows no head contribution of any plugin. The [default theme](templates.md#the-default-theme) has it. Because the failure is only logged, it does not appear in the diagnostics list of the admin: the diagnostic codes describe problems of content files and none fits a failing component.
+
+## robots.txt rules
+
+A plugin hands rules for one crawler to the core with `AddRobotsGroup(userAgent, rules)`, where `rules` are `RobotsRule(RobotsRuleKind.Allow | Disallow, path)`. It passes data only; the core serves `/robots.txt` (see [Documents](documents.md#robotstxt)), checks every value, merges the groups of all plugins (by plugin name, then registration order; the same user agent ignoring case becomes one group; a rule is written once) and applies the limits (20 groups, 50 rules per group, 100 in total). Invalid or surplus entries are dropped and reported as `RobotsRuleInvalid` and `RobotsRulesTruncated`; the start never stops. Only a `null` argument throws `ArgumentNullException`. A plugin cannot add raw lines, comments or sitemap lines, and the contributions are static: they are read when the document is built, not per request. The registration exposes them as `ForgePluginRegistration.RobotsGroups`.
 
 ## Content Security Policy sources
 
