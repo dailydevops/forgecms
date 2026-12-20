@@ -60,6 +60,8 @@ Every write rewrites the whole month into a temporary file and renames it over t
 
 A file counts as damaged as a whole, and is never repaired entry by entry, when it is not valid JSON of this shape, has another version, holds a negative or non-integer count, an invalid or repeated key, a day outside its month, more than 5,000 addresses for a day, or is larger than 64 MiB. The start never stops for it. A warning in the application log names the file (never its content), and counting continues from empty for that month. Before the first write the damaged file is renamed to `metrics-2031-05.json.damaged-<UTC timestamp>`; at most three such files are kept per month, the oldest are deleted.
 
+The admin shows the diagnostic `MetricsFileDamaged` ([diagnostics](diagnostics.md)): one entry per month that has a set-aside file, with the file name `metrics-2031-05.json` and a reason word (`invalidJson`, `wrongVersion`, `negativeCount`, `invalidKey`, `tooManyAddresses`, `tooLarge`, or `unknown` for a file set aside before the last start). The entry exists as long as a `.damaged-*` file of that month exists. It is evaluated at start, after a file is set aside and after the retention; delete the file and restart to clear it. It never shows a count, address or content.
+
 ## Failures of the file system
 
 If the directory cannot be prepared at start, a warning is logged and the first write reports the failure. A failed write leaves the state as it was and is tried again after 60 seconds.

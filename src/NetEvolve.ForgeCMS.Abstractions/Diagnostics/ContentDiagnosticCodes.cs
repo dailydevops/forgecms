@@ -120,6 +120,9 @@ public static class ContentDiagnosticCodes
     /// <summary>An audit entry could not be written to the audit log; the change itself went through. The entry goes to the application log.</summary>
     public const string AuditWriteFailed = "AuditWriteFailed";
 
+    /// <summary>A monthly metrics file was damaged and set aside; counting continues from empty. One entry per month with a set-aside file, owner <c>metrics.store</c>.</summary>
+    public const string MetricsFileDamaged = "MetricsFileDamaged";
+
     /// <summary>The site has more addresses than one sitemap may hold; <c>/sitemap.xml</c> lists the first ones only.</summary>
     public const string SitemapTruncated = "SitemapTruncated";
 

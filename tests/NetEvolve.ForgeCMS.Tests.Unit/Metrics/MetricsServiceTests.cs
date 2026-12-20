@@ -7,9 +7,11 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Metrics;
 using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.Audit;
+using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.Metrics;
 using NetEvolve.ForgeCMS.Tests.Unit.Audit;
@@ -300,6 +302,28 @@ public sealed class MetricsServiceTests : IDisposable
 
         _ = await Assert.That(provider.GetRequiredService<IMetricsStore>()).IsTypeOf<FileMetricsStore>();
         _ = await Assert.That(provider.GetRequiredService<MetricsStorageState>().IsPersistent).IsTrue();
+    }
+
+    [Test]
+    public async Task AddForgeMetrics_PassesTheRealSink_ADamagedFileAtStartIsInTheCollector(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var directory = Path.Combine(NewOutside(), "m");
+        _ = Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(
+            Path.Combine(directory, "metrics-2031-04.json.damaged-20310401T000000000Z"),
+            "x",
+            ct
+        );
+        var services = new ServiceCollection().AddLogging().AddForgeDiagnostics();
+        _ = services.Configure<ForgeCmsOptions>(o => o.Metrics.DataDirectory = directory).AddForgeMetrics();
+        await using var provider = services.BuildServiceProvider();
+
+        ((FileMetricsStore)provider.GetRequiredService<IMetricsStore>()).Initialize(directory);
+
+        var entry = provider.GetRequiredService<ContentDiagnosticsCollector>().GetEntries().Single();
+        _ = await Assert.That(entry.Code).IsEqualTo(ContentDiagnosticCodes.MetricsFileDamaged);
+        _ = await Assert.That(entry.SourcePath).IsEqualTo("metrics-2031-04.json");
     }
 
     [Test]
