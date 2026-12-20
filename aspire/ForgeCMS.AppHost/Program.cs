@@ -51,4 +51,30 @@ _ = builder.Eventing.Subscribe<BeforeResourceStartedEvent>(k6.Resource, (_, _) =
 
 // ---- end of the k6 block ----
 
+// ---- Nu HTML Checker (WP-223), a block of its own ----
+// The resource never starts with the AppHost or the end-to-end tests: the quality tests (category Quality) start it through the
+// Aspire testing API, or start it by hand from the dashboard. It answers on port 8888 (POST a page with ?out=json).
+// PLACEHOLDER: the owner supplies the tag and the digest of the ghcr.io/validator/validator image on issue #63. Until then the
+// resource refuses to start with a clear message. Do not invent values.
+var htmlCheckerImageTag = "UNSET";
+var htmlCheckerImageDigest = "UNSET";
+
+var htmlChecker = builder
+    .AddContainer("html-checker", "validator/validator")
+    .WithImageRegistry("ghcr.io")
+    .WithImageTag(htmlCheckerImageTag)
+    .WithImageSHA256(htmlCheckerImageDigest)
+    .WithHttpEndpoint(targetPort: 8888, name: "http")
+    .WithExplicitStart();
+
+_ = builder.Eventing.Subscribe<BeforeResourceStartedEvent>(htmlChecker.Resource, (_, _) =>
+    htmlCheckerImageTag == "UNSET" || htmlCheckerImageDigest == "UNSET"
+        ? throw new InvalidOperationException(
+            "The Nu HTML Checker image is not pinned: set htmlCheckerImageTag and htmlCheckerImageDigest in aspire/ForgeCMS.AppHost/Program.cs (values come from issue #63)."
+        )
+        : Task.CompletedTask
+);
+
+// ---- end of the Nu HTML Checker block ----
+
 builder.Build().Run();
