@@ -117,7 +117,7 @@ Recommended setting: filter `Microsoft.AspNetCore.Hosting.Diagnostics` to `Warni
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 ```
 
-The same as configuration: `"Logging": { "LogLevel": { "Microsoft.AspNetCore.Hosting.Diagnostics": "Warning" } }`. The filter removes the request lines of all addresses, not only the search. It does not touch the trace tag `url.query` or host and proxy access logs; remove or redact them in your telemetry and proxy configuration. The sample site sets this filter, but its own telemetry (`AddServiceDefaults`) still exports `url.query`, so the sample is not free of search texts.
+The same as configuration: `"Logging": { "LogLevel": { "Microsoft.AspNetCore.Hosting.Diagnostics": "Warning" } }`. The filter removes the request lines of all addresses, not only the search. It does not touch the trace tag `url.query` or host and proxy access logs; remove or redact them in your telemetry and proxy configuration. The sample site sets this filter. Its telemetry (`AddServiceDefaults`) replaces `url.query` of every span by `[redacted]` and does not export the `Hosting.Diagnostics` request lines to OpenTelemetry. That is sample code, not part of ForgeCMS: if you copy it, or add your own telemetry, you must redact yourself. Still outside its reach: host and proxy access logs, HTTP logging with `RequestQuery`, and `url.query` of other sources your host adds.
 
 ## Rate limiting and data flow
 
