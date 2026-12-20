@@ -3,13 +3,18 @@
     // Only known kinds become CSS classes; the kind comes from untrusted content.
     var (kind, label) = Model.Kind switch
     {
-        "tip" => ("tip", "Tip"),
-        "warning" => ("warning", "Warning"),
-        "danger" => ("danger", "Danger"),
-        _ => ("note", "Note"),
+        "tip" => ("tip", T["NoteTip"]),
+        "warning" => ("warning", T["NoteWarning"]),
+        "danger" => ("danger", T["NoteDanger"]),
+        _ => ("note", T["NoteNote"]),
     };
 }
 <aside class="forge-note forge-note--@kind" role="note">
     <p class="forge-note-title">@label</p>
     <div>@Model.Content</div>
 </aside>
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
+}

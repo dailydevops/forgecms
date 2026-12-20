@@ -1,8 +1,9 @@
 @inherits SiteLayout
 @using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Logging
 @using NetEvolve.ForgeCMS.Abstractions.Search
 @inject IServiceProvider Services
-<!DOCTYPE html>
+<CascadingValue Value="Texts" IsFixed="true"><!DOCTYPE html>
 <html lang="@Model.Language" data-theme="@Fixed">
 <head>
     <meta charset="utf-8">
@@ -31,9 +32,9 @@
 <body class="forge-body">
     @if (Model.IsPreview)
     {
-        <div class="forge-preview-notice" role="status">Preview – this content is not published</div>
+        <div class="forge-preview-notice" role="status">@Texts.Format("PreviewNotice")</div>
     }
-    <a class="forge-skip-link" href="#main">Skip to content</a>
+    <a class="forge-skip-link" href="#main">@Texts["SkipToContent"]</a>
     <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />@Switcher@SearchBox
     <div class="forge-columns">
         <main id="main" class="forge-main">@Model.Content</main>
@@ -42,9 +43,16 @@
     <ForgeTemplate Slot="typeof(Footer)" Model="Model.Footer" />
     <script src="@Asset("code.js")" defer></script>
 </body>
-</html>
+</html></CascadingValue>
 
 @code {
+    // The texts of the page's language; cascaded to every component below, including nested slots and the content.
+    private ThemeTexts Texts { get; set; } = ThemeTexts.English;
+
+    /// <inheritdoc />
+    protected override void OnInitialized() =>
+        Texts = ThemeTexts.For(Model.Language, Services.GetService<ILoggerFactory>()?.CreateLogger("NetEvolve.ForgeCMS.Theme.Default"));
+
     /// <summary>Gets or sets the color modes the layout supports; defaults to the theme's modes.</summary>
     [Parameter] public ColorModes Modes { get; set; } = DefaultTheme.Modes;
 

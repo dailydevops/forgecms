@@ -33,16 +33,21 @@
     }
     @if (Model.Posts.PageCount > 1)
     {
-        <nav class="forge-pager" aria-label="Pagination">
+        <nav class="forge-pager" aria-label="@T["Pagination"]">
             @if (previous is not null)
             {
-                <a rel="prev" href="@previous">Previous</a>
+                <a rel="prev" href="@previous">@T["Previous"]</a>
             }
-            <span>Page @Model.Posts.Page of @Model.Posts.PageCount</span>
+            <span>@T.Format("PageOf", Model.Posts.Page, Model.Posts.PageCount)</span>
             @if (next is not null)
             {
-                <a rel="next" href="@next">Next</a>
+                <a rel="next" href="@next">@T["Next"]</a>
             }
         </nav>
     }
 </section>
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
+}

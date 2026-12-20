@@ -1,19 +1,19 @@
 @inherits PostNavigation
 @if (Model.Previous is not null || Model.Next is not null)
 {
-    <nav class="forge-post-nav" aria-label="Previous and next posts">
+    <nav class="forge-post-nav" aria-label="@T["PostNavigation"]">
         <ul>
             @if (Model.Previous is { } previous)
             {
                 <li class="forge-post-nav-previous">
-                    <span class="forge-meta">Previous</span>
+                    <span class="forge-meta">@T["Previous"]</span>
                     @Link(previous, "prev")
                 </li>
             }
             @if (Model.Next is { } next)
             {
                 <li class="forge-post-nav-next">
-                    <span class="forge-meta">Next</span>
+                    <span class="forge-meta">@T["Next"]</span>
                     @Link(next, "next")
                 </li>
             }
@@ -21,6 +21,10 @@
     </nav>
 }
 @code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
+
     private static RenderFragment Link(NavigationItem item, string rel) =>
         ThemeAddress.Href(item.Url) is { } href
             ? @<a href="@href" rel="@rel">@item.Title</a>
