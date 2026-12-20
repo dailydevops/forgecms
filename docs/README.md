@@ -19,6 +19,7 @@ Documentation for Milestone 1. The quick start is in the [repository README](../
 | [Static on demand](static-on-demand.md) | Storing rendered pages as files, the directory rules, what is never written |
 | [Data flow](data-flow.md) | What is stored, what is sent, cookies and browser storage |
 | [Security](security.md) | Guidance for operators |
+| [Benchmarks and load test](../benchmarks/README.md) | How to run the benchmarks and the k6 scenario, baseline numbers |
 
 ## How the examples were checked
 
