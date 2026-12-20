@@ -16,6 +16,7 @@ using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
 using NetEvolve.ForgeCMS.Markdown.Directives;
 using NetEvolve.ForgeCMS.Metrics;
+using NetEvolve.ForgeCMS.Telemetry;
 
 /// <summary>Renders Markdown with one reused Markdig pipeline and caches fragments per content version.</summary>
 internal sealed partial class MarkdownRenderer : IMarkdownRenderer
@@ -28,6 +29,7 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
     private readonly IContentDiagnosticsSink? _sink;
     private readonly ILogger<MarkdownRenderer>? _logger;
     private readonly ForgeCmsMeters? _meters;
+    private readonly ForgeCmsActivities? _activities;
 
     public MarkdownRenderer(
         HybridCache cache,
@@ -43,7 +45,8 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
         IEnumerable<IMarkdownPipelineConfigurator> configurators,
         IContentDiagnosticsSink? sink,
         ILogger<MarkdownRenderer>? logger,
-        ForgeCmsMeters? meters = null
+        ForgeCmsMeters? meters = null,
+        ForgeCmsActivities? activities = null
     )
     {
         ArgumentNullException.ThrowIfNull(cache);
@@ -55,6 +58,7 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
         _sink = sink;
         _logger = logger;
         _meters = meters;
+        _activities = activities;
 
         var builder = MarkdownPipelines.CreateBuilder(_disableHtml);
         foreach (var configurator in configurators)
@@ -99,8 +103,20 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
     private string Render(string markdown, string? path = null)
     {
         var started = _meters?.BeginMarkdown() ?? 0;
-        var html = RenderCore(markdown, path);
+        var activity = _activities?.Start(ForgeCmsActivities.Spans.MarkdownParse);
+        string html;
+        try
+        {
+            html = RenderCore(markdown, path);
+        }
+        catch
+        {
+            _activities?.Stop(activity, error: true);
+            throw;
+        }
+
         _meters?.EndMarkdown(started);
+        _activities?.Stop(activity);
         return html;
     }
 

@@ -67,29 +67,42 @@ internal sealed partial class ForgeCmsActivities : IDisposable
         }
     }
 
-    /// <summary>Starts a root span whose start time lies <paramref name="duration"/> in the past (the work is done already).</summary>
-    internal Activity? StartRoot(string name, TimeSpan duration)
+    /// <summary>
+    /// Records a finished piece of work as a root span (never a child of <see cref="Activity.Current"/>) whose start time
+    /// lies <paramref name="duration"/> in the past, with <c>outcome</c> and, for a failure, the error status.
+    /// </summary>
+    internal void RecordRoot(string name, TimeSpan duration, bool succeeded)
     {
         if (!_source.HasListeners())
         {
-            return null;
+            return;
         }
 
+        var current = Activity.Current;
         try
         {
-            return _source.StartActivity(
-                name,
-                ActivityKind.Internal,
-                default(ActivityContext),
-                tags: null,
-                links: null,
-                startTime: DateTimeOffset.UtcNow - duration
+            // A default parent context means "use Activity.Current"; a root needs none.
+            Activity.Current = null;
+            Stop(
+                _source.StartActivity(
+                    name,
+                    ActivityKind.Internal,
+                    default(ActivityContext),
+                    tags: null,
+                    links: null,
+                    startTime: DateTimeOffset.UtcNow - duration
+                ),
+                outcome: succeeded ? ForgeCmsMeters.Tags.Success : ForgeCmsMeters.Tags.Failure,
+                error: !succeeded
             );
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Failed(1, "start", ex);
-            return null;
+        }
+        finally
+        {
+            Activity.Current = current;
         }
     }
 
