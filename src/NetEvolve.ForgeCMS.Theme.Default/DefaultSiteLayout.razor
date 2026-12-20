@@ -8,7 +8,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@(string.IsNullOrWhiteSpace(Model.PageTitle) ? Model.SiteTitle : $"{Model.PageTitle} – {Model.SiteTitle}")</title>
+    <title>@(string.IsNullOrWhiteSpace(DocumentTitle) ? Model.SiteTitle : $"{DocumentTitle} – {Model.SiteTitle}")</title>
     <link rel="preload" as="style" href="@Asset("theme.css")">
     <link rel="stylesheet" href="@Asset("theme.css")">
     @if (Fixed is null)
@@ -48,6 +48,9 @@
 @code {
     // The texts of the page's language; cascaded to every component below, including nested slots and the content.
     private ThemeTexts Texts { get; set; } = ThemeTexts.English;
+
+    // The core sets the search page title in English; the theme translates the <title> only (Head.Title stays as the core set it).
+    private string DocumentTitle => Model.Head.Kind == HeadPageKind.Search ? Texts["SearchTitle"] : Model.PageTitle;
 
     /// <inheritdoc />
     protected override void OnInitialized() =>
