@@ -1,0 +1,102 @@
+name: Quality
+
+# WP-223 (issue #63): browser-based quality checks. The main job (cicd.yml) excludes the TUnit category "Quality"; this workflow runs it
+# with Chromium, and runs Lighthouse against the sample. Whether it is a required check is decided in the branch rules.
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'benchmarks/**'
+      - 'aspire/**'
+      - 'samples/**'
+      - '.github/workflows/quality.yml'
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    if: github.run_id != 1
+    name: Accessibility, HTML, budgets, Lighthouse
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_VERSION: '1.66.1'
+      LIGHTHOUSE_VERSION: '13.9.1'
+      # Concept thresholds (decided by the median of 5 runs). If the first measurement is lower the owner decides; nothing is lowered silently.
+      LH_MIN_PERFORMANCE: '100'
+      LH_MIN_ACCESSIBILITY: '100'
+      LH_MIN_BEST_PRACTICES: '100'
+      LH_MIN_SEO: '95'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build ForgeCMS.slnx -c Release /p:GeneratePackageOnBuild=false
+
+      # Chromium only here, never in the main job. TODO(owner): add a cache of ~/.cache/ms-playwright keyed by PLAYWRIGHT_VERSION
+      # (needs a pinned actions/cache commit, which this repository does not have yet).
+      - name: Install Chromium
+        run: >
+          pwsh tests/NetEvolve.ForgeCMS.Tests.Integration/bin/Release/net11.0/playwright.ps1
+          install --with-deps chromium
+
+      - name: Accessibility, HTML validation, budgets and admin checks
+        run: >
+          dotnet test --project tests/NetEvolve.ForgeCMS.Tests.Integration -c Release --no-build
+          --treenode-filter "/*/*/*/*[Category=Quality]"
+
+      - name: Start the sample
+        run: |
+          export ASPNETCORE_ENVIRONMENT=Production
+          export ASPNETCORE_URLS=http://127.0.0.1:5080
+          export ForgeCms__ContentRoot="$PWD/samples/ForgeCMS.Sample/content"
+          dotnet samples/ForgeCMS.Sample/bin/Release/net11.0/ForgeCMS.Sample.dll > "$RUNNER_TEMP/sample.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/sample.pid"
+          for _ in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:5080/ > /dev/null && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/sample.log"
+          exit 1
+
+      # Mobile profile (the Lighthouse default), 5 runs per page, median of each category.
+      - name: Lighthouse
+        run: |
+          chrome="$(find "$HOME/.cache/ms-playwright" -type f -path '*chromium-*' -name chrome | head -n 1)"
+          export CHROME_PATH="$chrome"
+          status=0
+          for path in / /about/ /docs/configuration/ /posts/; do
+            name="$(echo "$path" | tr '/' '_')"
+            for run in 1 2 3 4 5; do
+              npx --yes "lighthouse@${LIGHTHOUSE_VERSION}" "http://127.0.0.1:5080${path}" \
+                --quiet --output=json --output-path="$RUNNER_TEMP/lh${name}-${run}.json" \
+                --only-categories=performance,accessibility,best-practices,seo \
+                --chrome-flags="--headless=new --no-sandbox"
+            done
+            for pair in performance:LH_MIN_PERFORMANCE accessibility:LH_MIN_ACCESSIBILITY best-practices:LH_MIN_BEST_PRACTICES seo:LH_MIN_SEO; do
+              category="${pair%%:*}"
+              variable="${pair##*:}"
+              minimum="${!variable}"
+              median="$(for run in 1 2 3 4 5; do jq ".categories[\"$category\"].score * 100 | round" "$RUNNER_TEMP/lh${name}-${run}.json"; done | sort -n | sed -n 3p)"
+              echo "Lighthouse $path $category median $median (minimum $minimum)"
+              if [ "$median" -lt "$minimum" ]; then status=1; fi
+            done
+          done
+          exit $status
+
+      - name: Stop the sample
+        if: always()
+        run: kill "$(cat "$RUNNER_TEMP/sample.pid")" || true
