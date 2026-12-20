@@ -6,12 +6,13 @@ using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.Pulse.Extensibility;
 
 /// <summary>
 /// Clears the page cache by tag when content, assets or configuration change. Changed content clears its page, the documents, the
 /// overviews and menus of its collection and the pages its section files cascade into; changed configuration and assets
-/// clear everything.
+/// clear everything, and so does content that takes or releases <c>/feed.xml</c> or <c>/rss.xml</c> (every page links them).
 /// </summary>
 internal sealed partial class ForgeCacheInvalidator(
     HybridCache cache,
@@ -19,11 +20,22 @@ internal sealed partial class ForgeCacheInvalidator(
     ILogger<ForgeCacheInvalidator> logger
 ) : IEventHandler<ContentChanged>, IEventHandler<AssetChanged>, IEventHandler<SiteConfigurationChanged>
 {
-    public Task HandleAsync(ContentChanged message, CancellationToken cancellationToken)
+    private const string FeedAddress = "/feed.xml";
+    private const string RssAddress = "/rss.xml";
+
+    // Static, so that the invalidator owns nothing disposable; the one instance of a host is all that contends for it.
+    private static readonly SemaphoreSlim FeedGate = new(1, 1);
+
+    // Whether the two feed addresses are occupied by content, as of the last event; null while unknown (before the
+    // first event and after a failed lookup), which counts as a change.
+    private (bool Feed, bool Rss)? _occupied;
+
+    public async Task HandleAsync(ContentChanged message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
         cancellationToken.ThrowIfCancellationRequested();
 
+        var feedChanged = await FeedAddressChangedAsync(cancellationToken).ConfigureAwait(false);
         var path = message.Path.Value;
         string[] tags;
         using (var scope = services.CreateScope())
@@ -43,12 +55,48 @@ internal sealed partial class ForgeCacheInvalidator(
                 PageCacheKeys.Terms,
                 PageCacheKeys.Authors,
                 // The author box of every post shows the profile: a changed profile clears everything.
-                .. IsProfile(path) ? [PageCacheKeys.All] : Array.Empty<string>(),
+                .. IsProfile(path) || feedChanged ? [PageCacheKeys.All] : Array.Empty<string>(),
             ];
         }
 
         ClearReadingAids();
-        return RemoveAsync(tags, cancellationToken);
+        await RemoveAsync(tags, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Resolve, compare and store behind one gate: events arrive in parallel, and a change must be seen exactly once.
+    private async Task<bool> FeedAddressChangedAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await FeedGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            (bool, bool)? now;
+            try
+            {
+                using var scope = services.CreateScope();
+                var index = scope.ServiceProvider.GetService<IContentRouteIndex>()
+                    ?? throw new InvalidOperationException("No route index is registered.");
+                now = (
+                    !DocumentRegistry.IsFree(await index.ResolveAsync(FeedAddress, ct).ConfigureAwait(false)),
+                    !DocumentRegistry.IsFree(await index.ResolveAsync(RssAddress, ct).ConfigureAwait(false))
+                );
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Without an answer everything is cleared and the state stays unknown.
+                LogFeedLookupFailure(logger, ex);
+                _occupied = null;
+                return true;
+            }
+
+            var changed = _occupied != now;
+            _occupied = now;
+            return changed;
+        }
+        finally
+        {
+            _ = FeedGate.Release();
+        }
     }
 
     // The reading-aid snapshots go before the page-cache tags: a page rendered between the two drops would otherwise be
@@ -84,6 +132,12 @@ internal sealed partial class ForgeCacheInvalidator(
             LogInvalidationFailure(logger, ex);
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "The feed addresses could not be looked up; the whole page cache is cleared."
+    )]
+    private static partial void LogFeedLookupFailure(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The page cache could not be invalidated.")]
     private static partial void LogInvalidationFailure(ILogger logger, Exception exception);
