@@ -68,6 +68,8 @@ These conflicts stop the start (`OptionsValidationException` naming the parties)
 
 A head contribution is a component deriving from `HeadContribution` (a `ForgeTemplate<HeadModel>`). Any number of contributions render: ordered by plugin name, then by registration order within the plugin. The core renders each one with its own renderer, so a contribution that throws is left out of the page with a logged warning (`The head contribution ... of the plugin ... failed and is left out of the page.`) and the rest of the page and the other contributions are not affected. What a contribution writes through Razor is HTML-encoded like everything else.
 
+A contribution sees only `HeadModel`, and the core fills it for every page (see [The head model](templates.md#the-head-model)): title, site name, language, page kind, the address of the page, the image, description, publication and modification dates, the authors, the breadcrumb trail, the feed links and the draft flag of a preview. Use that data; do not resolve the page from the request, which would break the static export and the page cache. The texts are plain and not encoded, so a contribution must encode what it writes (Razor does); the addresses are absolute. A contribution that writes `noindex` decides from `Kind` and `IsDraft`; the core has no front matter key for it.
+
 To support plugins, a theme must place `<HeadContributions Model="Model.Head" />` inside its `<head>`; a theme without that line shows no head contribution of any plugin. The [default theme](templates.md#the-default-theme) has it. Because the failure is only logged, it does not appear in the diagnostics list of the admin: the diagnostic codes describe problems of content files and none fits a failing component.
 
 ## robots.txt rules
