@@ -3,7 +3,7 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 /// <summary>The page weight and JavaScript budgets of NFR-12, evaluated on transferred bytes.</summary>
 internal static class PageWeightChecker
 {
-    /// <summary>The page weight without images.</summary>
+    /// <summary>The page weight without images, highlight.js and mermaid.js.</summary>
     internal const long WeightLimit = 60 * 1024;
 
     /// <summary>The JavaScript of a page without highlight.js and mermaid.js.</summary>
@@ -13,8 +13,9 @@ internal static class PageWeightChecker
     internal static IReadOnlyList<string> Check(string page, IEnumerable<TransferredResource> resources)
     {
         var all = resources.ToList();
-        var weight = all.Where(static r => !IsImage(r)).Sum(static r => r.Bytes);
-        var script = all.Where(static r => IsScript(r) && !IsExcludedLibrary(r.Url)).Sum(static r => r.Bytes);
+        var counted = all.Where(static r => !IsExcludedLibrary(r.Url)).ToList();
+        var weight = counted.Where(static r => !IsImage(r)).Sum(static r => r.Bytes);
+        var script = counted.Where(IsScript).Sum(static r => r.Bytes);
         var violations = new List<string>();
         if (weight > WeightLimit)
         {
@@ -35,7 +36,7 @@ internal static class PageWeightChecker
     private static bool IsScript(TransferredResource resource) =>
         resource.ResourceType.Equals("script", StringComparison.OrdinalIgnoreCase);
 
-    // highlight.js and mermaid.js leave the JavaScript budget (owner decision); they still count for the page weight.
+    // highlight.js and mermaid.js leave both budgets, the JavaScript budget and the page weight (owner decision).
     private static bool IsExcludedLibrary(string url)
     {
         var path = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.AbsolutePath : url;

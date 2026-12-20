@@ -54,9 +54,22 @@ public class CheckerTests
             ]
         );
 
-        // The two libraries leave the JavaScript budget only; they still count for the weight, so this page is over 60 Kb.
+        // The two libraries leave both budgets, so this page is within them.
+        _ = await Assert.That(violations).IsEmpty();
+    }
+
+    [Test]
+    public async Task PageWeight_KeepsAPageWithA100KbHighlightScriptWithinTheWeightButFailsAnOwn20KbScript()
+    {
+        var library = Script("http://localhost/_content/Theme/lib/highlightjs/highlight.min.js", 100 * 1024);
+        var document = new TransferredResource("/code/", "document", 4_000);
+
+        _ = await Assert.That(PageWeightChecker.Check("/code/", [document, library])).IsEmpty();
+
+        var violations = PageWeightChecker.Check("/code/", [document, library, Script("/assets/app.js", 20 * 1024)]);
+
         _ = await Assert.That(violations).HasSingleItem();
-        _ = await Assert.That(violations[0]).Contains("page weight");
+        _ = await Assert.That(violations[0]).Contains("JavaScript");
     }
 
     [Test]
