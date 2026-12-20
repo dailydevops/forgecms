@@ -38,7 +38,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
     <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="NetEvolve.Extensions.TUnit" Version="4.0.28" />
-    <PackageVersion Include="TUnit" Version="1.95.7" />
+    <PackageVersion Include="TUnit" Version="1.95.8" />
     <PackageVersion Include="Verify.TUnit" Version="33.9.4" />
   </ItemGroup>
   <ItemGroup Label="Milestone 2 - tests">
@@ -46,6 +46,6 @@
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Playwright" Version="1.66.1" />
     <PackageVersion Include="System.ServiceModel.Syndication" Version="11.0.1" />
-    <PackageVersion Include="TUnit.Playwright" Version="1.95.7" />
+    <PackageVersion Include="TUnit.Playwright" Version="1.95.8" />
   </ItemGroup>
 </Project>
