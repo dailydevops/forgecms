@@ -266,7 +266,9 @@ What is measured:
 
 Tags only ever carry values from the fixed sets above. No content path, address, language, search text, host, user, status code or exception text is a tag, so the number of series is bounded and no visitor data is involved. Page views and search counters are a different thing: see [Page view counters](metrics.md).
 
-Measuring never changes a result: each record call checks whether anybody listens before it takes a time or builds a tag (nothing is allocated without a listener), and a listener that throws is logged once per instrument and otherwise ignored.
+Measuring never changes a result: each record call checks whether anybody listens before it takes a time or builds a tag (nothing is allocated without a listener), and for the record calls of the core itself a listener that throws is logged once per instrument and otherwise ignored.
+
+**Listeners in your host.** A listener you attach to the `IMeterFactory` of your host (a `MeterListener` or an OpenTelemetry reader) also hears the ASP.NET Core and runtime meters. The core cannot guard those calls: an exception thrown in a listener callback propagates into the measured call and can fail or stall the request that triggered it. Subscribe only to what you need, with the prefix `NetEvolve.ForgeCMS*`: for a `MeterListener` check `instrument.Meter.Name.StartsWith("NetEvolve.ForgeCMS", StringComparison.Ordinal)` in `InstrumentPublished`, for OpenTelemetry use `AddMeter("NetEvolve.ForgeCMS*")`. Listener callbacks are host code and must not throw.
 
 ## Traces: `System.Diagnostics.ActivitySource` of the core
 
