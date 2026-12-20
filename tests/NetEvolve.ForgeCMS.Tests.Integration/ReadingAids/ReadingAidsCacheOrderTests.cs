@@ -1,8 +1,11 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.ReadingAids;
 
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.ForgeCMS.Caching;
 using NetEvolve.Pulse.Extensibility;
 using static ReadingAidsHost;
 
@@ -48,4 +51,62 @@ public class ReadingAidsCacheOrderTests
     [Test]
     public async Task PageCacheTagsDroppedFirst_ThePageShowsTheChange(CancellationToken ct) =>
         _ = await Assert.That(await RenamedNeighbourIsShownAsync("tags", ct)).Contains("Beta renamed");
+
+    [Test]
+    public async Task SiteConfigurationChanged_ClearsTheSnapshotsAndThePage(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync(ct: ct);
+        _ = await host.GetAsync("/posts/alpha", cancellationToken: ct);
+        var beta = (await host.Parts.Store.GetAsync(new ContentPath("posts/beta.md"), ct))!;
+        _ = await host.Parts.Store.SaveAsync(beta with { Title = "Beta renamed" }, beta.Version, ct);
+
+        await host.PublishAsync(new SiteConfigurationChanged { Kind = ChangeKind.Updated }, ct);
+
+        _ = await Assert
+            .That((await host.GetAsync("/posts/alpha", cancellationToken: ct)).Body)
+            .Contains("Beta renamed");
+    }
+
+    [Test]
+    public async Task SiteConfigurationChanged_CancelledToken_Throws(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync(ct: ct);
+        using var scope = host.Services.CreateScope();
+        var invalidator = scope
+            .ServiceProvider.GetServices<IEventHandler<SiteConfigurationChanged>>()
+            .Single(h => h.GetType().Name == "ForgeCacheInvalidator");
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        _ = await Assert
+            .That(async () =>
+                await invalidator.HandleAsync(
+                    new SiteConfigurationChanged { Kind = ChangeKind.Updated },
+                    cancelled.Token
+                )
+            )
+            .Throws<OperationCanceledException>();
+    }
+
+    [Test]
+    public async Task WithoutTheReadingAidsCache_TheInvalidatorStillRemovesTheTags(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync(ct: ct);
+        _ = await host.GetAsync("/posts/", cancellationToken: ct);
+        var rendered = host.Parts.Counter.Renders;
+        await using var empty = new ServiceCollection().BuildServiceProvider();
+        var invalidator = new ForgeCacheInvalidator(
+            host.Services.GetRequiredService<HybridCache>(),
+            empty,
+            NullLogger<ForgeCacheInvalidator>.Instance
+        );
+
+        await invalidator.HandleAsync(new SiteConfigurationChanged { Kind = ChangeKind.Updated }, ct);
+        _ = await host.GetAsync("/posts/", cancellationToken: ct);
+
+        _ = await Assert.That(host.Parts.Counter.Renders).IsGreaterThan(rendered);
+    }
 }
