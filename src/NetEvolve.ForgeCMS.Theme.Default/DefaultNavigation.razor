@@ -1,7 +1,7 @@
 @inherits Navigation
 @if (Model.Items.Count > 0)
 {
-    <nav class="forge-nav" aria-label="Navigation">
+    <nav class="forge-nav" aria-label="@T["Navigation"]">
         <ul>
             @foreach (var item in Model.Items)
             {
@@ -19,4 +19,9 @@
             }
         </ul>
     </nav>
+}
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
 }

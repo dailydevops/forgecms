@@ -1,7 +1,12 @@
 @inherits Sidebar
 @if (Model.Navigation.Items.Count > 0)
 {
-    <aside class="forge-sidebar" aria-label="Sidebar">
+    <aside class="forge-sidebar" aria-label="@T["Sidebar"]">
         <ForgeTemplate Slot="typeof(Navigation)" Model="Model.Navigation" />
     </aside>
+}
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
 }

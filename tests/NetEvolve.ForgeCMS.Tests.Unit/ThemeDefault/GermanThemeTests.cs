@@ -12,7 +12,8 @@ public class GermanThemeTests
 
     private static Uri Path(string path) => new(path, UriKind.Relative);
 
-    private static PostCardModel Card(string title = "First post") => new(Path("/posts/first"), title, Date, "Summary.");
+    private static PostCardModel Card(string title = "First post") =>
+        new(Path("/posts/first"), title, Date, "Summary.");
 
     private static Task<string> German(Type slot, ForgeModel model) => ThemeRender.SlotInAsync("de", slot, model);
 
@@ -63,7 +64,10 @@ public class GermanThemeTests
     [Test]
     public async Task AuthorBox_MatchesSnapshot() =>
         _ = await Verify(
-            await German(typeof(AuthorBox), new AuthorBoxModel([new AuthorProfile("Jane Doe", Path("/authors/jane/"))])),
+            await German(
+                typeof(AuthorBox),
+                new AuthorBoxModel([new AuthorProfile("Jane Doe", Path("/authors/jane/"))])
+            ),
             "html"
         );
 
@@ -83,7 +87,10 @@ public class GermanThemeTests
     [Test]
     public async Task PostList_MatchesSnapshot() =>
         _ = await Verify(
-            await German(typeof(PostList), new PostListModel("Posts", [Card()], 2, 3, Path("/posts"), Path("/posts/page/3"))),
+            await German(
+                typeof(PostList),
+                new PostListModel("Posts", [Card()], 2, 3, Path("/posts"), Path("/posts/page/3"))
+            ),
             "html"
         );
 
@@ -170,7 +177,14 @@ public class GermanThemeTests
     {
         ct.ThrowIfCancellationRequested();
 
-        var html = await ThemeRender.SlotAsync(typeof(SiteLayout), ThemeRender.Layout() with { Language = "de-AT", IsPreview = true });
+        var html = await ThemeRender.SlotAsync(
+            typeof(SiteLayout),
+            ThemeRender.Layout() with
+            {
+                Language = "de-AT",
+                IsPreview = true,
+            }
+        );
 
         _ = await Assert
             .That(html)
@@ -192,7 +206,10 @@ public class GermanThemeTests
 
         var html = await ThemeRender.SlotAsync(
             typeof(SiteLayout),
-            ThemeRender.Layout(content: content) with { Language = "de" }
+            ThemeRender.Layout(content: content) with
+            {
+                Language = "de",
+            }
         );
 
         // Content (note directive) and nested slots (header navigation, sidebar) all read the language of the layout.
@@ -240,20 +257,37 @@ public class GermanThemeTests
             Search = new SearchFormModel("/search", string.Empty),
         };
 
-        var html = await ThemeRender.SlotAsync(typeof(SiteLayout), layout);
+        var html = System.Net.WebUtility.HtmlDecode(await ThemeRender.SlotAsync(typeof(SiteLayout), layout));
 
         string[] english =
         [
-            "Skip to content", "Preview –", "aria-label=\"Authors\"", "aria-label=\"Language\"", "aria-label=\"Site search\"",
-            "aria-label=\"Sidebar\"", "aria-label=\"Series\"", "aria-label=\"Related posts\"", "aria-label=\"Table of contents\"",
-            "Previous and next posts", ">Previous<", ">Next<", "min read", "Related posts", ">Theme<", ">Search<",
+            "Skip to content",
+            "Preview –",
+            "aria-label=\"Authors\"",
+            "aria-label=\"Language\"",
+            "aria-label=\"Site search\"",
+            "aria-label=\"Sidebar\"",
+            "aria-label=\"Series\"",
+            "aria-label=\"Related posts\"",
+            "aria-label=\"Table of contents\"",
+            "Previous and next posts",
+            ">Previous<",
+            ">Next<",
+            "min read",
+            "Related posts",
+            ">Theme<",
+            ">Search<",
         ];
         foreach (var text in english)
         {
             _ = await Assert.That(html).DoesNotContain(text);
         }
 
-        _ = await Assert.That(html).Contains("Zum Inhalt springen").And.Contains("Min. Lesezeit").And.Contains("Ähnliche Beiträge");
+        _ = await Assert
+            .That(html)
+            .Contains("Zum Inhalt springen")
+            .And.Contains("Min. Lesezeit")
+            .And.Contains("Ähnliche Beiträge");
     }
 
     [Test]

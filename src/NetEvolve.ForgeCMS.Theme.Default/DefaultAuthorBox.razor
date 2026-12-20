@@ -1,7 +1,7 @@
 @inherits AuthorBox
 @if (Model.Authors.Count > 0)
 {
-    <aside class="forge-authors" aria-label="Authors">
+    <aside class="forge-authors" aria-label="@T["Authors"]">
         @foreach (var author in Model.Authors)
         {
             var avatar = ThemeAddress.Href(author.Avatar);
@@ -30,4 +30,9 @@
             </div>
         }
     </aside>
+}
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
 }

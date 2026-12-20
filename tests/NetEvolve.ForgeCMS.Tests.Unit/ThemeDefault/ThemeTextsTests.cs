@@ -133,7 +133,9 @@ public partial class ThemeTextsTests
 
             _ = await Assert.That(one).IsEqualTo("1 Ergebnis für „x“");
             _ = await Assert.That(other).IsEqualTo("1234 Ergebnisse für „x“");
-            _ = await Assert.That(await Render(ThemeTexts.English.Format("SearchResultsOther", 1234, "x"))).IsEqualTo("1234 results for “x”");
+            _ = await Assert
+                .That(await Render(ThemeTexts.English.Format("SearchResultsOther", 1234, "x")))
+                .IsEqualTo("1234 results for “x”");
         }
         finally
         {
@@ -165,7 +167,12 @@ public partial class ThemeTextsTests
     }
 
     private static int[] Indexes(string value) =>
-        [.. Placeholder().Matches(value).Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).Order()];
+        [
+            .. Placeholder()
+                .Matches(value)
+                .Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))
+                .Order(),
+        ];
 
     private sealed class FakeResources : ResourceManager
     {

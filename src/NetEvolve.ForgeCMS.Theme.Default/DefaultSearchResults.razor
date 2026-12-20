@@ -7,12 +7,12 @@
     var count = Model.TotalCount.ToString(CultureInfo.InvariantCulture);
 }
 <section class="forge-search">
-    <h1>Search</h1>
+    <h1>@T["SearchTitle"]</h1>
     @if (Model.Error is { } error)
     {
         if (error == SearchQueryError.Empty)
         {
-            <p class="forge-search-hint">Enter a word to search for.</p>
+            <p class="forge-search-hint">@T["SearchHintEmpty"]</p>
         }
         else
         {
@@ -21,16 +21,16 @@
     }
     else if (Model.Results.Count == 0)
     {
-        <p>No results for “@Model.Query”.</p>
+        <p>@T.Format("SearchNoResults", Model.Query)</p>
     }
     else
     {
-        <p class="forge-meta">@count @(Model.TotalCount == 1 ? "result" : "results") for “@Model.Query”</p>
+        <p class="forge-meta">@(Model.TotalCount == 1 ? T.Format("SearchResultsOne", count, Model.Query) : T.Format("SearchResultsOther", count, Model.Query))</p>
         <ol class="forge-search-results">
             @foreach (var item in Model.Results)
             {
                 var href = ThemeAddress.Href(item.Url);
-                var title = string.IsNullOrWhiteSpace(item.Title) ? "(untitled)" : item.Title;
+                var title = string.IsNullOrWhiteSpace(item.Title) ? T["SearchUntitled"] : item.Title;
                 <li class="forge-search-result">
                     <h2 class="forge-card-title">
                         @if (href is not null)
@@ -53,32 +53,36 @@
     }
     @if (Model.Error is null && Model.State == SearchIndexState.Building)
     {
-        <p class="forge-search-note" role="status">The search index is still being built; results may be incomplete.</p>
+        <p class="forge-search-note" role="status">@T["SearchBuilding"]</p>
     }
     @if (Model.Error is null && Model.PageCount > 1)
     {
-        <nav class="forge-pager" aria-label="Pagination">
+        <nav class="forge-pager" aria-label="@T["Pagination"]">
             @if (previous is not null)
             {
-                <a rel="prev" href="@previous">Previous</a>
+                <a rel="prev" href="@previous">@T["Previous"]</a>
             }
-            <span>Page @Model.Page of @Model.PageCount</span>
+            <span>@T.Format("PageOf", Model.Page, Model.PageCount)</span>
             @if (next is not null)
             {
-                <a rel="next" href="@next">Next</a>
+                <a rel="next" href="@next">@T["Next"]</a>
             }
         </nav>
     }
 </section>
 
 @code {
-    private static string Reason(SearchQueryError error) => error switch
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
+
+    private RenderFragment Reason(SearchQueryError error) => error switch
     {
-        SearchQueryError.TooLong => $"The search text is too long: use at most {SearchLimits.MaxQueryLength} characters.",
-        SearchQueryError.TooManyTerms => $"The search text has too many words: use at most {SearchLimits.MaxTerms} different words.",
-        SearchQueryError.TermTooLong => $"A word in the search text is too long: use at most {SearchLimits.MaxTermLength} characters per word.",
-        SearchQueryError.InvalidCharacters => "The search text contains characters that cannot be searched for.",
-        SearchQueryError.InvalidPaging => $"This page of results is not available: only pages 1 to {SearchLimits.MaxPage} can be shown.",
-        _ => "The search text was rejected.",
+        SearchQueryError.TooLong => T.Format("SearchTooLong", SearchLimits.MaxQueryLength),
+        SearchQueryError.TooManyTerms => T.Format("SearchTooManyTerms", SearchLimits.MaxTerms),
+        SearchQueryError.TermTooLong => T.Format("SearchTermTooLong", SearchLimits.MaxTermLength),
+        SearchQueryError.InvalidCharacters => T.Format("SearchInvalidCharacters"),
+        SearchQueryError.InvalidPaging => T.Format("SearchInvalidPaging", SearchLimits.MaxPage),
+        _ => T.Format("SearchRejected"),
     };
 }

@@ -77,45 +77,44 @@ internal sealed partial class ThemeTexts
     internal RenderFragment Format(string key, params object?[] arguments)
     {
         var text = this[key];
-        return builder =>
+        // The pieces are joined pairwise, so every sequence number is a literal.
+        RenderFragment result = static _ => { };
+        var position = 0;
+        foreach (var match in Placeholder().EnumerateMatches(text))
         {
-            var sequence = 0;
-            var position = 0;
-            foreach (var match in Placeholder().EnumerateMatches(text))
+            if (match.Index > position)
             {
-                if (match.Index > position)
-                {
-                    builder.AddMarkupContent(sequence++, Escape(text.AsSpan(position, match.Index - position)));
-                }
-
-                var index = int.Parse(text.AsSpan(match.Index + 1, match.Length - 2), CultureInfo.InvariantCulture);
-                if (index < arguments.Length)
-                {
-                    if (arguments[index] is RenderFragment fragment)
-                    {
-                        builder.AddContent(sequence++, fragment);
-                    }
-                    else
-                    {
-                        builder.AddContent(
-                            sequence++,
-                            Convert.ToString(arguments[index], CultureInfo.InvariantCulture)
-                        );
-                    }
-                }
-
-                position = match.Index + match.Length;
+                result = Join(result, Markup(Escape(text.AsSpan(position, match.Index - position))));
             }
 
-            if (position < text.Length)
+            var index = int.Parse(text.AsSpan(match.Index + 1, match.Length - 2), CultureInfo.InvariantCulture);
+            if (index < arguments.Length)
             {
-                builder.AddMarkupContent(sequence, Escape(text.AsSpan(position)));
+                result = Join(result, Argument(arguments[index]));
             }
-        };
+
+            position = match.Index + match.Length;
+        }
+
+        return position < text.Length ? Join(result, Markup(Escape(text.AsSpan(position)))) : result;
     }
 
+    private static RenderFragment Join(RenderFragment first, RenderFragment second) =>
+        builder =>
+        {
+            builder.AddContent(0, first);
+            builder.AddContent(1, second);
+        };
+
+    private static RenderFragment Markup(string markup) => builder => builder.AddMarkupContent(0, markup);
+
+    private static RenderFragment Argument(object? argument) =>
+        argument as RenderFragment
+        ?? (builder => builder.AddContent(0, Convert.ToString(argument, CultureInfo.InvariantCulture)));
+
     private static string Escape(ReadOnlySpan<char> text) =>
-        text.ToString().Replace("&", "&amp;", StringComparison.Ordinal)
+        text.ToString()
+            .Replace("&", "&amp;", StringComparison.Ordinal)
             .Replace("<", "&lt;", StringComparison.Ordinal)
             .Replace(">", "&gt;", StringComparison.Ordinal);
 
