@@ -65,11 +65,3 @@ public sealed class MeterCollector : IDisposable
         }
     }
 }
-
-public sealed record Recorded(
-    string Meter,
-    string Instrument,
-    string? Unit,
-    double Value,
-    IReadOnlyDictionary<string, object?> Tags
-);
