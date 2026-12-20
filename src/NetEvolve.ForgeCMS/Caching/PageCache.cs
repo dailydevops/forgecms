@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Metrics;
 using NetEvolve.ForgeCMS.Rendering;
 
 /// <summary>
@@ -15,7 +16,8 @@ internal sealed partial class PageCache(
     HybridCache cache,
     IOptions<ForgeCmsOptions> options,
     IHostEnvironment environment,
-    ILogger<PageCache> logger
+    ILogger<PageCache> logger,
+    ForgeCmsMeters? meters = null
 )
 {
     // "Until invalidated": HybridCache has no unlimited expiration, so entries get a very long one.
@@ -24,6 +26,8 @@ internal sealed partial class PageCache(
     private sealed class Failure
     {
         internal bool Render { get; set; }
+
+        internal bool Ran { get; set; }
     }
 
     internal async ValueTask<byte[]> GetOrRenderAsync(
@@ -38,18 +42,20 @@ internal sealed partial class PageCache(
         var key = PageCacheKeys.KeyOf(target, environment.EnvironmentName);
         if (key is null || duration <= TimeSpan.Zero)
         {
+            meters?.CacheRequest(ForgeCmsMeters.Tags.Bypass);
             return await render(ct).ConfigureAwait(false);
         }
 
         var failure = new Failure();
         try
         {
-            return await cache
+            var bytes = await cache
                 .GetOrCreateAsync(
                     key,
                     (render, failure),
                     static async (state, token) =>
                     {
+                        state.failure.Ran = true;
                         try
                         {
                             return await state.render(token).ConfigureAwait(false);
@@ -65,10 +71,14 @@ internal sealed partial class PageCache(
                     ct
                 )
                 .ConfigureAwait(false);
+            // HybridCache gives no hit signal: a miss is "the render function ran". Of concurrent requests for one key only the first runs it.
+            meters?.CacheRequest(failure.Ran ? ForgeCmsMeters.Tags.Miss : ForgeCmsMeters.Tags.Hit);
+            return bytes;
         }
         catch (Exception ex) when (!failure.Render && ex is not OperationCanceledException)
         {
             LogCacheFailure(logger, ex);
+            meters?.CacheRequest(ForgeCmsMeters.Tags.Error);
             return await render(ct).ConfigureAwait(false);
         }
     }

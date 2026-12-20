@@ -33,6 +33,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly FlatFileContentStore? _store;
     private readonly IContentDiagnosticsSink? _sink;
     private readonly ReservedPrefixSet? _reserved;
+    private readonly FlatFileMeters? _meters;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
         new Dictionary<string, (FrontMatterDocument, string)>();
     private volatile RouteTable _table = RouteTable.Empty;
@@ -63,7 +64,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         ILogger<FlatFileContentRouteIndex> logger,
         FlatFileContentStore? store,
         IContentDiagnosticsSink? sink = null,
-        ReservedPrefixSet? reserved = null
+        ReservedPrefixSet? reserved = null,
+        FlatFileMeters? meters = null
     )
     {
         ArgumentNullException.ThrowIfNull(guard);
@@ -78,6 +80,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         _store = store;
         _sink = sink;
         _reserved = reserved;
+        _meters = meters;
         _ = Rebuild();
         _announced = _table.Scheduled;
     }
@@ -659,6 +662,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 _now = at;
             }
 
+            var started = _meters?.Begin() ?? 0;
             try
             {
                 var kept = new Dictionary<string, (FrontMatterDocument, string)>(StringComparer.Ordinal);
@@ -669,6 +673,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 // The route table is current again: failed refreshes reported by the core are obsolete.
                 ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.RefreshOwner, []);
                 ContentDiagnosticReporter.Rebuilt(_sink, _logger);
+                _meters?.End(started, true);
                 return true;
             }
             catch (Exception ex)
@@ -680,6 +685,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 )
             {
                 LogRebuildFailed(_logger, ex);
+                _meters?.End(started, false);
                 return false;
             }
         }

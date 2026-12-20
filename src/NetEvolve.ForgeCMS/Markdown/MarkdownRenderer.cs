@@ -15,6 +15,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
 using NetEvolve.ForgeCMS.Markdown.Directives;
+using NetEvolve.ForgeCMS.Metrics;
 
 /// <summary>Renders Markdown with one reused Markdig pipeline and caches fragments per content version.</summary>
 internal sealed partial class MarkdownRenderer : IMarkdownRenderer
@@ -26,13 +27,14 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
     private readonly MarkdownPipeline _pipeline;
     private readonly IContentDiagnosticsSink? _sink;
     private readonly ILogger<MarkdownRenderer>? _logger;
+    private readonly ForgeCmsMeters? _meters;
 
     public MarkdownRenderer(
         HybridCache cache,
         IOptions<ForgeCmsOptions> options,
         IEnumerable<IMarkdownPipelineConfigurator> configurators
     )
-        : this(cache, options, configurators, null, null) { }
+        : this(cache, options, configurators, null, null, null) { }
 
     // The constructor with the most resolvable parameters is the one the container picks.
     public MarkdownRenderer(
@@ -40,7 +42,8 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
         IOptions<ForgeCmsOptions> options,
         IEnumerable<IMarkdownPipelineConfigurator> configurators,
         IContentDiagnosticsSink? sink,
-        ILogger<MarkdownRenderer>? logger
+        ILogger<MarkdownRenderer>? logger,
+        ForgeCmsMeters? meters = null
     )
     {
         ArgumentNullException.ThrowIfNull(cache);
@@ -51,6 +54,7 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
         _disableHtml = options.Value.DisableHtml;
         _sink = sink;
         _logger = logger;
+        _meters = meters;
 
         var builder = MarkdownPipelines.CreateBuilder(_disableHtml);
         foreach (var configurator in configurators)
@@ -93,6 +97,14 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
 
     // With a path, the unknown directives of the document replace those of the last rendering of that file.
     private string Render(string markdown, string? path = null)
+    {
+        var started = _meters?.BeginMarkdown() ?? 0;
+        var html = RenderCore(markdown, path);
+        _meters?.EndMarkdown(started);
+        return html;
+    }
+
+    private string RenderCore(string markdown, string? path)
     {
         var document = Markdown.Parse(markdown, _pipeline);
         foreach (var link in document.Descendants<LinkInline>())

@@ -194,9 +194,14 @@ internal sealed partial class SearchIndexer(
                 await ReportShadowsAsync(services, routes, sink, build.Token).ConfigureAwait(false);
                 Notify(o => o.BuildFinished(count, time.GetElapsedTime(started), true));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                Notify(o => o.BuildFinished(count, time.GetElapsedTime(started), false));
+                // A cancelled build (shutdown, configuration change) is not a failed one and is not reported.
+                if (ex is not OperationCanceledException)
+                {
+                    Notify(o => o.BuildFinished(count, time.GetElapsedTime(started), false));
+                }
+
                 lock (_gate)
                 {
                     // Not for a configuration change: the rebuild it asked for is already set.
