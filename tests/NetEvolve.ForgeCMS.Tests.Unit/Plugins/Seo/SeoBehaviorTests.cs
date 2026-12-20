@@ -31,7 +31,7 @@ public class SeoBehaviorTests
         ct.ThrowIfCancellationRequested();
         var builder = Builder(out _);
 
-        await Assert.That(() => builder.AddSeo(o => o.DescriptionMaxLength = value)).ThrowsNothing();
+        _ = await Assert.That(() => builder.AddSeo(o => o.DescriptionMaxLength = value)).ThrowsNothing();
     }
 
     [Test]
@@ -85,7 +85,7 @@ public class SeoBehaviorTests
         ct.ThrowIfCancellationRequested();
         var builder = Builder(out _);
 
-        await Assert.That(() => builder.AddSeo(o => o.DefaultImage = "javascript:alert(1)")).ThrowsNothing();
+        _ = await Assert.That(() => builder.AddSeo(o => o.DefaultImage = "javascript:alert(1)")).ThrowsNothing();
     }
 
     [Test]
