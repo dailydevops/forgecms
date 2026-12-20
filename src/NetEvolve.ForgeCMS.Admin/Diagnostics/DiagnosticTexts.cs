@@ -111,6 +111,7 @@ internal static class DiagnosticTexts
         R(ContentDiagnosticCodes.InvalidCompanion, "noContentType", "file"),
         R(ContentDiagnosticCodes.DisallowedMediaType, null, "file", "mediaType"),
         R(ContentDiagnosticCodes.AuditWriteFailed, null, "file"),
+        R(ContentDiagnosticCodes.MetricsFileDamaged, null, "file", "reason"),
         R(ContentDiagnosticCodes.SitemapTruncated, null, "limit"),
         R(ContentDiagnosticCodes.SearchShadowed, null, "address", "file"),
         R(ContentDiagnosticCodes.SearchLimitExceeded, "documents", "file", "limit"),

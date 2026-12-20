@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Metrics;
 using NetEvolve.ForgeCMS.Metrics;
 using NetEvolve.ForgeCMS.Tests.Unit.Audit;
@@ -32,11 +33,18 @@ public sealed class FileMetricsStoreTests : IDisposable
 
     private string MayFile => Path.Combine(Data, "metrics-2031-05.json");
 
-    private FileMetricsStore NewStore(int? retentionMonths = null)
+    private readonly RecordingSink _sink = new();
+
+    private FileMetricsStore NewStore(int? retentionMonths = null, bool withSink = true)
     {
         var options = new ForgeCmsOptions();
         options.Metrics.RetentionMonths = retentionMonths;
-        var store = new FileMetricsStore(Options.Create(options), _time, _factory.CreateLogger<FileMetricsStore>());
+        var store = new FileMetricsStore(
+            Options.Create(options),
+            _time,
+            _factory.CreateLogger<FileMetricsStore>(),
+            withSink ? _sink : null
+        );
         store.Initialize(Data);
         return store;
     }
@@ -371,5 +379,135 @@ public sealed class FileMetricsStoreTests : IDisposable
 
         _ = await Assert.That((await ReadDayAsync(store, Day)).PageViews[MetricsLimits.CollectiveKey]).IsEqualTo(4L);
         _ = await Assert.That(Encoding.UTF8.GetString(await File.ReadAllBytesAsync(MayFile, ct))).Contains("(other)");
+    }
+
+    private ContentDiagnosticEntry[] Last() => [.. _sink.Calls[^1].Entries];
+
+    [Test]
+    [Arguments("not json", "invalidJson")]
+    [Arguments("{\"version\":2,\"days\":{}}", "wrongVersion")]
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{},\"searches\":-1,\"searchesWithoutResults\":0}}}",
+        "negativeCount"
+    )]
+    [Arguments(
+        "{\"version\":1,\"days\":{\"2031-05-06\":{\"pageViews\":{\"bad\":1},\"searches\":0,\"searchesWithoutResults\":0}}}",
+        "invalidKey"
+    )]
+    public async Task DamagedFile_AfterSideline_ReportsOneEntryWithTheReasonWord(
+        string content,
+        string reason,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = Directory.CreateDirectory(Data);
+        await File.WriteAllTextAsync(MayFile, content, ct);
+        var store = NewStore();
+        _ = await Assert.That(Last().Length).IsEqualTo(0);
+
+        await store.AddAsync(Batch(Day, ("/a", 1)), default);
+
+        var entry = Last().Single();
+        _ = await Assert.That(_sink.Calls.All(c => c.Owner == FileMetricsStore.DiagnosticOwner)).IsTrue();
+        _ = await Assert.That(entry.Code).IsEqualTo(ContentDiagnosticCodes.MetricsFileDamaged);
+        _ = await Assert.That(entry.Severity).IsEqualTo(ContentDiagnosticSeverity.Warning);
+        _ = await Assert.That(entry.SourcePath).IsEqualTo("metrics-2031-05.json");
+        _ = await Assert.That(entry.Arguments.Values["file"]).IsEqualTo("metrics-2031-05.json");
+        _ = await Assert.That(entry.Arguments.Values["reason"]).IsEqualTo(reason);
+        _ = await Assert.That(entry.Message).DoesNotContain("/a");
+    }
+
+    [Test]
+    public async Task DamagedFile_TooManyAddressesAndTooLarge_HaveTheirReasonWords(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = Directory.CreateDirectory(Data);
+        var views = string.Join(",", Enumerable.Range(0, MetricsLimits.MaxKeysPerDay + 1).Select(i => $"\"/p{i}\":1"));
+        await File.WriteAllTextAsync(
+            MayFile,
+            $"{{\"version\":1,\"days\":{{\"2031-05-06\":{{\"pageViews\":{{{views}}},\"searches\":0,\"searchesWithoutResults\":0}}}}}}",
+            ct
+        );
+        await NewStore().AddAsync(Batch(Day, ("/a", 1)), default);
+        _ = await Assert.That(Last().Single().Arguments.Values["reason"]).IsEqualTo("tooManyAddresses");
+
+        await using (var stream = new FileStream(MayFile, FileMode.Create))
+        {
+            stream.SetLength(65L * 1024 * 1024);
+        }
+
+        await NewStore().AddAsync(Batch(Day, ("/a", 1)), default);
+        _ = await Assert.That(Last().Select(e => e.Arguments.Values["reason"])).IsEquivalentTo(["tooLarge"]);
+    }
+
+    [Test]
+    public async Task SidelinedFile_AtStart_IsReportedAsUnknown_AndOnlyOncePerMonth(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = Directory.CreateDirectory(Data);
+        await File.WriteAllTextAsync(Path.Combine(Data, "metrics-2031-04.json.damaged-20310401T000000000Z"), "x", ct);
+        await File.WriteAllTextAsync(Path.Combine(Data, "metrics-2031-04.json.damaged-20310402T000000000Z"), "x", ct);
+        await File.WriteAllTextAsync(Path.Combine(Data, "metrics-2031-05.json.damaged-20310501T000000000Z"), "x", ct);
+
+        _ = NewStore();
+
+        var entries = Last();
+        _ = await Assert
+            .That(entries.Select(e => e.SourcePath))
+            .IsEquivalentTo(["metrics-2031-04.json", "metrics-2031-05.json"]);
+        _ = await Assert.That(entries.All(e => e.Arguments.Values["reason"] == "unknown")).IsTrue();
+    }
+
+    [Test]
+    public async Task Entry_IsGone_WhenTheSidelinedFileIsRemoved_AndTheStateIsEvaluatedAgain(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = Directory.CreateDirectory(Data);
+        var sidelined = Path.Combine(Data, "metrics-2031-05.json.damaged-20310501T000000000Z");
+        await File.WriteAllTextAsync(sidelined, "x", ct);
+        _ = NewStore();
+        _ = await Assert.That(Last().Length).IsEqualTo(1);
+
+        File.Delete(sidelined);
+        _ = NewStore();
+
+        _ = await Assert.That(Last().Length).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Retention_ClearsTheEntryOfTheDeletedMonth(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = Directory.CreateDirectory(Data);
+        await File.WriteAllTextAsync(Path.Combine(Data, "metrics-2031-01.json.damaged-20310101T000000000Z"), "x", ct);
+        await File.WriteAllTextAsync(Path.Combine(Data, "metrics-2031-05.json.damaged-20310501T000000000Z"), "x", ct);
+
+        _ = NewStore(retentionMonths: 2);
+        _ = await Assert.That(Last().Select(e => e.SourcePath)).IsEquivalentTo(["metrics-2031-05.json"]);
+
+        // The retention of a new month deletes May's files as well; the entry goes with them.
+        var store = NewStore(retentionMonths: 2);
+        _time.SetUtcNow(new DateTimeOffset(2031, 9, 1, 0, 0, 0, TimeSpan.Zero));
+        await store.AddAsync(Batch(new DateOnly(2031, 9, 1), ("/a", 1)), default);
+
+        _ = await Assert.That(Last().Length).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task NoDamagedFiles_ReportsAnEmptySet_AndANullSinkWorks(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var store = NewStore();
+        await store.AddAsync(Batch(Day, ("/a", 1)), default);
+        _ = await Assert.That(Last().Length).IsEqualTo(0);
+
+        _ = Directory.CreateDirectory(Data);
+        await File.WriteAllTextAsync(MayFile, "not json", ct);
+        var without = NewStore(withSink: false);
+        _time.SetUtcNow(May.AddMinutes(1));
+        await without.AddAsync(Batch(Day, ("/a", 1)), default);
+
+        _ = await Assert.That((await ReadDayAsync(without, Day)).PageViews["/a"]).IsEqualTo(1L);
     }
 }

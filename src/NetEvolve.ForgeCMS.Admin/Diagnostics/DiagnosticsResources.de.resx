@@ -132,6 +132,7 @@
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>„{file}“ hat keine Zeichenkette „contentType“.</value></data>
   <data name="Diag.DisallowedMediaType" xml:space="preserve"><value>„{file}“ nennt den Medientyp „{mediaType}“, der nicht erlaubt ist.</value></data>
   <data name="Diag.AuditWriteFailed" xml:space="preserve"><value>Ein Audit-Eintrag konnte nicht nach „{file}“ geschrieben werden; die Änderung wurde gespeichert. Der Eintrag steht im Anwendungsprotokoll.</value></data>
+  <data name="Diag.MetricsFileDamaged" xml:space="preserve"><value>Die Metrikdatei „{file}“ ist beschädigt (Grund: {reason}) und wurde beiseitegelegt; die Zählung beginnt für diesen Monat leer.</value></data>
   <data name="Diag.SitemapTruncated" xml:space="preserve"><value>Die Sitemap nennt nur die ersten {limit} Adressen; die Site hat mehr.</value></data>
   <data name="Diag.SearchShadowed" xml:space="preserve"><value>Die Suchseite unter „{address}“ wird von der Datei „{file}“ verdeckt, die dort ausgeliefert wird; die Suche ist unter dieser Adresse abgeschaltet.</value></data>
   <data name="Diag.SearchLimitExceeded.documents" xml:space="preserve"><value>„{file}“ ist nicht durchsuchbar: Der Suchindex enthält höchstens {limit} Dokumente.</value></data>

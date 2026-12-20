@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Metrics;
 using NetEvolve.ForgeCMS.Search;
 
@@ -24,7 +25,8 @@ internal static class ForgeCmsMetricsServiceCollectionExtensions
                 ? new FileMetricsStore(
                     provider.GetRequiredService<IOptions<ForgeCmsOptions>>(),
                     provider.GetRequiredService<TimeProvider>(),
-                    provider.GetRequiredService<ILogger<FileMetricsStore>>()
+                    provider.GetRequiredService<ILogger<FileMetricsStore>>(),
+                    provider.GetService<IContentDiagnosticsSink>()
                 )
                 : new InMemoryMetricsStore()
         );

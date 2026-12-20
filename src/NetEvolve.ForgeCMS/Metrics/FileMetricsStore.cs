@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Metrics;
 
 /// <summary>
@@ -16,9 +17,11 @@ using NetEvolve.ForgeCMS.Abstractions.Metrics;
 internal sealed partial class FileMetricsStore(
     IOptions<ForgeCmsOptions> options,
     TimeProvider time,
-    ILogger<FileMetricsStore> logger
+    ILogger<FileMetricsStore> logger,
+    IContentDiagnosticsSink? sink = null
 ) : IMetricsStore, IMetricsCollectiveStore
 {
+    internal const string DiagnosticOwner = "metrics.store";
     internal const int Version = 1;
     internal const int MaxDamagedFilesPerMonth = 3;
 
@@ -39,6 +42,8 @@ internal sealed partial class FileMetricsStore(
     private string? _cachedMonth;
     private SortedDictionary<DateOnly, DayCounters> _cached = [];
     private int _retentionMonth;
+    // The reason word of a month damaged in this run; a file sidelined earlier has none ("unknown").
+    private readonly Dictionary<string, string> _reasons = [];
 
     /// <summary>Sets the validated directory, applies the retention and reports a damaged file of the current month.</summary>
     internal void Initialize(string directory)
@@ -51,6 +56,7 @@ internal sealed partial class FileMetricsStore(
             {
                 ApplyRetention(directory);
                 RemoveStaleTemporaryFiles(directory);
+                ReportSidelined(directory);
                 // Only to warn early; the file is sidelined by the first write.
                 _ = Load(directory, MonthOf(DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime)));
             }
@@ -78,6 +84,7 @@ internal sealed partial class FileMetricsStore(
             if (_retentionMonth != CurrentMonthNumber())
             {
                 ApplyRetention(directory);
+                ReportSidelined(directory);
             }
 
             CreateDirectory(directory);
@@ -86,7 +93,9 @@ internal sealed partial class FileMetricsStore(
                 var loaded = Load(directory, month);
                 if (loaded.Damaged is not null)
                 {
+                    _reasons[month] = loaded.Damaged;
                     Sideline(directory, month);
+                    ReportSidelined(directory);
                 }
 
                 _cached = loaded.Days ?? [];
@@ -199,7 +208,7 @@ internal sealed partial class FileMetricsStore(
         {
             if (stream.Length > MaxFileBytes)
             {
-                return "the file is too large";
+                return "tooLarge";
             }
 
             bytes = new byte[stream.Length];
@@ -212,7 +221,7 @@ internal sealed partial class FileMetricsStore(
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
-                return "it is not valid JSON of the expected shape";
+                return "invalidJson";
             }
 
             var version = false;
@@ -228,7 +237,7 @@ internal sealed partial class FileMetricsStore(
                             || v != Version
                         )
                         {
-                            return "the version is not supported";
+                            return "wrongVersion";
                         }
 
                         version = true;
@@ -237,13 +246,13 @@ internal sealed partial class FileMetricsStore(
                         daysElement = property.Value;
                         break;
                     default:
-                        return "it is not valid JSON of the expected shape";
+                        return "invalidJson";
                 }
             }
 
             if (!version || daysElement.ValueKind != JsonValueKind.Object)
             {
-                return "it is not valid JSON of the expected shape";
+                return "invalidJson";
             }
 
             var result = new SortedDictionary<DateOnly, DayCounters>();
@@ -261,7 +270,7 @@ internal sealed partial class FileMetricsStore(
                     || result.ContainsKey(date)
                 )
                 {
-                    return "a day is not valid";
+                    return "invalidJson";
                 }
 
                 if (TryParseDay(entry.Value, out var counters) is { } problem)
@@ -277,7 +286,7 @@ internal sealed partial class FileMetricsStore(
         }
         catch (JsonException)
         {
-            return "it is not valid JSON";
+            return "invalidJson";
         }
     }
 
@@ -286,7 +295,7 @@ internal sealed partial class FileMetricsStore(
         counters = null;
         if (element.ValueKind != JsonValueKind.Object)
         {
-            return "a day is not valid";
+            return "invalidJson";
         }
 
         Dictionary<string, long>? views = null;
@@ -302,7 +311,7 @@ internal sealed partial class FileMetricsStore(
                     {
                         if (view.Name != MetricsLimits.CollectiveKey && !MetricsLimits.IsValidKey(view.Name))
                         {
-                            return "an address is not a valid key";
+                            return "invalidKey";
                         }
 
                         if (
@@ -311,12 +320,12 @@ internal sealed partial class FileMetricsStore(
                             || count < 1
                         )
                         {
-                            return "a count is not valid";
+                            return "negativeCount";
                         }
 
                         if (!views.TryAdd(view.Name, count))
                         {
-                            return "an address is listed twice";
+                            return "invalidKey";
                         }
                     }
 
@@ -328,23 +337,23 @@ internal sealed partial class FileMetricsStore(
                     without = Count(property.Value);
                     break;
                 default:
-                    return "a day is not valid";
+                    return "invalidJson";
             }
         }
 
         if (views is null || searches is null || without is null)
         {
-            return "a day is not valid";
+            return "invalidJson";
         }
 
         if (searches < 0 || without < 0 || without > searches)
         {
-            return "a count is not valid";
+            return "negativeCount";
         }
 
         if (views.Keys.Count(k => k != MetricsLimits.CollectiveKey) > MetricsLimits.MaxKeysPerDay)
         {
-            return "a day has too many addresses";
+            return "tooManyAddresses";
         }
 
         counters = DayCounters.From(views, searches.Value, without.Value);
@@ -369,6 +378,51 @@ internal sealed partial class FileMetricsStore(
         foreach (var file in old)
         {
             File.Delete(file);
+        }
+    }
+
+    // Replaces the whole set: one entry per month that has a sidelined file. The files decide, so an entry outlives a restart.
+    private void ReportSidelined(string directory)
+    {
+        if (sink is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var months = System
+                .IO.Directory.EnumerateFiles(directory, "metrics-*.json.damaged-*")
+                .Select(f => FileName().Match(Path.GetFileName(f)))
+                .Where(m => m.Success && m.Groups["damaged"].Success)
+                .Select(m => $"{m.Groups["y"].Value}-{m.Groups["m"].Value}")
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal);
+            List<ContentDiagnosticEntry> entries = [];
+            foreach (var month in months)
+            {
+                var file = FileFor(month);
+                var reason = _reasons.GetValueOrDefault(month, "unknown");
+                entries.Add(
+                    new ContentDiagnosticEntry(
+                        ContentDiagnosticSeverity.Warning,
+                        ContentDiagnosticCodes.MetricsFileDamaged,
+                        file,
+                        null,
+                        null,
+                        $"The metrics file '{file}' is damaged ({reason}) and was set aside; counting continues from empty for that month."
+                    )
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(("file", file), ("reason", reason)),
+                    }
+                );
+            }
+
+            sink.ReplaceAll(DiagnosticOwner, entries);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            LogReportFailed(logger, ex.GetType().Name);
         }
     }
 
@@ -479,12 +533,15 @@ internal sealed partial class FileMetricsStore(
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "The metrics file '{File}' is damaged ({Reason}); counting continues from empty for that month."
+        Message = "The metrics file '{File}' is damaged ({Reason}, see the diagnostics); counting continues from empty for that month."
     )]
     private static partial void LogDamaged(ILogger logger, string file, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The damaged metrics file '{File}' was renamed to '{Renamed}'.")]
     private static partial void LogSidelined(ILogger logger, string file, string renamed);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The damaged metrics files could not be reported ({Reason}).")]
+    private static partial void LogReportFailed(ILogger logger, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The metrics directory could not be prepared ({Reason}).")]
     private static partial void LogInitializeFailed(ILogger logger, string reason);

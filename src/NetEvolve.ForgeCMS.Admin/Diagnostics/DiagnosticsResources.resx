@@ -132,6 +132,7 @@
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>'{file}' has no 'contentType' string.</value></data>
   <data name="Diag.DisallowedMediaType" xml:space="preserve"><value>'{file}' names the media type '{mediaType}', which is not allowed.</value></data>
   <data name="Diag.AuditWriteFailed" xml:space="preserve"><value>An audit entry could not be written to '{file}'; the change was saved. The entry is in the application log.</value></data>
+  <data name="Diag.MetricsFileDamaged" xml:space="preserve"><value>The metrics file '{file}' is damaged (reason: {reason}) and was set aside; counting continues from empty for that month.</value></data>
   <data name="Diag.SitemapTruncated" xml:space="preserve"><value>The sitemap lists only the first {limit} addresses; the site has more.</value></data>
   <data name="Diag.SearchShadowed" xml:space="preserve"><value>The search page at '{address}' is hidden by the file '{file}', which is served there; the search is off at that address.</value></data>
   <data name="Diag.SearchLimitExceeded.documents" xml:space="preserve"><value>'{file}' is not searchable: the search index holds at most {limit} documents.</value></data>
