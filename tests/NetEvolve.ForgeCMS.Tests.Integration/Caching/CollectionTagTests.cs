@@ -50,6 +50,8 @@ public class CollectionTagTests
         ct.ThrowIfCancellationRequested();
         string[] pages = ["/about", "/plain", "/summary", "/blank", "/docs/guide/intro"];
         await using var host = await HeadSite.StartAsync(ct, collections: Unlisted);
+        // The first event after the start clears everything; it comes before any page is cached.
+        await host.PublishAsync(Changed("pages/plain.md", ChangeKind.Updated), ct);
         foreach (var page in pages)
         {
             _ = await host.GetAsync(page, cancellationToken: ct);
