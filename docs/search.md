@@ -104,7 +104,20 @@ The core serves the search page; it needs a registered `SearchResults` component
 
 **Static export.** The export writes no search page and exported pages carry no search form.
 
-**Privacy and logs.** The core logs no query text and builds no cache key, header, redirect or file name from it. The query is only shown normalized and encoded by the theme. Note that the request log of ASP.NET Core itself names the URL, including the query string; filter the `Microsoft.AspNetCore` categories if that matters for your site.
+**Privacy and logs.** The core logs no query text and builds no cache key, header, redirect or file name from it. The query is only shown normalized and encoded by the theme. The framework does name it, outside the core's reach:
+
+- The category `Microsoft.AspNetCore.Hosting.Diagnostics` (level Information) writes the line `Request starting ... /search?q=...` with the full query string.
+- If you enable HTTP logging with `RequestQuery`, the category `Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware` writes the query too.
+- The request activity carries the tag `url.query`; every trace listener (also OTLP) receives it.
+- Access logs of the host and of a proxy in front of it are outside the core.
+
+Recommended setting: filter `Microsoft.AspNetCore.Hosting.Diagnostics` to `Warning` and do not enable `RequestQuery` in HTTP logging:
+
+```csharp
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+```
+
+The same as configuration: `"Logging": { "LogLevel": { "Microsoft.AspNetCore.Hosting.Diagnostics": "Warning" } }`. The filter removes the request lines of all addresses, not only the search. It does not touch the trace tag `url.query` or host and proxy access logs; remove or redact them in your telemetry and proxy configuration. The sample site sets this filter, but its own telemetry (`AddServiceDefaults`) still exports `url.query`, so the sample is not free of search texts.
 
 ## Rate limiting and data flow
 
