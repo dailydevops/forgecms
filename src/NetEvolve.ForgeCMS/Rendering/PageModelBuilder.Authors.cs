@@ -138,27 +138,21 @@ internal sealed partial class PageModelBuilder
         var authors = language is null
             ? await index.GetAuthorsAsync(ct).ConfigureAwait(false)
             : await index.GetLocalizedAuthorsAsync(language, ct).ConfigureAwait(false);
-        List<(string Name, Uri Url, int Count)> items =
-        [
-            .. authors.Select(a =>
-                (
+        var model = new AuthorOverviewModel(
+            "Authors",
+            [
+                .. authors.Select(a => new AuthorOverviewItem(
                     a.Name,
                     Relative(AddressEncoder.Path(InLanguage(site, language, AuthorAddresses.Author(a.Id)))),
                     a.Count
-                )
-            ),
-        ];
-        RenderFragment content = builder =>
-        {
-            builder.OpenComponent<AuthorOverviewList>(0);
-            builder.AddAttribute(1, nameof(AuthorOverviewList.Items), (IReadOnlyList<(string, Uri, int)>)items);
-            builder.CloseComponent();
-        };
+                )),
+            ]
+        );
         var overviewUrl = AbsoluteOrNull(site, InLanguage(site, language, AuthorAddresses.Overview));
         return (
-            "Authors",
+            model.Title,
             false,
-            content,
+            Slot(typeof(AuthorOverview), model),
             new HeadFacts(HeadPageKind.AuthorOverview) { Url = overviewUrl, Trail = Crumbs(("Authors", overviewUrl)) }
         );
     }

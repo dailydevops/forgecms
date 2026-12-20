@@ -1,27 +1,25 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Head;
 
-using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Templates;
+using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
 /// <summary>The term kind of the head model and the author overview slot (WP-121d).</summary>
 public class HeadTermTests
 {
     private static Task<RoutingHost> StartAsync(CancellationToken ct, params Type[] extra) =>
-        HeadSite.StartAsync(
-            ct,
-            services: s =>
-                s.Configure<ForgeTemplateOptions>(o =>
-                    o.Registrations.Add(r =>
+        HeadSite.StartAsync(ct, services: s =>
+            s.Configure<ForgeTemplateOptions>(o =>
+                o.Registrations.Add(r =>
+                {
+                    _ = r.Use<SiteLayout, TermProbeSiteLayout>();
+                    if (extra.Contains(typeof(ProbeAuthorOverview)))
                     {
-                        _ = r.Use<SiteLayout, TermProbeSiteLayout>();
-                        if (extra.Contains(typeof(ProbeAuthorOverview)))
-                        {
-                            _ = r.Use<AuthorOverview, ProbeAuthorOverview>();
-                        }
-                    })
-                )
+                        _ = r.Use<AuthorOverview, ProbeAuthorOverview>();
+                    }
+                })
+            )
         );
 
     [Test]
@@ -59,40 +57,5 @@ public class HeadTermTests
             .That(response.Body)
             .Contains("<p id=\"probe\">Authors|2|Jane Doe|/authors/jane/|1</p>")
             .And.DoesNotContain("forge-author-overview");
-    }
-
-    public sealed class ProbeAuthorOverview : AuthorOverview
-    {
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            ArgumentNullException.ThrowIfNull(builder);
-            var first = Model.Authors[0];
-            builder.OpenElement(0, "p");
-            builder.AddAttribute(1, "id", "probe");
-            builder.AddContent(
-                2,
-                $"{Model.Title}|{Model.Authors.Count}|{first.Name}|{first.Url.OriginalString}|{first.Count}"
-            );
-            builder.CloseElement();
-        }
-    }
-
-    public sealed class TermProbeSiteLayout : SiteLayout
-    {
-        protected override void BuildRenderTree(RenderTreeBuilder builder)
-        {
-            ArgumentNullException.ThrowIfNull(builder);
-            builder.OpenElement(0, "html");
-            builder.OpenElement(1, "body");
-            builder.OpenElement(2, "pre");
-            builder.AddAttribute(3, "id", "term");
-            builder.AddContent(4, Model.Head.Term?.ToString() ?? "none");
-            builder.CloseElement();
-            builder.OpenElement(5, "main");
-            builder.AddContent(6, Model.Content);
-            builder.CloseElement();
-            builder.CloseElement();
-            builder.CloseElement();
-        }
     }
 }

@@ -19,7 +19,7 @@ public class OverviewTitleTests
         };
 
     [Test]
-    [Arguments("de", HeadPageKind.TermOverview, TermKind.Tag, "Schlagwörter")]
+    [Arguments("de", HeadPageKind.TermOverview, TermKind.Tag, "Schlagw&#xF6;rter")]
     [Arguments("de", HeadPageKind.TermOverview, TermKind.Category, "Kategorien")]
     [Arguments("de", HeadPageKind.AuthorOverview, null, "Autoren")]
     [Arguments("en", HeadPageKind.TermOverview, TermKind.Tag, "Tags")]

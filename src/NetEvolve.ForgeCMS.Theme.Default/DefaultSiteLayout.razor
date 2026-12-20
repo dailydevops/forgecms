@@ -49,8 +49,15 @@
     // The texts of the page's language; cascaded to every component below, including nested slots and the content.
     private ThemeTexts Texts { get; set; } = ThemeTexts.English;
 
-    // The core sets the search page title in English; the theme translates the <title> only (Head.Title stays as the core set it).
-    private string DocumentTitle => Model.Head.Kind == HeadPageKind.Search ? Texts["SearchTitle"] : Model.PageTitle;
+    // The core sets these page titles in English; the theme translates the <title> only (Head.Title stays as the core set it).
+    private string DocumentTitle => Model.Head switch
+    {
+        { Kind: HeadPageKind.Search } => Texts["SearchTitle"],
+        { Kind: HeadPageKind.AuthorOverview } => Texts["Authors"],
+        { Kind: HeadPageKind.TermOverview, Term: TermKind.Tag } => Texts["Tags"],
+        { Kind: HeadPageKind.TermOverview, Term: TermKind.Category } => Texts["Categories"],
+        _ => Model.PageTitle,
+    };
 
     /// <inheritdoc />
     protected override void OnInitialized() =>
