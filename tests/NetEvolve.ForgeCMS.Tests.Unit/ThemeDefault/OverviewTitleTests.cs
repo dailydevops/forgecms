@@ -71,7 +71,8 @@ public class OverviewTitleTests
         _ = await Assert
             .That(html)
             .IsEqualTo(
-                $"<section class=\"forge-term-overview\"><h1>{heading}</h1><ul><li><a href=\"/x/\">a&lt;b</a> (3)</li><li><a href=\"/x/\">plain</a></li></ul></section>"
+                $"<section class=\"forge-term-overview\"><h1>{heading}</h1><ul>"
+                    + "<li><a href=\"/x/\">a&lt;b</a> (3)</li><li><a href=\"/x/\">plain</a></li></ul></section>"
             );
     }
 
@@ -87,7 +88,8 @@ public class OverviewTitleTests
         _ = await Assert
             .That(html)
             .IsEqualTo(
-                $"<section class=\"forge-author-overview\"><h1>{heading}</h1><ul><li><a href=\"/x/\">&lt;i&gt;Eve&lt;/i&gt;</a> (12)</li></ul></section>"
+                $"<section class=\"forge-author-overview\"><h1>{heading}</h1><ul>"
+                    + "<li><a href=\"/x/\">&lt;i&gt;Eve&lt;/i&gt;</a> (12)</li></ul></section>"
             );
     }
 }
