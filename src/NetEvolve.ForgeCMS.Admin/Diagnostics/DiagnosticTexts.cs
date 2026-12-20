@@ -132,6 +132,8 @@ internal static class DiagnosticTexts
         R(ContentDiagnosticCodes.RobotsRuleInvalid, null, "plugin", "reason"),
         R(ContentDiagnosticCodes.RobotsRulesTruncated, null, "limit"),
         R(ContentDiagnosticCodes.RobotsFileHidden, null, "file", "address"),
+        R(ContentDiagnosticCodes.SeoImageInvalid, "default", "value"),
+        R(ContentDiagnosticCodes.SeoImageInvalid, "page", "page"),
     ];
 
     /// <summary>The stable reason keys; the resource of each is <c>Reason.&lt;key&gt;</c>.</summary>
