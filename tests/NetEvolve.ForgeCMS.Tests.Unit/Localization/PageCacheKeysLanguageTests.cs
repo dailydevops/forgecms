@@ -85,7 +85,7 @@ public class PageCacheKeysLanguageTests
         var single = PageCacheKeys.TagsOf(new ContentTarget(Page(), false), site);
         var multi = PageCacheKeys.TagsOf(new ContentTarget(Page(), false) { Language = "de" }, site);
 
-        _ = await Assert.That(single).DoesNotContain(PageCacheKeys.Collection("pages"));
+        _ = await Assert.That(single).Contains(PageCacheKeys.Collection("pages"));
         _ = await Assert.That(multi).Contains(PageCacheKeys.Collection("pages"));
         _ = await Assert.That(multi).Contains(PageCacheKeys.Content(Id));
     }
