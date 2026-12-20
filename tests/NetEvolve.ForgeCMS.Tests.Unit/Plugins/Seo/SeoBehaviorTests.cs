@@ -194,13 +194,16 @@ public class SeoBehaviorTests
     }
 
     [Test]
-    public async Task Switch_RobotsOff_DropsTheNoindexMeta(CancellationToken ct)
+    [Arguments(HeadPageKind.Search, false)]
+    [Arguments(HeadPageKind.NotFound, false)]
+    [Arguments(HeadPageKind.Article, true)]
+    public async Task Switch_RobotsOff_StillWritesNoindex(HeadPageKind kind, bool draft, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
-        var html = await RenderAsync(Full(), o => o.Robots = false, ct: ct);
+        var html = await RenderAsync(Base(kind, "/x") with { IsDraft = draft }, o => o.Robots = false, ct: ct);
 
-        _ = await Assert.That(html).DoesNotContain("noindex");
+        _ = await Assert.That(html).Contains("<meta name=\"robots\" content=\"noindex\">");
     }
 
     [Test]

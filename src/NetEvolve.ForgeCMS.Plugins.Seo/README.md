@@ -17,7 +17,7 @@ builder.Services.AddForgeCms().AddSeo(o =>
 | `OpenGraph` | `true` | `og:*`, `article:*` and `twitter:card` tags. |
 | `JsonLd` | `true` | `application/ld+json` blocks. |
 | `FeedLinks` | `true` | `<link rel="alternate">` for `Head.Feeds`. |
-| `Robots` | `true` | The `robots.txt` rules and the `noindex` meta tag. |
+| `Robots` | `true` | The `robots.txt` rules only; the `noindex` meta tag is always written. |
 | `DefaultImage` | empty | Image for pages without one: absolute `http`/`https` or site-relative (`/img/a.png`, no query, fragment or dot segment). |
 | `DescriptionMaxLength` | 160 | 50 to 300; `og:description` is shortened at a word boundary and ends in `…`. `<meta name="description">` is not shortened. |
 | `RobotsDisallow` | empty | At most 20 extra `Disallow` paths for every crawler; the core checks them. |

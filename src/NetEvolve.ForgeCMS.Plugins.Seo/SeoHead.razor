@@ -6,7 +6,7 @@
     var image = Images.Resolve(Model.Image, Model.Title);
     var ogUrl = Model.CanonicalUrl ?? Model.Url;
     var article = Model.Kind == HeadPageKind.Article;
-    var noindex = Options.Robots && (Model.Kind is HeadPageKind.Search or HeadPageKind.NotFound || Model.IsDraft);
+    var noindex = Model.Kind is HeadPageKind.Search or HeadPageKind.NotFound || Model.IsDraft;
     var description = string.IsNullOrEmpty(Model.Description) ? null : Model.Description;
 }
 @if (description is not null)

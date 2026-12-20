@@ -26,7 +26,8 @@ public sealed class SeoOptions
     public bool FeedLinks { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets a value indicating whether the plugin contributes the <c>robots.txt</c> rules and the <c>noindex</c> robots meta tag.
+    /// Gets or sets a value indicating whether the plugin contributes the <c>robots.txt</c> rules.
+    /// The <c>noindex</c> meta tag for the search page, the not-found page and drafts is always written and not affected.
     /// Default <see langword="true"/>.
     /// </summary>
     public bool Robots { get; set; } = true;
