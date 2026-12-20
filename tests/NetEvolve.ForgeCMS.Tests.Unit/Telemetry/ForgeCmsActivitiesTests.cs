@@ -221,22 +221,10 @@ public sealed class ForgeCmsActivitiesTests : IDisposable
     {
         ct.ThrowIfCancellationRequested();
         using var collector = Listen();
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
         _ = await Assert
             .That(async () =>
-                await Cache()
-                    .GetOrRenderAsync(
-                        Form,
-                        Site,
-                        async token =>
-                        {
-                            await cts.CancelAsync();
-                            token.ThrowIfCancellationRequested();
-                            return [];
-                        },
-                        cts.Token
-                    )
+                await Cache().GetOrRenderAsync(Form, Site, _ => throw new OperationCanceledException(), ct)
             )
             .Throws<OperationCanceledException>();
 
