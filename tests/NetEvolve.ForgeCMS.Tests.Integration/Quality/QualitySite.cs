@@ -12,21 +12,32 @@ using TUnit.Core.Interfaces;
 public sealed class QualitySite : IAsyncInitializer, IAsyncDisposable
 {
     private readonly E2ESite _site = new("Development", QualityContent.Seed);
-    private Uri? _checker;
+    private Task<Uri>? _checker;
+    private readonly object _checkerLock = new();
 
     internal Uri Address => _site.Address;
 
     public Task InitializeAsync() => _site.StartAsync(CancellationToken.None);
 
-    /// <summary>Starts the explicit-start <c>html-checker</c> resource once and returns its address when it answers.</summary>
-    internal async Task<Uri> StartHtmlCheckerAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Starts the explicit-start <c>html-checker</c> resource once and returns its address when it answers. All tests share one start
+    /// (also a failed one, so a checker that never comes up fails every test at once) and the start is bounded to 5 minutes.
+    /// </summary>
+    internal Task<Uri> StartHtmlCheckerAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (_checker is not null)
+        lock (_checkerLock)
         {
-            return _checker;
+            return (_checker ??= StartCheckerCoreAsync(CancellationToken.None)).WaitAsync(cancellationToken);
         }
+    }
 
+    private async Task<Uri> StartCheckerCoreAsync(CancellationToken callerToken)
+    {
+        callerToken.ThrowIfCancellationRequested();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(callerToken);
+        limit.CancelAfter(TimeSpan.FromMinutes(5));
+        var cancellationToken = limit.Token;
         const string resource = "html-checker";
         var app = _site.App;
         var result = await app
@@ -64,7 +75,7 @@ public sealed class QualitySite : IAsyncInitializer, IAsyncDisposable
             )
             .ConfigureAwait(false);
         return ready
-            ? _checker = address
+            ? address
             : throw new TimeoutException($"The Nu HTML Checker at {address} did not answer within 2 minutes.");
     }
 

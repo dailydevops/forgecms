@@ -1,6 +1,5 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 
-using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Playwright;
 using NetEvolve.ForgeCMS.Tests.Integration.Admin.Authorization;
@@ -8,16 +7,15 @@ using NetEvolve.ForgeCMS.Tests.Integration.Admin.Authorization;
 /// <summary>The admin under the full default Content-Security-Policy (from issue #236): it loads, keeps its circuit, previews and reconnects.</summary>
 [Category("Quality")]
 [SkipUnlessQualityRun]
+[Timeout(120_000)]
 [ClassDataSource<BrowserFixture, QualitySite>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
-public partial class AdminChecksTests(BrowserFixture browser, QualitySite site)
+public class AdminChecksTests(BrowserFixture browser, QualitySite site)
 {
     private const string DefaultPolicy =
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
-
-    [GeneratedRegex("/_blazor")]
-    private static partial Regex BlazorEndpoint();
+    private static readonly TimeSpan ReconnectWait = TimeSpan.FromSeconds(90);
 
     [Test]
     public async Task Admin_LoadsAndAttachesToTheCircuitUnderTheDefaultPolicy(CancellationToken cancellationToken)
@@ -78,32 +76,23 @@ public partial class AdminChecksTests(BrowserFixture browser, QualitySite site)
     }
 
     [Test]
+    [Timeout(150_000)]
     public async Task ReconnectDisplay_AppearsStyledWhenTheConnectionDrops(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         await using var page = await QualityPage.OpenAsync(browser, "light", 1280, 800);
-        var first = new TaskCompletionSource<IWebSocketRoute>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var dropped = false;
-        // The first connection is passed through; once the test drops it, every retry is closed at once, so the display stays up.
-        await page.Page.RouteWebSocketAsync(BlazorEndpoint(), route =>
-        {
-            if (Volatile.Read(ref dropped))
-            {
-                _ = route.CloseAsync();
-                return;
-            }
-
-            _ = route.ConnectToServer();
-            _ = first.TrySetResult(route);
-        });
+        var socket = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        page.Page.WebSocket += (_, ws) => socket.TrySetResult(ws.Url);
         _ = await page.GoAsync(new Uri(site.Address, "/cms/"));
-        var connection = await first.Task.WaitAsync(Wait, cancellationToken);
+        _ = await socket.Task.WaitAsync(Wait, cancellationToken);
 
-        Volatile.Write(ref dropped, true);
-        await connection.CloseAsync();
+        // The drop is a lost network, not a closed socket: a WebSocketRoute can only close cleanly (wasClean = true), which
+        // Blazor answers by showing the display for a moment and hiding it again. Offline, the open connection breaks and every
+        // retry fails, so the display stays up. SignalR notices a silent connection only after its 30 s server timeout.
+        await page.Context.SetOfflineAsync(true);
 
         var modal = page.Page.Locator("#components-reconnect-modal");
-        await Assertions.Expect(modal).ToBeVisibleAsync(Visible());
+        await Assertions.Expect(modal).ToBeVisibleAsync(Visible(ReconnectWait));
         var box = modal.Locator(".reconnect-box");
         await Assertions.Expect(box).ToBeVisibleAsync(Visible());
         // Styled: the full-screen overlay and the white box of admin.css, not an unstyled inline element.
@@ -132,5 +121,6 @@ public partial class AdminChecksTests(BrowserFixture browser, QualitySite site)
             .IsEqualTo("frame-ancestors 'none'");
     }
 
-    private static LocatorAssertionsToBeVisibleOptions Visible() => new() { Timeout = (float)Wait.TotalMilliseconds };
+    private static LocatorAssertionsToBeVisibleOptions Visible(TimeSpan? wait = null) =>
+        new() { Timeout = (float)(wait ?? Wait).TotalMilliseconds };
 }

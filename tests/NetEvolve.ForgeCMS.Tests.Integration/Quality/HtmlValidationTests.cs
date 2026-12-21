@@ -3,6 +3,7 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 /// <summary>The Nu HTML Checker on the rendered pages: errors fail, warnings are reported in the test output.</summary>
 [Category("Quality")]
 [SkipUnlessQualityRun]
+[Timeout(360_000)]
 [ClassDataSource<BrowserFixture, QualitySite>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
 public class HtmlValidationTests(BrowserFixture browser, QualitySite site)
 {
