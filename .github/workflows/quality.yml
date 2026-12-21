@@ -56,6 +56,8 @@ jobs:
 
       - name: Accessibility, HTML validation, budgets and admin checks
         run: |
+          # pipefail: a failing dotnet test must fail the step although its output goes through tee.
+          set -o pipefail
           dotnet test --project tests/NetEvolve.ForgeCMS.Tests.Integration -c Release --no-build \
             --treenode-filter "/*/*/*/*[Category=Quality]" | tee "$RUNNER_TEMP/quality-tests.log"
           # A silent skip must not hide a regression: some tests ran and none was skipped.
@@ -101,6 +103,41 @@ jobs:
           done
           exit $status
 
+      # Diagnosis: the median run (by performance score) of each page, its failing accessibility, best-practices and seo audits.
+      - name: Lighthouse failing audits
+        if: always()
+        run: |
+          for path in / /about/ /docs/configuration/ /posts/; do
+            name="$(echo "$path" | tr '/' '_')"
+            files=("$RUNNER_TEMP"/lh${name}-*.json)
+            [ -e "${files[0]}" ] || continue
+            median="$(for f in "${files[@]}"; do echo "$(jq '.categories.performance.score' "$f") $f"; done | sort -n | sed -n 3p | cut -d' ' -f2)"
+            echo "== $path ($median)"
+            for category in accessibility best-practices seo; do
+              echo "-- $category"
+              jq -r --arg c "$category" '. as $r | [.categories[$c].auditRefs[].id] as $ids | $r.audits | to_entries[] | select(.key as $k | $ids | index($k)) | select(.value.score != null and .value.score < 1) | "\(.key) | \(.value.title) | score \(.value.score)"' "$median"
+            done
+          done
+
+      - name: Upload the Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: lighthouse-reports
+          path: ${{ runner.temp }}/lh_*.json
+          if-no-files-found: warn
+
       - name: Stop the sample
         if: always()
         run: kill "$(cat "$RUNNER_TEMP/sample.pid")" || true
+
+      # Diagnosis only: why the html-checker container did not come up.
+      - name: Docker diagnosis
+        if: failure()
+        run: |
+          docker ps -a || true
+          docker images || true
+          for id in $(docker ps -aq --filter name=html-checker); do
+            echo "== logs of $id"
+            docker logs "$id" 2>&1 | tail -n 100 || true
+          done

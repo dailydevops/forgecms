@@ -58,6 +58,18 @@ public class AdminChecksTests(BrowserFixture browser, QualitySite site)
     {
         cancellationToken.ThrowIfCancellationRequested();
         await using var page = await QualityPage.OpenAsync(browser, "light", 1280, 800);
+        // Diagnosis only: the console message of a failed request carries no URL, so the failing responses are collected from the start.
+        var failed = new List<string>();
+        page.Page.Response += (_, response) =>
+        {
+            if (response.Status >= 400)
+            {
+                lock (failed)
+                {
+                    failed.Add($"{response.Status} {response.Url}");
+                }
+            }
+        };
         _ = await page.GoAsync(new Uri(site.Address, "/cms/content/pages/edit/pages/gallery/index.md"));
 
         var frame = page.Page.FrameLocator("iframe[title='Preview']");
@@ -72,7 +84,10 @@ public class AdminChecksTests(BrowserFixture browser, QualitySite site)
                 .Because($"the preview image '{alt}' must load");
         }
 
-        _ = await Assert.That(page.ConsoleProblems).IsEmpty();
+        _ = await Assert
+            .That(page.ConsoleProblems)
+            .IsEmpty()
+            .Because($"failing responses: [{string.Join("; ", failed)}]");
     }
 
     [Test]

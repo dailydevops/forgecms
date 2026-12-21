@@ -1,7 +1,9 @@
 namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 
+using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
 using TUnit.Core.Interfaces;
 
@@ -51,9 +53,17 @@ public sealed class QualitySite : IAsyncInitializer, IAsyncDisposable
             );
         }
 
-        await app
-            .ResourceNotifications.WaitForResourceAsync(resource, KnownResourceStates.Running, cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            await app
+                .ResourceNotifications.WaitForResourceAsync(resource, KnownResourceStates.Running, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested && !callerToken.IsCancellationRequested)
+        {
+            throw new TimeoutException(await DescribeAsync(resource).ConfigureAwait(false));
+        }
+
         var address = new Uri(app.GetEndpoint(resource, "http").ToString());
         using var client = new HttpClient();
         var ready = await E2ESite
@@ -77,6 +87,40 @@ public sealed class QualitySite : IAsyncInitializer, IAsyncDisposable
         return ready
             ? address
             : throw new TimeoutException($"The Nu HTML Checker at {address} did not answer within 2 minutes.");
+    }
+
+    /// <summary>Diagnosis for a checker that never reached Running: its last known state and the tail of its log.</summary>
+    private async Task<string> DescribeAsync(string resource)
+    {
+        var app = _site.App;
+        var state = "unknown";
+        if (app.ResourceNotifications.TryGetCurrentState(resource, out var current))
+        {
+            var exitCode = current.Snapshot.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "none";
+            state = $"{current.Snapshot.State?.Text ?? "none"} (exit code {exitCode})";
+        }
+
+        var lines = new List<string>();
+        using var logLimit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            await foreach (
+                var batch in app
+                    .Services.GetRequiredService<ResourceLoggerService>()
+                    .GetAllAsync(resource)
+                    .WithCancellation(logLimit.Token)
+            )
+            {
+                lines.AddRange(batch.Select(l => l.Content));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The snapshot is complete once the stream stops delivering; whatever arrived is reported.
+        }
+
+        return $"The Nu HTML Checker '{resource}' did not reach Running within 5 minutes. Last known state: {state}. "
+            + $"Last log lines: {(lines.Count == 0 ? "(none)" : string.Join(" | ", lines.TakeLast(30)))}";
     }
 
     public ValueTask DisposeAsync() => _site.DisposeAsync();
