@@ -1,6 +1,6 @@
 # Testing
 
-`dotnet test` (Microsoft.Testing.Platform, see `global.json`) runs the unit and integration tests. The main CI job (`cicd.yml`) runs everything except the category `Quality`.
+`dotnet test` (Microsoft.Testing.Platform, see `global.json`) runs the unit and integration tests. The main CI job (`cicd.yml`) runs everything; the browser-based `Quality` tests skip themselves there (see below).
 
 ## Quality runs
 
@@ -15,7 +15,7 @@ Tests with the TUnit category `Quality` need a browser or a container. They live
 | Lighthouse | `quality.yml` only | `lighthouse@13.9.1`, mobile profile, 5 runs per page, median: performance 100, accessibility 100, best practices 100, SEO 95. |
 | The checkers themselves | `CheckerTests` | No browser, no container: the page weight checker fails a page with a 20 KB script, the HTML checker reads a fixed sample answer, the axe evaluator reports a known violation. |
 
-A test never skips. Without Chromium the browser tests fail with the install command; without a pinned image the HTML tests fail with the message of the AppHost.
+The browser tests (`AccessibilityTests`, `HtmlValidationTests`, `BudgetTests`, `AdminChecksTests`) skip themselves unless the environment variable `FORGECMS_QUALITY` is `1`, because the shared pipeline of the main job has no test filter and no browser. This is an explicit owner exception to the rule against skipping tests (issue #63); `quality.yml` sets the variable and fails if any test was skipped. With the variable set, a missing Chromium fails the tests with the install command. The checker self-tests (`CheckerTests`) never skip.
 
 ### Running them locally
 
@@ -29,11 +29,11 @@ A test never skips. Without Chromium the browser tests fail with the install com
 2. Run the category:
 
    ```bash
-   dotnet test --project tests/NetEvolve.ForgeCMS.Tests.Integration --treenode-filter "/*/*/*/*[Category=Quality]"
+   FORGECMS_QUALITY=1 dotnet test --project tests/NetEvolve.ForgeCMS.Tests.Integration --treenode-filter "/*/*/*/*[Category=Quality]"
    ```
 
    The checker tests (`CheckerTests`) need neither browser nor container: `--treenode-filter "/*/*/CheckerTests/*"`.
 
-3. The HTML tests start the Nu HTML Checker (`ghcr.io/validator/validator`, resource `html-checker` of `aspire/ForgeCMS.AppHost`) through the Aspire testing API; a container runtime must be running. The resource starts only on request and refuses to start while `htmlCheckerImageTag` and `htmlCheckerImageDigest` in `aspire/ForgeCMS.AppHost/Program.cs` are `UNSET`. Both values come from the owner.
+3. The HTML tests start the Nu HTML Checker (`ghcr.io/validator/validator`, resource `html-checker` of `aspire/ForgeCMS.AppHost`) through the Aspire testing API; a container runtime must be running. The resource starts only on request; the image is pinned (tag `latest` and digest) by `htmlCheckerImageTag` and `htmlCheckerImageDigest` in `aspire/ForgeCMS.AppHost/Program.cs`, and refuses to start if either is reset to `UNSET`.
 
-The main job leaves these tests out with `--treenode-filter "/*/*/*/*[Category!=Quality]"`.
+Run locally, set `FORGECMS_QUALITY=1` first.

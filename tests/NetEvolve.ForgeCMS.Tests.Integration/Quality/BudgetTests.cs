@@ -2,6 +2,7 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 
 /// <summary>Page weight (60 KB without images) and JavaScript (15 KB without highlight.js and mermaid.js) on the sample site, as transferred bytes.</summary>
 [Category("Quality")]
+[SkipUnlessQualityRun]
 [ClassDataSource<BrowserFixture, SampleSite>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
 public class BudgetTests(BrowserFixture browser, SampleSite site)
 {

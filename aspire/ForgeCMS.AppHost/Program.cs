@@ -54,10 +54,10 @@ _ = builder.Eventing.Subscribe<BeforeResourceStartedEvent>(k6.Resource, (_, _) =
 // ---- Nu HTML Checker (WP-223), a block of its own ----
 // The resource never starts with the AppHost or the end-to-end tests: the quality tests (category Quality) start it through the
 // Aspire testing API, or start it by hand from the dashboard. It answers on port 8888 (POST a page with ?out=json).
-// PLACEHOLDER: the owner supplies the tag and the digest of the ghcr.io/validator/validator image on issue #63. Until then the
-// resource refuses to start with a clear message. Do not invent values.
-var htmlCheckerImageTag = "UNSET";
-var htmlCheckerImageDigest = "UNSET";
+// Pinned by the owner on issue #63: ghcr.io/validator/validator, tag latest, with its digest. The guard below refuses to start
+// the resource if a value is ever reset to the placeholder UNSET.
+var htmlCheckerImageTag = "latest";
+var htmlCheckerImageDigest = "sha256:337fe2ca0a192bc888ab8c06da6780c70b8cc0fa759d8c41e8601b7de67e3cdb";
 
 var htmlChecker = builder
     .AddContainer("html-checker", "validator/validator")

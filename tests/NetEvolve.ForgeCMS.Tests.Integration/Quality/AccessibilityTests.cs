@@ -5,6 +5,7 @@ using Deque.AxeCore.Playwright;
 
 /// <summary>axe-core on the default theme and the admin: WCAG 2.0 to 2.2 A and AA, zero violations, no allow-list, best-practice rules off.</summary>
 [Category("Quality")]
+[SkipUnlessQualityRun]
 [ClassDataSource<BrowserFixture, QualitySite>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
 public class AccessibilityTests(BrowserFixture browser, QualitySite site)
 {

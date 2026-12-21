@@ -7,6 +7,7 @@ using NetEvolve.ForgeCMS.Tests.Integration.Admin.Authorization;
 
 /// <summary>The admin under the full default Content-Security-Policy (from issue #236): it loads, keeps its circuit, previews and reconnects.</summary>
 [Category("Quality")]
+[SkipUnlessQualityRun]
 [ClassDataSource<BrowserFixture, QualitySite>(Shared = [SharedType.PerTestSession, SharedType.PerTestSession])]
 public partial class AdminChecksTests(BrowserFixture browser, QualitySite site)
 {

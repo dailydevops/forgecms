@@ -1,6 +1,6 @@
 name: Quality
 
-# WP-223 (issue #63): browser-based quality checks. The main job (cicd.yml) excludes the TUnit category "Quality"; this workflow runs it
+# WP-223 (issue #63): browser-based quality checks. The browser-based Quality tests skip themselves in the main job (cicd.yml) unless FORGECMS_QUALITY=1; this workflow sets it and runs them
 # with Chromium, and runs Lighthouse against the sample. Whether it is a required check is decided in the branch rules.
 
 on:
@@ -27,6 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
+      FORGECMS_QUALITY: '1'
       PLAYWRIGHT_VERSION: '1.66.1'
       LIGHTHOUSE_VERSION: '13.9.1'
       # Concept thresholds (decided by the median of 5 runs). If the first measurement is lower the owner decides; nothing is lowered silently.
@@ -54,9 +55,12 @@ jobs:
           install --with-deps chromium
 
       - name: Accessibility, HTML validation, budgets and admin checks
-        run: >
-          dotnet test --project tests/NetEvolve.ForgeCMS.Tests.Integration -c Release --no-build
-          --treenode-filter "/*/*/*/*[Category=Quality]"
+        run: |
+          dotnet test --project tests/NetEvolve.ForgeCMS.Tests.Integration -c Release --no-build \
+            --treenode-filter "/*/*/*/*[Category=Quality]" | tee "$RUNNER_TEMP/quality-tests.log"
+          # A silent skip must not hide a regression: some tests ran and none was skipped.
+          grep -Eq 'skipped: 0' "$RUNNER_TEMP/quality-tests.log"
+          grep -Eq 'total: [1-9]' "$RUNNER_TEMP/quality-tests.log"
 
       - name: Start the sample
         run: |

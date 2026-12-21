@@ -4,7 +4,7 @@ using Microsoft.Playwright;
 using TUnit.Core.Interfaces;
 
 /// <summary>
-/// One Chromium for the test session. When no browser is installed the tests fail with the install command; they are never skipped.
+/// One Chromium for the test session. When no browser is installed the tests fail with the install command.
 /// </summary>
 public sealed class BrowserFixture : IAsyncInitializer, IAsyncDisposable
 {
@@ -22,7 +22,7 @@ public sealed class BrowserFixture : IAsyncInitializer, IAsyncDisposable
         catch (PlaywrightException exception)
         {
             throw new InvalidOperationException(
-                "Chromium for Playwright is not installed or cannot start. The Quality tests never skip: install it once with "
+                "Chromium for Playwright is not installed or cannot start. Install it once with "
                     + "'pwsh tests/NetEvolve.ForgeCMS.Tests.Integration/bin/Debug/net11.0/playwright.ps1 install chromium' "
                     + $"(Linux CI: 'install --with-deps chromium'). Playwright said: {exception.Message}",
                 exception
