@@ -68,12 +68,10 @@ var htmlChecker = builder
     .WithExplicitStart();
 
 _ = builder.Eventing.Subscribe<BeforeResourceStartedEvent>(htmlChecker.Resource, (_, _) =>
-    htmlCheckerImageTag == "UNSET" || htmlCheckerImageDigest == "UNSET"
-        ? throw new InvalidOperationException(
-            "The Nu HTML Checker image is not pinned: set htmlCheckerImageTag and htmlCheckerImageDigest in aspire/ForgeCMS.AppHost/Program.cs (values come from issue #63)."
-        )
-        : Task.CompletedTask
-);
+{
+    HtmlCheckerImage.EnsurePinned(htmlCheckerImageTag, htmlCheckerImageDigest);
+    return Task.CompletedTask;
+});
 
 // ---- end of the Nu HTML Checker block ----
 
