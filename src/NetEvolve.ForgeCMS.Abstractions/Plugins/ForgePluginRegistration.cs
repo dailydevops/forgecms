@@ -41,6 +41,9 @@ public sealed class ForgePluginRegistration
     /// <summary>Gets the groups of <c>robots.txt</c> rules, in registration order; the core validates and merges them.</summary>
     public IReadOnlyList<RobotsGroup> RobotsGroups => RobotsList;
 
+    /// <summary>Gets the diagnostic codes with their resources, in registration order.</summary>
+    public IReadOnlyList<ForgePluginDiagnosticTexts> DiagnosticTexts => DiagnosticTextList;
+
     internal List<ForgePluginDirective> DirectiveList { get; } = [];
 
     internal List<ForgePluginTemplate> TemplateList { get; } = [];
@@ -54,4 +57,6 @@ public sealed class ForgePluginRegistration
     internal List<ForgeAdminNavigationItem> NavigationList { get; } = [];
 
     internal List<RobotsGroup> RobotsList { get; } = [];
+
+    internal List<ForgePluginDiagnosticTexts> DiagnosticTextList { get; } = [];
 }

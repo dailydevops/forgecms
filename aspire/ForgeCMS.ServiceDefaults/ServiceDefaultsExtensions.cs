@@ -8,6 +8,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
@@ -33,6 +34,13 @@ public static class ServiceDefaultsExtensions
             o.IncludeScopes = true;
         });
 
+        // The request line of ASP.NET Core ("Request starting ... ?q=...") names the query, so it is not exported.
+        // Only the OpenTelemetry provider is filtered; the console stays under the control of the host.
+        _ = builder.Logging.AddFilter<OpenTelemetryLoggerProvider>(
+            "Microsoft.AspNetCore.Hosting.Diagnostics",
+            LogLevel.Warning
+        );
+
         // The ASP.NET Core, Kestrel and HttpClient runtimes publish their own sources and meters; naming them needs no instrumentation package.
         var telemetry = builder
             .Services.AddOpenTelemetry()
@@ -49,7 +57,15 @@ public static class ServiceDefaultsExtensions
                 )
             )
             .WithTracing(t =>
-                t.AddSource(builder.Environment.ApplicationName, "Microsoft.AspNetCore", "System.Net.Http")
+                t.AddProcessor(new RedactUrlQueryProcessor())
+                    .AddSource(
+                        builder.Environment.ApplicationName,
+                        "Microsoft.AspNetCore",
+                        "System.Net.Http",
+                        // The core and the FlatFile project, named explicitly (no wildcard).
+                        "NetEvolve.ForgeCMS",
+                        "NetEvolve.ForgeCMS.FlatFile"
+                    )
             );
 
         // Export only when a collector is configured (the Aspire AppHost sets the variable); otherwise nothing is sent.

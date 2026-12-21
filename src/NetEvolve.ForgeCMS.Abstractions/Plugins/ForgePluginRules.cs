@@ -25,6 +25,36 @@ internal static partial class ForgePluginRules
     [GeneratedRegex("^[a-z0-9_/-]+\\z", RegexOptions.CultureInvariant)]
     private static partial Regex PathPattern();
 
+    [GeneratedRegex("^[A-Za-z][A-Za-z0-9]{0,63}\\z", RegexOptions.CultureInvariant)]
+    private static partial Regex DiagnosticCodePattern();
+
+    [GeneratedRegex("^[A-Za-z][A-Za-z0-9]{0,31}\\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ArgumentNamePattern();
+
+    private static readonly HashSet<string> CoreCodes = new(
+        typeof(Diagnostics.ContentDiagnosticCodes)
+            .GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(static f => f.IsLiteral && f.FieldType == typeof(string))
+            .Select(static f => (string)f.GetRawConstantValue()!),
+        StringComparer.OrdinalIgnoreCase
+    );
+
+    internal const int MaxDiagnosticCodes = 50;
+    internal const int MaxDiagnosticArguments = 6;
+
+    internal static bool IsCoreCode(string code) => CoreCodes.Contains(code);
+
+    internal static bool IsValidDiagnosticCode(string code) => DiagnosticCodePattern().IsMatch(code);
+
+    internal static bool IsValidArgumentName(string name) => ArgumentNamePattern().IsMatch(name);
+
+    /// <summary>A code starts with the plugin name; hyphens of the name cannot occur in a code and are left out.</summary>
+    internal static bool StartsWithPluginName(string code, string pluginName) =>
+        code.StartsWith(
+            pluginName.Replace("-", string.Empty, StringComparison.Ordinal),
+            StringComparison.OrdinalIgnoreCase
+        );
+
     internal static bool IsValidName(string? name) => name is not null && NamePattern().IsMatch(name);
 
     internal static bool IsValidDirectiveName(string name) =>

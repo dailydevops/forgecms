@@ -501,6 +501,7 @@ internal sealed partial class PageModelBuilder(
             Slot(typeof(PostList), model),
             new HeadFacts(HeadPageKind.TermPage)
             {
+                Term = route.Kind,
                 Url =
                     target.Page == 1
                         ? termUrl
@@ -548,7 +549,12 @@ internal sealed partial class PageModelBuilder(
             title,
             false,
             Slot(typeof(TermOverview), model),
-            new HeadFacts(HeadPageKind.TermOverview) { Url = overviewUrl, Trail = Crumbs((title, overviewUrl)) }
+            new HeadFacts(HeadPageKind.TermOverview)
+            {
+                Term = kind,
+                Url = overviewUrl,
+                Trail = Crumbs((title, overviewUrl)),
+            }
         );
     }
 

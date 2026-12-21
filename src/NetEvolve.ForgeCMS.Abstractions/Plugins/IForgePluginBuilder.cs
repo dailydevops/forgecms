@@ -91,4 +91,17 @@ public interface IForgePluginBuilder
     /// <returns>The builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="userAgent"/> or <paramref name="rules"/> is <see langword="null"/>, or <paramref name="rules"/> contains <see langword="null"/>.</exception>
     IForgePluginBuilder AddRobotsGroup(string userAgent, IEnumerable<RobotsRule> rules);
+
+    /// <summary>
+    /// Declares the diagnostic codes of this plugin and the resources that hold their texts (neutral English plus one resx per language, key
+    /// <c>Diag.{Code}</c>, placeholders <c>{argumentName}</c> for the declared arguments only). The admin shows the text in its language for an
+    /// entry with such a code; without a text it shows the English message of the entry. A plugin never replaces the text of a core code.
+    /// Only types, strings and resources cross the boundary; no plugin code runs while the admin renders.
+    /// </summary>
+    /// <typeparam name="TResources">The resource marker type of the plugin.</typeparam>
+    /// <param name="codes">The codes. A code matches <c>^[A-Za-z][A-Za-z0-9]{0,63}$</c>, starts with the plugin name (ignoring case; hyphens of the name are left out), is no core code and is not used twice by the plugin; a plugin has at most 50 codes. An argument name has 1 to 32 ASCII letters or digits and starts with a letter; at most 6 per code.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="codes"/> is <see langword="null"/> or contains <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A code or an argument name breaks the rules above.</exception>
+    IForgePluginBuilder AddDiagnosticTexts<TResources>(params ForgePluginDiagnosticCode[] codes);
 }

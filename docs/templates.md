@@ -27,11 +27,12 @@ The twelve slots above are required. The slots below are marked `[OptionalSlot]`
 
 | Slot | Model | What it renders |
 | --- | --- | --- |
-| `Head` | `HeadModel` (`Title`, `SiteName`, `Language`, `Kind`, `Url`, `CanonicalUrl`, `Image`, `Description`, `Published`, `Modified`, `IsDraft`, `Authors`, `Breadcrumbs`, `Feeds`, `Alternates`) | Additions to the document head. The data is `SiteLayoutModel.Head`, see [The head model](#the-head-model); the `hreflang` alternates are `Head.Alternates`. |
+| `Head` | `HeadModel` (`Title`, `SiteName`, `Language`, `Kind`, `Url`, `CanonicalUrl`, `Image`, `Description`, `Published`, `Modified`, `IsDraft`, `Term`, `Authors`, `Breadcrumbs`, `Feeds`, `Alternates`) | Additions to the document head. The data is `SiteLayoutModel.Head`, see [The head model](#the-head-model); the `hreflang` alternates are `Head.Alternates`. |
 | `Comments` | `CommentsModel` (`PageUrl`, `Title`, `Language`) | The place for comments below a post. A plugin provides the component; without one there are no comments. |
 | `ConsentPlaceholder` | `ConsentPlaceholderModel` | A placeholder for an embed from a third party; nothing is requested before the click. |
 | `FeedTemplate` | `FeedModel` (`Format` is `Atom` or `Rss`) | An Atom or RSS feed. Entries carry a summary only. The core default writes `/feed.xml` and `/rss.xml`, see [Documents](documents.md#feeds-and-sitemap). |
 | `SitemapTemplate` | `SitemapModel` | The XML sitemap. The core default writes `/sitemap.xml`, see [Documents](documents.md#feeds-and-sitemap). |
+| `AuthorOverview` | `AuthorOverviewModel` (`Title`, `Authors`: `AuthorOverviewItem` with `Name`, `Url`, `Count`) | The overview of all authors with a profile, not paged. The core ships a default; the default theme translates it. |
 | `TermOverview` | `TermOverviewModel` (`Title`, `Kind`, `Terms`) | The overview of all tags or categories. Term pages themselves use `PostList`. |
 | `AuthorPage` | `AuthorPageModel` (`Author`, `Posts`) | The page of one author. |
 | `AuthorBox` | `AuthorBoxModel` (`Authors`) | The authors of a post. |
@@ -56,6 +57,7 @@ Every text is plain: trimmed, free of control characters, whitespace collapsed t
 | `Title` | The page title without a site name suffix, at most 200 characters; never empty (the site title when the page has none). On the start page it is the title of the page, not the empty text the layout passes to the document title. |
 | `SiteName` | The site title, at most 200 characters. |
 | `Language` | The language of the page as a BCP 47 tag, the same as `SiteLayoutModel.Language` (a fallback page is in the default language). |
+| `Term` | `TermKind?`: `Tag` or `Category` on a term page and a term overview, `null` on every other page. A layout needs it to tell the two overviews apart. |
 | `Kind` | `HeadPageKind`: `Page`, `Article` (layout `PostLayout`), `Home` (the start page or a start overview), `Overview`, `TermPage`, `TermOverview`, `Author`, `AuthorOverview`, `Search`, `NotFound`. |
 | `Url` | The address of the page itself, at which it is served: the prefixed address of a fallback page, the address of page *n* of a listing. `null` for the not-found page, the search page and a preview. It is not the canonical address. |
 | `CanonicalUrl` | Unchanged: only on multilingual sites and only for a published content page; the address of the default page for a fallback page. |
@@ -99,7 +101,7 @@ The core ships a default component for `TermOverview`: a heading and a list of l
 
 ## Authors
 
-A post that names authors (`authors: [jane-doe]`) gets `PostModel.Authors`: the profiles that exist and are public, each with its address (`/authors/jane-doe/`). A layout renders them with the `AuthorBox` slot (`new AuthorBoxModel(Model.Authors)`). The page `/authors/<id>/` uses the optional `AuthorPage` slot with an `AuthorPageModel` (`Author`, and `Posts`, a `PostListModel` that a component renders with `PostList`). The overview `/authors/` is rendered by a default core component (heading and a list of links with the count); it has no slot. `AuthorProfile.Bio` is plain text and every text is encoded by the component; a component must emit a link only for `http` and `https` addresses and set `rel="nofollow noopener noreferrer"` on it (the loader already drops other schemes). The default theme registers components for `AuthorBox` and `AuthorPage`; its post layout renders the box only when the post has authors.
+A post that names authors (`authors: [jane-doe]`) gets `PostModel.Authors`: the profiles that exist and are public, each with its address (`/authors/jane-doe/`). A layout renders them with the `AuthorBox` slot (`new AuthorBoxModel(Model.Authors)`). The page `/authors/<id>/` uses the optional `AuthorPage` slot with an `AuthorPageModel` (`Author`, and `Posts`, a `PostListModel` that a component renders with `PostList`). The overview `/authors/` uses the optional `AuthorOverview` slot with an `AuthorOverviewModel` (`Title`, `Authors`); the core registers a default component (heading and a list of links with the count) the same way as for `TermOverview`, and a theme or the host replaces it. `AuthorProfile.Bio` is plain text and every text is encoded by the component; a component must emit a link only for `http` and `https` addresses and set `rel="nofollow noopener noreferrer"` on it (the loader already drops other schemes). The default theme registers components for `AuthorBox`, `AuthorPage` and `AuthorOverview`; its post layout renders the box only when the post has authors.
 
 `PostModel.Aids` (`ReadingAidsModel`) bundles the reading aids of a post; a member is `null` when the aid does not apply. The default theme renders the five reading aids (see [Reading aids in the default theme](#reading-aids-in-the-default-theme)). Its `LanguageSwitcher` renders the links when the page has at least two languages (see [Serving languages](content.md#serving-languages)), and its layout writes the canonical and `hreflang` alternate links from `SiteLayoutModel.Head`. It registers none for `Comments` or for the slots the core provides defaults for.
 
@@ -143,6 +145,17 @@ if (Model.Aids.Toc is { } toc)
 ```
 
 Every aid is its own slot and is replaced on its own (`ReplaceTemplate<ReadingTime, MyReadingTime>()`); the others keep their components. `TocEntry.Text`, titles and the series name are plain text and must be encoded by the component (the default Razor syntax does that). All addresses are site-relative and point to publicly listed content only.
+
+## Texts and languages of the default theme
+
+The fixed texts of the default theme (navigation labels, "Previous" and "Next", "Page N of M", the skip link, the preview notice, the search texts, the note labels and so on) live in resource files of the theme package: `ThemeTexts.resx` (English, the neutral language) and `ThemeTexts.de.resx` (German). Only `en` and `de` ship.
+
+- The language is `SiteLayoutModel.Language`, also on a fallback page. `DefaultSiteLayout` cascades it to every component below it, nested slots and the page content included. A tag resolves from the specific to the general (`de-AT` to `de` to English); an unknown or invalid tag gives English. English is the fixed fallback and there is no option for it. A component rendered alone, without the layout, shows English.
+- A key that is missing in a language falls back to English. A key missing in English too (a coding error) shows the key name and writes one log warning; it never throws.
+- Plurals are two keys (one and other), numbers are written culture-invariant, quotation marks are part of the text (German uses „ “), and the markup stays in the component. Only languages with two plural forms are modeled.
+- A host adds a language as a satellite assembly of the theme resources (`ThemeTexts.<culture>.resx`), or replaces a whole component with `ReplaceTemplate`. There is no mechanism to override single texts, and plugins have no extension point for their texts.
+- The `<title>` element of the search page is translated by the theme (`Search` / `Suche`). Known limit: `Head.Title` of the generated search page stays English, because the core sets it, so head plugins such as SEO see "Search" on a German site.
+- The same holds for the author overview, the tag overview and the category overview: the theme translates the `<title>` element (from `Head.Kind` and `Head.Term`) and the heading of its `AuthorOverview` and `TermOverview` components, while `Head.Title`, `AuthorOverviewModel.Title`, `TermOverviewModel.Title` and the breadcrumbs ("Authors", "Tags", "Categories") stay English. Only JSON-LD and head plugins see them; the default theme renders no visible breadcrumbs. A host theme without translations shows English.
 
 ## Replacing a template
 
@@ -192,7 +205,7 @@ A theme is a class that implements `IForgeTheme` and registers one component per
 
 ### Reading aids in the default theme
 
-The default theme fills the five reading-aid slots; each aid renders only when its model is there and nothing at all when its list is empty. The texts are fixed English, like the rest of the theme.
+The default theme fills the five reading-aid slots; each aid renders only when its model is there and nothing at all when its list is empty. The texts follow the language of the page, like the rest of the theme (see [Texts and languages of the default theme](#texts-and-languages-of-the-default-theme)).
 
 | Slot | Markup |
 |---|---|

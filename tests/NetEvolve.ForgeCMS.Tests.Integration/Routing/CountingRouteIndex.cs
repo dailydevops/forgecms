@@ -30,9 +30,17 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
     /// <summary>Makes the index answer a path with a fixed result, for results the in-memory index never produces.</summary>
     internal void Override(string path, RouteResolution resolution) => _overrides[path] = resolution;
 
+    /// <summary>Gets or sets an exception that <see cref="ResolveAsync"/> throws, for an index that fails.</summary>
+    internal Exception? ResolveFailure { get; set; }
+
     public ValueTask<RouteResolution> ResolveAsync(string requestPath, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (ResolveFailure is { } failure)
+        {
+            throw failure;
+        }
+
         _ = Interlocked.Increment(ref _calls);
         return _overrides.TryGetValue(requestPath, out var fixedResult)
             ? ValueTask.FromResult(fixedResult)

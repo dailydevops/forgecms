@@ -1,0 +1,8 @@
+@inherits AuthorOverview
+@* The markup is written without whitespace between the tags: the English output equals the core default byte for byte. *@
+<section class="forge-author-overview"><h1>@T["Authors"]</h1><ul>@foreach (var author in Model.Authors){<li><a href="@ThemeAddress.Href(author.Url)">@author.Name</a> (@author.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))</li>}</ul></section>
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
+}

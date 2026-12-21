@@ -266,7 +266,42 @@ What is measured:
 
 Tags only ever carry values from the fixed sets above. No content path, address, language, search text, host, user, status code or exception text is a tag, so the number of series is bounded and no visitor data is involved. Page views and search counters are a different thing: see [Page view counters](metrics.md).
 
-Measuring never changes a result: each record call checks whether anybody listens before it takes a time or builds a tag (nothing is allocated without a listener), and a listener that throws is logged once per instrument and otherwise ignored.
+Measuring never changes a result: each record call checks whether anybody listens before it takes a time or builds a tag (nothing is allocated without a listener), and for the record calls of the core itself a listener that throws is logged once per instrument and otherwise ignored.
+
+**Listeners in your host.** A listener you attach to the `IMeterFactory` of your host (a `MeterListener` or an OpenTelemetry reader) also hears the ASP.NET Core and runtime meters. The core cannot guard those calls: an exception thrown in a listener callback propagates into the measured call and can fail or stall the request that triggered it. A throwing callback also starves the other listeners of the same meter (for example OpenTelemetry readers): they receive no measurement of that call. Subscribe only to what you need, with the prefix `NetEvolve.ForgeCMS*`: for a `MeterListener` check `instrument.Meter.Name.StartsWith("NetEvolve.ForgeCMS", StringComparison.Ordinal)` in `InstrumentPublished`, for OpenTelemetry use `AddMeter("NetEvolve.ForgeCMS*")`. Listener callbacks are host code and must not throw.
+
+## Traces: `System.Diagnostics.ActivitySource` of the core
+
+**Experimental until 1.0:** span names and attributes may change before then.
+
+The same measuring points as the metrics are also published as spans, so the Aspire dashboard (or any OpenTelemetry back end) shows a trace per request. The core publishes on the source `NetEvolve.ForgeCMS`; the FlatFile project adds `NetEvolve.ForgeCMS.FlatFile` for the route index. Both are created through `ActivitySourceFactory` (the core calls `AddTracing()`, which a host already did) and carry the assembly version. In OpenTelemetry, name both sources with `AddSource("NetEvolve.ForgeCMS", "NetEvolve.ForgeCMS.FlatFile")`; the sample host does so in `aspire/ForgeCMS.ServiceDefaults`. A plugin that publishes spans should use `NetEvolve.ForgeCMS.<Plugin>`.
+
+All spans have the kind `Internal`.
+
+| Span | Source | Attributes | Status `Error` when |
+| --- | --- | --- | --- |
+| `forgecms.page.render` | core | `target`, `outcome`: `success`, `failure` | the render failed |
+| `forgecms.markdown.parse` | core | none | the parse failed |
+| `forgecms.page.cache` | core | `result`: `hit`, `miss`, `bypass`, `error` | the cache failed (`result=error`) or the render inside it failed |
+| `forgecms.static.request` | core | `result`: `hit`, `miss`, `bypass` | the request failed |
+| `forgecms.search.index.build` | core | `outcome`: `success`, `failure` | the build failed |
+| `forgecms.route.index.build` | FlatFile | `outcome`: `success`, `failure` | the build failed |
+
+The attributes use the keys and value sets of the [metrics](#metrics-systemdiagnosticsmetrics-of-the-core) (`target` is one of `content`, `overview`, `term`, `term_overview`, `author`, `author_overview`, `search`, `document`, `not_found`, `other`). No count, address, search text, user, host, status text or exception text is ever an attribute.
+
+What is traced:
+
+- **Page cache:** a span on every page request; the result is the information. The render (and the static layer) runs inside it.
+- **Markdown:** a span only when work happens; a fragment served from the cache has none.
+- **Not traced:** the updates counter of the search index, the file watcher and search queries.
+
+Parents: the render spans hang under the span that is current when the request enters the core, that is the ASP.NET Core request activity (`Activity.Current`), through `forgecms.page.cache` and `forgecms.static.request`. The core carries the parent across the page cache, which may call the render on another thread. The search index build and the route index build are roots (nobody asks for them); the search build span is started with a back-dated start time (end minus duration), because the indexer only reports a finished build. When concurrent requests ask for the same cache key, only the first one has a render span; the others wait for its result and have a `hit` cache span.
+
+Errors: a failure ends its span with the status `Error` without a description. No exception is recorded and there is no `error.type`; the original exception is thrown on unchanged. A cancellation is not an error.
+
+Cost and safety: before a span is started the source is asked whether anybody listens (without a listener nothing is allocated), and attributes are set only when the span records data. Tracing never changes a result: for the calls of the core itself (starting a span, setting attributes and the status, ending a span) a listener that throws is logged once per kind and otherwise ignored. Sampling belongs to the host; the core never samples.
+
+**Listeners in your host.** An `ActivityListener` you attach in your host (or an OpenTelemetry tracer provider) also hears the ASP.NET Core and HTTP client sources. The core cannot guard those calls: an exception thrown in an `ActivityStarted`, `ActivityStopped` or `Sample` callback propagates into `StartActivity` or `Stop`/`Dispose` of the measured call and can fail or stall the request that triggered it. A listener registered later may not hear an activity that was already started. A throwing `ActivityStarted` callback can also keep a listener registered after it from hearing that activity. Subscribe only to what you need, with the prefix `NetEvolve.ForgeCMS*`: for an `ActivityListener` check `source.Name.StartsWith("NetEvolve.ForgeCMS", StringComparison.Ordinal)` in `ShouldListenTo`, for OpenTelemetry use `AddSource("NetEvolve.ForgeCMS*")`. Listener callbacks are host code and must not throw.
 
 ## Hot reload
 
@@ -300,4 +335,4 @@ These contracts are in `NetEvolve.ForgeCMS.Abstractions` and are documented with
 
 ## The sample's services
 
-The sample host also calls `AddServiceDefaults()` and `MapDefaultEndpoints()` from `aspire/ForgeCMS.ServiceDefaults`. They are not part of ForgeCMS. They add OpenTelemetry (exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set), a liveness check, service discovery and a resilient `HttpClient` default; the health endpoints `/health` and `/alive` exist only in `Development`.
+The sample host also calls `AddServiceDefaults()` and `MapDefaultEndpoints()` from `aspire/ForgeCMS.ServiceDefaults`. They are not part of ForgeCMS. They add OpenTelemetry (exported over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set), a liveness check, service discovery and a resilient `HttpClient` default; they replace the trace tag `url.query` of every span by `[redacted]` and do not export the ASP.NET Core request lines to OpenTelemetry, so that no search text leaves the process; the health endpoints `/health` and `/alive` exist only in `Development`.

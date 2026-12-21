@@ -34,6 +34,7 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `RobotsRuleInvalid` | A user agent or a rule that a plugin handed to the core for [`/robots.txt`](documents.md#robotstxt) is not valid (user agent: 1 to 64 characters from `A-Za-z0-9._*-`; path: 1 to 200 printable ASCII characters, starting with `/` or `*`, no `#`; kind: Allow or Disallow). `SourcePath` is `/robots.txt`; the entry names the plugin and the reason (one entry per plugin and reason). Replaced with every build of the document, so it goes when the plugin is fixed; the log carries one summary warning. | The entry is left out of the document; the rest is served. |
 | `RobotsRulesTruncated` | Plugins contributed more groups or rules than a limit of the [robots.txt](documents.md#robotstxt) allows: 20 groups, 50 rules per group, 100 rules in total. `SourcePath` is `/robots.txt`; the entry names the limit that was hit (one entry per limit). | The surplus (in merge order) is left out of the document. |
 | `RobotsFileHidden` | The web root of the host holds a `robots.txt` file. The web server delivers it before the core sees the request, so the [core document](documents.md#robotstxt) is dead. Checked once at start (a file added later is not seen). `SourcePath` is the file; the log carries the same warning. | The file is served; the core document is not, and the static export skips it. |
+| `SeoImageInvalid` | The [SEO plugin](plugins.md#first-party-plugin-seo) left an image out of the head: its `DefaultImage` option, or the image of a page, is not a usable address (absolute `http`/`https`, or site-relative with one leading `/`, no query, fragment or dot segment, at most 500 characters). Owner `plugin.seo`, no file; the entry names the value or the page title (one entry per value or page, at most 100). Collected while pages render (an entry is added the first time a page or value is seen), and gone after a restart with the value fixed. | The image is left out of the head (no `og:image`, no `twitter:card` image, no JSON-LD image); the page renders. |
 | `SymbolicLink` | A symbolic link below the content root. | It is ignored. |
 | `MissingFolder` | The `folder` of a collection does not exist. | The collection is empty. |
 | `Unreadable` | A file exists but cannot be read. | The last known entry is kept, if there is one. |
@@ -74,7 +75,7 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 
 ## Codes of plugins
 
-A plugin that reports problems brings its own codes, documented here. Its entries have the English `Message` and named arguments; the admin shows the English message because it has no German text for them. The owner of the entries is named below.
+A plugin that reports problems brings its own codes, documented here. Its entries have the English `Message` and named arguments. A plugin that declares its codes with `AddDiagnosticTexts` (see [Diagnostic texts of a plugin](plugins.md#diagnostic-texts-of-a-plugin)) ships the texts in its own resources, and the admin shows them in its language; for a code without a declared text the admin shows the English message. The owner of the entries is named below.
 
 | Code | Owner | Reported when | Arguments | Effect |
 | --- | --- | --- | --- | --- |
@@ -92,7 +93,7 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 - **`kind`.** Variants of one code are told apart by the value `kind`, not by new codes. A row without a kind is the only variant.
 - **`reason`.** A nested reason is a stable key (table below); the admin replaces it by its localized text.
 - **`detail`.** The text of a system error (for example an `IOException`) stays untranslated and is shown as it is.
-- **Contract.** Adding an argument is additive; renaming or removing one, or changing the meaning of a `kind` or `reason` key, is a breaking change. A test requires, for every code in `ContentDiagnosticCodes`, a row here and an English and a German text with the same placeholders; a plugin that adds codes brings its own table and texts.
+- **Contract.** Adding an argument is additive; renaming or removing one, or changing the meaning of a `kind` or `reason` key, is a breaking change. A test requires, for every code in `ContentDiagnosticCodes`, a row here and an English and a German text with the same placeholders; a plugin that adds codes declares them with their argument names and brings its own English and German texts in its resources (key `Diag.{Code}`, placeholders `{argumentName}` for the declared arguments only, no `kind`, no `reason` mapping). A plugin never replaces the text of a core code: the admin looks at the table of the core first and asks the plugin texts only for a code without a core row. The test for the first-party plugins requires, for every declared code, an English and a German text with the same placeholders and a row in the table of the plugin codes above.
 - **Where the draft check gets them.** `PermalinkValidation.Arguments`, `AddressCollision.Arguments` and `UnmovedFile.ReasonCode` (route index) carry the same arguments (kinds `draft` and `draftFile`) and reason keys. `LookupWarning.Arguments` (flat-file lookup) carries them for the stored-content entries. `file` values of the lookup warnings are relative to the collection folder, as in the English message.
 
 | Code | Kind | Arguments |
@@ -123,6 +124,8 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `RobotsRuleInvalid` |  | `plugin`, `reason` |
 | `RobotsRulesTruncated` |  | `limit` |
 | `RobotsFileHidden` |  | `file`, `address` |
+| `SeoImageInvalid` | `default` | `value` |
+| `SeoImageInvalid` | `page` | `page` |
 | `AssetNotMoved` | `stored` | `file`, `permalink`, `reason` |
 | `AssetNotMoved` | `draft` | `file`, `permalink`, `reason` |
 | `SymbolicLink` | `ignored` | `file` |

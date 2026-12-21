@@ -1,2 +1,7 @@
 @inherits ReadingTime
-<p class="forge-meta forge-reading-time">@Model.Minutes min read</p>
+<p class="forge-meta forge-reading-time">@T.Format("ReadingTime", Model.Minutes)</p>
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
+}

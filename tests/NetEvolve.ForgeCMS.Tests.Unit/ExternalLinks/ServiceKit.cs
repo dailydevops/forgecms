@@ -33,7 +33,7 @@ internal sealed class ServiceKit : IDisposable
         }
     }
 
-    internal FakeTimeProvider Time { get; } = new();
+    internal FakeTimeProvider Time { get; } = new CalmTimeProvider();
 
     internal RecordingSink Sink { get; } = new();
 
@@ -62,5 +62,32 @@ internal sealed class ServiceKit : IDisposable
     {
         Service.Dispose();
         _server.Dispose();
+    }
+
+    /// <summary>
+    /// A fake clock that never fires the production time limits. They would otherwise fire when the machine is slow,
+    /// because the driver advances the clock every few milliseconds of real time: the limits are cancellation
+    /// timers (connect 5 s, hop 10 s, link 20 s), and every timer longer than one second never fires either. The
+    /// short budget waits (delays up to 0.25 s) stay driven by the fake clock.
+    /// </summary>
+    private sealed class CalmTimeProvider : FakeTimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            new CalmTimer(
+                state is CancellationTokenSource,
+                base.CreateTimer(callback, state, Calm(state is CancellationTokenSource, dueTime), period)
+            );
+
+        private static TimeSpan Calm(bool limit, TimeSpan dueTime) =>
+            limit || dueTime > TimeSpan.FromSeconds(1) ? Timeout.InfiniteTimeSpan : dueTime;
+
+        private sealed class CalmTimer(bool limit, ITimer inner) : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => inner.Change(Calm(limit, dueTime), period);
+
+            public void Dispose() => inner.Dispose();
+
+            public ValueTask DisposeAsync() => inner.DisposeAsync();
+        }
     }
 }

@@ -4,6 +4,9 @@
     <RootNamespace>NetEvolve.ForgeCMS.Theme.Standard</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="NetEvolve.ForgeCMS.Tests.Unit" />
+  </ItemGroup>
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Abstractions\NetEvolve.ForgeCMS.Abstractions.csproj" />
   </ItemGroup>

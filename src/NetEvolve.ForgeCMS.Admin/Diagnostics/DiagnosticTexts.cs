@@ -132,6 +132,8 @@ internal static class DiagnosticTexts
         R(ContentDiagnosticCodes.RobotsRuleInvalid, null, "plugin", "reason"),
         R(ContentDiagnosticCodes.RobotsRulesTruncated, null, "limit"),
         R(ContentDiagnosticCodes.RobotsFileHidden, null, "file", "address"),
+        R(ContentDiagnosticCodes.SeoImageInvalid, "default", "value"),
+        R(ContentDiagnosticCodes.SeoImageInvalid, "page", "page"),
     ];
 
     /// <summary>The stable reason keys; the resource of each is <c>Reason.&lt;key&gt;</c>.</summary>
@@ -167,6 +169,9 @@ internal static class DiagnosticTexts
         (r.Code, r.Kind)
     );
 
+    private static readonly FrozenSet<string> CoreCodes = Rows.Select(static r => r.Code)
+        .ToFrozenSet(StringComparer.Ordinal);
+
     private static readonly FrozenDictionary<string, string> ReasonResources = Reasons.ToFrozenDictionary(
         r => r,
         r => $"Reason.{r}",
@@ -181,22 +186,61 @@ internal static class DiagnosticTexts
     /// <param name="localizer">The localizer of the diagnostics resources.</param>
     /// <param name="entry">The entry.</param>
     /// <returns>The text.</returns>
-    internal static string Of(IStringLocalizer localizer, ContentDiagnosticEntry entry)
+    internal static string Of(IStringLocalizer localizer, ContentDiagnosticEntry entry) =>
+        Of(localizer, entry, plugins: null);
+
+    /// <summary>
+    /// Gets the text to show for an entry. The table of the core comes first; the texts of plugins are asked only for a code
+    /// that has no row in the core table, so a plugin never changes the text of a core code.
+    /// </summary>
+    /// <param name="localizer">The localizer of the diagnostics resources.</param>
+    /// <param name="entry">The entry.</param>
+    /// <param name="plugins">The texts of the plugins, or <see langword="null"/>.</param>
+    /// <returns>The text.</returns>
+    internal static string Of(IStringLocalizer localizer, ContentDiagnosticEntry entry, PluginDiagnosticTexts? plugins)
     {
         var values = entry.Arguments.Values;
         _ = values.TryGetValue("kind", out var kind);
         if (!ByCode.TryGetValue((entry.Code, kind), out var row) && !ByCode.TryGetValue((entry.Code, null), out row))
         {
-            return entry.Message;
+            return !CoreCodes.Contains(entry.Code) && plugins is not null ? plugins.Of(entry) : entry.Message;
         }
 
         var template = localizer[row.Key];
-        return template.ResourceNotFound ? entry.Message : Fill(localizer, template.Value, values) ?? entry.Message;
+        return template.ResourceNotFound
+            ? entry.Message
+            : Fill(template.Value, name => CoreValue(localizer, values, name)) ?? entry.Message;
     }
 
-    // One pass over the template: {name} is replaced by the value, the value is never scanned again. The value
-    // "reason" is replaced by the localized text of a known reason key. Null when a value or a reason is missing.
-    private static string? Fill(IStringLocalizer localizer, string template, IReadOnlyDictionary<string, string> values)
+    // The value "reason" is replaced by the localized text of a known reason key; null when a value or a reason is missing.
+    private static string? CoreValue(
+        IStringLocalizer localizer,
+        IReadOnlyDictionary<string, string> values,
+        string name
+    )
+    {
+        if (!values.TryGetValue(name, out var value))
+        {
+            return null;
+        }
+
+        if (name != "reason")
+        {
+            return value;
+        }
+
+        if (!ReasonResources.TryGetValue(value, out var resource))
+        {
+            return null;
+        }
+
+        var reason = localizer[resource];
+        return reason.ResourceNotFound ? null : reason.Value;
+    }
+
+    // One pass over the template: {name} is replaced by what the resolver returns, the value is never scanned again.
+    // Null when the resolver has no value.
+    internal static string? Fill(string template, Func<string, string?> resolve)
     {
         var result = new StringBuilder(template.Length + 64);
         var i = 0;
@@ -211,26 +255,10 @@ internal static class DiagnosticTexts
             }
 
             _ = result.Append(template, i, open - i);
-            var name = template.Substring(open + 1, close - open - 1);
-            if (!values.TryGetValue(name, out var value))
+            var value = resolve(template.Substring(open + 1, close - open - 1));
+            if (value is null)
             {
                 return null;
-            }
-
-            if (name == "reason")
-            {
-                if (!ReasonResources.TryGetValue(value, out var resource))
-                {
-                    return null;
-                }
-
-                var reason = localizer[resource];
-                if (reason.ResourceNotFound)
-                {
-                    return null;
-                }
-
-                value = reason.Value;
             }
 
             _ = result.Append(value);

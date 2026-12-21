@@ -44,6 +44,7 @@ public static class WidgetsPluginExtensions
 | Content Security Policy source | `AddContentSecurityPolicySource(directive, source)` | See [below](#content-security-policy-sources). |
 | Admin pages | `AddAdminPages<TMarker>()` | See [below](#admin-pages). |
 | Navigation entry | `AddAdminNavigationItem(title, path, order)` or `AddAdminNavigationItem(title, path, requiredRight, order)` | See [below](#admin-pages). |
+| Diagnostic texts | `AddDiagnosticTexts<TResources>(codes)` | See [below](#diagnostic-texts-of-a-plugin). |
 | Event handler | `ConfigureServices` and `IEventHandler<TEvent>` | An exception in a handler never fails the command, see [below](#event-handlers). |
 
 ## Layers and conflicts
@@ -102,6 +103,19 @@ When the admin is installed, `AddAdminPages<TMarker>()` makes the routable compo
 - **Navigation entry with a right.** The interface member `IForgePluginBuilder.AddAdminNavigationItem(string title, string path, CmsRight requiredRight, int order = 1000)` is new (it is mandatory on the interface; the existing overload and all existing calls stay unchanged, and the exposed record `ForgeAdminNavigationItem` gained `RequiredRight`, `null` meaning every admin user). The entry renders only for users who hold the right, fails closed and follows a changed sign-in state. The entry's right is stated explicitly and is not derived from the page: state the same right on both.
 - Without the admin installed, admin pages and navigation entries are ignored.
 
+## Diagnostic texts of a plugin
+
+A plugin that reports problems through the diagnostics sink brings its own codes. With `AddDiagnosticTexts<TResources>(params ForgePluginDiagnosticCode[] codes)` it declares them, each with the names of its arguments (`new ForgePluginDiagnosticCode("GitHubFetchFailed", "name")`), and names a resource marker type. The texts live in that type's resources: a neutral English `.resx` and one file per language (`.de.resx`), the key is `Diag.{Code}`, and a text may use `{argumentName}` placeholders for the declared arguments only. There is no `kind` and no `reason` mapping. Only types, strings and resources cross the boundary; no plugin code runs while the admin renders. The registration exposes the declaration as `ForgePluginRegistration.DiagnosticTexts`.
+
+Rules, checked when the plugin is registered (a violation throws `ArgumentException`, a host-code error that stops the start):
+
+- A code matches `^[A-Za-z][A-Za-z0-9]{0,63}$` and starts with the plugin name, ignoring case (hyphens of the name are left out: the plugin `comments-giscus` uses `CommentsGiscus...`).
+- A code is never a core code (`ContentDiagnosticCodes`) and is declared once per plugin; a plugin has at most 50 codes.
+- An argument name has 1 to 32 ASCII letters or digits and starts with a letter; a code has at most 6 and no name twice.
+- A code that two plugins declare stops the start (`PluginConflictValidator`).
+
+The admin looks at the table of the core first and asks the plugin texts only for a code without a core row, so a plugin never changes the text of a core code. The plugin text is cleaned with `ContentDiagnosticText.Clean` and output encoded: markup in a text is shown as text. For a missing key, a placeholder that is not declared or has no value, a culture without resources or an exception of the resources, the admin shows the English `Message` of the entry; a missing text never stops the start. List the codes in the table of [Diagnostics](diagnostics.md#codes-of-plugins).
+
 ## Event handlers
 
 The core publishes an event only after the write it reports has succeeded. A handler that throws is caught at the one place every event passes (the event dispatcher of the core): the failure is logged as an error naming the handler, the event and the affected content or asset path (none for events without a path, such as a site configuration change), the other handlers still run, and the command counts as successful. This applies to **all** event handlers, not only those of plugins. It does not hide the failure of the write itself or of the authorization, which happen before the event, and a cancelled request still cancels.
@@ -146,3 +160,9 @@ public sealed class StatsRefresher(StatsStore store, ISiteCacheInvalidator inval
 ## Data flow
 
 The core itself sends nothing outward. A plugin that contacts a service, loads something from another origin or passes data to a third party must say so: **every plugin states its data flow in its README** (what is sent, to whom, when, and the origins it adds to the Content Security Policy). Operators decide on that statement; see [Data flow](data-flow.md).
+
+## First-party plugin: SEO
+
+`NetEvolve.ForgeCMS.Plugins.Seo`, registered with `builder.AddSeo(o => ...)`, writes search engine metadata from the [head model](templates.md#the-head-model) only (nothing from the request, no script, no third-party resource). The head contribution writes `<meta name="description">`; Open Graph (`og:title`, `og:description`, `og:type` = `article` for `Kind = Article` else `website`, `og:url` from `CanonicalUrl ?? Url`, `og:site_name`, `og:locale` and `og:locale:alternate`, `og:image`, and for articles `article:published_time` / `article:modified_time`); `twitter:card` (`summary_large_image` with an image, else `summary`); `<meta name="robots" content="noindex">` for the search page, the not-found page and a draft preview; feed discovery links from `Head.Feeds`; and JSON-LD (`Article`, `BreadcrumbList` from two items, `WebSite` on the start page). `canonical` and `hreflang` stay with the theme. Through `AddRobotsGroup` it adds `User-agent: *` with `Disallow: /search` to [`/robots.txt`](documents.md#robotstxt).
+
+`SeoOptions` (host code; a value out of range stops the start): `OpenGraph`, `JsonLd`, `FeedLinks`, `Robots` (the `robots.txt` rules only; the `noindex` tag is always written and cannot be switched off), all on by default; `DefaultImage` (absolute `http`/`https` or site-relative like front matter `image`; used when a page has no image); `DescriptionMaxLength` (160, 50 to 300; shortens `og:description` at a word boundary); `RobotsDisallow` (at most 20 more `Disallow` paths, checked by the core, invalid ones reported as `RobotsRuleInvalid`). An unusable `DefaultImage` or page image is left out and reported as `SeoImageInvalid`; it never throws. See the [plugin README](../src/NetEvolve.ForgeCMS.Plugins.Seo/README.md) for the data flow and [Diagnostics](diagnostics.md).
