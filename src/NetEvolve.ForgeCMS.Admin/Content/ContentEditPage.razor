@@ -343,7 +343,7 @@ else
         _readOnly = !_rights.CanChange(item);
 
         Populate(item);
-        _previewHtml = await Renderer.RenderAsync(_body, default);
+        _previewHtml = await RenderPreviewAsync(default);
     }
 
     private void Populate(ContentItem? item)
@@ -396,12 +396,37 @@ else
         _ = RefreshPreviewAsync(cts.Token);
     }
 
+    // The frame is a srcdoc document: page-relative URLs would resolve against the admin page. A <base> with the public address makes them
+    // resolve as on the public page. It comes first, so a <base> in the author's HTML cannot override it. An empty body stays empty.
+    private async Task<string> RenderPreviewAsync(CancellationToken ct)
+    {
+        var html = await Renderer.RenderAsync(_body, ct);
+        if (html.Length == 0)
+        {
+            return html;
+        }
+
+        var index = (NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex?)Services.GetService(typeof(NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex));
+        if (index is null)
+        {
+            return html;
+        }
+
+        var address = _loaded is null ? null : (await index.GetAddressAsync(_loaded.Path, ct))?.Address;
+        address ??= await index.GetOverviewAddressAsync(Collection, ct);
+
+        // Only a site-absolute address: nothing that leaves the site ("//host", "scheme:") ends up in the frame.
+        return address is { Length: > 0 } && address[0] == '/' && !address.StartsWith("//", StringComparison.Ordinal)
+            ? $"<base href=\"{System.Net.WebUtility.HtmlEncode(address)}\">{html}"
+            : html;
+    }
+
     private async Task RefreshPreviewAsync(CancellationToken ct)
     {
         try
         {
             await Task.Delay(PreviewDebounce, ct);
-            _previewHtml = await Renderer.RenderAsync(_body, ct);
+            _previewHtml = await RenderPreviewAsync(ct);
             await InvokeAsync(StateHasChanged);
         }
         catch (OperationCanceledException)
@@ -758,7 +783,7 @@ else
         }
 
         Populate(stored);
-        _previewHtml = await Renderer.RenderAsync(_body, default);
+        _previewHtml = await RenderPreviewAsync(default);
         CloseConflict();
     }
 
