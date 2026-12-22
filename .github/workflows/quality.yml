@@ -70,7 +70,10 @@ jobs:
           export ASPNETCORE_ENVIRONMENT=Production
           export ASPNETCORE_URLS=http://127.0.0.1:5080
           export ForgeCms__ContentRoot="$PWD/samples/ForgeCMS.Sample/content"
-          dotnet samples/ForgeCMS.Sample/bin/Release/net11.0/ForgeCMS.Sample.dll > "$RUNNER_TEMP/sample.log" 2>&1 &
+          # Published and started from its own folder: only then the app serves the theme files (/_content/...) in Production.
+          dotnet publish samples/ForgeCMS.Sample -c Release -o "$RUNNER_TEMP/sample" /p:GeneratePackageOnBuild=false
+          cd "$RUNNER_TEMP/sample"
+          dotnet ForgeCMS.Sample.dll > "$RUNNER_TEMP/sample.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/sample.pid"
           for _ in $(seq 1 60); do
             curl -fsS http://127.0.0.1:5080/ > /dev/null && exit 0
