@@ -53,15 +53,31 @@ public sealed class QualitySite : IAsyncInitializer, IAsyncDisposable
             );
         }
 
+        // FailedToStart, Exited and Finished are final: waiting only for Running would burn the whole 5 minutes on a container that never starts.
+        string[] states =
+        [
+            KnownResourceStates.Running,
+            KnownResourceStates.FailedToStart,
+            KnownResourceStates.Exited,
+            KnownResourceStates.Finished,
+        ];
         try
         {
-            await app
-                .ResourceNotifications.WaitForResourceAsync(resource, KnownResourceStates.Running, cancellationToken)
+            var reached = await app
+                .ResourceNotifications.WaitForResourceAsync(resource, states, cancellationToken)
                 .ConfigureAwait(false);
+            if (reached != KnownResourceStates.Running)
+            {
+                throw new InvalidOperationException(
+                    await DescribeAsync(resource, $"ended in state {reached}").ConfigureAwait(false)
+                );
+            }
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested && !callerToken.IsCancellationRequested)
         {
-            throw new TimeoutException(await DescribeAsync(resource).ConfigureAwait(false));
+            throw new TimeoutException(
+                await DescribeAsync(resource, "did not reach Running within 5 minutes").ConfigureAwait(false)
+            );
         }
 
         var address = new Uri(app.GetEndpoint(resource, "http").ToString());
@@ -90,13 +106,15 @@ public sealed class QualitySite : IAsyncInitializer, IAsyncDisposable
     }
 
     /// <summary>Diagnosis for a checker that never reached Running: its last known state and the tail of its log.</summary>
-    private async Task<string> DescribeAsync(string resource)
+    private async Task<string> DescribeAsync(string resource, string what)
     {
         var app = _site.App;
         var state = "unknown";
+        var properties = "(none)";
         if (app.ResourceNotifications.TryGetCurrentState(resource, out var current))
         {
             var exitCode = current.Snapshot.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "none";
+            properties = string.Join("; ", current.Snapshot.Properties.Select(p => $"{p.Name}={p.Value}"));
             state = $"{current.Snapshot.State?.Text ?? "none"} (exit code {exitCode})";
         }
 
@@ -119,7 +137,7 @@ public sealed class QualitySite : IAsyncInitializer, IAsyncDisposable
             // The snapshot is complete once the stream stops delivering; whatever arrived is reported.
         }
 
-        return $"The Nu HTML Checker '{resource}' did not reach Running within 5 minutes. Last known state: {state}. "
+        return $"The Nu HTML Checker '{resource}' {what}. Last known state: {state}. Properties: {properties}. "
             + $"Last log lines: {(lines.Count == 0 ? "(none)" : string.Join(" | ", lines.TakeLast(30)))}";
     }
 

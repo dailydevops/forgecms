@@ -65,6 +65,7 @@ jobs:
           grep -Eq 'total: [1-9]' "$RUNNER_TEMP/quality-tests.log"
 
       - name: Start the sample
+        if: ${{ !cancelled() }}
         run: |
           export ASPNETCORE_ENVIRONMENT=Production
           export ASPNETCORE_URLS=http://127.0.0.1:5080
@@ -80,6 +81,7 @@ jobs:
 
       # Mobile profile (the Lighthouse default), 5 runs per page, median of each category.
       - name: Lighthouse
+        if: ${{ !cancelled() }}
         run: |
           chrome="$(find "$HOME/.cache/ms-playwright" -type f -path '*chromium-*' -name chrome | head -n 1)"
           export CHROME_PATH="$chrome"
@@ -137,6 +139,8 @@ jobs:
         run: |
           docker ps -a || true
           docker images || true
+          # Is the pinned reference pullable on the runner at all?
+          docker pull ghcr.io/validator/validator@sha256:337fe2ca0a192bc888ab8c06da6780c70b8cc0fa759d8c41e8601b7de67e3cdb 2>&1 | tail -n 20 || true
           for id in $(docker ps -aq --filter name=html-checker); do
             echo "== logs of $id"
             docker logs "$id" 2>&1 | tail -n 100 || true
