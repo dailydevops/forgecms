@@ -50,7 +50,16 @@ internal static class HtmlChecker
         using var response = await client
             .PostAsync(new Uri(checker, "?out=json"), content, cancellationToken)
             .ConfigureAwait(false);
-        _ = response.EnsureSuccessStatusCode();
-        return Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            // The checker explains a refusal in the body.
+            var excerpt = body.Length > 500 ? body[..500] : body;
+            throw new HttpRequestException(
+                $"The Nu HTML Checker answered {(int)response.StatusCode} ({response.ReasonPhrase}): {excerpt}"
+            );
+        }
+
+        return Parse(body);
     }
 }
