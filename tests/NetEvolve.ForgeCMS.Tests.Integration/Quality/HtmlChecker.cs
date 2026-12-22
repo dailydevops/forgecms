@@ -47,9 +47,13 @@ internal static class HtmlChecker
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var content = new StringContent(html, Encoding.UTF8, "text/html");
-        using var response = await client
-            .PostAsync(new Uri(checker, "?out=json"), content, cancellationToken)
-            .ConfigureAwait(false);
+        // The checker refuses every request without a User-Agent header with 400.
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(checker, "?out=json"))
+        {
+            Content = content,
+        };
+        request.Headers.UserAgent.ParseAdd("ForgeCMS-quality-tests/1.0");
+        using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
