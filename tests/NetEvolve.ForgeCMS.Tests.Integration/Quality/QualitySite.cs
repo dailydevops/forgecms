@@ -91,7 +91,8 @@ public sealed class QualitySite : IAsyncInitializer, IAsyncDisposable
                     {
                         using var response = await client.GetAsync(address, cancellationToken).ConfigureAwait(false);
                         lastAnswer = $"HTTP {(int)response.StatusCode}";
-                        return response.IsSuccessStatusCode;
+                        // The Nu validator answers a bare GET with 400 (it expects a document or a doc parameter); any answer below 500 shows it listens.
+                        return (int)response.StatusCode < 500;
                     }
                     catch (HttpRequestException exception)
                     {
