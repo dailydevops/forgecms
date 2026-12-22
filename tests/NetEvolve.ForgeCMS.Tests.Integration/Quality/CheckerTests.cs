@@ -17,6 +17,25 @@ public class CheckerTests
     private static TransferredResource Script(string url, long bytes) => new(url, "script", bytes);
 
     [Test]
+    public async Task StripBlazorAttributes_RemovesOnlyBlazorGuidAttributes()
+    {
+        const string guid = "3f2c9a10-AB12-4cde-9f00-0123456789ab";
+        var html =
+            $"<h1 _bl_{guid}>t</h1><button class=\"a\" _bl_{guid}=\"\" type=\"button\">b</button>"
+            + $"<input _bl_{guid}=\"x\" name=\"n\">"
+            + "<p _bl_ data-bl-x=\"1\" _bl_zzz=\"2\" bogus=\"3\">p</p>";
+
+        var stripped = HtmlChecker.StripBlazorAttributes(html);
+
+        _ = await Assert
+            .That(stripped)
+            .IsEqualTo(
+                "<h1>t</h1><button class=\"a\" type=\"button\">b</button><input name=\"n\">"
+                    + "<p _bl_ data-bl-x=\"1\" _bl_zzz=\"2\" bogus=\"3\">p</p>"
+            );
+    }
+
+    [Test]
     public async Task PageWeight_FailsASyntheticPageWithA20KbScript()
     {
         var violations = PageWeightChecker.Check(

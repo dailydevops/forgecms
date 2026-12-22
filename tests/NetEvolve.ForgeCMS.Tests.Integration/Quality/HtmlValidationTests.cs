@@ -27,7 +27,7 @@ public class HtmlValidationTests(BrowserFixture browser, QualitySite site)
         int width,
         int height,
         CancellationToken cancellationToken
-    ) => AssertValidAsync(name, path, scheme, width, height, cancellationToken);
+    ) => AssertValidAsync(name, path, scheme, width, height, cancellationToken, stripBlazorAttributes: true);
 
     private async Task AssertValidAsync(
         string name,
@@ -35,7 +35,8 @@ public class HtmlValidationTests(BrowserFixture browser, QualitySite site)
         string scheme,
         int width,
         int height,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool stripBlazorAttributes = false
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -43,6 +44,11 @@ public class HtmlValidationTests(BrowserFixture browser, QualitySite site)
         await using var page = await QualityPage.OpenAsync(browser, scheme, width, height);
         _ = await page.GoAsync(new Uri(site.Address, path));
         var html = await page.Page.ContentAsync();
+        if (stripBlazorAttributes)
+        {
+            // Blazor marks elements with event handlers with _bl_<guid> in the DOM; the checker rejects them.
+            html = HtmlChecker.StripBlazorAttributes(html);
+        }
 
         using var client = new HttpClient();
         var result = await HtmlChecker.CheckAsync(client, checker, html, cancellationToken);

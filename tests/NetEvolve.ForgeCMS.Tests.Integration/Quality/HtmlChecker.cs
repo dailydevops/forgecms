@@ -2,9 +2,10 @@ namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 /// <summary>Talks to the Nu HTML Checker (<c>ghcr.io/validator/validator</c>) and reads its JSON answer.</summary>
-internal static class HtmlChecker
+internal static partial class HtmlChecker
 {
     /// <summary>Reads the JSON the checker answers with (<c>?out=json</c>).</summary>
     internal static HtmlCheckResult Parse(string json)
@@ -33,6 +34,13 @@ internal static class HtmlChecker
 
         return new HtmlCheckResult(errors, warnings);
     }
+
+    /// <summary>Removes the Blazor framework attributes <c>_bl_&lt;guid&gt;</c> from browser DOM HTML; nothing else.</summary>
+    internal static string StripBlazorAttributes(string html) => BlazorAttribute().Replace(html, string.Empty);
+
+    // A whole attribute: leading space, the name (_bl_ plus hex and dashes only), an optional value.
+    [GeneratedRegex("""\s_bl_[0-9a-fA-F-]+(?=[\s/>=])(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?""")]
+    private static partial Regex BlazorAttribute();
 
     private static string Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) ? value.GetString() ?? string.Empty : string.Empty;
