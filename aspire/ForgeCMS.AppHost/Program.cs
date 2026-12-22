@@ -63,7 +63,7 @@ var htmlChecker = builder
     .AddContainer("html-checker", "validator/validator")
     .WithImageRegistry("ghcr.io")
     .WithImageTag(htmlCheckerImageTag)
-    .WithImageSHA256(htmlCheckerImageDigest)
+    .WithImageSHA256(HtmlCheckerImage.Sha256(htmlCheckerImageDigest))
     .WithHttpEndpoint(targetPort: 8888, name: "http")
     .WithExplicitStart();
 

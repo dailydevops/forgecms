@@ -21,5 +21,9 @@ internal static class HtmlCheckerImage
         return $"ghcr.io/validator/validator:{tag}@{digest}";
     }
 
+    /// <summary>The hex part of the digest: Aspire's <c>WithImageSHA256</c> adds the <c>sha256:</c> prefix itself.</summary>
+    internal static string Sha256(string digest) =>
+        digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest["sha256:".Length..] : digest;
+
     private static bool IsMissing(string? value) => string.IsNullOrWhiteSpace(value) || value == Unset;
 }

@@ -18,6 +18,11 @@ public class HtmlCheckerImageTests
     }
 
     [Test]
+    public async Task Sha256_Digest_ReturnsTheHexWithoutPrefix() =>
+        // Aspire's WithImageSHA256 adds "sha256:" itself; passing the prefix gave the reference "@sha256:sha256:..." (FailedToStart).
+        await Assert.That(HtmlCheckerImage.Sha256(Digest)).IsEqualTo(new string('0', 64));
+
+    [Test]
     public async Task EnsurePinned_ValidPin_DoesNotThrow() =>
         await Assert.That(() => HtmlCheckerImage.EnsurePinned("latest", Digest)).ThrowsNothing();
 
