@@ -82,6 +82,7 @@ public sealed class QualitySite : IAsyncInitializer, IAsyncDisposable
 
         var address = new Uri(app.GetEndpoint(resource, "http").ToString());
         using var client = new HttpClient();
+        var lastAnswer = "no answer";
         var ready = await E2ESite
             .EventuallyAsync(
                 async () =>
@@ -89,10 +90,12 @@ public sealed class QualitySite : IAsyncInitializer, IAsyncDisposable
                     try
                     {
                         using var response = await client.GetAsync(address, cancellationToken).ConfigureAwait(false);
+                        lastAnswer = $"HTTP {(int)response.StatusCode}";
                         return response.IsSuccessStatusCode;
                     }
-                    catch (HttpRequestException)
+                    catch (HttpRequestException exception)
                     {
+                        lastAnswer = exception.GetType().Name + ": " + exception.Message;
                         return false;
                     }
                 },
@@ -100,9 +103,13 @@ public sealed class QualitySite : IAsyncInitializer, IAsyncDisposable
                 cancellationToken
             )
             .ConfigureAwait(false);
-        return ready
-            ? address
-            : throw new TimeoutException($"The Nu HTML Checker at {address} did not answer within 2 minutes.");
+        if (ready)
+        {
+            return address;
+        }
+
+        var what = $"at {address} did not answer within 2 minutes (last answer: {lastAnswer})";
+        throw new TimeoutException(await DescribeAsync(resource, what).ConfigureAwait(false));
     }
 
     /// <summary>Diagnosis for a checker that never reached Running: its last known state and the tail of its log.</summary>
