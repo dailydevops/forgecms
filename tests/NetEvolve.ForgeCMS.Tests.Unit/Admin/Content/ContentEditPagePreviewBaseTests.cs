@@ -33,7 +33,7 @@ public class ContentEditPagePreviewBaseTests
         _ = await host.SeedAsync("a", "Alpha", body: "text");
         Use(host, StubRouteIndex.Create("/blog/a", "/blog/"));
 
-        _ = await Assert.That(Srcdoc(RenderEdit(host))).IsEqualTo("<base href=\"/blog/a\">text");
+        _ = await Assert.That(Srcdoc(RenderEdit(host))).IsEqualTo("<base href=\"http://localhost/blog/a\">text");
     }
 
     [Test]
@@ -43,7 +43,7 @@ public class ContentEditPagePreviewBaseTests
         _ = await host.SeedAsync("a", "Alpha", body: "text");
         Use(host, StubRouteIndex.Create(null, "/blog/"));
 
-        _ = await Assert.That(Srcdoc(RenderEdit(host))).IsEqualTo("<base href=\"/blog/\">text");
+        _ = await Assert.That(Srcdoc(RenderEdit(host))).IsEqualTo("<base href=\"http://localhost/blog/\">text");
     }
 
     [Test]
@@ -58,7 +58,7 @@ public class ContentEditPagePreviewBaseTests
         await cut.Find("#body").InputAsync(new ChangeEventArgs { Value = "typed" });
         await cut.WaitForStateAsync(() => Srcdoc(cut).Length > 0, TimeSpan.FromSeconds(5));
 
-        _ = await Assert.That(Srcdoc(cut)).IsEqualTo("<base href=\"/blog/\">typed");
+        _ = await Assert.That(Srcdoc(cut)).IsEqualTo("<base href=\"http://localhost/blog/\">typed");
     }
 
     [Test]
@@ -114,7 +114,9 @@ public class ContentEditPagePreviewBaseTests
         Use(host, StubRouteIndex.Create("/a\"><script>/", null));
 
         // The attribute value of the frame is decoded by the parser; the base element inside must have it encoded once more.
-        _ = await Assert.That(Srcdoc(RenderEdit(host))).IsEqualTo("<base href=\"/a&quot;&gt;&lt;script&gt;/\">text");
+        _ = await Assert
+            .That(Srcdoc(RenderEdit(host)))
+            .IsEqualTo("<base href=\"http://localhost/a&quot;&gt;&lt;script&gt;/\">text");
     }
 
     [Test]
@@ -131,6 +133,6 @@ public class ContentEditPagePreviewBaseTests
             TimeSpan.FromSeconds(5)
         );
 
-        _ = await Assert.That(Srcdoc(cut)).IsEqualTo("<base href=\"/blog/a\">new");
+        _ = await Assert.That(Srcdoc(cut)).IsEqualTo("<base href=\"http://localhost/blog/a\">new");
     }
 }

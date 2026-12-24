@@ -23,7 +23,7 @@ public partial class PreviewBaseAddressTests
 {
     private const string Prefix = "/cms";
 
-    private const string SingleLanguage = """
+    internal const string SingleLanguage = """
         site:
           title: Test Site
           baseUrl: https://example.org
@@ -34,7 +34,7 @@ public partial class PreviewBaseAddressTests
             defaultSlot: PageLayout
         """;
 
-    private const string TwoLanguages = """
+    internal const string TwoLanguages = """
         site:
           title: Test Site
           baseUrl: https://example.org
@@ -47,7 +47,7 @@ public partial class PreviewBaseAddressTests
             defaultSlot: PageLayout
         """;
 
-    private static async Task<WebApplication> StartAsync(string root, CancellationToken ct)
+    internal static async Task<WebApplication> StartAsync(string root, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var builder = WebApplication.CreateBuilder();
@@ -95,7 +95,7 @@ public partial class PreviewBaseAddressTests
 
         var srcdoc = await SrcdocAsync(app, "/content/pages/edit/pages/gallery/index.md", ct);
 
-        _ = await Assert.That(srcdoc).StartsWith("<base href=\"/gallery/\">");
+        _ = await Assert.That(srcdoc).StartsWith("<base href=\"http://localhost/gallery/\">");
         _ = await Assert.That(srcdoc).Contains("photo.png");
     }
 
@@ -113,9 +113,9 @@ public partial class PreviewBaseAddressTests
         var index = app.Services.GetRequiredService<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>();
         var indexed = await index.GetAddressAsync(new("de/pages/gallery/index.md"), ct);
 
-        _ = await Assert.That(english).StartsWith("<base href=\"/gallery/\">");
+        _ = await Assert.That(english).StartsWith("<base href=\"http://localhost/gallery/\">");
         _ = await Assert.That(indexed).IsNotNull();
-        _ = await Assert.That(german).StartsWith($"<base href=\"{indexed!.Address}\">");
+        _ = await Assert.That(german).StartsWith($"<base href=\"http://localhost{indexed!.Address}\">");
         _ = await Assert.That(indexed.Address).StartsWith("/de/");
     }
 
@@ -135,6 +135,6 @@ public partial class PreviewBaseAddressTests
         var html = await response.Content.ReadAsStringAsync(ct);
 
         _ = await Assert.That(Regex.Count(html, "<iframe", RegexOptions.None, TimeSpan.FromSeconds(1))).IsEqualTo(1);
-        _ = await Assert.That(html).Contains("srcdoc=\"&lt;base href=&quot;/gallery/&quot;&gt;");
+        _ = await Assert.That(html).Contains("srcdoc=\"&lt;base href=&quot;http://localhost/gallery/&quot;&gt;");
     }
 }
