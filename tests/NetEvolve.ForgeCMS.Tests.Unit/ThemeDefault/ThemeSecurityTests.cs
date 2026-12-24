@@ -17,6 +17,33 @@ public partial class ThemeSecurityTests
     [GeneratedRegex(@"https?://|(href|src|action)\s*=\s*[""']?//", RegexOptions.IgnoreCase)]
     private static partial Regex ExternalUrl();
 
+    private const string SvgNamespace = "xmlns=\"http://www.w3.org/2000/svg\"";
+
+    // The SVG namespace declaration is an identifier, not a fetch; it is the one URL a standalone SVG file must contain.
+    private static bool HasExternalUrl(string text) =>
+        ExternalUrl().IsMatch(text.Replace(SvgNamespace, "", StringComparison.Ordinal));
+
+    private static bool HasSvgCode(string text) =>
+        text.Contains("<script", StringComparison.OrdinalIgnoreCase)
+        || text.Contains("<style", StringComparison.OrdinalIgnoreCase);
+
+    [Test]
+    [Arguments("<svg xmlns=\"http://www.w3.org/2000/svg\"><path/></svg>", false, false)]
+    [Arguments(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"https://evil.example/x.png\"/></svg>",
+        true,
+        false
+    )]
+    [Arguments("<svg xmlns=\"http://evil.example/svg\"><path/></svg>", true, false)]
+    [Arguments("<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>", false, true)]
+    [Arguments("<svg xmlns=\"http://www.w3.org/2000/svg\"><style>a{}</style></svg>", false, true)]
+    public async Task SvgScan_ExemptsOnlyTheNamespaceDeclaration(string svg, bool externalUrl, bool code)
+    {
+        ArgumentNullException.ThrowIfNull(svg);
+        _ = await Assert.That(HasExternalUrl(svg)).IsEqualTo(externalUrl);
+        _ = await Assert.That(HasSvgCode(svg)).IsEqualTo(code);
+    }
+
     private static readonly Uri Hostile = new("javascript:alert(1)");
     private static readonly Uri ProtocolRelative = new("//evil.example/x", UriKind.Relative);
     private static readonly DateTimeOffset Date = new(2026, 1, 2, 0, 0, 0, TimeSpan.Zero);
@@ -149,7 +176,11 @@ public partial class ThemeSecurityTests
         foreach (var file in files)
         {
             var text = await File.ReadAllTextAsync(file, cancellationToken);
-            _ = await Assert.That(ExternalUrl().IsMatch(text)).IsFalse().Because(file);
+            _ = await Assert.That(HasExternalUrl(text)).IsFalse().Because(file);
+            if (file.EndsWith(".svg", StringComparison.Ordinal))
+            {
+                _ = await Assert.That(HasSvgCode(text)).IsFalse().Because(file);
+            }
             _ = await Assert.That(text).DoesNotContain("javascript:").Because(file);
             _ = await Assert.That(text).DoesNotContain("@import").Because(file);
             _ = await Assert.That(text).DoesNotContain("url(").Because(file);
