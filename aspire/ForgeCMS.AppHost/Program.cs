@@ -67,11 +67,10 @@ var htmlChecker = builder
     .WithHttpEndpoint(targetPort: 8888, name: "http")
     .WithExplicitStart();
 
-_ = builder.Eventing.Subscribe<BeforeResourceStartedEvent>(htmlChecker.Resource, (_, _) =>
-{
-    HtmlCheckerImage.EnsurePinned(htmlCheckerImageTag, htmlCheckerImageDigest);
-    return Task.CompletedTask;
-});
+_ = builder.Eventing.Subscribe(
+    htmlChecker.Resource,
+    HtmlCheckerImage.StartGuard(htmlCheckerImageTag, htmlCheckerImageDigest)
+);
 
 // ---- end of the Nu HTML Checker block ----
 

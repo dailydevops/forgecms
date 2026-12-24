@@ -1,3 +1,5 @@
+using Aspire.Hosting.ApplicationModel;
+
 /// <summary>The pin of the Nu HTML Checker image (issue #63), kept out of the top-level program so it can be tested.</summary>
 internal static class HtmlCheckerImage
 {
@@ -24,6 +26,14 @@ internal static class HtmlCheckerImage
     /// <summary>The hex part of the digest: Aspire's <c>WithImageSHA256</c> adds the <c>sha256:</c> prefix itself.</summary>
     internal static string Sha256(string digest) =>
         digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest["sha256:".Length..] : digest;
+
+    /// <summary>The handler for <c>BeforeResourceStartedEvent</c>: refuses to start the resource while the pin is missing.</summary>
+    internal static Func<BeforeResourceStartedEvent, CancellationToken, Task> StartGuard(string? tag, string? digest) =>
+        (_, _) =>
+        {
+            EnsurePinned(tag, digest);
+            return Task.CompletedTask;
+        };
 
     private static bool IsMissing(string? value) => string.IsNullOrWhiteSpace(value) || value == Unset;
 }

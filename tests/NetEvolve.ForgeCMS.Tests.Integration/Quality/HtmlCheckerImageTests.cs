@@ -23,6 +23,28 @@ public class HtmlCheckerImageTests
         await Assert.That(HtmlCheckerImage.Sha256(Digest)).IsEqualTo(new string('0', 64));
 
     [Test]
+    public async Task Sha256_DigestWithoutPrefix_ReturnsItUnchanged() =>
+        await Assert.That(HtmlCheckerImage.Sha256(new string('a', 64))).IsEqualTo(new string('a', 64));
+
+    [Test]
+    public async Task StartGuard_ValidPin_CompletesWithoutThrowing(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var guard = HtmlCheckerImage.StartGuard("latest", Digest);
+
+        await guard(null!, cancellationToken);
+    }
+
+    [Test]
+    public async Task StartGuard_UnsetPin_Throws(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var guard = HtmlCheckerImage.StartGuard("UNSET", Digest);
+
+        _ = await Assert.That(async () => await guard(null!, cancellationToken)).Throws<InvalidOperationException>();
+    }
+
+    [Test]
     public async Task EnsurePinned_ValidPin_DoesNotThrow() =>
         await Assert.That(() => HtmlCheckerImage.EnsurePinned("latest", Digest)).ThrowsNothing();
 
