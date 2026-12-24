@@ -66,7 +66,7 @@ public class AdminChecksTests(BrowserFixture browser, QualitySite site)
             {
                 lock (failed)
                 {
-                    failed.Add($"{response.Status} {response.Url}");
+                    failed.Add($"{response.Status} {response.Url} from frame {response.Request.Frame.Url}");
                 }
             }
         };
@@ -84,10 +84,13 @@ public class AdminChecksTests(BrowserFixture browser, QualitySite site)
                 .Because($"the preview image '{alt}' must load");
         }
 
+        var srcdoc = await page.Page.Locator("iframe[title='Preview']").GetAttributeAsync("srcdoc") ?? "(none)";
         _ = await Assert
             .That(page.ConsoleProblems)
             .IsEmpty()
-            .Because($"failing responses: [{string.Join("; ", failed)}]");
+            .Because(
+                $"failing responses: [{string.Join("; ", failed)}]; preview srcdoc starts with: {srcdoc[..Math.Min(srcdoc.Length, 160)]}"
+            );
     }
 
     [Test]
