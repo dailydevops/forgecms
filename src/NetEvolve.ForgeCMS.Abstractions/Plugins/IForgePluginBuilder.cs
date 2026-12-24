@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 using Microsoft.AspNetCore.Components;
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
 
 /// <summary>Collects the contributions of one plugin. Every method returns the builder, for chaining.</summary>
 public interface IForgePluginBuilder
@@ -65,4 +66,42 @@ public interface IForgePluginBuilder
     /// <returns>The builder.</returns>
     /// <exception cref="ArgumentException">The title or the path breaks the rules above.</exception>
     IForgePluginBuilder AddAdminNavigationItem(string title, string path, int order = 1000);
+
+    /// <summary>
+    /// Adds an entry to the admin navigation that is rendered only for users who hold <paramref name="requiredRight"/>. State the same right
+    /// on the page with <see cref="RequiresAdminRightAttribute"/>; the entry's right is not derived from the page.
+    /// </summary>
+    /// <param name="title">The visible text, 1 to 64 characters, no control characters; always encoded when rendered.</param>
+    /// <param name="path">An address below <c>/plugins/{name}</c>: lowercase letters, digits, <c>-</c>, <c>_</c> and <c>/</c>, at most 128 characters.</param>
+    /// <param name="requiredRight">The right the user needs to see the entry.</param>
+    /// <param name="order">The sort key; built-in entries come first.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentException">The title or the path breaks the rules above.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="requiredRight"/> is not a member of <see cref="CmsRight"/>.</exception>
+    IForgePluginBuilder AddAdminNavigationItem(string title, string path, CmsRight requiredRight, int order = 1000);
+
+    /// <summary>
+    /// Adds rules for one crawler to the <c>/robots.txt</c> the core serves. The plugin hands over data only; the core checks it
+    /// when it builds the document, drops (and reports) a user agent or rule that is not valid or exceeds a limit, and merges the groups
+    /// of all plugins ordered by plugin name, then registration order. Groups of the same user agent (ignoring case) become one group and a rule
+    /// is written once. A plugin cannot add raw lines, comments or sitemap lines.
+    /// </summary>
+    /// <param name="userAgent">The user agent token, or <c>*</c>.</param>
+    /// <param name="rules">The rules, in order; the list is copied.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="userAgent"/> or <paramref name="rules"/> is <see langword="null"/>, or <paramref name="rules"/> contains <see langword="null"/>.</exception>
+    IForgePluginBuilder AddRobotsGroup(string userAgent, IEnumerable<RobotsRule> rules);
+
+    /// <summary>
+    /// Declares the diagnostic codes of this plugin and the resources that hold their texts (neutral English plus one resx per language, key
+    /// <c>Diag.{Code}</c>, placeholders <c>{argumentName}</c> for the declared arguments only). The admin shows the text in its language for an
+    /// entry with such a code; without a text it shows the English message of the entry. A plugin never replaces the text of a core code.
+    /// Only types, strings and resources cross the boundary; no plugin code runs while the admin renders.
+    /// </summary>
+    /// <typeparam name="TResources">The resource marker type of the plugin.</typeparam>
+    /// <param name="codes">The codes. A code matches <c>^[A-Za-z][A-Za-z0-9]{0,63}$</c>, starts with the plugin name (ignoring case; hyphens of the name are left out), is no core code and is not used twice by the plugin; a plugin has at most 50 codes. An argument name has 1 to 32 ASCII letters or digits and starts with a letter; at most 6 per code.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="codes"/> is <see langword="null"/> or contains <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A code or an argument name breaks the rules above.</exception>
+    IForgePluginBuilder AddDiagnosticTexts<TResources>(params ForgePluginDiagnosticCode[] codes);
 }

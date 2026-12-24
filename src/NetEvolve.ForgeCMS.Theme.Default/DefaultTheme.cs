@@ -41,6 +41,8 @@ public sealed class DefaultTheme : IForgeTheme
             .Use<PostNavigation, DefaultPostNavigation>()
             .Use<LanguageSwitcher, DefaultLanguageSwitcher>()
             .Use<SearchForm, DefaultSearchForm>()
-            .Use<SearchResults, DefaultSearchResults>();
+            .Use<SearchResults, DefaultSearchResults>()
+            .Use<TermOverview, DefaultTermOverview>()
+            .Use<AuthorOverview, DefaultAuthorOverview>();
     }
 }

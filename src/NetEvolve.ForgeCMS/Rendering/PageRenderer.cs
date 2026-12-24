@@ -10,13 +10,17 @@ using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Documents;
+using NetEvolve.ForgeCMS.Metrics;
+using NetEvolve.ForgeCMS.Telemetry;
 
 /// <summary>Runs <see cref="HtmlRenderer"/> on the root slot <see cref="SiteLayout"/>.</summary>
 internal sealed partial class PageRenderer(
     PageModelBuilder builder,
     IServiceProvider services,
     ILoggerFactory loggers,
-    IContentDiagnosticsSink? sink = null
+    IContentDiagnosticsSink? sink = null,
+    ForgeCmsMeters? meters = null,
+    ForgeCmsActivities? activities = null
 ) : IPageRenderer
 {
     public ValueTask<byte[]> RenderAsync(RenderTarget target, CancellationToken ct) => RenderAsync(target, true, ct);
@@ -24,7 +28,35 @@ internal sealed partial class PageRenderer(
     public ValueTask<byte[]> RenderPlainAsync(RenderTarget target, CancellationToken ct) =>
         RenderAsync(target, false, ct);
 
+    // The whole render (the document branch and the export included) is one measurement; a failure is recorded as such and rethrown unchanged.
     private async ValueTask<byte[]> RenderAsync(RenderTarget target, bool withProvider, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var started = meters?.BeginRender() ?? 0;
+        var activity = activities?.Start(ForgeCmsActivities.Spans.PageRender);
+        var kind = ForgeCmsMeters.Tags.TargetOf(target);
+        try
+        {
+            var bytes = await RenderCoreAsync(target, withProvider, ct).ConfigureAwait(false);
+            meters?.EndRender(started, target, true);
+            activities?.Stop(activity, kind, ForgeCmsMeters.Tags.Success);
+            return bytes;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A cancelled render is not a failure of the page.
+            meters?.EndRender(started, target, false);
+            activities?.Stop(activity, kind, ForgeCmsMeters.Tags.Failure, error: true);
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            activities?.Stop(activity, kind);
+            throw;
+        }
+    }
+
+    private async ValueTask<byte[]> RenderCoreAsync(RenderTarget target, bool withProvider, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (target is DocumentTarget document)
@@ -33,7 +65,8 @@ internal sealed partial class PageRenderer(
         }
 
         var warnings = target is ContentTarget content ? new RenderWarnings(content.Route.Path.Value) : null;
-        var model = await builder.BuildAsync(target, ct, warnings).ConfigureAwait(false);
+        // Output that leaves the process (the export) carries no search form.
+        var model = await builder.BuildAsync(target, ct, warnings, withSearch: withProvider).ConfigureAwait(false);
         var parameters = ParameterView.FromDictionary(
             new Dictionary<string, object?>
             {

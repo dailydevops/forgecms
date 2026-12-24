@@ -1,0 +1,12 @@
+User-agent: googlebot
+Disallow: /alpha/
+Disallow: /private/
+Allow: /private/public/
+
+User-agent: bingbot
+Disallow: /b/
+
+User-agent: *
+Disallow: /scratch/
+
+Sitemap: https://example.test/sitemap.xml

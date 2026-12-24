@@ -22,6 +22,9 @@ internal sealed class ContentTestHost : IDisposable
             .AddSingleton<ICmsAuthorizer>(FixedRightsAuthorizer.AllowAll)
             .AddSingleton<ICurrentActorService>(new FixedActorService())
             .AddSingleton<IContentStore>(Store)
+            .AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
+                new NetEvolve.ForgeCMS.Tests.Contracts.Routing.InMemoryContentRouteIndex([], [])
+            )
             .AddSingleton<ISiteConfigurationProvider, FakeSiteConfigurationProvider>()
             .AddSingleton<IMarkdownRenderer, EchoMarkdownRenderer>();
         _ = Context.Services.AddForgeCms().UseTempAuditDirectory();

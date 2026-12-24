@@ -8,12 +8,16 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Diagnostics;
+using NetEvolve.ForgeCMS.Feeds;
 using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Markdown.Directives;
+using NetEvolve.ForgeCMS.ReadingAids;
 using NetEvolve.ForgeCMS.Routing;
+using NetEvolve.ForgeCMS.Search;
 using NetEvolve.ForgeCMS.Taxonomy;
 
 /// <summary>
@@ -28,7 +32,9 @@ internal sealed partial class PageModelBuilder(
     IMarkdownRenderer markdown,
     DirectiveRegistry directives,
     IOptions<ForgeCmsOptions> options,
-    ILogger<PageModelBuilder> logger
+    ReadingAidsComputer readingAids,
+    ILogger<PageModelBuilder> logger,
+    SearchPage? search = null
 )
 {
     private static readonly Dictionary<string, Type> ContentSlots = new(StringComparer.Ordinal)
@@ -40,7 +46,8 @@ internal sealed partial class PageModelBuilder(
     internal async ValueTask<SiteLayoutModel> BuildAsync(
         RenderTarget target,
         CancellationToken ct,
-        RenderWarnings? warnings = null
+        RenderWarnings? warnings = null,
+        bool withSearch = true
     )
     {
         ct.ThrowIfCancellationRequested();
@@ -49,27 +56,40 @@ internal sealed partial class PageModelBuilder(
         var preview = target is ContentTarget { IsPreview: true };
         // Null on a site without several languages: then no call below differs from what it always was.
         var language = AddressLanguage(target, site);
-        var (title, isStart, content) = target switch
+        var (title, isStart, content, facts) = target switch
         {
-            ContentTarget c => await ContentAsync(c, site, expander, warnings, ct).ConfigureAwait(false),
+            ContentTarget c => await ContentAsync(c, site, language, expander, warnings, ct).ConfigureAwait(false),
             OverviewTarget o => await OverviewAsync(o, site, language, expander, ct).ConfigureAwait(false),
             TermTarget t => await TermPageAsync(t, site, language, ct).ConfigureAwait(false),
             TermOverviewTarget t => await TermOverviewAsync(t, site, language, ct).ConfigureAwait(false),
             AuthorTarget t => await AuthorPageAsync(t, site, language, ct).ConfigureAwait(false),
             AuthorOverviewTarget => await AuthorOverviewAsync(site, language, ct).ConfigureAwait(false),
-            NotFoundTarget n => (null, false, Slot(typeof(NotFound), new NotFoundModel(n.RequestedPath))),
+            NotFoundTarget n => (
+                null,
+                false,
+                Slot(typeof(NotFound), new NotFoundModel(n.RequestedPath)),
+                new HeadFacts(HeadPageKind.NotFound)
+            ),
+            SearchTarget s when search is not null => (
+                "Search",
+                false,
+                Slot(typeof(SearchResults), await search.ResultsAsync(s, ct).ConfigureAwait(false)),
+                new HeadFacts(HeadPageKind.Search)
+            ),
             _ => throw new ArgumentException("Unknown render target.", nameof(target)),
         };
 
         var (header, footer, sidebar) = await MenusAsync(site, language, ct).ConfigureAwait(false);
-        var (head, switcher) =
+        var (links, switcher) =
             target is ContentTarget { IsPreview: false } shown && language is not null
-                ? await LinksAsync(shown, site, ct).ConfigureAwait(false)
+                ? await LinksAsync(shown, site, facts.Own, ct).ConfigureAwait(false)
                 : (new HeadModel(), null);
+        var contentLanguage = ContentLanguage(target, site, language);
+        var head = await HeadAsync(site, language, contentLanguage, title, facts, links, ct).ConfigureAwait(false);
         return new SiteLayoutModel(
             PageTitles.Plain(title, isStart),
             site.Title,
-            ContentLanguage(target, site, language),
+            contentLanguage,
             content,
             new HeaderModel(site.Title, header),
             new SidebarModel(sidebar),
@@ -79,6 +99,13 @@ internal sealed partial class PageModelBuilder(
             IsPreview = preview,
             Head = head,
             LanguageSwitcher = switcher,
+            // Null when the search is off, shadowed or has no results component, and where the output leaves the process.
+            Search =
+                withSearch && search is not null
+                    ? await search
+                        .FormAsync(target is SearchTarget searched ? searched.Text : string.Empty, ct)
+                        .ConfigureAwait(false)
+                    : null,
         };
     }
 
@@ -107,11 +134,11 @@ internal sealed partial class PageModelBuilder(
     private async ValueTask<(HeadModel Head, LanguageSwitcherModel? Switcher)> LinksAsync(
         ContentTarget target,
         SiteConfiguration site,
+        ContentAddress? own,
         CancellationToken ct
     )
     {
         ct.ThrowIfCancellationRequested();
-        var own = await index.GetAddressAsync(target.Route.Path, ct).ConfigureAwait(false);
         if (own is null or { IsDraft: true })
         {
             return (new HeadModel(), null);
@@ -158,9 +185,10 @@ internal sealed partial class PageModelBuilder(
     private static Uri Absolute(SiteConfiguration site, string address) =>
         new(AbsoluteUrls.Resolve(site, address), UriKind.Absolute);
 
-    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> ContentAsync(
+    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content, HeadFacts Head)> ContentAsync(
         ContentTarget target,
         SiteConfiguration site,
+        string? addressLanguage,
         FragmentExpander expander,
         RenderWarnings? warnings,
         CancellationToken ct
@@ -174,23 +202,92 @@ internal sealed partial class PageModelBuilder(
             throw new ContentNotFoundException("The content item is not available.");
         }
 
-        var body = expander.Expand(await markdown.RenderAsync(item, ct).ConfigureAwait(false));
-        var slot = ContentSlot(route, site.Collections.FirstOrDefault(c => c.Name == route.Collection), warnings);
-        ForgeModel model =
-            slot == typeof(PostLayout)
-                ? await PostAsync(
-                        item,
-                        body,
-                        site,
-                        site.IsMultilingual ? ContentLanguage(target, site, target.Language) : null,
-                        ct
-                    )
-                    .ConfigureAwait(false)
-                : new PageModel(item.Title, body);
-        return (item.Title, target.IsStart, Slot(slot, model));
+        var html = await markdown.RenderAsync(item, ct).ConfigureAwait(false);
+        var body = expander.Expand(html);
+        var collection = site.Collections.FirstOrDefault(c => c.Name == route.Collection);
+        var slot = ContentSlot(route, collection, warnings);
+        var isPost = slot == typeof(PostLayout);
+        var language = site.IsMultilingual ? ContentLanguage(target, site, target.Language) : null;
+        var own = TermMap.Build([new TermSource(item.Path, item.Title, item.Date, item.Metadata)]);
+        var aids = await readingAids
+            .ComputeAsync(
+                new ReadingAidRequest(
+                    item,
+                    route.Metadata,
+                    html,
+                    isPost,
+                    target.IsPreview,
+                    collection,
+                    route.Collection,
+                    language,
+                    [.. own.Terms(TermKind.Tag).Take(ReadingAidLimits.RelatedTags).Select(t => t.Slug)],
+                    warnings
+                ),
+                ct
+            )
+            .ConfigureAwait(false);
+        ForgeModel model = isPost
+            ? await PostAsync(item, body, site, language, own, aids, ct).ConfigureAwait(false)
+            : new PageModel(item.Title, body) { Toc = aids.Toc };
+        return (
+            item.Title,
+            target.IsStart,
+            Slot(slot, model),
+            await ContentFactsAsync(target, item, site, addressLanguage, route, isPost, model, ct).ConfigureAwait(false)
+        );
     }
 
-    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> OverviewAsync(
+    // The head facts of a content page. A preview has no public address, so it gets no address, trail or feed link; a page
+    // whose address the index does not confirm (or only as a draft) is treated the same way.
+    private async ValueTask<HeadFacts> ContentFactsAsync(
+        ContentTarget target,
+        ContentItem item,
+        SiteConfiguration site,
+        string? addressLanguage,
+        PageRoute route,
+        bool isPost,
+        ForgeModel model,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var own = target.IsPreview ? null : await index.GetAddressAsync(route.Path, ct).ConfigureAwait(false);
+        var served = own is { IsDraft: false }
+            ? target.IsFallback
+                ? InLanguage(site, target.Language, own.Address)
+                : own.Address
+            : null;
+        var url = served is null ? null : AbsoluteOrNull(site, served);
+        IReadOnlyList<NavigationItem>? trail = null;
+        if (url is not null && !target.IsStart)
+        {
+            trail =
+            [
+                .. await AncestorsAsync(site, addressLanguage, route.Collection, served!, ct).ConfigureAwait(false),
+                new NavigationItem(item.Title, url),
+            ];
+        }
+
+        return new HeadFacts(
+            target.IsStart ? HeadPageKind.Home
+            : isPost ? HeadPageKind.Article
+            : HeadPageKind.Page
+        )
+        {
+            Own = own,
+            Url = url,
+            Trail = trail,
+            Description = item.Metadata.GetValueOrDefault("description"),
+            Summary = item.Metadata.GetValueOrDefault("summary"),
+            Image = item.Metadata.GetValueOrDefault("image"),
+            Published = item.Date,
+            Modified = FeedAddresses.Updated(item.Metadata),
+            Authors = model is PostModel post ? [.. post.Authors.Select(a => a.Name)] : [],
+            IsDraft = target.IsPreview,
+        };
+    }
+
+    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content, HeadFacts Head)> OverviewAsync(
         OverviewTarget target,
         SiteConfiguration site,
         string? language,
@@ -247,7 +344,18 @@ internal sealed partial class PageModelBuilder(
                 : null,
             intro
         );
-        return (route.Title, target.IsStart, Slot(typeof(PostList), model));
+        var baseUrl = AbsoluteOrNull(site, target.Address);
+        return (
+            route.Title,
+            target.IsStart,
+            Slot(typeof(PostList), model),
+            new HeadFacts(target.IsStart ? HeadPageKind.Home : HeadPageKind.Overview)
+            {
+                Url = PagedUrl(site, style, segment, target.Address, target.Page),
+                Trail = target.IsStart || baseUrl is null ? null : Crumbs((route.Title, baseUrl)),
+                Description = route.Section?.FrontMatter.GetValueOrDefault("description"),
+            }
+        );
     }
 
     private async ValueTask<List<PostCardModel>> CardsAsync(IReadOnlyList<ContentPath> paths, CancellationToken ct)
@@ -288,18 +396,30 @@ internal sealed partial class PageModelBuilder(
         RenderFragment body,
         SiteConfiguration site,
         string? language,
+        TermMap own,
+        ReadingAidResult aids,
         CancellationToken ct
     )
     {
         ct.ThrowIfCancellationRequested();
-        var own = TermMap.Build([new TermSource(item.Path, item.Title, item.Date, item.Metadata)]);
+        var related = await CardsAsync(aids.Related, ct).ConfigureAwait(false);
         return new PostModel(item.Title, item.Date, body)
         {
             Tags = await ItemsAsync(own, TermKind.Tag, site, language, ct).ConfigureAwait(false),
             Categories = await ItemsAsync(own, TermKind.Category, site, language, ct).ConfigureAwait(false),
             Authors = await AuthorsOfAsync(item, site, language, ct).ConfigureAwait(false),
+            Aids = new ReadingAidsModel
+            {
+                Toc = aids.Toc,
+                ReadingTime = aids.ReadingTime,
+                RelatedPosts = related.Count == 0 ? null : new RelatedPostsModel(related),
+                Series = aids.Series,
+                Navigation = aids.Navigation,
+            },
         };
     }
+
+    private static string TermOverviewTitle(TermKind kind) => kind == TermKind.Tag ? "Tags" : "Categories";
 
     private async ValueTask<List<TermItem>> ItemsAsync(
         TermMap own,
@@ -331,7 +451,7 @@ internal sealed partial class PageModelBuilder(
         return items;
     }
 
-    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> TermPageAsync(
+    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content, HeadFacts Head)> TermPageAsync(
         TermTarget target,
         SiteConfiguration site,
         string? language,
@@ -374,10 +494,33 @@ internal sealed partial class PageModelBuilder(
             target.Page > 1 ? Relative(Address(target.Page - 1)) : null,
             target.Page < pageCount ? Relative(Address(target.Page + 1)) : null
         );
-        return (listing.Title, false, Slot(typeof(PostList), model));
+        var termUrl = AbsoluteOrNull(site, InLanguage(site, language, TermAddresses.Term(route.Kind, route.Slug)));
+        return (
+            listing.Title,
+            false,
+            Slot(typeof(PostList), model),
+            new HeadFacts(HeadPageKind.TermPage)
+            {
+                Term = route.Kind,
+                Url =
+                    target.Page == 1
+                        ? termUrl
+                        : AbsoluteOrNull(
+                            site,
+                            InLanguage(site, language, TermAddresses.Page(route.Kind, route.Slug, target.Page))
+                        ),
+                Trail = Crumbs(
+                    (
+                        TermOverviewTitle(route.Kind),
+                        AbsoluteOrNull(site, InLanguage(site, language, TermAddresses.Overview(route.Kind)))
+                    ),
+                    (listing.Title, termUrl)
+                ),
+            }
+        );
     }
 
-    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content)> TermOverviewAsync(
+    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content, HeadFacts Head)> TermOverviewAsync(
         TermOverviewTarget target,
         SiteConfiguration site,
         string? language,
@@ -389,7 +532,7 @@ internal sealed partial class PageModelBuilder(
         var terms = language is null
             ? await index.GetTermsAsync(kind, ct).ConfigureAwait(false)
             : await index.GetLocalizedTermsAsync(kind, language, ct).ConfigureAwait(false);
-        var title = kind == TermKind.Tag ? "Tags" : "Categories";
+        var title = TermOverviewTitle(kind);
         var model = new TermOverviewModel(
             title,
             kind,
@@ -401,7 +544,18 @@ internal sealed partial class PageModelBuilder(
                 )),
             ]
         );
-        return (title, false, Slot(typeof(TermOverview), model));
+        var overviewUrl = AbsoluteOrNull(site, InLanguage(site, language, TermAddresses.Overview(kind)));
+        return (
+            title,
+            false,
+            Slot(typeof(TermOverview), model),
+            new HeadFacts(HeadPageKind.TermOverview)
+            {
+                Term = kind,
+                Url = overviewUrl,
+                Trail = Crumbs((title, overviewUrl)),
+            }
+        );
     }
 
     private async ValueTask<(NavigationModel Header, NavigationModel Footer, NavigationModel Sidebar)> MenusAsync(

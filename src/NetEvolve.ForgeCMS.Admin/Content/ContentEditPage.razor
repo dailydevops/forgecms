@@ -64,6 +64,10 @@ else
     {
         <p role="status">@L["ReadOnly"]</p>
     }
+    @if (_loaded is not null)
+    {
+        <p id="state">@L["StateLabel"]: @ContentStates.Text(L, _loaded, Now)</p>
+    }
     @if (_draftCheck is null)
     {
         <p role="status">@DL["DraftNotChecked"]</p>
@@ -118,7 +122,7 @@ else
             <label for="body">@L["Body"]</label>
             <textarea id="body" rows="20" disabled="@_readOnly" @oninput="OnBody">@_body</textarea>
         </div>
-        @SaveButton
+        @SaveButton@ReviewActions
         @if (!IsNew && _loaded is not null && _rights.CanDelete(_loaded))
         {
             <button type="button" @ref="_delete" @onclick="AskDelete">@L["Delete"]</button>
@@ -144,7 +148,7 @@ else
     private bool _draft;
     private bool _slugTouched;
     private string _previewHtml = string.Empty;
-    private (string, string, DateTime?, bool, string, string) _snapshot;
+    private (string, string, DateTime?, bool, string, string, DateTime?) _snapshot;
     private string? _error;
     private string? _errorField;
     private ElementReference _titleInput;
@@ -170,6 +174,9 @@ else
     private (ContentPath, string, string?)? _passed;
     private (ContentPath, string, string?)? _warnKey;
     private ElementReference _problems;
+    private ElementReference _publishAtInput;
+    private DateTime? _publishAt;
+    private DateTime? _initialPublishAt;
 
     /// <summary>Gets or sets the collection name from the route.</summary>
     [Parameter] public string Collection { get; set; } = string.Empty;
@@ -196,6 +203,12 @@ else
             builder.AddContent(3, PermalinkField);
             builder.AddContent(4, "\n        ");
         }
+
+        if (CanSchedule)
+        {
+            builder.AddContent(5, PublishAtField);
+            builder.AddContent(6, "\n        ");
+        }
     };
 
     private RenderFragment DraftField => @<div>
@@ -209,6 +222,64 @@ else
             <p id="permalink-hint">@L["PermalinkHint"]</p>
         </div>;
 
+    private RenderFragment PublishAtField => @<div>
+            <label for="publish-at">@L["PublishAtUtc"]</label>
+            <input id="publish-at" type="datetime-local" @ref="_publishAtInput" value="@_publishAt?.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture)" @onchange="OnPublishAt" aria-describedby="publish-at-hint" />
+            <p id="publish-at-hint">@L["PublishAtHint"]</p>
+        </div>;
+
+    // The review and schedule actions; shown only for what the role may do now. Every action checks again before it sends.
+    private RenderFragment ReviewActions => builder =>
+    {
+        if (_loaded is null)
+        {
+            return;
+        }
+
+        var seq = 0;
+        foreach (var (id, label, action) in Actions)
+        {
+            if (Offers(action, _rights, _loaded, Site.Current.ReviewRequired))
+            {
+                builder.OpenElement(seq++, "button");
+                builder.AddAttribute(seq++, "type", "button");
+                builder.AddAttribute(seq++, "id", id);
+                builder.AddAttribute(seq++, "onclick", EventCallback.Factory.Create(this, () => ReviewActionAsync(action)));
+                builder.AddContent(seq++, L[label].Value);
+                builder.CloseElement();
+            }
+        }
+    };
+
+    private static readonly (string Id, string Label, string Action)[] Actions =
+    [
+        ("submit", "SubmitReview", "submit"),
+        ("withdraw", "WithdrawReview", "withdraw"),
+        ("approve", "Approve", "approve"),
+        ("reject", "Reject", "reject"),
+        ("schedule", "Schedule", "schedule"),
+    ];
+
+    private DateTimeOffset Now => ContentStates.Now(Services);
+
+    private bool CanSchedule => !IsNew && _rights.Publish && _rights.EditAny;
+
+    // What the role may do with the item in its stored state. Submit and withdraw need the review step; approve and reject also finish items left in review.
+    private bool Offers(string action, AdminRights rights, ContentItem item, bool review)
+    {
+        var inReview = ContentStates.IsInReview(item);
+        var owner = rights.Actor is not null && item.OwnerId == rights.Actor.SubjectId;
+        return action switch
+        {
+            "submit" => review && item.Draft && !inReview && rights.EditOwn && !rights.Publish && owner,
+            "withdraw" => review && inReview && rights.EditOwn && owner,
+            "approve" => rights.Publish && inReview,
+            "reject" => rights.EditAny && inReview,
+            "schedule" => rights.Publish && rights.EditAny && !inReview && ContentStates.Of(item, Now) is ContentState.Draft or ContentState.Scheduled,
+            _ => false,
+        };
+    }
+
     private RenderFragment? SaveButton => _readOnly ? null : @<button type="submit" @ref="_save">@L["Save"]</button>;
 
     private bool IsInvalid(string field) => _error is not null && _errorField == field;
@@ -219,12 +290,12 @@ else
     {
         _error = error;
         _errorField = field;
-        _focus = () => field == "title" ? _titleInput : _slugInput;
+        _focus = () => field switch { "title" => _titleInput, "publishat" => _publishAtInput, _ => _slugInput };
     }
 
     private bool IsNew => Path is null;
 
-    private (string, string, DateTime?, bool, string, string) Current => (_title, _slug, _date, _draft, _permalink, _body);
+    private (string, string, DateTime?, bool, string, string, DateTime?) Current => (_title, _slug, _date, _draft, _permalink, _body, _publishAt);
 
     private bool AnyDialog => _conflict || _confirmDelete || _warnings is not null || _pendingUrl is not null;
 
@@ -272,7 +343,7 @@ else
         _readOnly = !_rights.CanChange(item);
 
         Populate(item);
-        _previewHtml = await Renderer.RenderAsync(_body, default);
+        _previewHtml = await RenderPreviewAsync(default);
     }
 
     private void Populate(ContentItem? item)
@@ -285,6 +356,7 @@ else
         _draft = item?.Draft ?? !_rights.Publish;
         _permalink = item is not null && item.Metadata.TryGetValue("permalink", out var p) ? p?.ToString() ?? string.Empty : string.Empty;
         _body = item?.Body ?? string.Empty;
+        _publishAt = _initialPublishAt = ContentStates.PublishAt(item ?? EmptyItem) is { } at ? TruncateToMinute(at.UtcDateTime) : null;
         _snapshot = Current;
     }
 
@@ -306,6 +378,11 @@ else
     private void OnDate(ChangeEventArgs e) =>
         _date = DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : null;
 
+    private static readonly ContentItem EmptyItem = new() { Id = ContentId.New(), Collection = string.Empty, Path = new ContentPath("x.md"), Title = string.Empty };
+
+    private void OnPublishAt(ChangeEventArgs e) =>
+        _publishAt = DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : null;
+
     private void OnDraft(ChangeEventArgs e) => _draft = e.Value is true;
 
     private void OnPermalink(ChangeEventArgs e) => _permalink = e.Value?.ToString() ?? string.Empty;
@@ -319,12 +396,37 @@ else
         _ = RefreshPreviewAsync(cts.Token);
     }
 
+    // The frame is a srcdoc document: page-relative URLs would resolve against the admin page. A <base> with the public address makes them
+    // resolve as on the public page. It comes first, so a <base> in the author's HTML cannot override it. An empty body stays empty.
+    private async Task<string> RenderPreviewAsync(CancellationToken ct)
+    {
+        var html = await Renderer.RenderAsync(_body, ct);
+        if (html.Length == 0)
+        {
+            return html;
+        }
+
+        var index = (NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex?)Services.GetService(typeof(NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex));
+        if (index is null)
+        {
+            return html;
+        }
+
+        var address = _loaded is null ? null : (await index.GetAddressAsync(_loaded.Path, ct))?.Address;
+        address ??= await index.GetOverviewAddressAsync(Collection, ct);
+
+        // Only a site-absolute address: nothing that leaves the site ("//host", "scheme:") ends up in the frame.
+        return address is { Length: > 0 } && address[0] == '/' && !address.StartsWith("//", StringComparison.Ordinal)
+            ? $"<base href=\"{System.Net.WebUtility.HtmlEncode(address)}\">{html}"
+            : html;
+    }
+
     private async Task RefreshPreviewAsync(CancellationToken ct)
     {
         try
         {
             await Task.Delay(PreviewDebounce, ct);
-            _previewHtml = await Renderer.RenderAsync(_body, ct);
+            _previewHtml = await RenderPreviewAsync(ct);
             await InvokeAsync(StateHasChanged);
         }
         catch (OperationCanceledException)
@@ -343,6 +445,19 @@ else
         else
         {
             metadata["permalink"] = _permalink.Trim();
+        }
+
+        // Only a role that schedules writes the time, and only when it changed; a stored value (even an invalid one) is otherwise kept as it is.
+        if (CanSchedule && _publishAt != _initialPublishAt)
+        {
+            if (_publishAt is { } at)
+            {
+                metadata["publishAt"] = ContentStates.Stored(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)));
+            }
+            else
+            {
+                _ = metadata.Remove("publishAt");
+            }
         }
 
         var original = source?.Date;
@@ -424,6 +539,109 @@ else
     }
 
     // The command was refused: say so and read the rights again, so that the form shows what the user may still do.
+    private async Task ReviewActionAsync(string action)
+    {
+        _error = _errorField = _status = null;
+        if (_loaded?.Version is not { } version)
+        {
+            return;
+        }
+
+        // The rights and the review switch are read again; an action that is no longer offered is not sent.
+        _rights = await AdminRights.ReadAsync(Actors, Authorizer);
+        if (!Offers(action, _rights, _loaded, Site.Current.ReviewRequired))
+        {
+            _status = "NotPermitted";
+            _readOnly = !_rights.CanChange(_loaded);
+            return;
+        }
+
+        // The actions work on the stored item; unsaved edits (except the time, which approve and schedule take) would be lost.
+        if ((Current with { Item7 = _snapshot.Item7 }) != _snapshot)
+        {
+            _status = "SaveFirst";
+            return;
+        }
+
+        DateTimeOffset? at = null;
+        if (action is "approve" or "schedule")
+        {
+            if (_publishAt is { } typed)
+            {
+                at = new DateTimeOffset(DateTime.SpecifyKind(typed, DateTimeKind.Utc));
+                if (at <= Now)
+                {
+                    FailTime("PublishAtPast");
+                    return;
+                }
+            }
+            else if (action == "schedule")
+            {
+                FailTime("PublishAtRequired");
+                return;
+            }
+        }
+
+        if (action == "schedule")
+        {
+            // A schedule is a normal save of a published item with a time: the same checks and dialogs apply.
+            _draft = false;
+            await SaveAsync();
+            if (_status == "Saved")
+            {
+                _status = "NowScheduled";
+            }
+
+            return;
+        }
+
+        try
+        {
+            var path = _loaded.Path;
+            var saved = action switch
+            {
+                "submit" => await Mediator.SendAsync<SubmitContentForReview, ContentItem>(new SubmitContentForReview(path, version), default),
+                "withdraw" => await Mediator.SendAsync<WithdrawContentFromReview, ContentItem>(new WithdrawContentFromReview(path, version), default),
+                "approve" => await Mediator.SendAsync<ApproveContent, ContentItem>(new ApproveContent(path, version, at), default),
+                _ => await Mediator.SendAsync<RejectContent, ContentItem>(new RejectContent(path, version), default),
+            };
+            Populate(saved);
+            _readOnly = !_rights.CanChange(saved);
+            _status = action switch
+            {
+                "submit" => "NowInReview",
+                "withdraw" => "NowWithdrawn",
+                "approve" => at is null ? "NowApproved" : "NowApprovedScheduled",
+                _ => "NowRejected",
+            };
+            _focus = () => _heading;
+        }
+        catch (ContentConflictException)
+        {
+            _conflictAllowsOverwrite = false;
+            _conflict = true;
+            _conflictOpener = () => _heading;
+        }
+        catch (ContentNotFoundException)
+        {
+            Gone();
+        }
+        catch (PermissionDeniedException)
+        {
+            await RefusedAsync();
+        }
+        catch (InvalidReviewTransitionException)
+        {
+            _status = "InvalidTransition";
+        }
+        catch (ArgumentException)
+        {
+            FailTime("PublishAtInvalid");
+        }
+    }
+
+    private void FailTime(string error) => Fail(error, "publishat");
+
     private async Task RefusedAsync()
     {
         _status = "NotPermitted";
@@ -466,6 +684,7 @@ else
         var item = Build(_loaded, _loaded!.Path) with { Version = expected };
         _loaded = await Mediator.SendAsync<SaveContent, ContentItem>(new SaveContent(item, expected), default);
         _snapshot = Current;
+        _initialPublishAt = _publishAt;
         CloseConflict();
         _status = "Saved";
     }
@@ -564,7 +783,7 @@ else
         }
 
         Populate(stored);
-        _previewHtml = await Renderer.RenderAsync(_body, default);
+        _previewHtml = await RenderPreviewAsync(default);
         CloseConflict();
     }
 

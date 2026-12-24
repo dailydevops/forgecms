@@ -2,5 +2,11 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Abstractions\NetEvolve.ForgeCMS.Abstractions.csproj" />
+    <!-- The dashboard reads the internal MetricsStorageState of the core (InternalsVisibleTo in the core). -->
+    <ProjectReference Include="..\NetEvolve.ForgeCMS\NetEvolve.ForgeCMS.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NetEvolve.ForgeCMS.Tests.Unit" />
+    <InternalsVisibleTo Include="NetEvolve.ForgeCMS.Tests.Integration" />
   </ItemGroup>
 </Project>

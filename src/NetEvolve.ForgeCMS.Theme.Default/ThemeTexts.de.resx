@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="SkipToContent" xml:space="preserve"><value>Zum Inhalt springen</value></data>
+  <data name="PreviewNotice" xml:space="preserve"><value>Vorschau – dieser Inhalt ist nicht veröffentlicht</value></data>
+  <data name="Authors" xml:space="preserve"><value>Autoren</value></data>
+  <data name="Tags" xml:space="preserve"><value>Schlagwörter</value></data>
+  <data name="Categories" xml:space="preserve"><value>Kategorien</value></data>
+  <data name="Pagination" xml:space="preserve"><value>Seitennavigation</value></data>
+  <data name="Previous" xml:space="preserve"><value>Zurück</value></data>
+  <data name="Next" xml:space="preserve"><value>Weiter</value></data>
+  <data name="PageOf" xml:space="preserve"><value>Seite {0} von {1}</value></data>
+  <data name="Language" xml:space="preserve"><value>Sprache</value></data>
+  <data name="Navigation" xml:space="preserve"><value>Navigation</value></data>
+  <data name="NoteNote" xml:space="preserve"><value>Hinweis</value></data>
+  <data name="NoteTip" xml:space="preserve"><value>Tipp</value></data>
+  <data name="NoteWarning" xml:space="preserve"><value>Warnung</value></data>
+  <data name="NoteDanger" xml:space="preserve"><value>Gefahr</value></data>
+  <data name="NotFoundTitle" xml:space="preserve"><value>Seite nicht gefunden</value></data>
+  <data name="NotFoundMessage" xml:space="preserve"><value>Unter {0} gibt es keine Seite.</value></data>
+  <data name="NotFoundBack" xml:space="preserve"><value>Zurück zur Startseite</value></data>
+  <data name="TableOfContents" xml:space="preserve"><value>Inhaltsverzeichnis</value></data>
+  <data name="ReadingTime" xml:space="preserve"><value>{0} Min. Lesezeit</value></data>
+  <data name="RelatedPosts" xml:space="preserve"><value>Ähnliche Beiträge</value></data>
+  <data name="SiteSearch" xml:space="preserve"><value>Websuche</value></data>
+  <data name="SearchTitle" xml:space="preserve"><value>Suche</value></data>
+  <data name="SearchAction" xml:space="preserve"><value>Suchen</value></data>
+  <data name="SearchHintEmpty" xml:space="preserve"><value>Geben Sie einen Suchbegriff ein.</value></data>
+  <data name="SearchNoResults" xml:space="preserve"><value>Keine Ergebnisse für „{0}“.</value></data>
+  <data name="SearchResultsOne" xml:space="preserve"><value>{0} Ergebnis für „{1}“</value></data>
+  <data name="SearchResultsOther" xml:space="preserve"><value>{0} Ergebnisse für „{1}“</value></data>
+  <data name="SearchUntitled" xml:space="preserve"><value>(ohne Titel)</value></data>
+  <data name="SearchBuilding" xml:space="preserve"><value>Der Suchindex wird noch aufgebaut; die Ergebnisse sind möglicherweise unvollständig.</value></data>
+  <data name="SearchTooLong" xml:space="preserve"><value>Der Suchtext ist zu lang: höchstens {0} Zeichen sind erlaubt.</value></data>
+  <data name="SearchTooManyTerms" xml:space="preserve"><value>Der Suchtext enthält zu viele Wörter: höchstens {0} verschiedene Wörter sind erlaubt.</value></data>
+  <data name="SearchTermTooLong" xml:space="preserve"><value>Ein Wort im Suchtext ist zu lang: höchstens {0} Zeichen pro Wort sind erlaubt.</value></data>
+  <data name="SearchInvalidCharacters" xml:space="preserve"><value>Der Suchtext enthält Zeichen, nach denen nicht gesucht werden kann.</value></data>
+  <data name="SearchInvalidPaging" xml:space="preserve"><value>Diese Ergebnisseite ist nicht verfügbar: nur die Seiten 1 bis {0} können angezeigt werden.</value></data>
+  <data name="SearchRejected" xml:space="preserve"><value>Der Suchtext wurde abgelehnt.</value></data>
+  <data name="Series" xml:space="preserve"><value>Serie</value></data>
+  <data name="PostNavigation" xml:space="preserve"><value>Vorheriger und nächster Beitrag</value></data>
+  <data name="Sidebar" xml:space="preserve"><value>Seitenleiste</value></data>
+  <data name="ThemeToggle" xml:space="preserve"><value>Design</value></data>
+</root>

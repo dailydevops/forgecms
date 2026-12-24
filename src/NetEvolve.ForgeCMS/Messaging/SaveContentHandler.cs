@@ -1,9 +1,12 @@
 namespace NetEvolve.ForgeCMS.Messaging;
 
+using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.Pulse.Extensibility;
 using NetEvolve.Pulse.Extensibility.Attributes;
 
@@ -11,9 +14,12 @@ using NetEvolve.Pulse.Extensibility.Attributes;
 internal sealed class SaveContentHandler(
     IContentStore store,
     IMediator mediator,
+    IContentRouteIndex index,
+    ILogger<SaveContentHandler> logger,
     ISiteConfigurationProvider? configuration = null,
     ICmsAuthorizer? authorizer = null,
-    ICurrentActorService? actors = null
+    ICurrentActorService? actors = null,
+    IContentDiagnosticsSink? sink = null
 ) : ICommandHandler<SaveContent, ContentItem>
 {
     // Front matter keys that decide visibility, addresses and ownership; only an actor who may edit all content sets them.
@@ -48,6 +54,8 @@ internal sealed class SaveContentHandler(
                 cancellationToken
             )
             .ConfigureAwait(false);
+        // The event promises that the route index reflects the change.
+        await RouteIndexRefresh.RunAsync(index, sink, logger, saved.Path, cancellationToken).ConfigureAwait(false);
         await mediator
             .PublishAsync(
                 new ContentChanged

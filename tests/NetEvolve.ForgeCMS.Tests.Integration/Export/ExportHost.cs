@@ -45,11 +45,14 @@ internal sealed class ExportHost : IAsyncDisposable
         Action<IServiceCollection, RoutingHostParts>? configureServices = null,
         string? environment = null,
         bool serve = false,
+        IReadOnlyList<SiteLanguage>? languages = null,
+        MissingTranslationMode missing = MissingTranslationMode.Fallback,
+        Action<string>? prepareWebRoot = null,
         CancellationToken cancellationToken = default
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var parts = new RoutingHostParts(collections, pages);
+        var parts = new RoutingHostParts(collections, pages, languages, missing);
         foreach (var item in parts.Items)
         {
             _ = await parts.Store.SaveAsync(item, null, cancellationToken);
@@ -58,6 +61,7 @@ internal sealed class ExportHost : IAsyncDisposable
         var work = Path.Combine(Path.GetTempPath(), "forgecms-export-" + Guid.NewGuid().ToString("N"));
         var webRoot = Path.Combine(work, "wwwroot");
         _ = Directory.CreateDirectory(webRoot);
+        prepareWebRoot?.Invoke(webRoot);
         var builder = WebApplication.CreateBuilder(
             new WebApplicationOptions { EnvironmentName = environment, WebRootPath = webRoot }
         );
@@ -109,7 +113,7 @@ internal sealed class ExportHost : IAsyncDisposable
             configureServices,
             environment,
             serve,
-            cancellationToken
+            cancellationToken: cancellationToken
         );
 
     internal async Task<NetEvolve.ForgeCMS.Export.ExportResult> ExportAsync(

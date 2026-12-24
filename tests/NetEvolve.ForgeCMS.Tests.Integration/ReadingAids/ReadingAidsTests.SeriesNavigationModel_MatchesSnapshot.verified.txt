@@ -1,0 +1,20 @@
+﻿{
+  Name: Learning Rust,
+  Entries: [
+    {
+      Title: Beta,
+      Url: /posts/beta,
+      IsCurrent: false
+    },
+    {
+      Title: Alpha,
+      Url: /posts/alpha,
+      IsCurrent: true
+    },
+    {
+      Title: Delta,
+      Url: /posts/delta,
+      IsCurrent: false
+    }
+  ]
+}

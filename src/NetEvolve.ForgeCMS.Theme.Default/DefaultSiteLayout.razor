@@ -1,14 +1,15 @@
 @inherits SiteLayout
 @using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Logging
 @using NetEvolve.ForgeCMS.Abstractions.Configuration
 @using NetEvolve.ForgeCMS.Abstractions.Search
 @inject IServiceProvider Services
-<!DOCTYPE html>
+<CascadingValue Value="Texts" IsFixed="true"><!DOCTYPE html>
 <html lang="@Model.Language" data-theme="@Fixed">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@(string.IsNullOrWhiteSpace(Model.PageTitle) ? Model.SiteTitle : $"{Model.PageTitle} – {Model.SiteTitle}")</title>
+    <title>@(string.IsNullOrWhiteSpace(DocumentTitle) ? Model.SiteTitle : $"{DocumentTitle} – {Model.SiteTitle}")</title>
     <link rel="preload" as="style" href="@Asset("theme.css")">
     <link rel="stylesheet" href="@Asset("theme.css")">
     @if (Fixed is null)
@@ -32,9 +33,9 @@
 <body class="forge-body">
     @if (Model.IsPreview)
     {
-        <div class="forge-preview-notice" role="status">Preview – this content is not published</div>
+        <div class="forge-preview-notice" role="status">@Texts.Format("PreviewNotice")</div>
     }
-    <a class="forge-skip-link" href="#main">Skip to content</a>
+    <a class="forge-skip-link" href="#main">@Texts["SkipToContent"]</a>
     <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />@Switcher@SearchBox@Banner
     <div class="forge-columns">
         <main id="main" class="forge-main">@Model.Content</main>
@@ -47,9 +48,26 @@
         <script src="@Asset("consent.js")" defer></script>
     }
 </body>
-</html>
+</html></CascadingValue>
 
 @code {
+    // The texts of the page's language; cascaded to every component below, including nested slots and the content.
+    private ThemeTexts Texts { get; set; } = ThemeTexts.English;
+
+    // The core sets these page titles in English; the theme translates the <title> only (Head.Title stays as the core set it).
+    private string DocumentTitle => Model.Head switch
+    {
+        { Kind: HeadPageKind.Search } => Texts["SearchTitle"],
+        { Kind: HeadPageKind.AuthorOverview } => Texts["Authors"],
+        { Kind: HeadPageKind.TermOverview, Term: TermKind.Tag } => Texts["Tags"],
+        { Kind: HeadPageKind.TermOverview, Term: TermKind.Category } => Texts["Categories"],
+        _ => Model.PageTitle,
+    };
+
+    /// <inheritdoc />
+    protected override void OnInitialized() =>
+        Texts = ThemeTexts.For(Model.Language, Services.GetService<ILoggerFactory>()?.CreateLogger("NetEvolve.ForgeCMS.Theme.Default"));
+
     /// <summary>Gets or sets the color modes the layout supports; defaults to the theme's modes.</summary>
     [Parameter] public ColorModes Modes { get; set; } = DefaultTheme.Modes;
 

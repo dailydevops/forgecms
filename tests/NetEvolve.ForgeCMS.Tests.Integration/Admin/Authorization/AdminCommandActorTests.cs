@@ -30,6 +30,9 @@ public class AdminCommandActorTests
         _ = builder
             .Services.AddLogging()
             .AddSingleton<IContentStore>(store)
+            .AddSingleton<NetEvolve.ForgeCMS.Abstractions.Routing.IContentRouteIndex>(
+                new NetEvolve.ForgeCMS.Tests.Contracts.Routing.InMemoryContentRouteIndex([], [])
+            )
             .AddSingleton<IAssetStore>(new InMemoryAssetStore())
             .AddForgeCms()
             .UseTempAuditDirectory();

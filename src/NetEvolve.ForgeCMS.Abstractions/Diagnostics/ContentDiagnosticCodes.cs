@@ -45,6 +45,9 @@ public static class ContentDiagnosticCodes
     /// <summary>A file name is not a valid content path.</summary>
     public const string InvalidPath = "InvalidPath";
 
+    /// <summary>A content file was saved or deleted, but the route index could not be refreshed afterwards.</summary>
+    public const string RouteIndexRefreshFailed = "RouteIndexRefreshFailed";
+
     /// <summary>The link check stopped early for one document: its body was cut or it has too many links.</summary>
     public const string LinkCheckLimit = "LinkCheckLimit";
 
@@ -117,11 +120,29 @@ public static class ContentDiagnosticCodes
     /// <summary>An audit entry could not be written to the audit log; the change itself went through. The entry goes to the application log.</summary>
     public const string AuditWriteFailed = "AuditWriteFailed";
 
+    /// <summary>A monthly metrics file was damaged and set aside; counting continues from empty. One entry per month with a set-aside file, owner <c>metrics.store</c>.</summary>
+    public const string MetricsFileDamaged = "MetricsFileDamaged";
+
     /// <summary>The site has more addresses than one sitemap may hold; <c>/sitemap.xml</c> lists the first ones only.</summary>
     public const string SitemapTruncated = "SitemapTruncated";
 
     /// <summary>Published content lies at the address of the search page and hides it; the content is served there and the search is off at that address.</summary>
     public const string SearchShadowed = "SearchShadowed";
+
+    /// <summary>A published item exceeds a limit of the search index (too many documents, or a text, title or tag that is cut); it is searchable as far as the limit allows, or not at all for the document limit.</summary>
+    public const string SearchLimitExceeded = "SearchLimitExceeded";
+
+    /// <summary>A published item cannot be indexed (it cannot be read or parsed); it is not searchable until it is indexed again.</summary>
+    public const string SearchIndexingFailed = "SearchIndexingFailed";
+
+    /// <summary>The <c>showToc</c> of a page or post is not <see langword="true"/> or <see langword="false"/>; the page has no table of contents.</summary>
+    public const string InvalidShowToc = "InvalidShowToc";
+
+    /// <summary>The <c>series</c> or <c>seriesOrder</c> of a post is not valid; the post is in no series.</summary>
+    public const string InvalidSeries = "InvalidSeries";
+
+    /// <summary>A limit of the reading aids is exceeded: a collection is too large for series and previous/next, or a table of contents is cut.</summary>
+    public const string ReadingAidsLimitExceeded = "ReadingAidsLimitExceeded";
 
     /// <summary>
     /// A file name suffix (<c>about.fr.md</c>) or a language folder above a collection folder (<c>fr/pages/about.md</c>)
@@ -138,4 +159,16 @@ public static class ContentDiagnosticCodes
     /// or an alias), which the language owns; the address is not served in the default language.
     /// </summary>
     public const string LanguagePrefixCollision = "LanguagePrefixCollision";
+
+    /// <summary>A user agent or a rule that a plugin contributed to <c>/robots.txt</c> is not valid; it is left out. The entry names the plugin and the reason.</summary>
+    public const string RobotsRuleInvalid = "RobotsRuleInvalid";
+
+    /// <summary>Plugins contributed more groups or rules to <c>/robots.txt</c> than a limit allows; the surplus is left out.</summary>
+    public const string RobotsRulesTruncated = "RobotsRulesTruncated";
+
+    /// <summary>A <c>robots.txt</c> file in the web root of the host is served before the core and hides the core document; the file is served, the document is not.</summary>
+    public const string RobotsFileHidden = "RobotsFileHidden";
+
+    /// <summary>The SEO plugin left an image out of the head: the <c>DefaultImage</c> option or the image of a page is not a usable address (absolute <c>http</c>/<c>https</c> or site-relative). Owner <c>plugin.seo</c>.</summary>
+    public const string SeoImageInvalid = "SeoImageInvalid";
 }

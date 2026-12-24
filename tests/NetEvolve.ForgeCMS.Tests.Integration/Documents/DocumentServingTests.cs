@@ -226,7 +226,7 @@ public class DocumentServingTests
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(ct: ct);
 
-        foreach (var path in new[] { "/other.xml", "/robots.txt", "/a/b.xml", "/sitemap.xml/x" })
+        foreach (var path in new[] { "/other.xml", "/other.txt", "/a/b.xml", "/sitemap.xml/x" })
         {
             var response = await host.GetAsync(path, cancellationToken: ct);
             _ = await Assert.That(response.Status).IsEqualTo(404);

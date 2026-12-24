@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Routing;
@@ -12,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
 using NetEvolve.ForgeCMS.Admin.Authorization;
@@ -105,6 +107,8 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
             // before the outcome of route matching shows; only the manifest's static assets are public.
             _ = branch.Use((HttpContext context, RequestDelegate next) => EnforcePolicyAsync(context, next, policy));
             _ = branch.UseAntiforgery();
+            // A page that demands a right does not exist for a caller without its right: the same plain 404 as for an address no route matches.
+            _ = branch.Use(static (context, next) => HideForbiddenPageAsync(context, next));
             _ = branch.UseEndpoints(endpoints =>
             {
                 if (hasManifest)
@@ -191,6 +195,50 @@ public static class ForgeCmsAdminEndpointRouteBuilderExtensions
             .GetRequiredService<IAuthorizationMiddlewareResultHandler>()
             .HandleAsync(next, context, policy, authorization)
             .ConfigureAwait(false);
+    }
+
+    private static async Task HideForbiddenPageAsync(HttpContext context, RequestDelegate next)
+    {
+        var hidden = context.GetEndpoint()?.Metadata.GetMetadata<RequiresAdminRightAttribute>();
+        if (hidden is not null && !await MayOpenAsync(context, hidden.Right).ConfigureAwait(false))
+        {
+            // Not matched means: nothing handles the request, the branch ends with its plain 404 (nothing is written here).
+            context.SetEndpoint(null);
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        await next(context).ConfigureAwait(false);
+    }
+
+    // Fails closed: any problem (no state, no actor, a throwing authorizer) counts as "may not".
+    private static async Task<bool> MayOpenAsync(HttpContext context, CmsRight right)
+    {
+        try
+        {
+            var services = context.RequestServices;
+            // Outside the renderer the scoped state of the request is not filled yet; it is the same user the renderer would set.
+            if (
+                services.GetRequiredService<AuthenticationStateProvider>()
+                is IHostEnvironmentAuthenticationStateProvider host
+            )
+            {
+                host.SetAuthenticationState(Task.FromResult(new AuthenticationState(context.User)));
+            }
+
+            return await AdminAccess
+                .AllowedAsync(
+                    services.GetRequiredService<ICurrentActorService>(),
+                    services.GetRequiredService<ICmsAuthorizer>(),
+                    right,
+                    context.RequestAborted
+                )
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            return false;
+        }
     }
 
     private static async Task<IResult> SignOutAsync(HttpContext context)

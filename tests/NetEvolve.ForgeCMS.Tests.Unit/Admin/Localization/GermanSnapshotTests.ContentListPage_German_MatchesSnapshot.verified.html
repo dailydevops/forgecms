@@ -4,7 +4,9 @@
     <div role="search"><label for="filter">Nach Titel oder Pfad filtern</label>
         <input id="filter" type="search" value="" blazor:oninput="1" blazor:elementReference="Guid_1"></input>
         <label for="drafts-only">Nur Entwürfe</label>
-        <input id="drafts-only" type="checkbox" blazor:onchange="2" /></div><table><caption>blog</caption>
+        <input id="drafts-only" type="checkbox" blazor:onchange="2" />
+        <label for="state-filter">Status</label>
+        <select id="state-filter" blazor:onchange="3"><option value="all" selected>Alle</option><option value="Draft">Entwurf</option><option value="InReview">In Prüfung</option><option value="Scheduled">Geplant</option><option value="Published">Veröffentlicht</option></select></div><table><caption>blog</caption>
             <thead><tr><th scope="col">Titel</th>
                     <th scope="col">Pfad</th>
                     <th scope="col">Status</th>
@@ -12,10 +14,10 @@
             <tbody><tr><td><a href="http://localhost/content/blog/edit/blog/a.md">Alpha</a></td>
                         <td>blog/a.md</td>
                         <td>Entwurf</td>
-                        <td><button type="button" blazor:onclick="3" blazor:elementReference="Guid_2">Veröffentlichen</button></td></tr><tr><td><a href="http://localhost/content/blog/edit/blog/b.md">Bravo</a></td>
+                        <td><button type="button" blazor:onclick="4" blazor:elementReference="Guid_2">Veröffentlichen</button></td></tr><tr><td><a href="http://localhost/content/blog/edit/blog/b.md">Bravo</a></td>
                         <td>blog/b.md</td>
                         <td>Veröffentlicht</td>
-                        <td><button type="button" blazor:onclick="4" blazor:elementReference="Guid_3">Zurückziehen</button></td></tr></tbody></table>
-        <nav aria-label="Seiten"><button type="button" disabled blazor:onclick="5">Zurück</button>
+                        <td><button type="button" blazor:onclick="5" blazor:elementReference="Guid_3">Zurückziehen</button></td></tr></tbody></table>
+        <nav aria-label="Seiten"><button type="button" disabled blazor:onclick="6">Zurück</button>
             <span>Seite 1 von 1</span>
-            <button type="button" disabled blazor:onclick="6">Weiter</button></nav>
+            <button type="button" disabled blazor:onclick="7">Weiter</button></nav>

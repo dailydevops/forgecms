@@ -55,6 +55,9 @@
   <data name="Reason.redirect" xml:space="preserve"><value>a redirect leads to an address that is not allowed</value></data>
   <data name="Reason.bodyCut" xml:space="preserve"><value>the page is longer than 1,048,576 characters, so the text after that is not checked</value></data>
   <data name="Reason.linkLimit" xml:space="preserve"><value>the page has more than 5,000 links and references, so the rest are not checked</value></data>
+  <data name="Reason.robotsAgent" xml:space="preserve"><value>the user agent is not valid (1 to 64 characters from A-Z, a-z, 0-9, '.', '_', '*' and '-')</value></data>
+  <data name="Reason.robotsPath" xml:space="preserve"><value>the path is not valid (1 to 200 printable ASCII characters, starting with '/' or '*', without '#')</value></data>
+  <data name="Reason.robotsKind" xml:space="preserve"><value>the rule is neither Allow nor Disallow</value></data>
   <data name="Diag.InvalidFrontMatter" xml:space="preserve"><value>'{file}' is skipped: {detail}</value></data>
   <data name="Diag.IgnoredFile.page" xml:space="preserve"><value>'{file}' is ignored: '{winner}' serves '{route}'.</value></data>
   <data name="Diag.IgnoredFile.overview" xml:space="preserve"><value>'{file}' is ignored: page '{winner}' serves '{route}'.</value></data>
@@ -90,6 +93,7 @@
   <data name="Diag.BrokenAssetReference.source" xml:space="preserve"><value>The target '{target}' of a 'source' element {reason} (line {line} of the content).</value></data>
   <data name="Diag.BrokenAssetReference.video" xml:space="preserve"><value>The target '{target}' of a 'video' element {reason} (line {line} of the content).</value></data>
   <data name="Diag.BrokenAssetReference.audio" xml:space="preserve"><value>The target '{target}' of an 'audio' element {reason} (line {line} of the content).</value></data>
+  <data name="Diag.RouteIndexRefreshFailed" xml:space="preserve"><value>'{file}' is saved, but the route index could not be refreshed ({detail}); the site shows the change only after the next successful refresh of the route index.</value></data>
   <data name="Diag.LinkCheckLimit" xml:space="preserve"><value>The link check stopped early for this page: {reason}.</value></data>
   <data name="Diag.UnknownDirective" xml:space="preserve"><value>The directive '{name}' is unknown and rendered as plain text (line {line} of the content).</value></data>
   <data name="Diag.UnknownSlot.page" xml:space="preserve"><value>The slot '{slot}' is not one of PageLayout and PostLayout; PageLayout is used.</value></data>
@@ -131,11 +135,28 @@
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>'{file}' has no 'contentType' string.</value></data>
   <data name="Diag.DisallowedMediaType" xml:space="preserve"><value>'{file}' names the media type '{mediaType}', which is not allowed.</value></data>
   <data name="Diag.AuditWriteFailed" xml:space="preserve"><value>An audit entry could not be written to '{file}'; the change was saved. The entry is in the application log.</value></data>
+  <data name="Diag.MetricsFileDamaged" xml:space="preserve"><value>The metrics file '{file}' is damaged (reason: {reason}) and was set aside; counting continues from empty for that month.</value></data>
   <data name="Diag.SitemapTruncated" xml:space="preserve"><value>The sitemap lists only the first {limit} addresses; the site has more.</value></data>
   <data name="Diag.SearchShadowed" xml:space="preserve"><value>The search page at '{address}' is hidden by the file '{file}', which is served there; the search is off at that address.</value></data>
+  <data name="Diag.SearchLimitExceeded.documents" xml:space="preserve"><value>'{file}' is not searchable: the search index holds at most {limit} documents.</value></data>
+  <data name="Diag.SearchLimitExceeded.body" xml:space="preserve"><value>The text of '{file}' is longer than {limit} characters; only the beginning is searchable.</value></data>
+  <data name="Diag.SearchLimitExceeded.title" xml:space="preserve"><value>The title of '{file}' is longer than {limit} characters; only the beginning is searchable.</value></data>
+  <data name="Diag.SearchLimitExceeded.tag" xml:space="preserve"><value>A tag of '{file}' is longer than {limit} characters; only the beginning of it is searchable.</value></data>
+  <data name="Diag.SearchLimitExceeded.tags" xml:space="preserve"><value>'{file}' has more than {limit} tags; only the first {limit} are searchable.</value></data>
+  <data name="Diag.SearchIndexingFailed" xml:space="preserve"><value>'{file}' could not be indexed; this item is not searchable.</value></data>
+  <data name="Diag.InvalidShowToc" xml:space="preserve"><value>'showToc' of '{file}' must be true or false; the page has no table of contents.</value></data>
+  <data name="Diag.InvalidSeries.name" xml:space="preserve"><value>'series' of '{file}' must be a text of 1 to {limit} characters; the post is in no series.</value></data>
+  <data name="Diag.InvalidSeries.order" xml:space="preserve"><value>'seriesOrder' of '{file}' must be an integer; the post is in no series.</value></data>
+  <data name="Diag.ReadingAidsLimitExceeded.collection" xml:space="preserve"><value>The collection '{collection}' has more than {limit} posts in this language; there is no series navigation and no previous/next link.</value></data>
+  <data name="Diag.ReadingAidsLimitExceeded.toc" xml:space="preserve"><value>The table of contents of '{file}' is cut: at most {limit} entries are shown.</value></data>
   <data name="Diag.UnknownLanguage.suffix" xml:space="preserve"><value>'{file}' ends in '.{marker}', but '{marker}' is not a configured language; the suffix stays part of the file name.</value></data>
   <data name="Diag.UnknownLanguage.folder" xml:space="preserve"><value>'{file}' lies in the folder '{marker}', but '{marker}' is not a configured language; the file is not served as a translation.</value></data>
   <data name="Diag.ConflictingLanguage" xml:space="preserve"><value>'{file}' has the language suffix '{suffix}' but lies in the language folder '{folder}'; the file is ignored.</value></data>
   <data name="Diag.LanguagePrefixCollision" xml:space="preserve"><value>The address '{address}' of '{file}' starts with the language prefix '{prefix}' and is not served in the default language.</value></data>
+  <data name="Diag.SeoImageInvalid.default" xml:space="preserve"><value>The DefaultImage option of the SEO plugin ('{value}') is not a usable address, so pages without an image of their own get no image in their head.</value></data>
+  <data name="Diag.SeoImageInvalid.page" xml:space="preserve"><value>The image of the page '{page}' is not a usable address, so the SEO plugin leaves it out of the head.</value></data>
+  <data name="Diag.RobotsRuleInvalid" xml:space="preserve"><value>The plugin '{plugin}' contributed an entry to robots.txt that is not valid, so it is left out: {reason}.</value></data>
+  <data name="Diag.RobotsRulesTruncated" xml:space="preserve"><value>Plugins contributed more entries to robots.txt than the limit of {limit} allows; the surplus is left out.</value></data>
+  <data name="Diag.RobotsFileHidden" xml:space="preserve"><value>The file '{file}' in the web root is served at '{address}' before the core; the robots.txt of the core is hidden.</value></data>
   <data name="NotPermitted" xml:space="preserve"><value>This page is not permitted for your role.</value></data>
 </root>

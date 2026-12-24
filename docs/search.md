@@ -1,6 +1,6 @@
 # Full-text search
 
-This page describes the **contract** of the full-text search (`NetEvolve.ForgeCMS.Abstractions.Search`). The index, the search page and the default theme form are delivered separately and follow this contract; the sections below marked "planned" describe the decided behavior of those parts.
+This page describes the **contract** of the full-text search (`NetEvolve.ForgeCMS.Abstractions.Search`). The default theme already renders the search form and the results page. The core fills and holds the index (section [The index of the core](#the-index-of-the-core)); the search page of the core is described in [The search page](#the-search-page).
 
 ## Who decides what is searched
 
@@ -65,23 +65,63 @@ A snippet is a list of `SearchSnippetPart` (`Text`, `IsMatch`). The text is **pl
 
 | Slot | Model | Use |
 | --- | --- | --- |
-| `SearchForm` | `SearchFormModel(Action, Query, ParameterName = "q")` | A GET form. `SiteLayoutModel.Search` carries the model, `null` when there is no search page. A theme renders it in the header or the sidebar. |
-| `SearchResults` | `SearchResultsModel` | The search page. |
+| `SearchForm` | `SearchFormModel(Action, Query, ParameterName = "q")` | A GET form. `SiteLayoutModel.Search` carries the model, `null` when there is no search page. Where a theme places it is the theme's choice. The default theme renders it directly after the header, only when `SiteLayoutModel.Search` is not null. |
+| `SearchResults` | `SearchResultsModel` | The search page: heading, state, hits and paging. It renders no form; the one form is the `SearchForm` slot. |
 
 `SearchResultsModel.Query` is the normalized query, `Error` the reason a text was rejected, `State` whether the index is complete. The core builds the paging addresses.
 
-## The search page (planned)
+## The index of the core
 
-These rules are decided; the delivery follows in separate changes.
+The core registers its own in-memory inverted index as `ISearchIndex` (a host can register its own `ISearchIndex` before `AddForgeCms`; the core then fills that one). It passes the shared `SearchIndexContractTests`. A background service, `SearchIndexer`, fills it; the host start never waits for it, and until the first build has completed the index is `Building`.
 
-- Public search only; signed-in users never see drafts there. The admin keeps its title filter.
-- Default address `/search` (configurable, switchable off), query in `?q=`, rendered in the site layout through the replaceable `SearchResults` slot.
-- Result pages are never cached and never written to the file cache (`Cache-Control: no-store`); only the empty form page uses the normal cache. All search pages send `X-Robots-Tag: noindex, nofollow`.
-- Real content at the search address wins; the search is off there and the diagnostic `SearchShadowed` names address and file.
-- The index is built completely in the background at start, then updated on every content change; at render time the core checks every hit against the route index again and drops what is no longer public.
-- Raw HTML and directives are not searched.
-- The static export writes no search page and exported pages carry no search form.
-- Rate limiting per visitor is the business of the host (the core processes no IP addresses); put a rate limiter in front of the search address.
+**What is indexed.** The same enumeration as the sitemap: the start page and the items of the configured collections, default language only. An item is indexed only when the route index says it is public: it has an address that is not a draft, the address resolves to a non-draft page of the same file, and the page belongs to the default language. Drafts, items in review, unpublished items, items scheduled for the future, translations and files with a duplicate address are never indexed. Title and tags are cut at `SearchLimits.MaxTitleLength` and `MaxTagLength` (at most `MaxTags` tags, from the `tags` front matter key).
+
+**Plain text.** The text of an item is taken from a bounded walk of the Markdown tree (at most 1,048,576 characters of Markdown are parsed). Prose, fenced and indented code blocks and inline code are indexed as plain text; fence markers, the language tag, link targets and Markdown syntax are not. Raw HTML, directives and custom containers (`:::`) and front matter are not searched; the text between two inline HTML tags is prose and is searched. Hostile content stays plain text: the index never holds markup that is interpreted anywhere.
+
+**Updates.** A `ContentChanged` event (a save, a delete, a publish or unpublish, a scheduled publication, a change found by the file watcher) updates that one item: it is indexed when it is public as above, otherwise removed. A `SiteConfigurationChanged` event cancels a running build and starts a complete rebuild. Events that arrive during a build are queued and applied after it; more than 1,000 queued paths are replaced by one rebuild. The route index is refreshed before `ContentChanged` is published, so the update sees the new state.
+
+**Failures.** A failed build keeps the existing state of the index, is logged as an error, never stops the site and is repeated automatically: the first retry after 30 seconds, every later one after 5 minutes (on the host `TimeProvider`). Stopping the host during a build is not an error. A single item that cannot be read or parsed is skipped with the diagnostic [`SearchIndexingFailed`](diagnostics.md) and never fails a build; an item over a limit (more than 50,000 documents, text, title or tags too long) is reported with [`SearchLimitExceeded`](diagnostics.md). Both name the file, are owned by `core.search`, and disappear when the item is indexed again or removed. No search text is logged or reported.
+
+## The search page
+
+The core serves the search page; it needs a registered `SearchResults` component (the default theme has one). Without it there is no search page and no form: the address answers like any unknown address.
+
+**Address and options.** `ForgeCmsOptions.Search` has `Enabled` (default `true`) and `Address` (default `/search`). The address starts with `/`, has no trailing slash and is not the root, consists of segments of `a-z`, `0-9`, `.`, `_` and `-` (none starting with a dot), is at most 200 characters long and lies on no reserved prefix; an invalid address stops the start (also when the search is off). Only that exact address is the search page: another case, a trailing slash or a deeper path is an unknown address. On a site with several languages the address belongs to the default language: `/de/search` answers 404, and the form of every page of every language posts to the default-language address. No redirect is ever built from input.
+
+**Query parameters.** The query is `?q=`, the page `&page=`. A missing or empty `q` shows the empty form page. A repeated `q` or `page`, or a `page` that is not an integer, answers 404. A `page` outside 1 to 100 shows the `InvalidPaging` message; a page beyond the last one shows an empty list with the link back to the last page. There are 10 hits per page, fixed.
+
+**A rejected query** (too long, too many words, a word too long, invalid characters, nothing searchable) answers with status 200 and the message for the violated limit; the text is not shown again (only `InvalidPaging` shows a valid query, normalized).
+
+**Responses.** Every search page sends `X-Robots-Tag: noindex, nofollow`. The empty form page uses the normal page cache under a fixed key. Every other search page (results, rejections) is rendered for the one request: `Cache-Control: no-store`, no `ETag`, never in the page cache, never stored by static on demand. `GET` and `HEAD` only (other methods answer 405 as everywhere).
+
+**Hits are public only.** The page never shows drafts, also not to signed-in users. Every hit from the index is checked against the route index when the page is rendered, and a hit that is not a public page any more is dropped (the total stays as the index gave it). While the index is still `Building` the page says so.
+
+**The form.** `SiteLayoutModel.Search` is filled on every normal page, on the 404 page and on the search page (there prefilled with the normalized query). It is `null` when the search is off, when no `SearchResults` component is registered, when content lies at the search address, and in the static export.
+
+**Content at the address wins.** Published content (a page, a page-local file, an alias, an overview, a tag or category page or overview) or a registered document at the search address is served; the search is off there and the form is gone. The warning [`SearchShadowed`](diagnostics.md) names the address and the file; the core reports it after every build and every item update of the search index, and logs one warning when the address is first requested. A draft does not count.
+
+**Counters.** A GET for the first result page of an accepted query is counted in the metrics store as one search, and as one search without results when it has no hits and the index is ready. Nothing else leaves the search: see [Page view counters](metrics.md).
+
+**Static export.** The export writes no search page and exported pages carry no search form.
+
+**Privacy and logs.** The core logs no query text and builds no cache key, header, redirect or file name from it. The query is only shown normalized and encoded by the theme. The framework does name it, outside the core's reach:
+
+- The category `Microsoft.AspNetCore.Hosting.Diagnostics` (level Information) writes the line `Request starting ... /search?q=...` with the full query string.
+- If you enable HTTP logging with `RequestQuery`, the category `Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware` writes the query too.
+- The request activity carries the tag `url.query`; every trace listener (also OTLP) receives it.
+- Access logs of the host and of a proxy in front of it are outside the core.
+
+Recommended setting: filter `Microsoft.AspNetCore.Hosting.Diagnostics` to `Warning` and do not enable `RequestQuery` in HTTP logging:
+
+```csharp
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+```
+
+The same as configuration: `"Logging": { "LogLevel": { "Microsoft.AspNetCore.Hosting.Diagnostics": "Warning" } }`. The filter removes the request lines of all addresses, not only the search. It does not touch the trace tag `url.query` or host and proxy access logs; remove or redact them in your telemetry and proxy configuration. The sample site sets this filter. Its telemetry (`AddServiceDefaults`) replaces `url.query` of every span by `[redacted]` and does not export the `Hosting.Diagnostics` request lines to OpenTelemetry. That is sample code, not part of ForgeCMS: if you copy it, or add your own telemetry, you must redact yourself. Still outside its reach: host and proxy access logs, HTTP logging with `RequestQuery`, and `url.query` of other sources your host adds.
+
+## Rate limiting and data flow
+
+The core processes no IP addresses, so rate limiting per visitor is the business of the host: put a rate limiter in front of the search address. The sample `samples/ForgeCMS.Sample/Program.cs` limits `/search` to 30 requests per minute and visitor with `Microsoft.AspNetCore.RateLimiting` (part of the shared framework). The search runs inside the process on the in-memory index; nothing is sent to third parties.
 
 ## Writing an index
 

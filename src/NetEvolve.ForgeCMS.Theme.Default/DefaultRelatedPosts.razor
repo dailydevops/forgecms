@@ -1,1 +1,32 @@
 @inherits RelatedPosts
+@if (Model.Posts.Count > 0)
+{
+    <section class="forge-related" aria-label="@T["RelatedPosts"]">
+        <h2 class="forge-aid-title">@T["RelatedPosts"]</h2>
+        <ul>
+            @foreach (var post in Model.Posts)
+            {
+                var href = ThemeAddress.Href(post.Url);
+                <li>
+                    @if (href is not null)
+                    {
+                        <a href="@href">@post.Title</a>
+                    }
+                    else
+                    {
+                        <span>@post.Title</span>
+                    }
+                    @if (post.Date is { } date)
+                    {
+                        <time class="forge-meta" datetime="@ThemeAddress.Day(date)">@ThemeAddress.Day(date)</time>
+                    }
+                </li>
+            }
+        </ul>
+    </section>
+}
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
+}

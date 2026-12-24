@@ -506,7 +506,8 @@ public interface IContentRouteIndex
     /// <summary>
     /// Gets one page of the items of an author in one language: the rules of <see cref="GetAuthorItemsAsync"/> applied
     /// to the files of that language. The profile is the one of that language, or the one of the default language when the
-    /// language has none.
+    /// language has none. In a language other than the default the author exists only with a published item or a published
+    /// profile file of that language; otherwise the identifier is unknown.
     /// </summary>
     /// <param name="language">A <see cref="SiteLanguage.Tag"/>, compared ordinally.</param>
     /// <param name="id">The identifier as it appears in the address, compared ordinally.</param>
@@ -524,7 +525,10 @@ public interface IContentRouteIndex
         CancellationToken ct
     );
 
-    /// <summary>Gets the authors that have a page in one language, see <see cref="GetAuthorsAsync"/>.</summary>
+    /// <summary>
+    /// Gets the authors that have a page in one language, see <see cref="GetAuthorsAsync"/>; in a language other than the
+    /// default only authors with a published item or a published profile file of that language.
+    /// </summary>
     /// <param name="language">A <see cref="SiteLanguage.Tag"/>, compared ordinally.</param>
     /// <param name="ct">The cancellation token.</param>
     /// <returns>The authors; empty when there are none or the language is unknown.</returns>
@@ -548,4 +552,19 @@ public interface IContentRouteIndex
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The changed pages and the next instant at which a page becomes visible.</returns>
     ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Brings the index up to date with the content store now, instead of waiting for the next file watcher pass. The
+    /// save and delete commands call it before they publish <c>ContentChanged</c>, so that a handler of the event sees
+    /// the change in every answer of this contract. It keeps the instant of the last <see cref="ReEvaluateAsync"/>.
+    /// </summary>
+    /// <remarks>
+    /// A failed refresh throws and leaves the old state in place; the caller decides how to go on. An index that
+    /// always reads the store at the time of the call completes without work. When a refresh fails, the core reports
+    /// <c>RouteIndexRefreshFailed</c> to the diagnostics sink under the owner <c>core.refresh</c>; an implementation that
+    /// keeps an index clears those entries after every successful build with <c>ReplaceAll("core.refresh", [])</c>.
+    /// </remarks>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the index reflects the store.</returns>
+    ValueTask RefreshAsync(CancellationToken cancellationToken);
 }

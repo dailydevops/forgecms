@@ -539,5 +539,7 @@ public class ContentDraftCheckTests
 
         public ValueTask<ReEvaluation> ReEvaluateAsync(DateTimeOffset at, CancellationToken cancellationToken) =>
             ValueTask.FromResult(new ReEvaluation([], null));
+
+        public ValueTask RefreshAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
     }
 }

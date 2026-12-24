@@ -1,1 +1,59 @@
 @inherits PageToc
+@{
+    var roots = Build(Model.Entries);
+}
+@if (roots.Count > 0)
+{
+    <nav class="forge-toc" aria-label="@T["TableOfContents"]">
+        @List(roots)
+    </nav>
+}
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
+
+    private sealed record Node(TocEntry Entry)
+    {
+        internal List<Node> Children { get; } = [];
+    }
+
+    // The core gives a flat list in document order; the levels make the nesting.
+    private static List<Node> Build(IReadOnlyList<TocEntry> entries)
+    {
+        var roots = new List<Node>();
+        var open = new Stack<Node>();
+        foreach (var entry in entries)
+        {
+            if (string.IsNullOrEmpty(entry.Id) || string.IsNullOrWhiteSpace(entry.Text))
+            {
+                continue;
+            }
+
+            var node = new Node(entry);
+            while (open.Count > 0 && open.Peek().Entry.Level >= entry.Level)
+            {
+                _ = open.Pop();
+            }
+
+            (open.Count == 0 ? roots : open.Peek().Children).Add(node);
+            open.Push(node);
+        }
+
+        return roots;
+    }
+
+    private RenderFragment List(List<Node> nodes) =>
+        @<ul>
+            @foreach (var node in nodes)
+            {
+                <li>
+                    <a href="#@node.Entry.Id">@node.Entry.Text</a>
+                    @if (node.Children.Count > 0)
+                    {
+                        @List(node.Children)
+                    }
+                </li>
+            }
+        </ul>;
+}

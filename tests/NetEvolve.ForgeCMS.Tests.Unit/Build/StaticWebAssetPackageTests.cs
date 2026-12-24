@@ -13,12 +13,16 @@ public class StaticWebAssetPackageTests
     {
         cancellationToken.ThrowIfCancellationRequested();
         var root = FindRepositoryRoot();
-        var output = Path.Combine(Path.GetTempPath(), "forgecms-pack-" + Guid.NewGuid().ToString("N"));
+        var work = Path.Combine(Path.GetTempPath(), "forgecms-pack-" + Guid.NewGuid().ToString("N"));
+        var output = Path.Combine(work, "out");
         try
         {
-            var project = Path.Combine(root, "src", "NetEvolve.ForgeCMS.Admin", "NetEvolve.ForgeCMS.Admin.csproj");
+            // Packs a private copy of the sources: "dotnet pack" builds the referenced projects, and building in the shared
+            // obj/bin folders collides with other builds of the checkout (MSB3026).
+            CopySources(root, work);
+            var project = Path.Combine(work, "src", "NetEvolve.ForgeCMS.Admin", "NetEvolve.ForgeCMS.Admin.csproj");
             var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (var arg in new[] { "pack", project, "--no-restore", "-o", output })
+            foreach (var arg in new[] { "pack", project, "-o", output })
             {
                 start.ArgumentList.Add(arg);
             }
@@ -44,9 +48,43 @@ public class StaticWebAssetPackageTests
         }
         finally
         {
-            if (Directory.Exists(output))
+            if (Directory.Exists(work))
             {
-                Directory.Delete(output, recursive: true);
+                Directory.Delete(work, recursive: true);
+            }
+        }
+    }
+
+    private static void CopySources(string root, string target)
+    {
+        string[] shared = ["Directory.Build.props", "Directory.Packages.props", "global.json", "nuget.config"];
+        foreach (var name in shared)
+        {
+            var file = Path.Combine(root, name);
+            if (File.Exists(file))
+            {
+                _ = Directory.CreateDirectory(target);
+                File.Copy(file, Path.Combine(target, name));
+            }
+        }
+
+        CopyDirectory(Path.Combine(root, "src"), Path.Combine(target, "src"));
+    }
+
+    private static void CopyDirectory(string source, string target)
+    {
+        _ = Directory.CreateDirectory(target);
+        foreach (var file in Directory.GetFiles(source))
+        {
+            File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+        }
+
+        foreach (var directory in Directory.GetDirectories(source))
+        {
+            var name = Path.GetFileName(directory);
+            if (name is not ("bin" or "obj"))
+            {
+                CopyDirectory(directory, Path.Combine(target, name));
             }
         }
     }

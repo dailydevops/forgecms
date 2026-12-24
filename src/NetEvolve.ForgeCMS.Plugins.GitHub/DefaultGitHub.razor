@@ -1,0 +1,35 @@
+@using System.Globalization
+@inherits GitHubDirective
+@inject GitHubOptions Options
+@inject GitHubSnapshot Snapshot
+@inject GitHubDiagnostics Diagnostics
+@{
+    var name = Model.Repo ?? string.Empty;
+    var valid = GitHubRepositoryName.IsValid(name);
+    var listed = valid && Options.Repositories.Contains(name, StringComparer.OrdinalIgnoreCase);
+    if (!listed)
+    {
+        Diagnostics.NotAllowedName(name);
+    }
+    var figures = listed ? Snapshot.Get(name) : null;
+}
+<span class="forge-github">
+    @if (valid)
+    {
+        <a href="@("https://github.com/" + name)" rel="noopener noreferrer">@name</a>
+    }
+    else
+    {
+        @name
+    }
+    @if (figures is not null)
+    {
+        <span> Stars: @figures.Stars.ToString(CultureInfo.InvariantCulture)</span>
+        <span> Forks: @figures.Forks.ToString(CultureInfo.InvariantCulture)</span>
+        <span> Open issues and pull requests: @figures.OpenIssues.ToString(CultureInfo.InvariantCulture)</span>
+        @if (figures.Language is not null)
+        {
+            <span> Language: @figures.Language</span>
+        }
+    }
+</span>

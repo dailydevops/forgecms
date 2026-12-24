@@ -1,1 +1,35 @@
 @inherits SeriesNavigation
+@if (Model.Entries.Count > 0)
+{
+    <nav class="forge-series" aria-label="@T["Series"]">
+        @if (!string.IsNullOrWhiteSpace(Model.Name))
+        {
+            <p class="forge-aid-title">@Model.Name</p>
+        }
+        <ol>
+            @foreach (var entry in Model.Entries)
+            {
+                var href = ThemeAddress.Href(entry.Url);
+                <li>
+                    @if (entry.IsCurrent)
+                    {
+                        <span aria-current="page">@entry.Title</span>
+                    }
+                    else if (href is not null)
+                    {
+                        <a href="@href">@entry.Title</a>
+                    }
+                    else
+                    {
+                        <span>@entry.Title</span>
+                    }
+                </li>
+            }
+        </ol>
+    </nav>
+}
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
+}

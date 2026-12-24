@@ -81,6 +81,7 @@ public class PageCacheKeysTests
                 PageCacheKeys.All,
                 PageCacheKeys.Collection("posts"),
                 PageCacheKeys.Content(id),
+                PageCacheKeys.Collection("pages"),
                 PageCacheKeys.Section("pages/docs/_index.md"),
                 PageCacheKeys.Section("pages/_index.md"),
                 PageCacheKeys.Section("_index.md"),
@@ -125,5 +126,56 @@ public class PageCacheKeysTests
         ArgumentNullException.ThrowIfNull(path);
 
         _ = await Assert.That(PageCacheKeys.SectionFiles(path).ToArray()).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    public async Task TagsOf_APostPage_CarriesTheTagOfItsCollection_EvenIfThatCollectionIsNotListed(
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var site = new SiteConfiguration(
+            "Site",
+            new Uri("https://example.test/"),
+            [new("posts", "posts", new UrlPattern("/posts/{slug}"), null, "PostLayout", ListingPlaces.None)]
+        );
+        var route = new PageRoute(
+            new ContentPath("posts/a.md"),
+            ContentId.New(),
+            "posts",
+            new Dictionary<string, object?>(),
+            false,
+            null
+        );
+        var slotted = route with { Metadata = new Dictionary<string, object?> { ["slot"] = "PageLayout" } };
+
+        var post = PageCacheKeys.TagsOf(new ContentTarget(route, false), site);
+        var overridden = PageCacheKeys.TagsOf(new ContentTarget(slotted, false), site);
+
+        _ = await Assert.That(post).Contains(PageCacheKeys.Collection("posts"));
+        _ = await Assert.That(overridden).Contains(PageCacheKeys.Collection("posts"));
+    }
+
+    [Test]
+    public async Task TagsOf_APageOfAnUnlistedNonPostCollection_CarriesTheTagOfItsCollection(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var site = new SiteConfiguration(
+            "Site",
+            new Uri("https://example.test/"),
+            [new("pages", "pages", new UrlPattern("/{path}"), null, "PageLayout", ListingPlaces.None)]
+        );
+        var route = new PageRoute(
+            new ContentPath("pages/docs/a.md"),
+            ContentId.New(),
+            "pages",
+            new Dictionary<string, object?>(),
+            false,
+            null
+        );
+
+        var tags = PageCacheKeys.TagsOf(new ContentTarget(route, false), site);
+
+        _ = await Assert.That(tags).Contains(PageCacheKeys.Collection("pages"));
     }
 }

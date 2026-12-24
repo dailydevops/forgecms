@@ -1,11 +1,12 @@
 @using System.Globalization
 @inject IStringLocalizer<DiagnosticsResources> L
+@inject IServiceProvider Services
 
 <p>@L["DraftEntryCount", Entries.Count]</p>
 <ul>
     @foreach (var entry in Entries.Take(MaxShown))
     {
-        <li><strong>@L[$"Severity{entry.Severity}"]</strong>: @entry.Code@Position(entry) - @DiagnosticTexts.Of(L, entry)</li>
+        <li><strong>@L[$"Severity{entry.Severity}"]</strong>: @entry.Code@Position(entry) - @DiagnosticTexts.Of(L, entry, PluginTexts)</li>
     }
 </ul>
 @if (Entries.Count > MaxShown)
@@ -14,6 +15,8 @@
 }
 
 @code {
+    private PluginDiagnosticTexts? PluginTexts => Services.GetService<PluginDiagnosticTexts>();
+
     private const int MaxShown = 50;
 
     /// <summary>Gets or sets the entries of the draft check.</summary>

@@ -65,4 +65,28 @@
   <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
   <data name="NotPermitted" xml:space="preserve"><value>This action is not permitted for your role.</value></data>
   <data name="ReadOnly" xml:space="preserve"><value>This item is read-only for your role.</value></data>
+  <data name="InReview" xml:space="preserve"><value>In review</value></data>
+  <data name="ScheduledFor" xml:space="preserve"><value>Scheduled for {0}</value></data>
+  <data name="StateLabel" xml:space="preserve"><value>Status</value></data>
+  <data name="FilterState" xml:space="preserve"><value>Status</value></data>
+  <data name="StateAll" xml:space="preserve"><value>All</value></data>
+  <data name="SubmitReview" xml:space="preserve"><value>Submit for review</value></data>
+  <data name="WithdrawReview" xml:space="preserve"><value>Withdraw from review</value></data>
+  <data name="Approve" xml:space="preserve"><value>Approve</value></data>
+  <data name="Reject" xml:space="preserve"><value>Reject</value></data>
+  <data name="Schedule" xml:space="preserve"><value>Schedule</value></data>
+  <data name="PublishAtUtc" xml:space="preserve"><value>Publish at (UTC)</value></data>
+  <data name="PublishAtHint" xml:space="preserve"><value>Date and time in UTC. Approve with a time schedules the item; without one it is published at once.</value></data>
+  <data name="NowInReview" xml:space="preserve"><value>Submitted for review.</value></data>
+  <data name="NowWithdrawn" xml:space="preserve"><value>Withdrawn from review.</value></data>
+  <data name="NowApproved" xml:space="preserve"><value>Approved and published.</value></data>
+  <data name="NowApprovedScheduled" xml:space="preserve"><value>Approved and scheduled.</value></data>
+  <data name="NowRejected" xml:space="preserve"><value>Rejected; the item is a draft again.</value></data>
+  <data name="NowScheduled" xml:space="preserve"><value>Scheduled.</value></data>
+  <data name="PublishAtPast" xml:space="preserve"><value>The time must be in the future.</value></data>
+  <data name="PublishAtRequired" xml:space="preserve"><value>Enter a time.</value></data>
+  <data name="PublishAtInvalid" xml:space="preserve"><value>The time is not valid.</value></data>
+  <data name="SaveFirst" xml:space="preserve"><value>Save your changes first.</value></data>
+  <data name="InvalidTransition" xml:space="preserve"><value>The item is no longer in the state this action needs. Reload the page to see its current state.</value></data>
+  <data name="Scheduled" xml:space="preserve"><value>Scheduled</value></data>
 </root>

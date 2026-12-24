@@ -43,6 +43,7 @@ internal sealed class RoutingHost : IAsyncDisposable
         Action<WebApplication>? endpoints = null,
         IReadOnlyList<SiteLanguage>? languages = null,
         MissingTranslationMode missing = MissingTranslationMode.Fallback,
+        bool searchIndexBuild = false,
         CancellationToken cancellationToken = default
     )
     {
@@ -65,11 +66,24 @@ internal sealed class RoutingHost : IAsyncDisposable
             .AddSingleton(parts.Counter);
         _ = builder.Services.AddForgeCms(options).UseTempAuditDirectory().AddForgeCmsTheme<TestTheme>();
         services?.Invoke(builder.Services);
+        // The background build of the search index reads the route index at start; the tests of this host count
+        // the calls a request makes, so the index is not built here (its own tests start it explicitly).
+        if (!searchIndexBuild)
+        {
+            _ = builder.Services.WithoutSearchIndexBuild();
+        }
 
         var app = builder.Build();
         endpoints?.Invoke(app);
         _ = app.MapForgeCms();
         await app.StartAsync(cancellationToken);
+        // The publishing scheduler evaluates the route index in the background at start and the in-memory index rebuilds
+        // in place then: a request that arrives meanwhile would find no routes (a 404 on a slow machine).
+        if (ReferenceEquals(app.Services.GetService<IContentRouteIndex>(), parts.CountingIndex))
+        {
+            await parts.CountingIndex.WaitForFirstEvaluationAsync(cancellationToken);
+        }
+
         return new RoutingHost(app, parts);
     }
 
@@ -89,7 +103,7 @@ internal sealed class RoutingHost : IAsyncDisposable
                 {
                     c.Request.Method = method;
                     c.Request.Path = new PathString(path);
-                    c.Request.QueryString = new QueryString(query);
+                    c.Request.QueryString = new QueryString(query.Length > 0 && query[0] != '?' ? "?" + query : query);
                     headers?.Invoke(c.Request.Headers);
                 },
                 cancellationToken

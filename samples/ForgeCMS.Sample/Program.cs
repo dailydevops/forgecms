@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using ForgeCMS.Sample;
 using ForgeCMS.Sample.Authentication;
 using ForgeCMS.ServiceDefaults;
@@ -9,6 +10,7 @@ using NetEvolve.ForgeCMS.Admin.Roles;
 using NetEvolve.ForgeCMS.Admin.Shell;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.Http;
+using NetEvolve.ForgeCMS.Plugins.Seo;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.SecurityHeaders;
 using NetEvolve.ForgeCMS.Theme.Standard;
@@ -38,7 +40,27 @@ if (export is not null)
 builder
     .Services.AddForgeCms(o => o.Audit.DataDirectory = Path.Combine(Path.GetTempPath(), "forgecms-sample-audit"))
     .AddFlatFileStore()
+    .AddSeo()
     .AddForgeCmsTheme<DefaultTheme>();
+
+// The request line of ASP.NET Core ("Request starting ... ?q=...") names the URL including the search text. This hides
+// it, and the request lines of every other address, from the log. The trace tag url.query is redacted by AddServiceDefaults.
+_ = builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+
+// The core processes no IP addresses: limiting the search per visitor is the host's job. This limits only the search
+// address (the default /search) to 30 requests per minute and visitor address; adjust it behind a proxy (forwarded headers).
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        context.Request.Path == "/search"
+            ? RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }
+            )
+            : RateLimitPartition.GetNoLimiter("other")
+    );
+});
 
 // Fail closed: the development handler exists only in Development. Switching it on anywhere else is a startup error,
 // and no setting can register it outside Development.
@@ -107,6 +129,7 @@ app.UseForgeCmsSecurityHeaders();
 app.MapForgeCmsAdmin("/cms");
 
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseForgeCmsCompression();

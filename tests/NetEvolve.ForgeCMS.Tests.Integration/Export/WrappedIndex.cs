@@ -166,4 +166,14 @@ internal sealed class WrappedIndex(IContentRouteIndex inner) : IContentRouteInde
         cancellationToken.ThrowIfCancellationRequested();
         return inner.ReEvaluateAsync(at, cancellationToken);
     }
+
+    /// <summary>Gets or sets a hook that runs before every refresh and may throw.</summary>
+    internal Action? BeforeRefresh { get; set; }
+
+    public ValueTask RefreshAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        BeforeRefresh?.Invoke();
+        return inner.RefreshAsync(cancellationToken);
+    }
 }

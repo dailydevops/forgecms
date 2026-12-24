@@ -1,5 +1,10 @@
 @inherits ThemeToggle
 @if (Model.SupportedColorModes == ColorModes.Both)
 {
-    <button type="button" class="forge-theme-toggle" data-forge-theme-toggle hidden aria-pressed="false">Theme</button>
+    <button type="button" class="forge-theme-toggle" data-forge-theme-toggle hidden aria-pressed="false">@T["ThemeToggle"]</button>
+}
+@code {
+    [CascadingParameter] private ThemeTexts? Cascaded { get; set; }
+
+    private ThemeTexts T => Cascaded ?? ThemeTexts.English;
 }

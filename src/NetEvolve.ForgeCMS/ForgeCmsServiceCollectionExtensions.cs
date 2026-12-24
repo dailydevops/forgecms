@@ -24,11 +24,13 @@ using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Publishing;
 using NetEvolve.ForgeCMS.ReadingAids;
 using NetEvolve.ForgeCMS.Redirects;
+using NetEvolve.ForgeCMS.Robots;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Search;
 using NetEvolve.ForgeCMS.SecurityHeaders;
 using NetEvolve.ForgeCMS.StaticOnDemand;
 using NetEvolve.ForgeCMS.Taxonomy;
+using NetEvolve.ForgeCMS.Telemetry;
 using NetEvolve.ForgeCMS.Templates;
 using NetEvolve.ForgeCMS.Theming;
 using NetEvolve.ForgeCMS.Uploads;
@@ -73,6 +75,7 @@ public static class ForgeCmsServiceCollectionExtensions
             .AddForgeAudit()
             .AddForgeTaxonomy()
             .AddForgeFeeds()
+            .AddForgeRobots()
             .AddForgeSearch()
             .AddForgeLocalization()
             .AddForgeRedirects()
@@ -81,6 +84,7 @@ public static class ForgeCmsServiceCollectionExtensions
             .AddForgeReadingAids()
             .AddForgeConsent()
             .AddForgeMetrics()
+            .AddForgeTracing()
             .AddForgeExternalLinks();
 
         return new ForgeCmsBuilder(services);

@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Preview;
 using NetEvolve.ForgeCMS.Admin.Assets;
 using NetEvolve.ForgeCMS.Admin.Audit;
+using NetEvolve.ForgeCMS.Admin.Diagnostics;
 using NetEvolve.ForgeCMS.Admin.Roles;
 using NetEvolve.ForgeCMS.Admin.Workflow;
 
@@ -33,6 +34,7 @@ public static class ForgeCmsAdminServiceCollectionExtensions
         _ = services.AddRazorComponents().AddInteractiveServerComponents();
         _ = services.AddCascadingAuthenticationState();
         _ = services.AddLocalization();
+        services.TryAddSingleton<PluginDiagnosticTexts>();
         _ = services.AddOptions<ForgeCmsAdminOptions>().Configure(configure).ValidateOnStart();
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IValidateOptions<ForgeCmsAdminOptions>, ForgeCmsAdminOptionsValidator>()

@@ -31,16 +31,24 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `UnknownLanguage` | With a language list: a file name suffix (`about.fr.md`) or a folder above a collection folder (`fr/pages/about.md`) looks like a language marker but names no configured language. | The file is served as before; the suffix stays part of the name, the folder is not a collection folder. |
 | `ConflictingLanguage` | A file has a language suffix and lies in a language folder of another language. | The file is ignored. |
 | `LanguagePrefixCollision` | An address of the default language (derived, permalink or alias) starts with the prefix of another language. | The address is not served in the default language. |
+| `RobotsRuleInvalid` | A user agent or a rule that a plugin handed to the core for [`/robots.txt`](documents.md#robotstxt) is not valid (user agent: 1 to 64 characters from `A-Za-z0-9._*-`; path: 1 to 200 printable ASCII characters, starting with `/` or `*`, no `#`; kind: Allow or Disallow). `SourcePath` is `/robots.txt`; the entry names the plugin and the reason (one entry per plugin and reason). Replaced with every build of the document, so it goes when the plugin is fixed; the log carries one summary warning. | The entry is left out of the document; the rest is served. |
+| `RobotsRulesTruncated` | Plugins contributed more groups or rules than a limit of the [robots.txt](documents.md#robotstxt) allows: 20 groups, 50 rules per group, 100 rules in total. `SourcePath` is `/robots.txt`; the entry names the limit that was hit (one entry per limit). | The surplus (in merge order) is left out of the document. |
+| `RobotsFileHidden` | The web root of the host holds a `robots.txt` file. The web server delivers it before the core sees the request, so the [core document](documents.md#robotstxt) is dead. Checked once at start (a file added later is not seen). `SourcePath` is the file; the log carries the same warning. | The file is served; the core document is not, and the static export skips it. |
+| `SeoImageInvalid` | The [SEO plugin](plugins.md#first-party-plugin-seo) left an image out of the head: its `DefaultImage` option, or the image of a page, is not a usable address (absolute `http`/`https`, or site-relative with one leading `/`, no query, fragment or dot segment, at most 500 characters). Owner `plugin.seo`, no file; the entry names the value or the page title (one entry per value or page, at most 100). Collected while pages render (an entry is added the first time a page or value is seen), and gone after a restart with the value fixed. | The image is left out of the head (no `og:image`, no `twitter:card` image, no JSON-LD image); the page renders. |
 | `SymbolicLink` | A symbolic link below the content root. | It is ignored. |
 | `MissingFolder` | The `folder` of a collection does not exist. | The collection is empty. |
 | `Unreadable` | A file exists but cannot be read. | The last known entry is kept, if there is one. |
 | `InvalidPath` | A file name is not a valid content path. | The file is skipped. |
 | `BrokenInternalLink` | A Markdown link, or an `a[href]` / `link[href]` of raw HTML that is rendered, to an address of the site resolves to no page. A link to a draft is not broken. | None; the link is rendered as written. |
 | `BrokenAssetReference` | An image or a link to a file resolves to no asset; in raw HTML that is rendered: `img`, `source`, `video`, `audio` references, and `a` / `link` references below `/media/`. | None. |
+| `RouteIndexRefreshFailed` | A save, delete or review command wrote the file, but the route index could not be refreshed afterwards; the file is named. | The change is saved, the command succeeds and publishes its event, and the route index keeps its old state: the site shows the change only after the next successful build of the route index. The entry disappears after any later successful build (file watcher pass, scheduled re-evaluation, refresh by another command) and after the next successful refresh of the same file. |
 | `LinkCheckLimit` | The link check stopped early for one page, once per page: the Markdown is longer than 1,048,576 characters (`bodyCut`, the text after that is not checked) or the page has more than 5,000 links and references (`linkLimit`, the rest are not checked). | The links that were checked are reported as usual; the rest are not looked at. |
 | `UnknownDirective` | A directive is not registered (reported when the page is rendered). | Rendered as text. |
 | `UnknownSlot` | The `slot` of a page or the `defaultSlot` of a collection is not `PageLayout` or `PostLayout` (reported when the page is rendered). | `PageLayout` is used. |
 | `DirectiveLimit` | A page exceeds the directive limits (reported when the page is rendered). | The rest is rendered as text. |
+| `InvalidShowToc` | `showToc` of a page or post is not `true` or `false` (reported when the page is rendered). | The page has no table of contents. |
+| `InvalidSeries` | `series` of a post is not a text of 1 to 100 characters, or `seriesOrder` is not an integer (reported when the page is rendered). | The post is in no series; the page is unaffected. |
+| `ReadingAidsLimitExceeded` | A [reading aid](content.md#reading-aids) hit a limit (reported when the page is rendered): the collection has more than 5,000 posts in the language of the page (`collection`), or the table of contents has more than 100 entries (`toc`). | No series navigation and no previous/next link for `collection`; the table of contents is cut to its first 100 entries for `toc`. |
 | `InvalidTerm` | A `tags` or `categories` value is not a text or a list of texts, an entry is not a text, is empty after the address form is built (no letter or digit, for example only combining marks), or is longer than 64 characters. The file is named. | The entry (or the whole value) is ignored; the rest of the page is unaffected. |
 | `TermSpellingCollision` | Two spellings of a tag or category give the same address (`C#` and `C`; not `DotNet` and `dotnet`, which differ only in case). Both files and both spellings are named. | The spellings are merged into one term; its name is the spelling of the first file in sorted order. |
 | `TermLimitExceeded` | A page has more than 50 tags or 50 categories, or the site has more than 5,000 distinct tags or categories. The file is named. | The entries beyond the limit are ignored. |
@@ -59,8 +67,22 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `InvalidCompanion` | A `.meta.json` companion of an asset is too large, not valid JSON, or has no `contentType` string. The companion is named. | The companion is ignored; the type comes from the extension. The entry is replaced with every asset scan, so it disappears when the companion is fixed or deleted. |
 | `DisallowedMediaType` | A companion names a media type that is not on the allow-list. The companion is named. | The companion is ignored. The entry is replaced with every asset scan, so it disappears when the companion is fixed or deleted. |
 | `AuditWriteFailed` | An [audit](audit.md) entry could not be written (file system error). `SourcePath` is the month file. The entry's non-sensitive fields are in the application log as an error. The entry is replaced by the next successful write, so it disappears when writing works again. | The change itself succeeded; only the audit entry is missing. |
+| `MetricsFileDamaged` | A monthly [metrics](metrics.md) file was damaged and set aside as `metrics-YYYY-MM.json.damaged-<time>`; counting continues from empty. `SourcePath` is `metrics-YYYY-MM.json`; one entry per month that has a set-aside file (owner `metrics.store`). The entry names the file and a reason word, never a count, address or content. It exists as long as a set-aside file of that month exists: it is evaluated at start, after a file is set aside and after the retention deletes old months, so it survives a restart and disappears when the file is removed. | The counters of the damaged month are not recovered; counting goes on. |
 | `SitemapTruncated` | The site has more than 50,000 addresses, the most one [sitemap](documents.md#feeds-and-sitemap) may hold. `SourcePath` is `/sitemap.xml`. The entry is replaced with every build of the sitemap, so it disappears when the site is small enough again; the log carries the same warning. | `/sitemap.xml` lists the first 50,000 addresses in its fixed order; the rest is left out. |
-| `SearchShadowed` | Published content (a page, a page-local file, an alias, an overview, or a tag or category page or overview) lies at the address of the [search page](search.md#the-search-page-planned). `SourcePath` is the file (or the address); the message names the address and the file. The entry disappears when the content does. | The content is served; the search is off at that address. |
+| `SearchShadowed` | Published content (a page, a page-local file, an alias, an overview, or a tag or category page or overview) lies at the address of the [search page](search.md#the-search-page). `SourcePath` is the file (or the address); the message names the address and the file. The entry disappears when the content does. | The content is served; the search is off at that address. |
+| `SearchLimitExceeded` | A published item exceeds a limit of the [search index](search.md): the index already holds 50,000 documents (`documents`, the item is not searchable), the text is longer than 262,144 characters (`body`), the title longer than 512 (`title`), a tag longer than 64 (`tag`) or there are more than 50 tags (`tags`); in these cases the beginning is searchable. `SourcePath` is the file; no search text is part of the entry. | The item is searchable as far as the limit allows (not at all for `documents`). The entry is replaced with every build of the index and every update of the item, so it disappears when the item is within the limits again or is removed. |
+| `SearchIndexingFailed` | A published item could not be read or parsed for the search index. `SourcePath` is the file; no search text is part of the entry. | The item is skipped and is not searchable; the site and the rest of the index are not affected. The entry disappears as soon as the item is indexed again (it was saved, or the index was rebuilt) or is removed. |
+
+## Codes of plugins
+
+A plugin that reports problems brings its own codes, documented here. Its entries have the English `Message` and named arguments. A plugin that declares its codes with `AddDiagnosticTexts` (see [Diagnostic texts of a plugin](plugins.md#diagnostic-texts-of-a-plugin)) ships the texts in its own resources, and the admin shows them in its language; for a code without a declared text the admin shows the English message. The owner of the entries is named below.
+
+| Code | Owner | Reported when | Arguments | Effect |
+| --- | --- | --- | --- | --- |
+| `GitHubRepositoryNotAllowed` | `plugin.github` | A `::github` directive names a repository that is not on the allow-list of the host (or is not a valid `owner/name`). No file and no line: a directive does not know its source file. | `name` | Only the name is shown; nothing is fetched. |
+| `GitHubFetchFailed` | `plugin.github` | The figures of an allow-listed repository could not be fetched after the retries of the [GitHub plugin](plugins.md#github-plugin). No file and no line. The entry disappears with the next successful fetch. | `name` | The last known figures stay; without any, only the name is shown. |
+| `NuGetPackageNotListed` | `nuget.directive` | A `::nuget` directive names a package that is not on the list given to `AddNuGet`, or an id that is not a valid package id. At most 100 names are kept; each is reported once until the process stops. No file and no line. | `package` | The name is shown as a link without figures (an invalid id shows nothing); nothing is fetched. |
+| `NuGetFetchFailed` | `nuget.fetch` | The figures of a listed package could not be fetched, also not by the retries after 1, 5 and 15 minutes. No file and no line. The entry is replaced after every round and disappears when the fetch works again. | `package` | The last known figures stay; without any, only the name link is shown. |
 
 ## Arguments of the codes
 
@@ -71,7 +93,7 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 - **`kind`.** Variants of one code are told apart by the value `kind`, not by new codes. A row without a kind is the only variant.
 - **`reason`.** A nested reason is a stable key (table below); the admin replaces it by its localized text.
 - **`detail`.** The text of a system error (for example an `IOException`) stays untranslated and is shown as it is.
-- **Contract.** Adding an argument is additive; renaming or removing one, or changing the meaning of a `kind` or `reason` key, is a breaking change. A test requires, for every code in `ContentDiagnosticCodes`, a row here and an English and a German text with the same placeholders; a plugin that adds codes brings its own table and texts.
+- **Contract.** Adding an argument is additive; renaming or removing one, or changing the meaning of a `kind` or `reason` key, is a breaking change. A test requires, for every code in `ContentDiagnosticCodes`, a row here and an English and a German text with the same placeholders; a plugin that adds codes declares them with their argument names and brings its own English and German texts in its resources (key `Diag.{Code}`, placeholders `{argumentName}` for the declared arguments only, no `kind`, no `reason` mapping). A plugin never replaces the text of a core code: the admin looks at the table of the core first and asks the plugin texts only for a code without a core row. The test for the first-party plugins requires, for every declared code, an English and a German text with the same placeholders and a row in the table of the plugin codes above.
 - **Where the draft check gets them.** `PermalinkValidation.Arguments`, `AddressCollision.Arguments` and `UnmovedFile.ReasonCode` (route index) carry the same arguments (kinds `draft` and `draftFile`) and reason keys. `LookupWarning.Arguments` (flat-file lookup) carries them for the stored-content entries. `file` values of the lookup warnings are relative to the collection folder, as in the English message.
 
 | Code | Kind | Arguments |
@@ -99,6 +121,11 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `UnknownLanguage` | `folder` | `file`, `marker` |
 | `ConflictingLanguage` |  | `file`, `suffix`, `folder` |
 | `LanguagePrefixCollision` |  | `file`, `address`, `prefix` |
+| `RobotsRuleInvalid` |  | `plugin`, `reason` |
+| `RobotsRulesTruncated` |  | `limit` |
+| `RobotsFileHidden` |  | `file`, `address` |
+| `SeoImageInvalid` | `default` | `value` |
+| `SeoImageInvalid` | `page` | `page` |
 | `AssetNotMoved` | `stored` | `file`, `permalink`, `reason` |
 | `AssetNotMoved` | `draft` | `file`, `permalink`, `reason` |
 | `SymbolicLink` | `ignored` | `file` |
@@ -115,6 +142,7 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `BrokenAssetReference` | `source` | `reason`, `target`, `line` |
 | `BrokenAssetReference` | `video` | `reason`, `target`, `line` |
 | `BrokenAssetReference` | `audio` | `reason`, `target`, `line` |
+| `RouteIndexRefreshFailed` |  | `file`, `detail` |
 | `LinkCheckLimit` |  | `reason` |
 | `UnknownDirective` |  | `name`, `line` |
 | `UnknownSlot` | `page` | `slot` |
@@ -156,8 +184,20 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `InvalidCompanion` | `noContentType` | `file` |
 | `DisallowedMediaType` |  | `file`, `mediaType` |
 | `AuditWriteFailed` |  | `file` |
+| `MetricsFileDamaged` |  | `file`, `reason` |
 | `SitemapTruncated` |  | `limit` |
 | `SearchShadowed` |  | `address`, `file` |
+| `SearchLimitExceeded` | `documents` | `file`, `limit` |
+| `SearchLimitExceeded` | `body` | `file`, `limit` |
+| `SearchLimitExceeded` | `title` | `file`, `limit` |
+| `SearchLimitExceeded` | `tag` | `file`, `limit` |
+| `SearchLimitExceeded` | `tags` | `file`, `limit` |
+| `SearchIndexingFailed` |  | `file` |
+| `InvalidShowToc` |  | `file` |
+| `InvalidSeries` | `name` | `file`, `limit` |
+| `InvalidSeries` | `order` | `file` |
+| `ReadingAidsLimitExceeded` | `collection` | `collection`, `limit` |
+| `ReadingAidsLimitExceeded` | `toc` | `file`, `limit` |
 
 Texts of `BrokenInternalLink`, `BrokenAssetReference`, `UnknownDirective` and the external link codes contain the `line` of the content; an entry without a line shows the English message.
 
@@ -186,6 +226,9 @@ Reason keys:
 | `redirect` | A redirect of an external link leads to a target that is not allowed. |
 | `bodyCut` | The Markdown of a page is longer than 1,048,576 characters; the link check read only the beginning. |
 | `linkLimit` | A page has more than 5,000 links and references; the link check stopped there. |
+| `robotsAgent` | The user agent of a plugin's robots.txt group is not 1 to 64 characters from `A-Za-z0-9._*-`. |
+| `robotsPath` | The path of a plugin's robots.txt rule is not 1 to 200 printable ASCII characters that start with `/` or `*` and contain no `#`. |
+| `robotsKind` | The kind of a plugin's robots.txt rule is neither Allow nor Disallow. |
 
 The link codes come from a background pass that runs after every rebuild of the index. It parses the Markdown of all pages, drafts included, and looks the targets up in the route index and the asset store. It never requests a URL itself: external links (`http`, `mailto`, any scheme) are only classified and, for published pages, handed to the optional external link check below. At most 1,048,576 characters of Markdown and 5,000 links and references per page are examined; when a page reaches one of these limits, one `LinkCheckLimit` entry says so.
 
@@ -195,7 +238,7 @@ Raw HTML is part of the link check **when the renderer outputs it** (`ForgeCmsOp
 
 The scan is a small tolerant reader, one forward pass over the text of HTML blocks and inlines, without a package and without a regular expression; it never fails and runs in linear time. It finds nothing in code spans and fenced code. Known gaps: values written with character references (`&#x2F;`) are not decoded, attributes built by script are not seen, and the error recovery of browsers for malformed markup is only approximated (the first of a repeated attribute wins, an unclosed quote runs to the end of the block). The link check reads Markdown with the same settings as the renderer (advanced extensions, raw HTML as configured), so a link that only an extension produces is checked as well. Existing sites can therefore get new warnings after an update.
 
-Warnings that depend on rendering (`UnknownDirective`, `UnknownSlot`, `DirectiveLimit`) appear once the page has been rendered, and are replaced by the next rendering of the page.
+Warnings that depend on rendering (`UnknownDirective`, `UnknownSlot`, `DirectiveLimit`, `InvalidShowToc`, `InvalidSeries`, `ReadingAidsLimitExceeded`) appear once the page has been rendered, and are replaced by the next rendering of the page.
 
 ## Which content uses an asset
 

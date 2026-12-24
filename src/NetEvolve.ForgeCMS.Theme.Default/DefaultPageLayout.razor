@@ -1,5 +1,8 @@
 @inherits PageLayout
 <article class="forge-article">
-    <h1>@Model.Title</h1>
+    <h1>@Model.Title</h1>@Toc
     <div class="forge-content">@Model.Content</div>
 </article>
+@code {
+    private RenderFragment? Toc => Model.Toc is { } toc ? @<ForgeTemplate Slot="typeof(PageToc)" Model="toc" /> : null;
+}

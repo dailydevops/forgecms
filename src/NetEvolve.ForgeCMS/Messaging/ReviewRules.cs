@@ -1,8 +1,11 @@
 namespace NetEvolve.ForgeCMS.Messaging;
 
+using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.Pulse.Extensibility;
 
 /// <summary>The review state of an item and the steps the four review handlers share.</summary>
@@ -52,10 +55,13 @@ internal static class ReviewRules
         }
     }
 
-    /// <summary>Saves the changed item against the expected version and publishes the event.</summary>
+    /// <summary>Saves the changed item against the expected version, refreshes the route index and publishes the event.</summary>
     internal static async Task<ContentItem> SaveAsync(
         IContentStore store,
         IMediator mediator,
+        IContentRouteIndex index,
+        IContentDiagnosticsSink? sink,
+        ILogger logger,
         ContentItem changed,
         ContentVersion expected,
         string subjectId,
@@ -64,6 +70,8 @@ internal static class ReviewRules
     {
         ct.ThrowIfCancellationRequested();
         var saved = await store.SaveAsync(changed, expected, ct).ConfigureAwait(false);
+        // The event promises that the route index reflects the change.
+        await RouteIndexRefresh.RunAsync(index, sink, logger, saved.Path, ct).ConfigureAwait(false);
         await mediator
             .PublishAsync(
                 new ContentChanged

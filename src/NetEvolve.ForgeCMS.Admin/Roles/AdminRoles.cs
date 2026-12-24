@@ -20,7 +20,16 @@ internal static class AdminRoles
     private static readonly CmsRight[] AdminRights = [.. EditorRights, CmsRight.DeleteAsset, CmsRight.ManageSettings];
 
     /// <summary>Front matter keys only an actor with the edit-any right may set (the same list the core enforces).</summary>
-    internal static readonly string[] ReservedKeys = ["cascade", "slot", "permalink", "owner", "author", "authors"];
+    internal static readonly string[] ReservedKeys =
+    [
+        "cascade",
+        "slot",
+        "permalink",
+        "owner",
+        "author",
+        "authors",
+        "publishAt",
+    ];
 
     internal static IReadOnlyList<CmsRight> RightsOf(AdminRole role) =>
         role switch

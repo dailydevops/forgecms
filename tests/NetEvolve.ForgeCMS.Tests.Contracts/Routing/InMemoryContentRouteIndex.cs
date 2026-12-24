@@ -30,6 +30,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
     private TermMap _terms = TermMap.Empty;
     private AuthorMap _authors = AuthorMap.Empty;
     private readonly List<RouteSeedFile> _fallbackProfiles;
+    private readonly bool _otherLanguage;
     private readonly List<RouteSeedFile> _files;
     private DateTimeOffset? _at;
     private Dictionary<string, (ContentId Id, bool IsDraft)> _scheduled = new(StringComparer.Ordinal);
@@ -71,6 +72,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         _files = all;
         _collections = collections.ToList();
         _fallbackProfiles = fallbackProfiles?.ToList() ?? [];
+        _otherLanguage = fallbackProfiles is not null;
         if (!_collections.Any(c => c.Folder == AuthorMap.Folder))
         {
             _collections.Add(new RouteSeedSource("authors", AuthorMap.Folder, "/{slug}"));
@@ -170,6 +172,17 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
             ),
             termSources
         );
+        if (_otherLanguage)
+        {
+            // A language serves an author only with a visible post or an own valid profile.
+            var own = AuthorMap
+                .Build(ProfileSources(profile, all, seeds), [], [])
+                .Authors()
+                .Select(x => x.Id)
+                .ToHashSet(StringComparer.Ordinal);
+            _authors.Remove([.. _authors.Authors().Where(x => x.Count == 0 && !own.Contains(x.Id)).Select(x => x.Id)]);
+        }
+
         AddAuthorRoutes();
     }
 
@@ -1303,11 +1316,21 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         return ValueTask.FromResult(_multi is { } set ? set.ReEvaluate(at) : Evaluate(at));
     }
 
+    /// <inheritdoc/>
+    public ValueTask RefreshAsync(CancellationToken cancellationToken)
+    {
+        // The state is seeded and never read from a store, so there is nothing to bring up to date.
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.CompletedTask;
+    }
+
     private ReEvaluation Evaluate(DateTimeOffset at)
     {
-        // The state is rebuilt in place, which is not safe against concurrent reads: nothing that is not scheduled and
-        // nothing at an instant that was already evaluated is rebuilt.
-        if (_scheduled.Count == 0 || _at == at)
+        // The state is rebuilt in place, which is not safe against concurrent reads: nothing that is not scheduled,
+        // nothing at an instant that was already evaluated and nothing that stays before the next due instant (no
+        // visibility can change then) is rebuilt. Any wake-up of the publishing scheduler evaluates again, so this is
+        // what keeps a request that overlaps such an evaluation from reading a state that is being rebuilt.
+        if (_scheduled.Count == 0 || _at == at || (_at <= at && at < _nextDue))
         {
             _at = at;
             return new ReEvaluation([], _nextDue);

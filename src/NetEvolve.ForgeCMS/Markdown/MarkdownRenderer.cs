@@ -1,5 +1,6 @@
 namespace NetEvolve.ForgeCMS.Markdown;
 
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,6 +16,8 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
 using NetEvolve.ForgeCMS.Markdown.Directives;
+using NetEvolve.ForgeCMS.Metrics;
+using NetEvolve.ForgeCMS.Telemetry;
 
 /// <summary>Renders Markdown with one reused Markdig pipeline and caches fragments per content version.</summary>
 internal sealed partial class MarkdownRenderer : IMarkdownRenderer
@@ -26,13 +29,15 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
     private readonly MarkdownPipeline _pipeline;
     private readonly IContentDiagnosticsSink? _sink;
     private readonly ILogger<MarkdownRenderer>? _logger;
+    private readonly ForgeCmsMeters? _meters;
+    private readonly ForgeCmsActivities? _activities;
 
     public MarkdownRenderer(
         HybridCache cache,
         IOptions<ForgeCmsOptions> options,
         IEnumerable<IMarkdownPipelineConfigurator> configurators
     )
-        : this(cache, options, configurators, null, null) { }
+        : this(cache, options, configurators, null, null, null) { }
 
     // The constructor with the most resolvable parameters is the one the container picks.
     public MarkdownRenderer(
@@ -40,7 +45,9 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
         IOptions<ForgeCmsOptions> options,
         IEnumerable<IMarkdownPipelineConfigurator> configurators,
         IContentDiagnosticsSink? sink,
-        ILogger<MarkdownRenderer>? logger
+        ILogger<MarkdownRenderer>? logger,
+        ForgeCmsMeters? meters = null,
+        ForgeCmsActivities? activities = null
     )
     {
         ArgumentNullException.ThrowIfNull(cache);
@@ -51,6 +58,8 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
         _disableHtml = options.Value.DisableHtml;
         _sink = sink;
         _logger = logger;
+        _meters = meters;
+        _activities = activities;
 
         var builder = MarkdownPipelines.CreateBuilder(_disableHtml);
         foreach (var configurator in configurators)
@@ -77,8 +86,13 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
 
         return _cache.GetOrCreateAsync(
             key,
-            (Renderer: this, item.Body, Path: item.Path.Value),
-            static (state, _) => new ValueTask<string>(state.Renderer.Render(state.Body, state.Path)),
+            (Renderer: this, item.Body, Path: item.Path.Value, Parent: Activity.Current),
+            static (state, _) =>
+            {
+                // The factory may run detached from the caller's context; the span is still a child of the caller's activity.
+                Activity.Current = state.Parent;
+                return new ValueTask<string>(state.Renderer.Render(state.Body, state.Path));
+            },
             tags: [$"forge:md:{item.Id}"],
             cancellationToken: cancellationToken
         );
@@ -93,6 +107,27 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
 
     // With a path, the unknown directives of the document replace those of the last rendering of that file.
     private string Render(string markdown, string? path = null)
+    {
+        var started = _meters?.BeginMarkdown() ?? 0;
+        var activity = _activities?.Start(ForgeCmsActivities.Spans.MarkdownParse);
+        string html;
+        try
+        {
+            html = RenderCore(markdown, path);
+        }
+        catch (Exception ex)
+        {
+            // A cancellation is not a failure.
+            _activities?.Stop(activity, error: ex is not OperationCanceledException);
+            throw;
+        }
+
+        _meters?.EndMarkdown(started);
+        _activities?.Stop(activity);
+        return html;
+    }
+
+    private string RenderCore(string markdown, string? path)
     {
         var document = Markdown.Parse(markdown, _pipeline);
         foreach (var link in document.Descendants<LinkInline>())
