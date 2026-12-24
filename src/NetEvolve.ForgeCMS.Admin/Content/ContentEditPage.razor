@@ -406,6 +406,8 @@ else
 
     // The frame is a srcdoc document: page-relative URLs would resolve against the admin page. A <base> with the public address makes them
     // resolve as on the public page. It comes first, so a <base> in the author's HTML cannot override it. An empty body stays empty.
+    // The base is absolute (origin of the admin request): Chromium requests a relative image in a srcdoc frame once against the parent's base
+    // before it applies a site-relative <base>, which gave a 404 for every page-local image.
     private async Task<string> RenderPreviewAsync(CancellationToken ct)
     {
         var html = await Renderer.RenderAsync(_body, ct);
@@ -425,7 +427,7 @@ else
 
         // Only a site-absolute address: nothing that leaves the site ("//host", "scheme:") ends up in the frame.
         return address is { Length: > 0 } && address[0] == '/' && !address.StartsWith("//", StringComparison.Ordinal)
-            ? $"<base href=\"{System.Net.WebUtility.HtmlEncode(address)}\">{html}"
+            ? $"<base href=\"{System.Net.WebUtility.HtmlEncode(new Uri(Nav.BaseUri).GetLeftPart(UriPartial.Authority) + address)}\">{html}"
             : html;
     }
 
