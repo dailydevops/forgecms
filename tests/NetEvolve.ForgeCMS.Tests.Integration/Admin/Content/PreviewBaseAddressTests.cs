@@ -118,4 +118,23 @@ public partial class PreviewBaseAddressTests
         _ = await Assert.That(german).StartsWith($"<base href=\"{indexed!.Address}\">");
         _ = await Assert.That(indexed.Address).StartsWith("/de/");
     }
+
+    [Test]
+    public async Task Edit_Prerender_HasTheFrameOnlyWithTheBase(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture(SingleLanguage);
+        fixture.Write("pages/gallery/index.md", "---\ntitle: Gallery\n---\n![x](photo.png)");
+        await using var app = await StartAsync(fixture.Root, ct);
+        using var client = AdminHost.ClientFor(app, AdminHost.RequiredRole);
+
+        using var response = await client.GetAsync(
+            new Uri(Prefix + "/content/pages/edit/pages/gallery/index.md", UriKind.Relative),
+            ct
+        );
+        var html = await response.Content.ReadAsStringAsync(ct);
+
+        _ = await Assert.That(Regex.Count(html, "<iframe", RegexOptions.None, TimeSpan.FromSeconds(1))).IsEqualTo(1);
+        _ = await Assert.That(html).Contains("srcdoc=\"&lt;base href=&quot;/gallery/&quot;&gt;");
+    }
 }

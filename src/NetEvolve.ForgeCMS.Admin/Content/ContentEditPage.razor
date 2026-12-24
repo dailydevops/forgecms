@@ -129,7 +129,7 @@ else
         }
     </form>
     <h2 id="preview-title">@L["Preview"]</h2>
-    <iframe sandbox title="@L["Preview"]" aria-labelledby="preview-title" srcdoc="@_previewHtml"></iframe>
+    @(_previewReady ? PreviewFrame : null)
     </div>
 }
 
@@ -148,6 +148,11 @@ else
     private bool _draft;
     private bool _slugTouched;
     private string _previewHtml = string.Empty;
+
+    // The frame is emitted only after the base lookup for the current item finished (not "a base exists"), so it never appears without the base.
+    private bool _previewReady;
+
+    private RenderFragment PreviewFrame => @<iframe sandbox title="@L["Preview"]" aria-labelledby="preview-title" srcdoc="@_previewHtml"></iframe>;
     private (string, string, DateTime?, bool, string, string, DateTime?) _snapshot;
     private string? _error;
     private string? _errorField;
@@ -312,6 +317,7 @@ else
         }
 
         _loadedKey = key;
+        _previewReady = false;
         _error = _errorField = _status = _pendingUrl = null;
         _conflict = _confirmDelete = _notFound = _checkFailed = _denied = _readOnly = false;
         _rights = await AdminRights.ReadAsync(Actors, Authorizer);
@@ -329,6 +335,7 @@ else
             // Without the right to create there is no form. Whoever may not publish starts (and stays) with a draft.
             _denied = !_rights.CreateDraft;
             Populate(null);
+            _previewReady = true;
             return;
         }
 
@@ -344,6 +351,7 @@ else
 
         Populate(item);
         _previewHtml = await RenderPreviewAsync(default);
+        _previewReady = true;
     }
 
     private void Populate(ContentItem? item)
