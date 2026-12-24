@@ -12,13 +12,14 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: publish-nuget
-  cancel-in-progress: true
+  # Runs that skip all jobs get their own group, so they cannot cancel a release. Keep in sync with the job conditions.
+  group: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]' && 'publish-nuget' || format('publish-nuget-{0}', github.run_id) }}
+  cancel-in-progress: false
 
 jobs:
   nuget:
     name: Publish
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]' }}
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]' }}
     runs-on: ubuntu-latest
     environment: NuGet
     permissions:
@@ -26,23 +27,25 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: dailydevops/pipelines/.github/actions/nuget-publish@b5bbe255ea3e1ffb252634113c5af4dad782aabf # main (#1099)
+      - uses: dailydevops/pipelines/.github/actions/nuget-publish@4f108bf7433974585ceb9ad3e67cd2f0d79ba372 # 2.9.8
         with:
           nuget-user: ${{ secrets.NUGET_USER }}
-          github-token: ${{ secrets.WORKFLOW_PACKAGES }}
+          github-token: ${{ github.token }}
           run-id: ${{ github.event.workflow_run.id }}
           artifact-pattern: release-packages-*
 
   version:
     name: Version Management
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]' }}
-    uses: dailydevops/pipelines/.github/workflows/step-dotnet-version.yml@b5bbe255ea3e1ffb252634113c5af4dad782aabf # main (#1099)
-    secrets: inherit
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]' }}
+    uses: dailydevops/pipelines/.github/workflows/step-dotnet-version.yml@4f108bf7433974585ceb9ad3e67cd2f0d79ba372 # 2.9.8
+    secrets:
+      FETCH_TOKEN: ${{ secrets.FETCH_TOKEN }}
 
   release:
     name: Create Release
     needs: [nuget, version]
-    uses: dailydevops/pipelines/.github/workflows/step-dotnet-draft-release.yml@b5bbe255ea3e1ffb252634113c5af4dad782aabf # main (#1099)
+    uses: dailydevops/pipelines/.github/workflows/step-dotnet-draft-release.yml@4f108bf7433974585ceb9ad3e67cd2f0d79ba372 # 2.9.8
     with:
       solution-version: ${{ needs.version.outputs.solution-version }}
-    secrets: inherit
+    secrets:
+      FETCH_TOKEN: ${{ secrets.FETCH_TOKEN }}

@@ -10,6 +10,7 @@ using NetEvolve.ForgeCMS.Admin.Roles;
 using NetEvolve.ForgeCMS.Admin.Shell;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.Http;
+using NetEvolve.ForgeCMS.Plugins.Seo;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.SecurityHeaders;
 using NetEvolve.ForgeCMS.Theme.Standard;
@@ -39,6 +40,7 @@ if (export is not null)
 builder
     .Services.AddForgeCms(o => o.Audit.DataDirectory = Path.Combine(Path.GetTempPath(), "forgecms-sample-audit"))
     .AddFlatFileStore()
+    .AddSeo()
     .AddForgeCmsTheme<DefaultTheme>();
 
 // The request line of ASP.NET Core ("Request starting ... ?q=...") names the URL including the search text. This hides

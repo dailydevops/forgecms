@@ -29,6 +29,10 @@ builder
     .ReplaceTemplate<PostCard, MyPostCard>();
 ```
 
+## Icon
+
+The theme links a placeholder `favicon.svg` (original work, under the project license). Hosts replace it by shipping their own file or by replacing the layout.
+
 ## Documentation
 
 - [Templates and themes](https://github.com/dailydevops/forgecms/blob/main/docs/templates.md)
