@@ -101,6 +101,55 @@ public partial class ThemeBehaviorTests
     }
 
     [Test]
+    public async Task SiteLayout_Both_LinksIconAfterTheStylesheet()
+    {
+        var html = await ThemeRender.SlotAsync(typeof(SiteLayout), ThemeRender.Layout());
+
+        await AssertIconLinkAsync(html);
+    }
+
+    [Test]
+    public async Task SiteLayout_SingleMode_LinksIconAfterTheStylesheet()
+    {
+        var html = await ThemeRender.ComponentAsync<DefaultSiteLayout>(
+            new() { ["Model"] = ThemeRender.Layout(), ["Modes"] = ColorModes.Light }
+        );
+
+        await AssertIconLinkAsync(html);
+    }
+
+    [Test]
+    public async Task SiteLayout_HasNoFaviconIcoReference() =>
+        _ = await Assert
+            .That(await ThemeRender.SlotAsync(typeof(SiteLayout), ThemeRender.Layout()))
+            .DoesNotContain("favicon.ico");
+
+    [Test]
+    public async Task FaviconSvg_IsPlainXmlWithoutScriptStyleOrExternalReference(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var svg = await File.ReadAllTextAsync(Path.Combine(ThemeRender.ProjectDirectory, "wwwroot", "favicon.svg"), ct);
+
+        var root = System.Xml.Linq.XDocument.Parse(svg).Root!;
+        _ = await Assert.That(root.Name.LocalName).IsEqualTo("svg");
+        _ = await Assert
+            .That(svg)
+            .DoesNotContain("<script", StringComparison.OrdinalIgnoreCase)
+            .And.DoesNotContain("<style", StringComparison.OrdinalIgnoreCase)
+            .And.DoesNotContain("href");
+    }
+
+    private static async Task AssertIconLinkAsync(string html)
+    {
+        const string icon =
+            "<link rel=\"icon\" href=\"/_content/NetEvolve.ForgeCMS.Theme.Default/favicon.svg\" type=\"image/svg&#x2B;xml\" />";
+        _ = await Assert.That(html).Contains(icon);
+        _ = await Assert
+            .That(html.IndexOf(icon, StringComparison.Ordinal))
+            .IsGreaterThan(html.IndexOf("rel=\"stylesheet\"", StringComparison.Ordinal));
+    }
+
+    [Test]
     public async Task SiteLayout_OnlyThemeScriptBlocks_OtherScriptsAreDeferred()
     {
         var html = await ThemeRender.SlotAsync(typeof(SiteLayout), ThemeRender.Layout());

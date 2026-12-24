@@ -536,7 +536,16 @@ public class ThemeAssetExportTests
         );
         MapRealAssets(
             host,
-            ["theme.css", "theme.js", "code.js", "theme.fp1.css", "theme.fp2.js", "code.fp3.js", "LICENSE"]
+            [
+                "theme.css",
+                "theme.js",
+                "code.js",
+                "favicon.svg",
+                "theme.fp1.css",
+                "theme.fp2.js",
+                "code.fp3.js",
+                "LICENSE",
+            ]
         );
 
         var result = await host.ExportAsync(cancellationToken: ct);

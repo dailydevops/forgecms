@@ -11,6 +11,7 @@
     <title>@(string.IsNullOrWhiteSpace(DocumentTitle) ? Model.SiteTitle : $"{DocumentTitle} – {Model.SiteTitle}")</title>
     <link rel="preload" as="style" href="@Asset("theme.css")">
     <link rel="stylesheet" href="@Asset("theme.css")">
+    <link rel="icon" href="@Asset("favicon.svg")" type="image/svg+xml">
     @if (Fixed is null)
     {
         @* The one blocking script: it sets the color mode before the first paint, so a visitor never sees the wrong mode flash. *@
