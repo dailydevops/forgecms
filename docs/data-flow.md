@@ -33,6 +33,7 @@ ForgeCMS has no database in Milestone 1 and keeps no visitor data of its own: no
 | `.AspNetCore.Antiforgery.*` | the admin (ASP.NET Core antiforgery) | on admin pages | Protects forms of the admin against cross-site requests. |
 | your authentication cookie | the host's authentication scheme | at sign-in | ForgeCMS does not write it. It must cover the whole site so the draft preview works, see [Security](security.md). |
 | `localStorage` key `forgecms-theme` | the default theme (`theme.js`) | when a visitor uses the light/dark toggle | Remembers `light` or `dark` in the visitor's browser. It is never sent to the server. |
+| `localStorage` key `forgecms-consent` | the default theme (`consent.js`), only when `consent:` is configured | when a visitor chooses in the consent banner | Remembers `accepted` or `declined`, the date and the version of the banner text for the configured months. It is never sent to the server and no cookie is set. See [site configuration](site-configuration.md#consent). |
 
 ## Where untrusted data comes from
 

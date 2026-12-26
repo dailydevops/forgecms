@@ -1,5 +1,13 @@
 @inherits Footer
+@using Microsoft.Extensions.DependencyInjection
+@using NetEvolve.ForgeCMS.Abstractions.Configuration
+@inject IServiceProvider Services
 <footer class="forge-footer">
     <p>@Model.SiteTitle</p>
     <ForgeTemplate Slot="typeof(Navigation)" Model="Model.Navigation" />
+    @if (Services.GetService<ISiteConfigurationProvider>()?.Current.ConsentBanner is { } consent)
+    {
+        @* Shown by consent.js only; without script there is no banner and nothing to reopen. *@
+        <button type="button" class="forge-consent-open" data-forge-consent-open hidden>@consent.SettingsLabel</button>
+    }
 </footer>
