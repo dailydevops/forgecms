@@ -67,3 +67,12 @@
 #components-reconnect-modal.components-reconnect-retrying [data-state~="show"] {
   display: none;
 }
+
+/* Markdown editor (editor.js, CodeMirror). Hidden/shown by the script's marker so that without the script the textarea works as it is. */
+[data-forge-editor] { display: none; }
+[data-forge-editor][data-editor-mounted] { display: block; }
+[data-forge-editor][data-editor-mounted] + textarea { display: none; }
+[data-forge-editor] [role="toolbar"] { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.25rem; }
+[data-forge-editor] .cm-editor { border: 1px solid currentColor; background: Canvas; color: CanvasText; }
+[data-forge-editor] .cm-editor.cm-focused { outline: 2px solid Highlight; outline-offset: 1px; }
+[data-forge-editor] .cm-scroller { min-height: 20rem; max-height: 40rem; font-family: ui-monospace, monospace; }
