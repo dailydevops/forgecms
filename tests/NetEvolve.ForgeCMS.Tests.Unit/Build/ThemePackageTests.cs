@@ -5,43 +5,24 @@ using System.IO.Compression;
 
 public class ThemePackageTests
 {
+    private const string Theme = "NetEvolve.ForgeCMS.Theme.Default";
+
     // Like the admin package: without the packing line in the project file "dotnet pack" packs no static web assets.
     [Test]
     public async Task ThemePackage_ContainsEveryFileOfWwwroot(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var root = FindRepositoryRoot();
-        var output = Path.Combine(Path.GetTempPath(), "forgecms-pack-" + Guid.NewGuid().ToString("N"));
+        var root = PackSources.FindRepositoryRoot();
+        var work = Path.Combine(Path.GetTempPath(), "forgecms-pack-" + Guid.NewGuid().ToString("N"));
+        var output = Path.Combine(work, "out");
         try
         {
-            var directory = Path.Combine(root, "src", "NetEvolve.ForgeCMS.Theme.Default");
-            var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (
-                var arg in new[]
-                {
-                    "pack",
-                    Path.Combine(directory, "NetEvolve.ForgeCMS.Theme.Default.csproj"),
-                    "--no-restore",
-                    "-o",
-                    output,
-                }
-            )
-            {
-                start.ArgumentList.Add(arg);
-            }
+            await PackAsync(root, work, output, cancellationToken);
 
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromMinutes(5));
-            using var process = Process.Start(start)!;
-            var log = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var errors = process.StandardError.ReadToEndAsync(timeout.Token);
-            await process.WaitForExitAsync(timeout.Token);
-            _ = await Assert.That(process.ExitCode).IsEqualTo(0).Because(await log + await errors);
-
-            var package = Directory.GetFiles(output, "NetEvolve.ForgeCMS.Theme.Default.*.nupkg").Single();
+            var package = Directory.GetFiles(output, Theme + ".*.nupkg").Single();
             using var archive = await ZipFile.OpenReadAsync(package, cancellationToken);
             var entries = archive.Entries.Select(e => e.FullName).ToHashSet(StringComparer.Ordinal);
-            var wwwroot = Path.Combine(directory, "wwwroot");
+            var wwwroot = Path.Combine(root, "src", Theme, "wwwroot");
             var files = Directory
                 .EnumerateFiles(wwwroot, "*", SearchOption.AllDirectories)
                 .Select(f => Path.GetRelativePath(wwwroot, f).Replace('\\', '/'))
@@ -55,21 +36,67 @@ public class ThemePackageTests
         }
         finally
         {
-            if (Directory.Exists(output))
+            if (Directory.Exists(work))
             {
-                Directory.Delete(output, recursive: true);
+                Directory.Delete(work, recursive: true);
             }
         }
     }
 
-    private static string FindRepositoryRoot()
+    // Packing must not touch the checkout's obj/bin folders: other builds of the checkout write there (MSB3026).
+    [Test]
+    public async Task ThemePackage_LeavesCheckoutObjAndBinUnchanged(CancellationToken cancellationToken)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ForgeCMS.slnx")))
+        cancellationToken.ThrowIfCancellationRequested();
+        var root = PackSources.FindRepositoryRoot();
+        var before = Snapshot(root);
+        var work = Path.Combine(Path.GetTempPath(), "forgecms-pack-" + Guid.NewGuid().ToString("N"));
+        try
         {
-            dir = dir.Parent;
+            await PackAsync(root, work, Path.Combine(work, "out"), cancellationToken);
+
+            _ = await Assert.That(Snapshot(root)).IsEquivalentTo(before);
+        }
+        finally
+        {
+            if (Directory.Exists(work))
+            {
+                Directory.Delete(work, recursive: true);
+            }
+        }
+    }
+
+    // Packs a private copy of the theme and the project it references; the copy has no restore assets, so "dotnet pack" restores.
+    private static async Task PackAsync(string root, string work, string output, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        PackSources.CopySources(root, work, Theme, "NetEvolve.ForgeCMS.Abstractions");
+        var project = Path.Combine(work, "src", Theme, Theme + ".csproj");
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in new[] { "pack", project, "-o", output })
+        {
+            start.ArgumentList.Add(arg);
         }
 
-        return dir?.FullName ?? throw new InvalidOperationException("ForgeCMS.slnx not found above the test output.");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(5));
+        using var process = Process.Start(start)!;
+        var log = process.StandardOutput.ReadToEndAsync(timeout.Token);
+        var errors = process.StandardError.ReadToEndAsync(timeout.Token);
+        await process.WaitForExitAsync(timeout.Token);
+        _ = await Assert.That(process.ExitCode).IsEqualTo(0).Because(await log + await errors);
     }
+
+    private static List<string> Snapshot(string root) =>
+        [
+            .. new DirectoryInfo(Path.Combine(root, "src"))
+                .EnumerateFiles("*", SearchOption.AllDirectories)
+                .Select(f => (Path: f.FullName.Replace('\\', '/'), f.LastWriteTimeUtc))
+                .Where(f =>
+                    f.Path.Contains("/obj/", StringComparison.Ordinal)
+                    || f.Path.Contains("/bin/", StringComparison.Ordinal)
+                )
+                .OrderBy(f => f.Path, StringComparer.Ordinal)
+                .Select(f => $"{f.Path}|{f.LastWriteTimeUtc.Ticks}"),
+        ];
 }
