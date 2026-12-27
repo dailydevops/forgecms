@@ -10,8 +10,10 @@
         <div><label for="permalink">Permalink</label>
             <input id="permalink" type="text" value="" blazor:oninput="6" aria-describedby="permalink-hint" />
             <p id="permalink-hint">Optional. Ein Pfad der Website, der mit einem Schrägstrich beginnt, zum Beispiel /ueber-uns. Keine Leerzeichen, Rückwärtsschrägstriche, Fragezeichen oder Rautenzeichen.</p></div>
-        <div><label for="body">Markdown</label>
-            <textarea id="body" rows="20" blazor:oninput="7"></textarea></div>
+        <div><label id="body-label" for="body">Markdown</label>
+            <div data-forge-editor="body"><div role="toolbar" aria-label="Formatierung"><button type="button" data-editor-command="bold">Fett</button><button type="button" data-editor-command="italic">Kursiv</button><button type="button" data-editor-command="heading">Überschrift</button><button type="button" data-editor-command="link">Link</button><button type="button" data-editor-command="quote">Zitat</button><button type="button" data-editor-command="code">Code</button><button type="button" data-editor-command="bullet">Aufzählung</button><button type="button" data-editor-command="numbered">Nummerierung</button></div>
+                <div data-editor-surface></div></div>
+            <textarea id="body" rows="20" lang="en" spellcheck="true" blazor:oninput="7"></textarea></div>
         <button type="submit" blazor:elementReference="Guid_4">Speichern</button></form>
     <h2 id="preview-title">Vorschau</h2>
     <iframe sandbox title="Vorschau" aria-labelledby="preview-title" srcdoc=""></iframe></div>

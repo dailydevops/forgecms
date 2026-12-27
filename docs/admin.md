@@ -111,6 +111,26 @@ Without `UseForgeCmsSecurityHeaders()` the admin sends only `Content-Security-Po
 
 The admin does not use Blazor's default reconnect display, because that one injects an inline style, which `style-src 'self'` blocks. It has its own display, styled by `admin.css`, a stylesheet of the admin package served below the admin prefix (`<prefix>/_content/NetEvolve.ForgeCMS.Admin/admin.css`). The stylesheet is public: like the other files in the static web asset manifest, it is served without sign-in, because the shell needs it before the sign-in. The display shows the state while the connection is lost or being restored. When the server paused the session, or reconnecting failed or was rejected, it offers a link to reload the admin. There is no retry button.
 
+## Markdown editor
+
+The body of a content item is edited in a CodeMirror 6 editor with Markdown highlighting and a toolbar (bold, italic, heading, link, quote, code, bulleted and numbered list; the shortcuts `Ctrl`/`Cmd`+`B`, `I`, `K` and `E` do the first, second, fourth and sixth). The `<textarea id="body">` stays in the page and is the source of truth: the editor writes every change back into it and fires a native `input` event, so preview, save and the conflict check work as they do without the editor.
+
+- **Fallback.** The editor is one script (`editor.js`) and one stylesheet (`editor.css`) served from the same origin below `<prefix>/_content/NetEvolve.ForgeCMS.Admin/`. If the script does not load (blocked, offline, or built without Node), the plain textarea is shown and stays fully usable; the toolbar is hidden then.
+- **Spell check.** The browser's own spell check runs (`spellcheck="true"`) with the language of the content: the language of the item, else the default language of the site, else the admin UI culture. There is no server-side checker.
+- **Keyboard.** `Tab` and `Shift`+`Tab` leave the editor (no keyboard trap); the toolbar consists of real buttons with text labels; the editor is named by the label of the field. A read-only item (see [Roles](#roles)) is read-only in the editor too and the toolbar is disabled.
+- **For plugins and pages.** After the script has loaded, `forgeCmsEditor.insertAtCursor(text, id = "body")` (also the module export `insertAtCursor`) inserts text at the cursor of the editor, replacing the selection. It returns `false` when there is no editor or it is read-only.
+
+### Building the editor (Node prerequisite)
+
+The script is not checked in. The build of `NetEvolve.ForgeCMS.Admin` runs `npm ci --ignore-scripts` (only when `package-lock.json` is newer than `node_modules`) and then esbuild in `src/NetEvolve.ForgeCMS.Admin/Editor/`, and writes the two files to `obj/editor/`. Node.js (with npm) is therefore a build prerequisite of this package, not of your site that only references the published package, which contains the built files.
+
+| `ForgeCmsRequireEditorBundle` | Without `npm` on the `PATH` |
+| --- | --- |
+| `false` (default) | The build skips the editor with a high-importance message (not a warning); the solution builds, tests stay green and the admin shows the plain textarea. |
+| `true` (default when `CI` or `GITHUB_ACTIONS` is set, or when `dotnet pack` runs) | The build fails, so a package without the editor is never published. |
+
+A failing `npm ci` or bundle step with `npm` present is always an error. Set the property on the command line, for example `dotnet build -p:ForgeCmsRequireEditorBundle=true`.
+
 ## Language
 
 The admin speaks the language of the browser. Inside its own pipeline branch it reads the `Accept-Language` header and picks the best match of `ForgeCmsAdminOptions.SupportedCultures`. The default list is `en` and `de`. Everything else, including a malformed or oversized header, falls back to English. English is always available, even when you remove it from the list. The admin looks at no other source: there is no culture cookie, no query parameter and no language switch. The host pipeline and the public site are not touched; the admin does not change the culture of any request outside its prefix.
