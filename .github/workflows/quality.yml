@@ -1,0 +1,150 @@
+name: Quality
+
+# WP-223 (issue #63): browser-based quality checks. The browser-based Quality tests skip themselves in the main job (cicd.yml) unless FORGECMS_QUALITY=1; this workflow sets it and runs them
+# with Chromium, and runs Lighthouse against the sample. Whether it is a required check is decided in the branch rules.
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'benchmarks/**'
+      - 'aspire/**'
+      - 'samples/**'
+      - '.github/workflows/quality.yml'
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    if: github.run_id != 1
+    name: Accessibility, HTML, budgets, Lighthouse
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FORGECMS_QUALITY: '1'
+      PLAYWRIGHT_VERSION: '1.66.1'
+      LIGHTHOUSE_VERSION: '13.9.1'
+      # Concept thresholds (decided by the median of 5 runs). If the first measurement is lower the owner decides; nothing is lowered silently.
+      LH_MIN_PERFORMANCE: '100'
+      LH_MIN_ACCESSIBILITY: '100'
+      LH_MIN_BEST_PRACTICES: '100'
+      LH_MIN_SEO: '95'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build ForgeCMS.slnx -c Release /p:GeneratePackageOnBuild=false
+
+      # Chromium only here, never in the main job. TODO(owner): add a cache of ~/.cache/ms-playwright keyed by PLAYWRIGHT_VERSION
+      # (needs a pinned actions/cache commit, which this repository does not have yet).
+      - name: Install Chromium
+        run: >
+          pwsh tests/NetEvolve.ForgeCMS.Tests.Integration/bin/Release/net11.0/playwright.ps1
+          install --with-deps chromium
+
+      - name: Accessibility, HTML validation, budgets and admin checks
+        run: |
+          # pipefail: a failing dotnet test must fail the step although its output goes through tee.
+          set -o pipefail
+          dotnet test --project tests/NetEvolve.ForgeCMS.Tests.Integration -c Release --no-build \
+            --treenode-filter "/*/*/*/*[Category=Quality]" | tee "$RUNNER_TEMP/quality-tests.log"
+          # A silent skip must not hide a regression: some tests ran and none was skipped.
+          grep -Eq 'skipped: 0' "$RUNNER_TEMP/quality-tests.log"
+          grep -Eq 'total: [1-9]' "$RUNNER_TEMP/quality-tests.log"
+
+      - name: Start the sample
+        if: ${{ !cancelled() }}
+        run: |
+          export ASPNETCORE_ENVIRONMENT=Production
+          export ASPNETCORE_URLS=http://127.0.0.1:5080
+          export ForgeCms__ContentRoot="$PWD/samples/ForgeCMS.Sample/content"
+          # Published and started from its own folder: only then the app serves the theme files (/_content/...) in Production.
+          dotnet publish samples/ForgeCMS.Sample -c Release -o "$RUNNER_TEMP/sample" /p:GeneratePackageOnBuild=false
+          cd "$RUNNER_TEMP/sample"
+          dotnet ForgeCMS.Sample.dll > "$RUNNER_TEMP/sample.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/sample.pid"
+          for _ in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:5080/ > /dev/null && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/sample.log"
+          exit 1
+
+      # Mobile profile (the Lighthouse default), 5 runs per page, median of each category.
+      - name: Lighthouse
+        if: ${{ !cancelled() }}
+        run: |
+          chrome="$(find "$HOME/.cache/ms-playwright" -type f -path '*chromium-*' -name chrome | head -n 1)"
+          export CHROME_PATH="$chrome"
+          status=0
+          for path in / /about/ /docs/configuration/ /posts/; do
+            name="$(echo "$path" | tr '/' '_')"
+            for run in 1 2 3 4 5; do
+              npx --yes "lighthouse@${LIGHTHOUSE_VERSION}" "http://127.0.0.1:5080${path}" \
+                --quiet --output=json --output-path="$RUNNER_TEMP/lh${name}-${run}.json" \
+                --only-categories=performance,accessibility,best-practices,seo \
+                --chrome-flags="--headless=new --no-sandbox"
+            done
+            for pair in performance:LH_MIN_PERFORMANCE accessibility:LH_MIN_ACCESSIBILITY best-practices:LH_MIN_BEST_PRACTICES seo:LH_MIN_SEO; do
+              category="${pair%%:*}"
+              variable="${pair##*:}"
+              minimum="${!variable}"
+              median="$(for run in 1 2 3 4 5; do jq ".categories[\"$category\"].score * 100 | round" "$RUNNER_TEMP/lh${name}-${run}.json"; done | sort -n | sed -n 3p)"
+              echo "Lighthouse $path $category median $median (minimum $minimum)"
+              if [ "$median" -lt "$minimum" ]; then status=1; fi
+            done
+          done
+          exit $status
+
+      # Diagnosis: the median run (by performance score) of each page, its failing accessibility, best-practices and seo audits.
+      - name: Lighthouse failing audits
+        if: always()
+        run: |
+          for path in / /about/ /docs/configuration/ /posts/; do
+            name="$(echo "$path" | tr '/' '_')"
+            files=("$RUNNER_TEMP"/lh${name}-*.json)
+            [ -e "${files[0]}" ] || continue
+            median="$(for f in "${files[@]}"; do echo "$(jq '.categories.performance.score' "$f") $f"; done | sort -n | sed -n 3p | cut -d' ' -f2)"
+            echo "== $path ($median)"
+            for category in accessibility best-practices seo; do
+              echo "-- $category"
+              jq -r --arg c "$category" '. as $r | [.categories[$c].auditRefs[].id] as $ids | $r.audits | to_entries[] | select(.key as $k | $ids | index($k)) | select(.value.score != null and .value.score < 1) | "\(.key) | \(.value.title) | score \(.value.score)"' "$median"
+            done
+          done
+
+      - name: Upload the Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: lighthouse-reports
+          path: ${{ runner.temp }}/lh_*.json
+          if-no-files-found: warn
+
+      - name: Stop the sample
+        if: always()
+        run: kill "$(cat "$RUNNER_TEMP/sample.pid")" || true
+
+      # Diagnosis only: why the html-checker container did not come up.
+      - name: Docker diagnosis
+        if: failure()
+        run: |
+          docker ps -a || true
+          docker images || true
+          # Is the pinned reference pullable on the runner at all?
+          docker pull ghcr.io/validator/validator@sha256:337fe2ca0a192bc888ab8c06da6780c70b8cc0fa759d8c41e8601b7de67e3cdb 2>&1 | tail -n 20 || true
+          for id in $(docker ps -aq --filter name=html-checker); do
+            echo "== logs of $id"
+            docker logs "$id" 2>&1 | tail -n 100 || true
+          done

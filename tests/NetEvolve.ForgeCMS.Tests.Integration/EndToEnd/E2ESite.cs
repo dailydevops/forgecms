@@ -56,6 +56,9 @@ internal sealed class E2ESite : IAsyncDisposable
     /// <summary>The base address of the running site.</summary>
     internal Uri Address { get; private set; } = new("http://localhost/");
 
+    /// <summary>The running AppHost; only valid after <see cref="StartAsync"/>.</summary>
+    internal DistributedApplication App => _app ?? throw new InvalidOperationException("The site is not started.");
+
     /// <summary>A client that follows no redirect and decompresses nothing.</summary>
     internal HttpClient Client { get; }
 

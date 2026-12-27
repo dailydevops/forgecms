@@ -1,0 +1,27 @@
+{
+  "url": "http://localhost/synthetic/",
+  "timestamp": "2026-12-20T10:00:00.000Z",
+  "violations": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "tags": ["cat.color", "wcag2aa", "wcag143"],
+      "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+      "help": "Elements must meet minimum color contrast ratio thresholds",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/color-contrast",
+      "nodes": [
+        {
+          "html": "<p class=\"muted\">Synthetic</p>",
+          "target": [".muted"],
+          "impact": "serious",
+          "any": [],
+          "all": [],
+          "none": []
+        }
+      ]
+    }
+  ],
+  "passes": [],
+  "incomplete": [],
+  "inapplicable": []
+}
