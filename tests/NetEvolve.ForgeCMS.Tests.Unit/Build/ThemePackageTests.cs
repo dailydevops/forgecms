@@ -17,7 +17,7 @@ public class ThemePackageTests
         var output = Path.Combine(work, "out");
         try
         {
-            await PackAsync(root, work, output, cancellationToken);
+            _ = await PackAsync(root, work, output, cancellationToken);
 
             var package = Directory.GetFiles(output, Theme + ".*.nupkg").Single();
             using var archive = await ZipFile.OpenReadAsync(package, cancellationToken);
@@ -44,18 +44,29 @@ public class ThemePackageTests
     }
 
     // Packing must not touch the checkout's obj/bin folders: other builds of the checkout write there (MSB3026).
+    // Only this pack's own output is observed (shared folders are written by concurrent builds): every project it built
+    // must report an output below the private copy, none below the checkout, and the copy must hold the build output.
     [Test]
-    public async Task ThemePackage_LeavesCheckoutObjAndBinUnchanged(CancellationToken cancellationToken)
+    public async Task ThemePackage_BuildsOnlyInPrivateCopy(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var root = PackSources.FindRepositoryRoot();
-        var before = Snapshot(root);
         var work = Path.Combine(Path.GetTempPath(), "forgecms-pack-" + Guid.NewGuid().ToString("N"));
         try
         {
-            await PackAsync(root, work, Path.Combine(work, "out"), cancellationToken);
+            var log = await PackAsync(root, work, Path.Combine(work, "out"), cancellationToken);
 
-            _ = await Assert.That(Snapshot(root)).IsEquivalentTo(before);
+            var checkoutSrc = Path.Combine(root, "src");
+            var privateSrc = Path.Combine(work, "src");
+            _ = await Assert.That(log).DoesNotContain(checkoutSrc);
+            foreach (var project in new[] { Theme, "NetEvolve.ForgeCMS.Abstractions" })
+            {
+                _ = await Assert.That(log).Contains(Path.Combine(privateSrc, project, "bin")).Because(project);
+                _ = await Assert
+                    .That(File.Exists(Path.Combine(privateSrc, project, "obj", "project.assets.json")))
+                    .IsTrue()
+                    .Because(project);
+            }
         }
         finally
         {
@@ -67,7 +78,12 @@ public class ThemePackageTests
     }
 
     // Packs a private copy of the theme and the project it references; the copy has no restore assets, so "dotnet pack" restores.
-    private static async Task PackAsync(string root, string work, string output, CancellationToken cancellationToken)
+    private static async Task<string> PackAsync(
+        string root,
+        string work,
+        string output,
+        CancellationToken cancellationToken
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
         PackSources.CopySources(root, work, Theme, "NetEvolve.ForgeCMS.Abstractions");
@@ -84,19 +100,8 @@ public class ThemePackageTests
         var log = process.StandardOutput.ReadToEndAsync(timeout.Token);
         var errors = process.StandardError.ReadToEndAsync(timeout.Token);
         await process.WaitForExitAsync(timeout.Token);
-        _ = await Assert.That(process.ExitCode).IsEqualTo(0).Because(await log + await errors);
+        var text = await log + await errors;
+        _ = await Assert.That(process.ExitCode).IsEqualTo(0).Because(text);
+        return text;
     }
-
-    private static List<string> Snapshot(string root) =>
-        [
-            .. new DirectoryInfo(Path.Combine(root, "src"))
-                .EnumerateFiles("*", SearchOption.AllDirectories)
-                .Select(f => (Path: f.FullName.Replace('\\', '/'), f.LastWriteTimeUtc))
-                .Where(f =>
-                    f.Path.Contains("/obj/", StringComparison.Ordinal)
-                    || f.Path.Contains("/bin/", StringComparison.Ordinal)
-                )
-                .OrderBy(f => f.Path, StringComparer.Ordinal)
-                .Select(f => $"{f.Path}|{f.LastWriteTimeUtc.Ticks}"),
-        ];
 }
