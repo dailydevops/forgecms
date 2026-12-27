@@ -13,6 +13,16 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
 {
     private static readonly string[] SiteKeys = ["title", "baseUrl", "language", "languages", "missingTranslation"];
     private static readonly string[] PublishingKeys = ["review"];
+    private static readonly string[] ConsentKeys =
+    [
+        "title",
+        "text",
+        "acceptLabel",
+        "declineLabel",
+        "settingsLabel",
+        "version",
+        "months",
+    ];
     private static readonly string[] LanguageKeys = ["code", "name"];
     private static readonly string[] CollectionKeys =
     [
@@ -116,6 +126,7 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
         YamlSequenceNode? collections = null;
         var sections = new Dictionary<string, object?>(StringComparer.Ordinal);
         var reviewRequired = false;
+        ConsentBannerConfiguration? consentBanner = null;
         foreach (var (key, value) in root.Children)
         {
             switch (Key(key))
@@ -128,6 +139,9 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
                     break;
                 case "publishing":
                     reviewRequired = ParsePublishing(value);
+                    break;
+                case "consent":
+                    consentBanner = ParseConsent(value);
                     break;
                 default:
                     sections[Key(key)] = ToObject(value);
@@ -214,8 +228,59 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
             language,
             languages,
             missingTranslation,
-            reviewRequired
+            reviewRequired,
+            consentBanner
         );
+    }
+
+    private ConsentBannerConfiguration ParseConsent(YamlNode node)
+    {
+        if (node is not YamlMappingNode map)
+        {
+            throw Fail(node, "'consent' must be a mapping.");
+        }
+
+        var values = Values(map, ConsentKeys);
+        string Text(string key) => Required(map, values, key).Value;
+
+        var months = ConsentBannerConfiguration.DefaultValidityMonths;
+        if (values.TryGetValue("months", out var monthsEntry))
+        {
+            // Only a plain whole number: not a quoted text, not 6.5.
+            months =
+                monthsEntry.Value is YamlScalarNode { Style: ScalarStyle.Plain, Value: { } digits }
+                && int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+                    ? parsed
+                    : throw Fail(monthsEntry.Value, "'consent.months' must be a whole number from 1 to 12.");
+        }
+
+        var versionEntry = values.TryGetValue("version", out var found) ? found : default;
+        try
+        {
+            return new ConsentBannerConfiguration(
+                Text("title"),
+                Text("text"),
+                Text("acceptLabel"),
+                Text("declineLabel"),
+                Text("settingsLabel"),
+                values.ContainsKey("version") ? Scalar(versionEntry) : "1",
+                months
+            );
+        }
+        catch (ArgumentException ex)
+        {
+            var key = ex.ParamName switch
+            {
+                "textVersion" => "version",
+                "validityMonths" => "months",
+                var name => name,
+            };
+            throw Fail(
+                key is not null && values.TryGetValue(key, out var entry) ? entry.Value : map,
+                $"'consent.{key}' is not valid: {ex.Message.Split(" (Parameter", 2)[0]}",
+                ex
+            );
+        }
     }
 
     private bool ParsePublishing(YamlNode node)

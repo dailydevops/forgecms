@@ -1,0 +1,14 @@
+@using NetEvolve.ForgeCMS.Abstractions.Configuration
+<section class="forge-consent" role="region" aria-labelledby="forge-consent-title" tabindex="-1" data-forge-consent hidden data-version="@Config.TextVersion" data-months="@Config.ValidityMonths">
+    <h2 id="forge-consent-title">@Config.Title</h2>
+    <p>@Config.Text</p>
+    <div class="forge-consent-actions">
+        <button type="button" class="forge-consent-button" data-forge-consent-accept>@Config.AcceptLabel</button>
+        <button type="button" class="forge-consent-button" data-forge-consent-decline>@Config.DeclineLabel</button>
+    </div>
+</section>
+
+@code {
+    /// <summary>Gets or sets the banner configuration.</summary>
+    [Parameter, EditorRequired] public ConsentBannerConfiguration Config { get; set; } = default!;
+}

@@ -42,6 +42,9 @@ public sealed record SiteConfiguration
     /// </summary>
     public bool ReviewRequired { get; }
 
+    /// <summary>Gets the consent banner (<c>consent:</c> in <c>forgecms.yaml</c>), or <see langword="null"/> when the banner is off.</summary>
+    public ConsentBannerConfiguration? ConsentBanner { get; }
+
     /// <summary>Gets the collections; names are unique (ordinal, case-sensitive).</summary>
     public IReadOnlyList<CollectionDefinition> Collections { get; }
 
@@ -74,6 +77,7 @@ public sealed record SiteConfiguration
     /// <param name="languages">The content languages; empty for a site without a list.</param>
     /// <param name="missingTranslation">What a visitor gets for a missing translation.</param>
     /// <param name="reviewRequired">Whether the review step is on.</param>
+    /// <param name="consentBanner">The consent banner, or <see langword="null"/> for none.</param>
     /// <exception cref="ArgumentException">
     /// As for the other constructor, and: <paramref name="languages"/> has more than <see cref="MaxLanguages"/> entries,
     /// two entries have the same <see cref="SiteLanguage.Prefix"/>, a non-empty list does not contain
@@ -88,7 +92,8 @@ public sealed record SiteConfiguration
         string language,
         IReadOnlyList<SiteLanguage> languages,
         MissingTranslationMode missingTranslation,
-        bool reviewRequired = false
+        bool reviewRequired = false,
+        ConsentBannerConfiguration? consentBanner = null
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -165,6 +170,7 @@ public sealed record SiteConfiguration
         Languages = languages;
         MissingTranslation = missingTranslation;
         ReviewRequired = reviewRequired;
+        ConsentBanner = consentBanner;
         BaseUrl = baseUrl;
         Collections = collections;
         Sections = sections ?? new Dictionary<string, object?>();
