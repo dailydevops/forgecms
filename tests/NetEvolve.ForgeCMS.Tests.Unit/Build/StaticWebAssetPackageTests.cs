@@ -82,7 +82,8 @@ public class StaticWebAssetPackageTests
         foreach (var directory in Directory.GetDirectories(source))
         {
             var name = Path.GetFileName(directory);
-            if (name is not ("bin" or "obj"))
+            // A copied node_modules breaks esbuild's platform check; the copy's own build runs npm ci.
+            if (name is not ("bin" or "obj" or "node_modules"))
             {
                 CopyDirectory(directory, Path.Combine(target, name));
             }
