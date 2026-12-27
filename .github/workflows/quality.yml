@@ -24,7 +24,7 @@ jobs:
   quality:
     if: github.run_id != 1
     name: Accessibility, HTML, budgets, Lighthouse
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
       FORGECMS_QUALITY: '1'
