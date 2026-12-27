@@ -30,7 +30,8 @@ jobs:
       - name: Run benchmarks
         run: >
           dotnet run -c Release --project benchmarks/NetEvolve.ForgeCMS.Benchmarks --
-          --filter '*MarkdownRendererBenchmarks*' '*FrontMatterReaderBenchmarks*' --job default --inprocess --exporters json
+          --filter '*MarkdownRendererBenchmarks*' '*FrontMatterReaderBenchmarks*' '*PageRenderingBenchmarks*'
+          '*ContentStoreBenchmarks*' --job default --inprocess --exporters json
           --artifacts "$RUNNER_TEMP/bdn"
 
       - name: Check budgets

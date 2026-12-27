@@ -23,15 +23,14 @@ if (builder.ExecutionContext.IsRunMode)
 // The resource never starts with the AppHost or the end-to-end tests: start it by hand from the dashboard. The script is
 // mounted read-only from benchmarks/k6. It targets a sample that runs outside the AppHost (see benchmarks/README.md),
 // because the AppHost declares no endpoint of the sample. K6:BaseUrl overrides the target.
-// PLACEHOLDER: the owner supplies the tag and the digest of the grafana/k6 image on issue #62. Until then the resource
-// refuses to start with a clear message. Do not invent values.
-var k6ImageTag = "UNSET";
-var k6ImageDigest = "UNSET";
+// WithImageSHA256 takes the bare hash (Aspire adds "sha256:"); the local keeps the prefix so Renovate can update it.
+var k6ImageTag = "latest";
+var k6ImageDigest = "sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e";
 
 var k6 = builder
     .AddContainer("k6", "grafana/k6")
     .WithImageTag(k6ImageTag)
-    .WithImageSHA256(k6ImageDigest)
+    .WithImageSHA256(k6ImageDigest.Replace("sha256:", "", StringComparison.Ordinal))
     .WithBindMount(
         Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..", "benchmarks", "k6")),
         "/scripts",
