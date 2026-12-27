@@ -88,7 +88,7 @@ public class ContentEditPageTests
         _ = await Assert.That(stored).IsNotNull();
         _ = await Assert.That(stored!.Title).IsEqualTo("First post");
         _ = await Assert.That(stored.Collection).IsEqualTo("blog");
-        _ = await Assert.That(stored.Id).IsNotEqualTo(default(ContentId));
+        _ = await Assert.That(stored.Id).IsNotEqualTo(ContentId.Empty);
         _ = await Assert.That(stored.Draft).IsTrue();
         _ = await Assert.That(stored.Body).IsEqualTo("Hello");
         _ = await Assert.That(stored.Metadata["permalink"]).IsEqualTo("/first");
