@@ -10,7 +10,24 @@
     "nuget",
     "npm"
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "grafana/k6 image pinned by tag and digest in the AppHost",
+      "managerFilePatterns": ["/^aspire\\/ForgeCMS\\.AppHost\\/Program\\.cs$/"],
+      "matchStrings": [
+        "var k6ImageTag = \"(?<currentValue>[^\"]+)\";\\s*var k6ImageDigest = \"(?<currentDigest>sha256:[a-f0-9]{64})\";"
+      ],
+      "depNameTemplate": "grafana/k6",
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
+    {
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["grafana/k6"],
+      "pinDigests": true
+    },
     {
       "description": "Editor packages of the admin: one pull request, never merged automatically.",
       "matchManagers": [

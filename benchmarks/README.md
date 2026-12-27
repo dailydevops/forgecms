@@ -24,7 +24,7 @@ dotnet run -c Release --project benchmarks/NetEvolve.ForgeCMS.Benchmarks -- --fi
 
 ### Filter strings for `.github/workflows/benchmarks.yml`
 
-The workflow lists the classes by name. Add these two to its filter (the workflow is not edited by this change):
+The workflow lists the classes by name. Its filter contains these two classes:
 
 ```text
 *PageRenderingBenchmarks* *ContentStoreBenchmarks*
@@ -60,6 +60,6 @@ The container resource `k6` in `aspire/ForgeCMS.AppHost/Program.cs` (its own blo
 2. Start the AppHost and start the resource `k6` by hand in the dashboard. The target is `http://host.docker.internal:5080`; set `K6:BaseUrl` (for example the environment variable `K6__BaseUrl`) to change it.
 3. Without the container: `k6 run -e BASE_URL=http://localhost:5080 benchmarks/k6/sample.js`.
 
-**Open item: the image is not pinned.** The tag and the digest of `grafana/k6` are supplied by the owner on issue #62. Until then the locals `k6ImageTag` and `k6ImageDigest` in the k6 block of the AppHost hold the value `UNSET`, and starting the resource fails with a message that names them. Replace both values to enable it.
+The image is pinned to `grafana/k6:latest` by digest through the locals `k6ImageTag` and `k6ImageDigest` in the k6 block of the AppHost. Renovate keeps the digest current (rule in `renovate.json`).
 
 The AppHost with the k6 resource is built by a test, but the resource has not been started in the development environment (no k6 and no Docker there), so the container run and the script against it are unverified. The four addresses of the script were checked with `curl` against the running sample.
