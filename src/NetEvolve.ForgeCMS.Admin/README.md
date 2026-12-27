@@ -52,6 +52,10 @@ Call `UseForgeCmsSecurityHeaders()` in every host that maps the admin. With it t
 
 Replace the cookie scheme with the real sign-in of your host before an editor uses it, and keep its cookie path at `/` so the draft preview works on the public addresses. The sample's development sign-in, which signs in every request, is not for production.
 
+## Markdown editor
+
+The body field is a CodeMirror 6 editor over the plain textarea (fallback when the script does not load), with the browser's spell check in the content language. Building it needs Node.js; see [docs/admin.md](../../docs/admin.md#markdown-editor). The bundled packages are MIT licensed; the build writes their notices to `editor.licenses.txt` next to the script (`_content/NetEvolve.ForgeCMS.Admin/`), and the package ships it.
+
 ## Documentation
 
 - [Admin](https://github.com/dailydevops/forgecms/blob/main/docs/admin.md), including [Language](https://github.com/dailydevops/forgecms/blob/main/docs/admin.md#language)

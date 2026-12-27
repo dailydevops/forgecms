@@ -1,4 +1,33 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>dailydevops/.github:dotnet"]
+  "extends": [
+    "github>dailydevops/.github:dotnet"
+  ],
+  "enabledManagers": [
+    "custom.regex",
+    "dockerfile",
+    "github-actions",
+    "nuget",
+    "npm"
+  ],
+  "packageRules": [
+    {
+      "description": "Editor packages of the admin: one pull request, never merged automatically.",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchFileNames": [
+        "src/NetEvolve.ForgeCMS.Admin/Editor/package.json"
+      ],
+      "groupName": "Admin editor packages",
+      "groupSlug": "admin-editor-packages",
+      "matchPackageNames": [
+        "@codemirror/*",
+        "@lezer/*",
+        "esbuild"
+      ],
+      "automerge": false,
+      "semanticCommitScope": "deps"
+    }
+  ]
 }

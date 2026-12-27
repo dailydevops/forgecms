@@ -118,9 +118,18 @@ else
         <div>
             <label for="date">@L["DateUtc"]</label>
             <input id="date" type="datetime-local" disabled="@_readOnly" value="@_date?.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture)" @onchange="OnDate" />
-        </div>@RoleFields<div>
-            <label for="body">@L["Body"]</label>
-            <textarea id="body" rows="20" disabled="@_readOnly" @oninput="OnBody">@_body</textarea>
+        </div>@RoleFields<div @key="_bodyVersion">
+            <label id="body-label" for="body">@L["Body"]</label>
+            <div data-forge-editor="body">
+                <div role="toolbar" aria-label="@L["EditorToolbar"]">
+                    @foreach (var (command, text) in EditorCommands)
+                    {
+                        <button type="button" data-editor-command="@command" disabled="@_readOnly">@L[text]</button>
+                    }
+                </div>
+                <div data-editor-surface></div>
+            </div>
+            <textarea id="body" rows="20" lang="@EditorLanguage" spellcheck="true" disabled="@_readOnly" @oninput="OnBody">@_body</textarea>
         </div>
         @SaveButton@ReviewActions
         @if (!IsNew && _loaded is not null && _rights.CanDelete(_loaded))
@@ -300,6 +309,29 @@ else
 
     private bool IsNew => Path is null;
 
+    // The body field: the textarea is the source of truth. editor.js (when it loads) mounts CodeMirror in the [data-forge-editor] host
+    // and writes every change back into the textarea; the key gives a reloaded body a fresh editor. Without the script the textarea
+    // is used as it is.
+    private int _bodyVersion;
+
+    private static readonly (string Command, string Text)[] EditorCommands =
+    [
+        ("bold", "EditorBold"),
+        ("italic", "EditorItalic"),
+        ("heading", "EditorHeading"),
+        ("link", "EditorLink"),
+        ("quote", "EditorQuote"),
+        ("code", "EditorCode"),
+        ("bullet", "EditorBullet"),
+        ("numbered", "EditorNumbered"),
+    ];
+
+    // The language of the text, for the browser's spell check: the item's, else the site's default, else the admin UI culture.
+    private string EditorLanguage =>
+        _loaded?.Language is { Length: > 0 } item ? item
+        : Site.Current.Language is { Length: > 0 } site ? site
+        : System.Globalization.CultureInfo.CurrentUICulture.Name;
+
     private (string, string, DateTime?, bool, string, string, DateTime?) Current => (_title, _slug, _date, _draft, _permalink, _body, _publishAt);
 
     private bool AnyDialog => _conflict || _confirmDelete || _warnings is not null || _pendingUrl is not null;
@@ -357,6 +389,7 @@ else
     private void Populate(ContentItem? item)
     {
         _loaded = item;
+        _bodyVersion++;
         _title = item?.Title ?? string.Empty;
         _slug = string.Empty;
         _slugTouched = false;

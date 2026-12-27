@@ -7,4 +7,86 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Abstractions\NetEvolve.ForgeCMS.Abstractions.csproj" />
   </ItemGroup>
+
+  <!--
+    Markdown editor (CodeMirror 6): built from Editor/package.json and its lock file into one script and one stylesheet
+    in obj/editor (never the source tree) and served as static web assets (_content/NetEvolve.ForgeCMS.Admin/editor.js,
+    editor.css and editor.licenses.txt, the license notices of the bundled packages). Without npm the build skips it and the admin shows the plain textarea; CI and packing require it
+    (property ForgeCmsRequireEditorBundle, default true when CI or GITHUB_ACTIONS is set or when packing).
+  -->
+  <PropertyGroup>
+    <EditorDirectory>$(MSBuildProjectDirectory)/Editor/</EditorDirectory>
+    <EditorOutputDirectory>$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)editor/</EditorOutputDirectory>
+    <_EditorHooks>ResolveProjectStaticWebAssets;AssignTargetPaths;GenerateNuspec</_EditorHooks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The npm files and sources are inputs of the bundle, not content of the package. -->
+    <Content Remove="Editor/**" />
+    <None Remove="Editor/**" />
+    <EditorInput Include="$(EditorDirectory)src/**;$(EditorDirectory)build.mjs;$(EditorDirectory)package.json;$(EditorDirectory)package-lock.json" />
+  </ItemGroup>
+
+  <Target Name="ForgeCmsEditorNpm">
+    <PropertyGroup>
+      <ForgeCmsRequireEditorBundle Condition="'$(ForgeCmsRequireEditorBundle)' == '' And ('$(CI)' != '' Or '$(GITHUB_ACTIONS)' != '' Or '$(_IsPacking)' == 'true')">true</ForgeCmsRequireEditorBundle>
+      <ForgeCmsRequireEditorBundle Condition="'$(ForgeCmsRequireEditorBundle)' == ''">false</ForgeCmsRequireEditorBundle>
+    </PropertyGroup>
+    <Exec Command="npm --version" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="_NpmExitCode" />
+    </Exec>
+    <Error
+      Condition="'$(_NpmExitCode)' != '0' And '$(ForgeCmsRequireEditorBundle)' == 'true'"
+      Text="The editor bundle is required (ForgeCmsRequireEditorBundle=true) but npm was not found. Install Node.js (see CONTRIBUTING.md) or set ForgeCmsRequireEditorBundle=false."
+    />
+    <Message
+      Condition="'$(_NpmExitCode)' != '0' And '$(ForgeCmsRequireEditorBundle)' != 'true'"
+      Importance="high"
+      Text="ForgeCMS editor: npm not found, the editor bundle is skipped and the admin shows the plain textarea. Install Node.js to build it."
+    />
+  </Target>
+
+  <!-- npm ci only when the lock file is newer than node_modules (npm writes node_modules/.package-lock.json on every install). -->
+  <Target
+    Name="ForgeCmsEditorInstall"
+    DependsOnTargets="ForgeCmsEditorNpm"
+    Inputs="$(EditorDirectory)package-lock.json;$(EditorDirectory)package.json"
+    Outputs="$(EditorDirectory)node_modules/.package-lock.json"
+  >
+    <Exec Condition="'$(_NpmExitCode)' == '0'" Command="npm ci --ignore-scripts --no-audit --no-fund" WorkingDirectory="$(EditorDirectory)" />
+  </Target>
+
+  <Target
+    Name="ForgeCmsEditorBundle"
+    DependsOnTargets="ForgeCmsEditorInstall"
+    Inputs="@(EditorInput);$(EditorDirectory)node_modules/.package-lock.json"
+    Outputs="$(EditorOutputDirectory)editor.js;$(EditorOutputDirectory)editor.css;$(EditorOutputDirectory)editor.licenses.txt"
+  >
+    <Exec Condition="'$(_NpmExitCode)' == '0'" Command="node build.mjs &quot;$(EditorOutputDirectory)&quot;" WorkingDirectory="$(EditorDirectory)" />
+  </Target>
+
+  <Target Name="ForgeCmsEditorAssets" DependsOnTargets="ForgeCmsEditorBundle;ResolveStaticWebAssetsConfiguration" BeforeTargets="ResolveProjectStaticWebAssets;GenerateNuspec">
+    <ItemGroup>
+      <_EditorFile
+        Include="$(EditorOutputDirectory)editor.js;$(EditorOutputDirectory)editor.css;$(EditorOutputDirectory)editor.licenses.txt"
+        Condition="Exists('$(EditorOutputDirectory)editor.js') And Exists('$(EditorOutputDirectory)editor.css') And Exists('$(EditorOutputDirectory)editor.licenses.txt')"
+      />
+    </ItemGroup>
+    <DefineStaticWebAssets
+      CandidateAssets="@(_EditorFile)"
+      FingerprintCandidates="$(StaticWebAssetsFingerprintContent)"
+      FingerprintPatterns="@(StaticWebAssetFingerprintPattern)"
+      SourceId="$(PackageId)"
+      SourceType="Computed"
+      ContentRoot="$(EditorOutputDirectory)"
+      BasePath="$(StaticWebAssetBasePath)"
+      Condition="'@(_EditorFile)' != ''"
+    >
+      <Output TaskParameter="Assets" ItemName="StaticWebAsset" />
+      <Output TaskParameter="Assets" ItemName="_EditorAsset" />
+    </DefineStaticWebAssets>
+    <DefineStaticWebAssetEndpoints CandidateAssets="@(_EditorAsset)" ContentTypeMappings="@(StaticWebAssetContentTypeMapping)" Condition="'@(_EditorAsset)' != ''">
+      <Output TaskParameter="Endpoints" ItemName="StaticWebAssetEndpoint" />
+    </DefineStaticWebAssetEndpoints>
+  </Target>
 </Project>
