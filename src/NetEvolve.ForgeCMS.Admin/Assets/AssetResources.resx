@@ -50,4 +50,11 @@
   <data name="DeleteLimits" xml:space="preserve"><value>References in front matter and directives are not found. Content that uses this asset in such a way will show broken references after the delete.</value></data>
   <data name="DeleteConfirm" xml:space="preserve"><value>Delete permanently</value></data>
   <data name="DeleteCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="PickerTitle" xml:space="preserve"><value>Insert asset</value></data>
+  <data name="PickerHint" xml:space="preserve"><value>Choose an asset to insert at the cursor. Images need an alternative text; for other files it is the link text (the file name if left empty).</value></data>
+  <data name="PickerAlt" xml:space="preserve"><value>Alternative text (required for images)</value></data>
+  <data name="PickerInsert" xml:space="preserve"><value>Insert {0}</value></data>
+  <data name="PickerAltRequired" xml:space="preserve"><value>Enter the alternative text for the image first.</value></data>
+  <data name="PickerUploadedNeedsAlt" xml:space="preserve"><value>Uploaded as {0}. Nothing was inserted yet: enter the alternative text, then choose the asset in the list.</value></data>
+  <data name="PickerCancel" xml:space="preserve"><value>Cancel</value></data>
 </root>

@@ -85,11 +85,6 @@ else
 @code {
     internal const int PageSize = 20;
 
-    private static readonly HashSet<string> ImageTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif",
-    };
-
     private List<AssetInfo> _items = [];
     private bool _canUpload;
     private bool _canReplace;
@@ -106,10 +101,9 @@ else
     protected override Task OnInitializedAsync() => LoadAsync();
 
     // Only images get a preview, as <img>; the address is built from encoded segments, never from raw text.
-    private static bool IsImage(string contentType) => ImageTypes.Contains(contentType);
+    private static bool IsImage(string contentType) => AssetReference.IsImage(contentType);
 
-    private static string PublicAddress(AssetInfo item) =>
-        "/" + string.Join('/', item.Path.Value.Split('/').Select(Uri.EscapeDataString));
+    private static string PublicAddress(AssetInfo item) => AssetReference.Address(item.Path);
 
     private async Task LoadAsync()
     {

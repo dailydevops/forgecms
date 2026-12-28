@@ -9,6 +9,7 @@
 @inject ISiteConfigurationProvider Site
 @inject NavigationManager Nav
 @inject IStringLocalizer<ContentResources> L
+@inject IJSRuntime JS
 @inject IServiceProvider Services
 @inject IStringLocalizer<DiagnosticsResources> DL
 
@@ -49,6 +50,10 @@ else
             <button type="button" @ref="_cancelDelete" @onclick="CancelDelete">@L["Cancel"]</button>
             <button type="button" @onclick="DeleteAsync">@L["DeleteNow"]</button>
         </ModalDialog>
+    }
+    @if (_pickerOpen)
+    {
+        <AssetPicker OnPick="PickAssetAsync" OnCancel="ClosePicker" />
     }
     <div inert="@AnyDialog">
     <h1 @ref="_heading" tabindex="-1">@L[IsNew ? "NewTitle" : "EditTitle", _definition.Name]</h1>
@@ -119,7 +124,7 @@ else
             <label for="date">@L["DateUtc"]</label>
             <input id="date" type="datetime-local" disabled="@_readOnly" value="@_date?.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture)" @onchange="OnDate" />
         </div>@RoleFields<div @key="_bodyVersion">
-            <label id="body-label" for="body">@L["Body"]</label>
+            <label id="body-label" for="body">@L["Body"]</label>@PickerButton
             <div data-forge-editor="body">
                 <div role="toolbar" aria-label="@L["EditorToolbar"]">
                     @foreach (var (command, text) in EditorCommands)
@@ -334,11 +339,73 @@ else
 
     private (string, string, DateTime?, bool, string, string, DateTime?) Current => (_title, _slug, _date, _draft, _permalink, _body, _publishAt);
 
-    private bool AnyDialog => _conflict || _confirmDelete || _warnings is not null || _pendingUrl is not null;
+    private bool AnyDialog => _conflict || _confirmDelete || _warnings is not null || _pendingUrl is not null || _pickerOpen;
+
+    // "Insert asset" sits beside the label, outside the editor host (the script owns the toolbar). Only with an asset store and a body that can change.
+    private bool _canPick;
+    private bool _pickerOpen;
+    private string? _toInsert;
+    private bool _focusBody;
+    private bool _focusPicker;
+    private ElementReference _insertButton;
+
+    private RenderFragment? PickerButton => _canPick && !_readOnly
+        ? @<button type="button" id="insert-asset" @ref="_insertButton" @onclick="OpenPicker">@L["InsertAsset"]</button>
+        : null;
+
+    private void OpenPicker() => _pickerOpen = true;
+
+    private void ClosePicker()
+    {
+        _pickerOpen = false;
+        _focusPicker = true;
+    }
+
+    // The dialog closes and renders first; the insert runs after that render (OnAfterRenderAsync), so the editor can take the focus back.
+    private Task PickAssetAsync(AssetInfo asset, string alt)
+    {
+        _pickerOpen = false;
+        _toInsert = AssetReference.Build(asset, alt);
+        // The picker calls a plain delegate, which does not render this page by itself.
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async Task InsertAsync(string markdown)
+    {
+        var inserted = false;
+        try
+        {
+            // The text reaches the textarea through the editor's own input path, so OnBody and the preview follow as for typing.
+            inserted = await JS.InvokeAsync<bool>("forgeCmsEditor.insertAtCursor", markdown);
+        }
+        catch (JSException)
+        {
+            // The script is not loaded: handled below like "no editor".
+        }
+
+        if (inserted)
+        {
+            return;
+        }
+
+        // No editor (plain textarea): the reference goes to the end of the body.
+        var gap = _body.Length == 0 || _body.EndsWith("\n\n", StringComparison.Ordinal) ? string.Empty
+            : _body.EndsWith('\n') ? "\n" : "\n\n";
+        _body = _body + gap + markdown;
+        _bodyVersion++;
+        _focusBody = true; // the plain textarea has no element reference (it would change the markup): the button gets the focus
+        SchedulePreview();
+        StateHasChanged();
+    }
 
     private bool IsDirty => Current != _snapshot;
 
-    protected override void OnInitialized() => _draftCheck = (IContentDraftCheck?)Services.GetService(typeof(IContentDraftCheck));
+    protected override void OnInitialized()
+    {
+        _draftCheck = (IContentDraftCheck?)Services.GetService(typeof(IContentDraftCheck));
+        _canPick = Services.GetService(typeof(IAssetStore)) is not null;
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -351,7 +418,7 @@ else
         _loadedKey = key;
         _previewReady = false;
         _error = _errorField = _status = _pendingUrl = null;
-        _conflict = _confirmDelete = _notFound = _checkFailed = _denied = _readOnly = false;
+        _conflict = _confirmDelete = _pickerOpen = _notFound = _checkFailed = _denied = _readOnly = false;
         _rights = await AdminRights.ReadAsync(Actors, Authorizer);
         _warnings = _blocked = null;
         _passed = _warnKey = null;
@@ -431,6 +498,11 @@ else
     private void OnBody(ChangeEventArgs e)
     {
         _body = e.Value?.ToString() ?? string.Empty;
+        SchedulePreview();
+    }
+
+    private void SchedulePreview()
+    {
         _previewCts?.Cancel();
         _previewCts?.Dispose();
         var cts = _previewCts = new CancellationTokenSource();
@@ -967,6 +1039,22 @@ else
         {
             _focus = null;
             await target().FocusAsync();
+        }
+
+        if (_toInsert is { } markdown && !_pickerOpen)
+        {
+            _toInsert = null;
+            await InsertAsync(markdown);
+        }
+        else if (_focusPicker && !_pickerOpen)
+        {
+            _focusPicker = false;
+            await _insertButton.FocusAsync();
+        }
+        else if (_focusBody)
+        {
+            _focusBody = false;
+            await _insertButton.FocusAsync();
         }
     }
 
