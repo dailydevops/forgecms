@@ -30,4 +30,8 @@
     {
         <ForgeTemplate Slot="typeof(RelatedPosts)" Model="related" />
     }
+    @if (Model.Comments is { } comments)
+    {
+        <ForgeTemplate Slot="typeof(Comments)" Model="comments" />
+    }
 </article>

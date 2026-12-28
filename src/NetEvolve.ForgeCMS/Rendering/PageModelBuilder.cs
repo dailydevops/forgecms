@@ -226,15 +226,36 @@ internal sealed partial class PageModelBuilder(
                 ct
             )
             .ConfigureAwait(false);
+        var (address, served, url) = await ServedAsync(target, site, route, ct).ConfigureAwait(false);
         ForgeModel model = isPost
-            ? await PostAsync(item, body, site, language, own, aids, ct).ConfigureAwait(false)
+            ? await PostAsync(item, body, site, language, own, aids, url, ct).ConfigureAwait(false)
             : new PageModel(item.Title, body) { Toc = aids.Toc };
         return (
             item.Title,
             target.IsStart,
             Slot(slot, model),
-            await ContentFactsAsync(target, item, site, addressLanguage, route, isPost, model, ct).ConfigureAwait(false)
+            await ContentFactsAsync(target, item, site, addressLanguage, route, isPost, model, address, served, url, ct)
+                .ConfigureAwait(false)
         );
+    }
+
+    // The address a content page is served at: the index entry, the served address (a fallback page is served under the
+    // prefix of the requested language) and its absolute form. The head and the comments slot share it.
+    private async ValueTask<(ContentAddress? Own, string? Served, Uri? Url)> ServedAsync(
+        ContentTarget target,
+        SiteConfiguration site,
+        PageRoute route,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var own = target.IsPreview ? null : await index.GetAddressAsync(route.Path, ct).ConfigureAwait(false);
+        var served = own is { IsDraft: false }
+            ? target.IsFallback
+                ? InLanguage(site, target.Language, own.Address)
+                : own.Address
+            : null;
+        return (own, served, served is null ? null : AbsoluteOrNull(site, served));
     }
 
     // The head facts of a content page. A preview has no public address, so it gets no address, trail or feed link; a page
@@ -247,17 +268,13 @@ internal sealed partial class PageModelBuilder(
         PageRoute route,
         bool isPost,
         ForgeModel model,
+        ContentAddress? own,
+        string? served,
+        Uri? url,
         CancellationToken ct
     )
     {
         ct.ThrowIfCancellationRequested();
-        var own = target.IsPreview ? null : await index.GetAddressAsync(route.Path, ct).ConfigureAwait(false);
-        var served = own is { IsDraft: false }
-            ? target.IsFallback
-                ? InLanguage(site, target.Language, own.Address)
-                : own.Address
-            : null;
-        var url = served is null ? null : AbsoluteOrNull(site, served);
         IReadOnlyList<NavigationItem>? trail = null;
         if (url is not null && !target.IsStart)
         {
@@ -398,6 +415,7 @@ internal sealed partial class PageModelBuilder(
         string? language,
         TermMap own,
         ReadingAidResult aids,
+        Uri? url,
         CancellationToken ct
     )
     {
@@ -408,6 +426,7 @@ internal sealed partial class PageModelBuilder(
             Tags = await ItemsAsync(own, TermKind.Tag, site, language, ct).ConfigureAwait(false),
             Categories = await ItemsAsync(own, TermKind.Category, site, language, ct).ConfigureAwait(false),
             Authors = await AuthorsOfAsync(item, site, language, ct).ConfigureAwait(false),
+            Comments = url is null ? null : new CommentsModel(url, item.Title, language ?? site.Language),
             Aids = new ReadingAidsModel
             {
                 Toc = aids.Toc,
