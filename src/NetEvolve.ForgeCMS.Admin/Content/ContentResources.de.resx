@@ -98,4 +98,5 @@
   <data name="SaveFirst" xml:space="preserve"><value>Bitte zuerst die Änderungen speichern.</value></data>
   <data name="InvalidTransition" xml:space="preserve"><value>Der Eintrag hat nicht mehr den Status, den diese Aktion braucht. Seite neu laden, um den aktuellen Status zu sehen.</value></data>
   <data name="Scheduled" xml:space="preserve"><value>Geplant</value></data>
+  <data name="InsertAsset" xml:space="preserve"><value>Asset einfügen</value></data>
 </root>

@@ -50,4 +50,11 @@
   <data name="DeleteLimits" xml:space="preserve"><value>Verweise im Front Matter und in Direktiven werden nicht gefunden. Inhalte, die die Datei so verwenden, zeigen nach dem Löschen defekte Verweise.</value></data>
   <data name="DeleteConfirm" xml:space="preserve"><value>Endgültig löschen</value></data>
   <data name="DeleteCancel" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="PickerTitle" xml:space="preserve"><value>Asset einfügen</value></data>
+  <data name="PickerHint" xml:space="preserve"><value>Ein Asset wählen, das an der Cursorposition eingefügt wird. Bilder brauchen einen Alternativtext; bei anderen Dateien ist er der Linktext (leer: der Dateiname).</value></data>
+  <data name="PickerAlt" xml:space="preserve"><value>Alternativtext (bei Bildern erforderlich)</value></data>
+  <data name="PickerInsert" xml:space="preserve"><value>{0} einfügen</value></data>
+  <data name="PickerAltRequired" xml:space="preserve"><value>Bitte zuerst den Alternativtext für das Bild eingeben.</value></data>
+  <data name="PickerUploadedNeedsAlt" xml:space="preserve"><value>Hochgeladen als {0}. Es wurde noch nichts eingefügt: Alternativtext eingeben, dann das Asset in der Liste wählen.</value></data>
+  <data name="PickerCancel" xml:space="preserve"><value>Abbrechen</value></data>
 </root>
