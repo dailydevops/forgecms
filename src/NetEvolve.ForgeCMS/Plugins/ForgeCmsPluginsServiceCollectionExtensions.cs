@@ -74,6 +74,7 @@ internal static class ForgeCmsPluginsServiceCollectionExtensions
                         ForgeContentSecurityPolicyDirective.MediaSource => options.MediaSources,
                         ForgeContentSecurityPolicyDirective.ConnectSource => options.ConnectSources,
                         ForgeContentSecurityPolicyDirective.FrameSource => options.FrameSources,
+                        ForgeContentSecurityPolicyDirective.ScriptSource => options.ScriptSources,
                         _ => null,
                     };
                     if (list is not null && !list.Contains(source.Source, StringComparer.Ordinal))
