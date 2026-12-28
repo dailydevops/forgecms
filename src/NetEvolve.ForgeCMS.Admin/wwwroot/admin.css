@@ -76,3 +76,6 @@
 [data-forge-editor] .cm-editor { border: 1px solid currentColor; background: Canvas; color: CanvasText; }
 [data-forge-editor] .cm-editor.cm-focused { outline: 2px solid Highlight; outline-offset: 1px; }
 [data-forge-editor] .cm-scroller { min-height: 20rem; max-height: 40rem; font-family: ui-monospace, monospace; }
+
+/* "Insert asset" sits on the line above the editor toolbar: keep it 24px high and clear of the toolbar buttons (axe target-size). */
+#insert-asset { min-height: 1.5rem; margin-bottom: 0.5rem; }
