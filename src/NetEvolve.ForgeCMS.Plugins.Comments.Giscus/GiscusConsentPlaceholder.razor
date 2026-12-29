@@ -1,0 +1,16 @@
+@inherits NetEvolve.ForgeCMS.Abstractions.Templates.ConsentPlaceholder
+<section class="forge-consent" data-provider="@Model.ProviderId" data-loader="@Model.LoaderUrl.OriginalString" @attributes="Attributes">
+    <p>Comments are provided by @Model.ProviderName, a third-party service. Loading them sends your data to that provider.</p>
+    <p>
+        <button type="button" data-giscus-load>Load comments</button>
+        @if (Model.PrivacyPolicyUrl is { } privacy)
+        {
+            <a href="@privacy.OriginalString" rel="noopener noreferrer">Privacy policy</a>
+        }
+    </p>
+</section>
+<script src="@Model.LoaderUrl.OriginalString" defer></script>
+@code {
+    private IEnumerable<KeyValuePair<string, object>> Attributes =>
+        Model.Settings.Select(static s => new KeyValuePair<string, object>(s.Key, s.Value));
+}
