@@ -18,7 +18,7 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 
 | Code | Reported when | Effect |
 | --- | --- | --- |
-| `InvalidFrontMatter` | The front matter is invalid YAML, not closed, or a typed key has the wrong type. Line and column are given. | The file is skipped. |
+| `InvalidFrontMatter` | The front matter is invalid YAML, not closed, or a typed key has the wrong type. Line and column are given. | The file is skipped (all of its keys, not only the broken one). A value with a colon followed by a space, such as `description: About us: a sample`, must be quoted. |
 | `IgnoredFile` | A file lost against a higher ranked file for the same address (`a/b/index.md` over `a/b.md` over a section overview) or an `_index.md` lost against a page. | The loser is not served. |
 | `DuplicateRoute` | Several files claim one address (same slug in a `{slug}` collection, or two collections with the same address). | None of them is served at that address. |
 | `InvalidPermalink` | A `permalink` breaks the rules in [Content](content.md#permalinks). | The permalink is ignored; the page stays at its derived address. |
