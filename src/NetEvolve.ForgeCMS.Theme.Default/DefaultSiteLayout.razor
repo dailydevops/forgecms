@@ -4,7 +4,7 @@
 @using NetEvolve.ForgeCMS.Abstractions.Configuration
 @using NetEvolve.ForgeCMS.Abstractions.Search
 @inject IServiceProvider Services
-<CascadingValue Value="Texts" IsFixed="true"><!DOCTYPE html>
+<CascadingValue Value="Texts" IsFixed="true"><CascadingValue Name="ConsentBanner" Value="Consent" IsFixed="true"><!DOCTYPE html>
 <html lang="@Model.Language" data-theme="@Fixed">
 <head>
     <meta charset="utf-8">
@@ -49,7 +49,7 @@
         <script src="@Asset("consent.js")" defer></script>
     }
 </body>
-</html></CascadingValue>
+</html></CascadingValue></CascadingValue>
 
 @code {
     // The texts of the page's language; cascaded to every component below, including nested slots and the content.
@@ -111,8 +111,9 @@
         }
         : null;
 
-    // Null (no banner, nothing rendered) unless the operator switched the banner on in forgecms.yaml.
-    private ConsentBannerConfiguration? Consent => Services.GetService<ISiteConfigurationProvider>()?.Current.ConsentBanner;
+    // Null (no banner, nothing rendered) unless the operator switched the banner on in forgecms.yaml. The texts are those of the
+    // page language; the cascade hands the same banner to the footer, which cannot know the language (FooterModel has none).
+    private ConsentBannerConfiguration? Consent => Services.GetService<ISiteConfigurationProvider>()?.Current.ConsentBanner?.For(Model.Language);
 
     private string? Fixed => Modes switch
     {

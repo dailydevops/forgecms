@@ -71,6 +71,40 @@ Switches the consent banner of the default theme on. Without this section there 
 | `version` | no | text | `1` | Version of the text, 1 to 32 characters. A changed version asks every visitor again. |
 | `months` | no | whole number | `6` | How long a stored choice is valid, 1 to 12 months, for acceptance and refusal alike. Only a plain number (not quoted, not `6.5`). |
 
+### Texts per language
+
+A site with several languages shows the banner in the language of each page. Instead of the five texts, `consent` then names **keys**; the operator keeps the texts in one YAML file per language in the content root: `texts/consent.de.yaml`, `texts/consent.en.yaml`, one file for each tag of `site.languages` (a site without a list uses the file of `site.language`). The theme ships no such text: it is the operator's (legal) copy.
+
+```yaml
+consent:
+  titleKey: title
+  textKey: text
+  acceptLabelKey: accept
+  declineLabelKey: decline
+  settingsLabelKey: settings
+  version: "1"   # one value for all languages
+  months: 6
+```
+
+```yaml
+# texts/consent.en.yaml
+title: Privacy
+text: We ask before we load anything from third parties.
+accept: Accept all
+decline: Decline all
+settings: Privacy settings
+```
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `titleKey`, `textKey`, `acceptLabelKey`, `declineLabelKey`, `settingsLabelKey` | all five, with the keys | The key of each text in the text files. Use either these five or the five plain texts above, not both. The same limits as for the texts apply. |
+
+- A missing file or key for a language falls back to the default language (`site.language`), key by key. The default language must have the file and every key.
+- `version` and `months` stay shared: a changed `version` asks every visitor again, in every language. The plain texts above keep working unchanged.
+- The text files are part of the configuration: a change reloads it, and an invalid file keeps the last valid configuration, like `forgecms.yaml`.
+- Errors (they name the file and, where there is one, line and column): `'consent' takes either the texts ... or the keys ..., not both.`, `The text file of the default language '<tag>' is missing (required by 'consent').`, `The key '<key>' of 'consent.<field>Key' is missing.` (in the default-language file), `The text '<key>' is not valid: ...` (in the file with the text), `The root must be a mapping of key to text.`, `'<key>' must be a scalar value.`, `Duplicate key '<key>'.`
+- The `SiteConfiguration.ConsentBanner` is the banner of the default language; `ConsentBannerConfiguration.For(language)` gives the one of a page language, with the fallback of the page language's primary tag (`en-US` takes `en`) and then the default.
+
 Texts must not contain control characters. Errors (file and position, like every configuration error; they stop the start, on a reload the last valid value stays): `'consent' must be a mapping.`, `Unknown key 'x'.`, `The required key 'x' is missing.`, `'consent.<key>' is not valid: ...`, `'consent.months' must be a whole number from 1 to 12.`
 
 The choice is stored only in the browser (`localStorage`, key `forgecms-consent`, value `{choice, date, version}`); no cookie, nothing is sent to the server, so pages stay identical for everyone and cacheable. Without a stored valid choice, declined applies; without script no banner appears and declined applies. Hosts and plugins read the choice with `ForgeConsent.status()` (`"accepted"` or `"declined"`) or by listening to the `forgecms:consent` event on `document` (`event.detail.status`, fired on load and on every change). The banner itself never loads third-party content.

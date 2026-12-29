@@ -5,9 +5,14 @@
 <footer class="forge-footer">
     <p>@Model.SiteTitle</p>
     <ForgeTemplate Slot="typeof(Navigation)" Model="Model.Navigation" />
-    @if (Services.GetService<ISiteConfigurationProvider>()?.Current.ConsentBanner is { } consent)
+    @if ((ResolvedConsent ?? Services.GetService<ISiteConfigurationProvider>()?.Current.ConsentBanner) is { } consent)
     {
         @* Shown by consent.js only; without script there is no banner and nothing to reopen. *@
         <button type="button" class="forge-consent-open" data-forge-consent-open hidden>@consent.SettingsLabel</button>
     }
 </footer>
+
+@code {
+    // The banner in the language of the page, cascaded by the layout; a footer rendered alone uses the default language.
+    [CascadingParameter(Name = "ConsentBanner")] private ConsentBannerConfiguration? ResolvedConsent { get; set; }
+}
