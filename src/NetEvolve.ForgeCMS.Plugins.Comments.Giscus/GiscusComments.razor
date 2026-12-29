@@ -1,0 +1,26 @@
+@using NetEvolve.ForgeCMS.Abstractions.Templates
+@inherits NetEvolve.ForgeCMS.Abstractions.Templates.Comments
+@inject GiscusOptions Options
+@code {
+    internal const string LoaderPath = "/_content/NetEvolve.ForgeCMS.Plugins.Comments.Giscus/giscus-loader.js";
+
+    private ConsentPlaceholderModel Placeholder => new(
+        "giscus",
+        "giscus",
+        new Uri(LoaderPath, UriKind.Relative),
+        new Dictionary<string, string>
+        {
+            ["data-repo"] = Options.Repo!,
+            ["data-repo-id"] = Options.RepoId!,
+            ["data-category"] = Options.Category!,
+            ["data-category-id"] = Options.CategoryId!,
+            ["data-mapping"] = Options.Mapping,
+            ["data-reactions-enabled"] = Options.ReactionsEnabled ? "1" : "0",
+            ["data-input-position"] = Options.InputPosition,
+            ["data-theme"] = Options.Theme,
+            ["data-lang"] = Model.Language,
+        },
+        Options.PrivacyPolicyUrl
+    );
+}
+<ForgeTemplate Slot="typeof(ConsentPlaceholder)" Model="Placeholder" />
