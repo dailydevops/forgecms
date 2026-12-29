@@ -20,8 +20,21 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
         "acceptLabel",
         "declineLabel",
         "settingsLabel",
+        "titleKey",
+        "textKey",
+        "acceptLabelKey",
+        "declineLabelKey",
+        "settingsLabelKey",
         "version",
         "months",
+    ];
+    private static readonly string[] ConsentTextFields =
+    [
+        "title",
+        "text",
+        "acceptLabel",
+        "declineLabel",
+        "settingsLabel",
     ];
     private static readonly string[] LanguageKeys = ["code", "name"];
     private static readonly string[] CollectionKeys =
@@ -127,6 +140,7 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
         var sections = new Dictionary<string, object?>(StringComparer.Ordinal);
         var reviewRequired = false;
         ConsentBannerConfiguration? consentBanner = null;
+        ConsentReferences? consentReferences = null;
         foreach (var (key, value) in root.Children)
         {
             switch (Key(key))
@@ -141,7 +155,7 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
                     reviewRequired = ParsePublishing(value);
                     break;
                 case "consent":
-                    consentBanner = ParseConsent(value);
+                    consentBanner = ParseConsent(value, out consentReferences);
                     break;
                 default:
                     sections[Key(key)] = ToObject(value);
@@ -192,6 +206,11 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
 
         var languages = ParseLanguages(siteValues, language);
         var missingTranslation = ParseMissingTranslation(siteValues, languages);
+        if (consentReferences is not null)
+        {
+            consentBanner = ResolveConsent(consentReferences, language, languages);
+        }
+
         var definitions = new List<CollectionDefinition>();
         var names = new HashSet<string>(StringComparer.Ordinal);
         var folders = new HashSet<string>(StringComparer.Ordinal);
@@ -233,8 +252,11 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
         );
     }
 
-    private ConsentBannerConfiguration ParseConsent(YamlNode node)
+    // The texts are either written in the section (one language) or named by keys that the text files per language resolve.
+    // In the second case this returns null and the references; ResolveConsent finishes once the languages are known.
+    private ConsentBannerConfiguration? ParseConsent(YamlNode node, out ConsentReferences? references)
     {
+        references = null;
         if (node is not YamlMappingNode map)
         {
             throw Fail(node, "'consent' must be a mapping.");
@@ -242,6 +264,14 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
 
         var values = Values(map, ConsentKeys);
         string Text(string key) => Required(map, values, key).Value;
+        var hasKeys = ConsentTextFields.Any(f => values.ContainsKey(f + "Key"));
+        if (hasKeys && ConsentTextFields.Any(values.ContainsKey))
+        {
+            throw Fail(
+                map,
+                "'consent' takes either the texts (title, text, acceptLabel, declineLabel, settingsLabel) or the keys (titleKey, textKey, acceptLabelKey, declineLabelKey, settingsLabelKey), not both."
+            );
+        }
 
         var months = ConsentBannerConfiguration.DefaultValidityMonths;
         if (values.TryGetValue("months", out var monthsEntry))
@@ -255,6 +285,20 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
         }
 
         var versionEntry = values.TryGetValue("version", out var found) ? found : default;
+        var version = values.ContainsKey("version") ? Scalar(versionEntry) : "1";
+        if (hasKeys)
+        {
+            references = new ConsentReferences(
+                ConsentTextFields.ToDictionary(f => f, f => Required(map, values, f + "Key").Value),
+                version,
+                months,
+                map,
+                values.TryGetValue("version", out var v) ? v.Value : map,
+                values.TryGetValue("months", out var m) ? m.Value : map
+            );
+            return null;
+        }
+
         try
         {
             return new ConsentBannerConfiguration(
@@ -263,7 +307,7 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
                 Text("acceptLabel"),
                 Text("declineLabel"),
                 Text("settingsLabel"),
-                values.ContainsKey("version") ? Scalar(versionEntry) : "1",
+                version,
                 months
             );
         }
@@ -281,6 +325,168 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
                 ex
             );
         }
+    }
+
+    private sealed record ConsentReferences(
+        Dictionary<string, string> Keys,
+        string Version,
+        int Months,
+        YamlNode Section,
+        YamlNode VersionNode,
+        YamlNode MonthsEntry
+    );
+
+    private sealed record TextFile(string Path, YamlMappingNode Root, Dictionary<string, YamlScalarNode> Values);
+
+    // The banner of the default language, with the banner of every site language as a translation. A language without file or
+    // key takes the text of the default language; the default language itself must have every key.
+    private ConsentBannerConfiguration ResolveConsent(
+        ConsentReferences references,
+        string defaultLanguage,
+        List<SiteLanguage> languages
+    )
+    {
+        var fallback = LoadTexts(defaultLanguage)
+            ?? throw new SiteConfigurationException(
+                TextsPath(defaultLanguage),
+                0,
+                0,
+                $"The text file of the default language '{defaultLanguage}' is missing (required by 'consent')."
+            );
+        foreach (var field in ConsentTextFields)
+        {
+            if (!fallback.Values.ContainsKey(references.Keys[field]))
+            {
+                throw FailIn(
+                    fallback.Path,
+                    fallback.Root,
+                    $"The key '{references.Keys[field]}' of 'consent.{field}Key' is missing."
+                );
+            }
+        }
+
+        ConsentBannerConfiguration Build(TextFile own)
+        {
+            var picked = ConsentTextFields
+                .Select(f =>
+                    own.Values.TryGetValue(references.Keys[f], out var node)
+                        ? (File: own, Node: node)
+                        : (File: fallback, Node: fallback.Values[references.Keys[f]])
+                )
+                .ToArray();
+            try
+            {
+                return new ConsentBannerConfiguration(
+                    picked[0].Node.Value ?? string.Empty,
+                    picked[1].Node.Value ?? string.Empty,
+                    picked[2].Node.Value ?? string.Empty,
+                    picked[3].Node.Value ?? string.Empty,
+                    picked[4].Node.Value ?? string.Empty,
+                    references.Version,
+                    references.Months
+                );
+            }
+            catch (ArgumentOutOfRangeException ex)
+            {
+                throw Fail(
+                    references.MonthsEntry,
+                    $"'consent.months' is not valid: {ex.Message.Split(" (Parameter", 2)[0]}",
+                    ex
+                );
+            }
+            catch (ArgumentException ex)
+            {
+                var index = Array.IndexOf(ConsentTextFields, ex.ParamName);
+                if (index < 0)
+                {
+                    throw Fail(
+                        references.VersionNode,
+                        $"'consent.version' is not valid: {ex.Message.Split(" (Parameter", 2)[0]}",
+                        ex
+                    );
+                }
+
+                throw FailIn(
+                    picked[index].File.Path,
+                    picked[index].Node,
+                    $"The text '{references.Keys[ConsentTextFields[index]]}' is not valid: {ex.Message.Split(" (Parameter", 2)[0]}",
+                    ex
+                );
+            }
+        }
+
+        var translations = new Dictionary<string, ConsentBannerConfiguration>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tag in languages.Count == 0 ? [defaultLanguage] : languages.Select(l => l.Tag))
+        {
+            translations[tag] = Build(
+                string.Equals(tag, defaultLanguage, StringComparison.OrdinalIgnoreCase)
+                    ? fallback
+                    : LoadTexts(tag) ?? fallback
+            );
+        }
+
+        return translations[defaultLanguage] with
+        {
+            Translations = translations,
+        };
+    }
+
+    private string TextsPath(string tag) =>
+        Path.Combine(Path.GetDirectoryName(_filePath)!, "texts", $"consent.{tag}.yaml");
+
+    // The text file of a language: a mapping of key to text. Null when the file does not exist.
+    private TextFile? LoadTexts(string tag)
+    {
+        var path = TextsPath(tag);
+        string text;
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            text = File.ReadAllText(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new SiteConfigurationException(path, 0, 0, "The file cannot be read.", ex);
+        }
+
+        var stream = new YamlStream();
+        try
+        {
+            stream.Load(new StringReader(text));
+        }
+        catch (YamlException ex)
+        {
+            throw new SiteConfigurationException(path, (int)ex.Start.Line, (int)ex.Start.Column, ex.Message, ex);
+        }
+
+        if (stream.Documents.Count == 0 || stream.Documents[0].RootNode is not YamlMappingNode root)
+        {
+            throw FailIn(
+                path,
+                stream.Documents.Count == 0 ? null : stream.Documents[0].RootNode,
+                "The root must be a mapping of key to text."
+            );
+        }
+
+        var values = new Dictionary<string, YamlScalarNode>(StringComparer.Ordinal);
+        foreach (var (key, value) in root.Children)
+        {
+            if (value is not YamlScalarNode scalar)
+            {
+                throw FailIn(path, value, $"'{Key(key)}' must be a scalar value.");
+            }
+
+            if (!values.TryAdd(Key(key), scalar))
+            {
+                throw FailIn(path, key, $"Duplicate key '{Key(key)}'.");
+            }
+        }
+
+        return new TextFile(path, root, values);
     }
 
     private bool ParsePublishing(YamlNode node)
@@ -648,11 +854,12 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
         };
 
     private SiteConfigurationException Fail(YamlNode? node, string reason, Exception? inner = null) =>
-        new(
-            _filePath,
-            node is null ? 0 : (int)node.Start.Line,
-            node is null ? 0 : (int)node.Start.Column,
-            reason,
-            inner
-        );
+        FailIn(_filePath, node, reason, inner);
+
+    private static SiteConfigurationException FailIn(
+        string path,
+        YamlNode? node,
+        string reason,
+        Exception? inner = null
+    ) => new(path, node is null ? 0 : (int)node.Start.Line, node is null ? 0 : (int)node.Start.Column, reason, inner);
 }

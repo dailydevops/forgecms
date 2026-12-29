@@ -1,6 +1,6 @@
 # Diagnostics
 
-Broken content never crashes the site and never stops the start (only an invalid `forgecms.yaml` does). Instead the stores and the renderer report a **diagnostic**: a warning with a stable code, the file, optionally line and column, and a message. Problems found while scanning the content are also written to the application log as warnings.
+Broken content never crashes the site and never stops the start (only an invalid `forgecms.yaml` does, and so does an invalid consent text file `texts/consent.<tag>.yaml`; both name the file and position in the error, see [Site configuration](site-configuration.md#texts-per-language)). Instead the stores and the renderer report a **diagnostic**: a warning with a stable code, the file, optionally line and column, and a message. Problems found while scanning the content are also written to the application log as warnings.
 
 ## Where to read them
 

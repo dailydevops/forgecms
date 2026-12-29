@@ -278,7 +278,27 @@ internal sealed partial class ContentRootWatcher : BackgroundService
     private string? ConfigurationHash()
     {
         var file = Path.Combine(_guard.Root, "forgecms.yaml");
-        return File.Exists(file) ? Hash(File.ReadAllBytes(file)) : null;
+        if (!File.Exists(file))
+        {
+            return null;
+        }
+
+        // The consent texts per language (texts/consent.<tag>.yaml) belong to the configuration: a change reloads it.
+        var bytes = File.ReadAllBytes(file);
+        var texts = Path.Combine(_guard.Root, "texts");
+        if (!Directory.Exists(texts))
+        {
+            return Hash(bytes);
+        }
+
+        var all = new List<byte>(bytes);
+        foreach (var text in Directory.EnumerateFiles(texts, "consent.*.yaml").Order(StringComparer.Ordinal))
+        {
+            all.AddRange(System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(text)));
+            all.AddRange(File.ReadAllBytes(text));
+        }
+
+        return Hash(all.ToArray());
     }
 
     private async Task RunAsync(Session session, CancellationToken ct)

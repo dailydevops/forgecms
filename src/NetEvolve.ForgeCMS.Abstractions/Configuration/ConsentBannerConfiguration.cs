@@ -42,6 +42,32 @@ public sealed record ConsentBannerConfiguration
     /// <summary>Gets how many months a stored choice is valid, from 1 to 12.</summary>
     public int ValidityMonths { get; }
 
+    /// <summary>
+    /// Gets the texts per language tag (compared ignoring case), each entry a complete banner with the same version and validity.
+    /// Empty for a banner with one text for every page; see <see cref="For"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, ConsentBannerConfiguration> Translations { get; init; } =
+        new Dictionary<string, ConsentBannerConfiguration>();
+
+    /// <summary>Gets the banner for a page language: the entry for the tag, else for its primary language, else this banner (the default language).</summary>
+    /// <param name="language">The BCP 47 tag of the page, for example <c>de</c> or <c>en-US</c>.</param>
+    /// <returns>The banner with the texts of the language; <see langword="this"/> when there is no translation for it.</returns>
+    public ConsentBannerConfiguration For(string? language)
+    {
+        if (string.IsNullOrWhiteSpace(language) || Translations.Count == 0)
+        {
+            return this;
+        }
+
+        if (Translations.TryGetValue(language, out var exact))
+        {
+            return exact;
+        }
+
+        var dash = language.IndexOf('-', StringComparison.Ordinal);
+        return dash > 0 && Translations.TryGetValue(language[..dash], out var primary) ? primary : this;
+    }
+
     /// <summary>Initializes a new instance of the <see cref="ConsentBannerConfiguration"/> class.</summary>
     /// <param name="title">The title, 1 to <see cref="MaxTitleLength"/> characters.</param>
     /// <param name="text">The text, 1 to <see cref="MaxTextLength"/> characters.</param>
