@@ -123,7 +123,14 @@ internal sealed partial class PageViewRecorder(IMetricsStore store, TimeProvider
         }
         finally
         {
-            _ = _flushing.Release();
+            try
+            {
+                _ = _flushing.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The container disposed the recorder while this flush ran; the counters are stored, nothing is left to release.
+            }
         }
     }
 
