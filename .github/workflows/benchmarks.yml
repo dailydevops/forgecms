@@ -45,3 +45,15 @@ jobs:
           benchmarks/NetEvolve.ForgeCMS.Benchmarks/Markdown/check-budgets.sh
           benchmarks/NetEvolve.ForgeCMS.Benchmarks/FlatFile/budgets.json
           "$RUNNER_TEMP"/bdn/results/*FrontMatterReaderBenchmarks-report-full*.json
+
+      - name: Check rendering budgets
+        run: >
+          benchmarks/NetEvolve.ForgeCMS.Benchmarks/Markdown/check-budgets.sh
+          benchmarks/NetEvolve.ForgeCMS.Benchmarks/Rendering/budgets.json
+          "$RUNNER_TEMP"/bdn/results/*PageRenderingBenchmarks-report-full*.json
+
+      - name: Check store budgets
+        run: >
+          benchmarks/NetEvolve.ForgeCMS.Benchmarks/Markdown/check-budgets.sh
+          benchmarks/NetEvolve.ForgeCMS.Benchmarks/Store/budgets.json
+          "$RUNNER_TEMP"/bdn/results/*ContentStoreBenchmarks-report-full*.json
