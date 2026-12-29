@@ -79,7 +79,7 @@ A plugin hands rules for one crawler to the core with `AddRobotsGroup(userAgent,
 
 ## Content Security Policy sources
 
-A plugin may only extend `img-src`, `font-src`, `media-src`, `connect-src` and `frame-src` (`ForgeContentSecurityPolicyDirective`). It cannot name a script or style source. Each source is an exact origin, `https://host` or `https://host:port`, and nothing else is accepted. These are rejected when the plugin is registered:
+A plugin may only extend `img-src`, `font-src`, `media-src`, `connect-src`, `frame-src` and `script-src` (`ForgeContentSecurityPolicyDirective`). It cannot name a `style-src`, `default-src` or `form-action` source. Note the trust boundary of `script-src` (`ForgeContentSecurityPolicyDirective.ScriptSource`): a plugin may name an exact https origin for scripts, and the code served from that origin then runs on every page of the site, including `/admin` (one policy for site and admin), without subresource integrity. The host does not have to enable this; check the origins a plugin names before you install it. Each source is an exact origin, `https://host` or `https://host:port`, and nothing else is accepted. These are rejected when the plugin is registered:
 
 - keywords such as `'unsafe-inline'`, `'self'`, `'nonce-...'`, and `*`,
 - wildcard host names (`https://*.example.org`),

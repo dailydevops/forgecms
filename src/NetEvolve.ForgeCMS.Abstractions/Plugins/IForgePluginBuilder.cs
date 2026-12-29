@@ -42,7 +42,7 @@ public interface IForgePluginBuilder
 
     /// <summary>
     /// Adds a source to the Content Security Policy. The policy only grows by an exact <c>https</c> origin in one of the
-    /// directives of <see cref="ForgeContentSecurityPolicyDirective"/>; keywords, wildcards, schemes, paths, IP addresses and other directives are not expressible.
+    /// directives of <see cref="ForgeContentSecurityPolicyDirective"/>, which includes <c>script-src</c> (the origin's code then runs on every page, including the admin, without subresource integrity) but not <c>style-src</c>, <c>default-src</c> or <c>form-action</c>; keywords, wildcards, schemes, paths, IP addresses and other directives are not expressible.
     /// </summary>
     /// <param name="directive">The directive to extend.</param>
     /// <param name="source">An origin such as <c>https://giscus.app</c>, optionally with a port. Internationalized host names are given in punycode.</param>

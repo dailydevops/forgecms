@@ -144,7 +144,7 @@ public class PluginRulesTests
     }
 
     [Test]
-    public async Task Builder_RejectsEveryDirectiveOutsideTheAllowedFive()
+    public async Task Builder_RejectsEveryDirectiveOutsideTheAllowedSix()
     {
         var builder = Builder(typeof(SamplePlugin));
 
@@ -153,7 +153,16 @@ public class PluginRulesTests
                 builder.AddContentSecurityPolicySource((ForgeContentSecurityPolicyDirective)99, "https://a.example")
             )
             .Throws<ArgumentOutOfRangeException>();
-        _ = await Assert.That(Enum.GetValues<ForgeContentSecurityPolicyDirective>().Length).IsEqualTo(5);
+        _ = await Assert
+            .That(Enum.GetValues<ForgeContentSecurityPolicyDirective>())
+            .IsEquivalentTo([
+                ForgeContentSecurityPolicyDirective.ImageSource,
+                ForgeContentSecurityPolicyDirective.FontSource,
+                ForgeContentSecurityPolicyDirective.MediaSource,
+                ForgeContentSecurityPolicyDirective.ConnectSource,
+                ForgeContentSecurityPolicyDirective.FrameSource,
+                ForgeContentSecurityPolicyDirective.ScriptSource,
+            ]);
     }
 
     [Test]
