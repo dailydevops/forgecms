@@ -9,7 +9,7 @@ using Benchmarks::NetEvolve.ForgeCMS.Benchmarks.Store;
 using BenchmarkAttribute = BenchmarkDotNet.Attributes.BenchmarkAttribute;
 using ParamsAttribute = BenchmarkDotNet.Attributes.ParamsAttribute;
 
-/// <summary>Checks that the allocation budget files are valid and name every benchmark case (a method, and each parameter value).</summary>
+/// <summary>Checks that the allocation and time budget files are valid and name every benchmark case (a method, and each parameter value).</summary>
 public class BenchmarkBudgetTests
 {
     [Test]
@@ -38,8 +38,7 @@ public class BenchmarkBudgetTests
         foreach (var budget in budgets.Values)
         {
             _ = await Assert.That(budget.GetProperty("maxAllocatedBytes").GetInt64()).IsGreaterThan(0);
-            // Time budgets are not set yet (they wait for a default-job run on the CI runner).
-            _ = await Assert.That(budget.TryGetProperty("maxMeanNanoseconds", out _)).IsFalse();
+            _ = await Assert.That(budget.GetProperty("maxMeanNanoseconds").GetInt64()).IsGreaterThan(0);
         }
     }
 

@@ -1,6 +1,6 @@
 # Benchmarks and load test
 
-Measurements for NFR-13. This folder holds the BenchmarkDotNet project `NetEvolve.ForgeCMS.Benchmarks` and the k6 script. Baseline numbers and allocation budgets exist; time budgets for the new classes are decided on issue #62.
+Measurements for NFR-13. This folder holds the BenchmarkDotNet project `NetEvolve.ForgeCMS.Benchmarks` and the k6 script. Baseline numbers, allocation budgets and time budgets exist.
 
 ## BenchmarkDotNet
 
@@ -52,7 +52,7 @@ The numbers in earlier versions of this file (for example 266 KB for `PostCacheM
 
 ### Budgets
 
-Allocation budgets are the local baseline plus 25 %, rounded up to 1 KB, in `Rendering/budgets.json` and `Store/budgets.json`. A key is the method name, or `Method(Parameter=value)` for a parameterized case. Time budgets (`maxMeanNanoseconds`, optional in `Markdown/check-budgets.sh`) are not set yet: they wait for a default-job run on the CI runner. A test checks that each file names every benchmark case.
+Allocation budgets are the local baseline plus 25 %, rounded up to 1 KB, in `Rendering/budgets.json` and `Store/budgets.json`. A key is the method name, or `Method(Parameter=value)` for a parameterized case. Time budgets (`maxMeanNanoseconds`, checked by `Markdown/check-budgets.sh`) are 5 times the mean of a default-job run on the CI runner (`benchmarks.yml`, ubuntu-26.04), rounded up to two significant digits. A test checks that each file names every benchmark case.
 
 ## k6 load test
 
