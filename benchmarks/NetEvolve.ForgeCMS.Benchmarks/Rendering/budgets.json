@@ -1,0 +1,6 @@
+{
+  "PostCacheMiss": { "maxAllocatedBytes": 2761728 },
+  "PostCacheHit": { "maxAllocatedBytes": 111616 },
+  "ListCacheMiss": { "maxAllocatedBytes": 998400 },
+  "ListCacheHit": { "maxAllocatedBytes": 38912 }
+}

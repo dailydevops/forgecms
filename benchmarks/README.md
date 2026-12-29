@@ -1,6 +1,6 @@
 # Benchmarks and load test
 
-Measurements for NFR-13. This folder holds the BenchmarkDotNet project `NetEvolve.ForgeCMS.Benchmarks` and the k6 script. Only baseline numbers exist so far; budgets are proposed on issue #62 and confirmed by the owner.
+Measurements for NFR-13. This folder holds the BenchmarkDotNet project `NetEvolve.ForgeCMS.Benchmarks` and the k6 script. Baseline numbers and allocation budgets exist; time budgets for the new classes are decided on issue #62.
 
 ## BenchmarkDotNet
 
@@ -20,7 +20,7 @@ dotnet run -c Release --project benchmarks/NetEvolve.ForgeCMS.Benchmarks -- --fi
 - The store has no tag filter of its own. `TagFilter` therefore requests the term page `/tags/bench/` (every item carries the tag `bench`), which is the only tag filter ForgeCMS has.
 - `ContentStoreBenchmarks` configures its own short, in-process job (3 warm-up and 3 measured iterations), because the 1,000-item cases are slow. Started with `--job default`, BenchmarkDotNet runs the default job as well.
 - Every method returns its result and the setup fails when an address does not answer 200, so no case measures an error page.
-- The budget script matches the method name, so the names above are stable. No budget exists for these classes yet.
+- The budget script matches the method name, so the names above are stable. Allocation budgets for these classes are in `budgets.json` next to them.
 
 ### Filter strings for `.github/workflows/benchmarks.yml`
 
@@ -32,23 +32,27 @@ The workflow lists the classes by name. Its filter contains these two classes:
 
 ### Baseline numbers
 
-Environment: one development machine limited to one core, .NET 11.0.1, BenchmarkDotNet 0.15.8, `ShortRun` (3 iterations, in process, a single launch). **These numbers are noisy** (the errors are as large as the means in several rows) and only show the order of magnitude. Do not derive budgets from them; the CI machine decides.
+Environment: Intel i7-7567U (4 logical cores), .NET 11.0.1, BenchmarkDotNet 0.15.8, `ShortRun` (3 iterations, in process, a single launch). Median times and allocations per operation. **The times are noisy** (the intervals are wide) and only show the order of magnitude; allocations are stable and are the basis of the budgets.
 
-| Case | Mean | Allocated |
+| Case | Median | Allocated |
 | --- | ---: | ---: |
-| `PostCacheMiss` | 5.5 ms | 266 KB |
-| `PostCacheHit` | 0.22 ms | 82 KB |
-| `ListCacheMiss` | 1.8 ms | 772 KB |
-| `ListCacheHit` | 0.33 ms | 28 KB |
+| `PostCacheMiss` | 6,157 us | 2,157 KB |
+| `PostCacheHit` | 228 us | 86.6 KB |
+| `ListCacheMiss` | 1,103 us | 780 KB |
+| `ListCacheHit` | 57.6 us | 30.0 KB |
 
 | Case | 100 items | 1,000 items |
 | --- | ---: | ---: |
-| `ReadSingle` | 6.3 ms (outlier, see below) | 0.26 ms |
-| `QueryPage` | 0.22 ms | 0.65 ms |
-| `TagFilter` | 5.6 ms | 5.3 ms |
-| `IndexColdBuild` | 16 ms (2.6 MB) | 110 ms (25 MB) |
+| `ReadSingle` | 60.6 us, 22.1 KB | 60.3 us, 22.1 KB |
+| `QueryPage` | 7.71 us, 6.55 KB | 159 us, 52.3 KB |
+| `TagFilter` | 781 us, 329 KB | 921 us, 329 KB |
+| `IndexColdBuild` | 2.46 ms, 2,577 KB | 50.2 ms, 25,387 KB |
 
-The `ReadSingle` row for 100 items is an outlier of a noisy run (6.3 ms mean with an error larger than the mean); the 1,000-item row is the better estimate.
+The numbers in earlier versions of this file (for example 266 KB for `PostCacheMiss`) were stale: the benchmark code has not changed since it was added, and a run of that very commit allocates 2,134 KB for `PostCacheMiss`, so the old numbers came from an earlier draft of the run and not from a different method.
+
+### Budgets
+
+Allocation budgets are the local baseline plus 25 %, rounded up to 1 KB, in `Rendering/budgets.json` and `Store/budgets.json`. A key is the method name, or `Method(Parameter=value)` for a parameterized case. Time budgets (`maxMeanNanoseconds`, optional in `Markdown/check-budgets.sh`) are not set yet: they wait for a default-job run on the CI runner. A test checks that each file names every benchmark case.
 
 ## k6 load test
 
