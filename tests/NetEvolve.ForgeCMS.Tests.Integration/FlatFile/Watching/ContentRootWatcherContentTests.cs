@@ -241,4 +241,23 @@ public class ContentRootWatcherContentTests
         _ = await Assert.That(h.Configuration.Events.Count).IsEqualTo(0);
         _ = await Assert.That(h.Content.Events.Count).IsEqualTo(1);
     }
+
+    [Test]
+    public async Task ConsentTextFileChange_ReloadsTheConfiguration(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        const string keys =
+            "consent:\n  titleKey: t\n  textKey: x\n  acceptLabelKey: a\n  declineLabelKey: d\n  settingsLabelKey: s\n";
+        static string Texts(string title) => $"t: {title}\nx: x\na: a\nd: d\ns: s\n";
+        await using var h = new WatcherHarness(FlatFileFixture.Config + "\n" + keys);
+        h.Write("texts/consent.en.yaml", Texts("First"));
+        _ = await h.StartAsync(ct);
+
+        h.Write("texts/consent.en.yaml", Texts("Second"));
+        var events = await h.Configuration.WaitAsync(e => e.Count == 1, WatcherHarness.Timeout);
+
+        _ = await Assert.That(events[0].Kind).IsEqualTo(ChangeKind.Updated);
+        var provider = h.Services.GetRequiredService<ISiteConfigurationProvider>();
+        _ = await Assert.That(provider.Current.ConsentBanner!.Title).IsEqualTo("Second");
+    }
 }

@@ -1,6 +1,7 @@
 namespace NetEvolve.ForgeCMS.Tests.Unit.FlatFile.Configuration;
 
 using Microsoft.Extensions.Logging.Abstractions;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.FlatFile.Configuration;
 
 /// <summary>The <c>consent:</c> section with keys and the operator's text files per language.</summary>
@@ -148,5 +149,94 @@ public class SiteConfigurationLoaderConsentTextsTests
         var banner = loader.Current.ConsentBanner!;
         _ = await Assert.That(banner.For("en")).IsSameReferenceAs(banner);
         _ = await Assert.That(banner.Title).IsEqualTo("Privacy");
+    }
+
+    [Test]
+    public async Task Load_NonScalarValueInTextFile_NamesFileAndLine()
+    {
+        var (loader, dir) = Loader(Site + Keys, ("de", "t: [a]\n"));
+
+        var ex = Assert.Throws<SiteConfigurationException>(loader.Load);
+        _ = await Assert.That(ex.FilePath).IsEqualTo(Path.Combine(dir, "texts", "consent.de.yaml"));
+        _ = await Assert.That(ex.Message).Contains("scalar");
+    }
+
+    [Test]
+    public async Task Load_DuplicateKeyInTextFile_IsAnError()
+    {
+        var (loader, _) = Loader(Site + Keys, ("de", "t: a\nt: b\n"));
+
+        var ex = Assert.Throws<SiteConfigurationException>(loader.Load);
+        _ = await Assert.That(ex.Message).Contains("t");
+    }
+
+    [Test]
+    public async Task Load_TextFileRootNotAMapping_IsAnError()
+    {
+        var (loader, dir) = Loader(Site + Keys, ("de", "- a\n- b\n"));
+
+        var ex = Assert.Throws<SiteConfigurationException>(loader.Load);
+        _ = await Assert.That(ex.FilePath).IsEqualTo(Path.Combine(dir, "texts", "consent.de.yaml"));
+        _ = await Assert.That(ex.Message).Contains("mapping");
+    }
+
+    [Test]
+    public async Task Load_EmptyTextFile_IsAnError()
+    {
+        var (loader, _) = Loader(Site + Keys, ("de", ""));
+
+        var ex = Assert.Throws<SiteConfigurationException>(loader.Load);
+        _ = await Assert.That(ex.Message).Contains("mapping");
+    }
+
+    [Test]
+    public async Task Load_InvalidMonthsWithKeys_IsAnError()
+    {
+        var (loader, _) = Loader(Site + Keys + "  months: 99\n", ("de", Texts("de")));
+
+        var ex = Assert.Throws<SiteConfigurationException>(loader.Load);
+        _ = await Assert.That(ex.Message).Contains("consent.months");
+    }
+
+    [Test]
+    public async Task Load_ValidMonthsWithKeys_AreKept()
+    {
+        var (loader, _) = Loader(Site + Keys + "  months: 3\n", ("de", Texts("de")));
+        loader.Load();
+
+        _ = await Assert.That(loader.Current.ConsentBanner!.For("en").ValidityMonths).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task Load_EmptyTextWithKeys_NamesTheKeyAndFile()
+    {
+        var (loader, dir) = Loader(Site + Keys, ("de", "t: ''\nx: b\na: c\nd: d\ns: e\n"));
+
+        var ex = Assert.Throws<SiteConfigurationException>(loader.Load);
+        _ = await Assert.That(ex.FilePath).IsEqualTo(Path.Combine(dir, "texts", "consent.de.yaml"));
+        _ = await Assert.That(ex.Line).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Load_TooLongVersionWithKeys_IsAnError()
+    {
+        var (loader, _) = Loader(
+            Site + Keys.Replace("version: v3", "version: " + new string('v', 200), StringComparison.Ordinal),
+            ("de", Texts("de"))
+        );
+
+        var ex = Assert.Throws<SiteConfigurationException>(loader.Load);
+        _ = await Assert.That(ex.Message).Contains("consent.version");
+    }
+
+    [Test]
+    [Arguments(null)]
+    [Arguments("")]
+    [Arguments("  ")]
+    public async Task For_BlankLanguage_ReturnsTheBannerItself(string? language)
+    {
+        var banner = new ConsentBannerConfiguration("T", "X", "A", "D", "S", "1", 6);
+
+        _ = await Assert.That(banner.For(language)).IsSameReferenceAs(banner);
     }
 }

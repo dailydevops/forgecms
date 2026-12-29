@@ -67,4 +67,39 @@ public class ConsentBannerLanguageTests
 
         _ = await Assert.That(html).Contains(">Datenschutz<").And.Contains(">Einstellungen</button>");
     }
+
+    [Test]
+    public async Task For_UnknownRegionOfKnownLanguage_UsesThePrimaryLanguage()
+    {
+        _ = await Assert.That(Banner().For("en-GB").Title).IsEqualTo("Privacy");
+        _ = await Assert.That(Banner().For("fr-CA").Title).IsEqualTo("Datenschutz");
+        _ = await Assert.That(Banner().For("-x").Title).IsEqualTo("Datenschutz");
+    }
+
+    [Test]
+    public async Task Footer_WithoutCascade_UsesTheDefaultLanguageBanner()
+    {
+        var html = await ThemeRender.SlotAsync(
+            typeof(Footer),
+            new FooterModel("S", ThemeRender.Nav(("Legal", "/legal"))),
+            services =>
+                services.AddSingleton<ISiteConfigurationProvider>(
+                    new Provider(
+                        new SiteConfiguration(
+                            "S",
+                            new Uri("https://example.org"),
+                            [],
+                            null,
+                            "de",
+                            [],
+                            MissingTranslationMode.Fallback,
+                            false,
+                            Banner()
+                        )
+                    )
+                )
+        );
+
+        _ = await Assert.That(html).Contains(">Einstellungen</button>");
+    }
 }
