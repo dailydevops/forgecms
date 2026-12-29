@@ -139,3 +139,9 @@ Contributor and agent conventions are in [AGENTS.md](AGENTS.md); see also [CONTR
 ## License
 
 [MIT](LICENSE)
+
+---
+
+> [!NOTE]
+> **Made with ❤️ by the NetEvolve Team**
+> Visit us at [https://daily-devops.net](https://daily-devops.net) for more information about our services and solutions.

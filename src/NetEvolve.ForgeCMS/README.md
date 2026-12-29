@@ -68,3 +68,9 @@ These examples were compiled against the current code.
 - [Security](https://github.com/dailydevops/forgecms/blob/main/docs/security.md)
 - [Data flow](https://github.com/dailydevops/forgecms/blob/main/docs/data-flow.md)
 - [Repository README](https://github.com/dailydevops/forgecms/blob/main/README.md)
+
+---
+
+> [!NOTE]
+> **Made with ❤️ by the NetEvolve Team**
+> Visit us at [https://daily-devops.net](https://daily-devops.net) for more information about our services and solutions.
