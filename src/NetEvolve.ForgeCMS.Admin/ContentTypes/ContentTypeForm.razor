@@ -1,0 +1,39 @@
+﻿@foreach (var field in Fields)
+{
+    var id = $"ct-{field.Name}";
+    <div>
+        <label for="@id">@field.Label</label>
+        @if (field.InputType == "select")
+        {
+            <select id="@id" required="@field.Required" value="@Text(field.Name)" @onchange="e => Values[field.Name] = e.Value?.ToString()">
+                @foreach (var option in field.Options)
+                {
+                    <option value="@option">@option</option>
+                }
+            </select>
+        }
+        else if (field.InputType == "checkbox")
+        {
+            <input id="@id" type="checkbox" checked="@(Values.TryGetValue(field.Name, out var on) && on is true)" @onchange="e => Values[field.Name] = e.Value is true" />
+        }
+        else
+        {
+            <input id="@id" type="@field.InputType" required="@field.Required" value="@Text(field.Name)" @onchange="e => Values[field.Name] = e.Value?.ToString()" />
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<ContentTypeField> Fields => ContentTypeFields.For(ContentType);
+
+    /// <summary>Gets or sets the content type class the fields are generated from.</summary>
+    [Parameter, EditorRequired] public Type ContentType { get; set; } = null!;
+
+    /// <summary>
+    /// Gets or sets the front matter values by property name. Entries are strings (or <see langword="bool"/> for
+    /// checkboxes); the content type binder converts them.
+    /// </summary>
+    [Parameter, EditorRequired] public IDictionary<string, object?> Values { get; set; } = null!;
+
+    private string? Text(string name) => Values.TryGetValue(name, out var v) ? v?.ToString() : null;
+}
