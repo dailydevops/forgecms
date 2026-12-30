@@ -13,6 +13,7 @@ using NetEvolve.ForgeCMS.DynamicSlots;
 using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.ExternalLinks;
 using NetEvolve.ForgeCMS.Feeds;
+using NetEvolve.ForgeCMS.Forms;
 using NetEvolve.ForgeCMS.Hosting;
 using NetEvolve.ForgeCMS.HotReload;
 using NetEvolve.ForgeCMS.Http;
@@ -87,7 +88,8 @@ public static class ForgeCmsServiceCollectionExtensions
             .AddForgeConsent()
             .AddForgeMetrics()
             .AddForgeTracing()
-            .AddForgeExternalLinks();
+            .AddForgeExternalLinks()
+            .AddForgeForms();
 
         return new ForgeCmsBuilder(services);
     }
