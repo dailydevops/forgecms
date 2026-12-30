@@ -11,4 +11,7 @@ public enum AuditAction
 
     /// <summary>The target was deleted.</summary>
     Deleted,
+
+    /// <summary>A migration copied content or assets between stores.</summary>
+    Migrated,
 }

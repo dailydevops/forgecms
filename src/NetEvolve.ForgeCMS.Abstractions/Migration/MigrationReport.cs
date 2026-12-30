@@ -1,4 +1,4 @@
-﻿namespace NetEvolve.ForgeCMS.Migration;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Migration;
 
 /// <summary>The outcome of a content or asset copy.</summary>
 /// <param name="DryRun">Whether the copy only planned the work and wrote nothing.</param>

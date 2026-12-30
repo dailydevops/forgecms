@@ -9,6 +9,7 @@ using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
+using NetEvolve.ForgeCMS.Abstractions.Migration;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.FlatFile.Assets;
@@ -20,13 +21,17 @@ using NetEvolve.ForgeCMS.FlatFile.Watching;
 /// <summary>Registration of the flat-file stores on the ForgeCMS builder.</summary>
 public static class FlatFileBuilderExtensions
 {
+    /// <summary>The name under which the flat-file content and asset stores are registered for migration.</summary>
+    public const string MigrationStoreName = "flatfile";
+
     /// <summary>
     /// Registers <see cref="FlatFileOptions"/> (bound from <c>ForgeCms</c>, validated at startup), the
     /// <see cref="PathGuard"/> of the content root, <see cref="SiteConfigurationLoader"/> as
     /// <see cref="ISiteConfigurationProvider"/> (loaded when first resolved; an invalid file fails the start) and
     /// <see cref="FlatFileContentStore"/> as <see cref="IContentStore"/> and <see cref="FlatFileContentRouteIndex"/> as
     /// <see cref="IContentRouteIndex"/>. It also registers a <see cref="IProtectedDirectoryProvider"/> that returns the
-    /// resolved content root.
+    /// resolved content root. Its content and asset stores are also registered for migration under the name
+    /// <see cref="MigrationStoreName"/>.
     /// </summary>
     /// <param name="builder">The ForgeCMS builder.</param>
     /// <param name="configure">Optional delegate that configures <see cref="FlatFileOptions"/>.</param>
@@ -73,7 +78,27 @@ public static class FlatFileBuilderExtensions
         services.TryAddSingleton<FlatFileActivities>();
         services.TryAddSingleton<FlatFileContentStore>();
         services.TryAddSingleton<IContentStore>(sp => sp.GetRequiredService<FlatFileContentStore>());
-        services.TryAddSingleton<IAssetStore, FlatFileAssetStore>();
+        services.TryAddSingleton<FlatFileAssetStore>();
+        services.TryAddSingleton<IAssetStore>(sp => sp.GetRequiredService<FlatFileAssetStore>());
+        // Bound to the concrete stores: a host may replace IContentStore or IAssetStore by another store.
+        if (!HasMigrationStore(services, MigrationStoreKind.Content))
+        {
+            _ = builder.AddMigrationStore(
+                MigrationStoreName,
+                sp => sp.GetRequiredService<FlatFileContentStore>(),
+                "Flat files in the content root"
+            );
+        }
+
+        if (!HasMigrationStore(services, MigrationStoreKind.Assets))
+        {
+            _ = builder.AddMigrationAssetStore(
+                MigrationStoreName,
+                sp => sp.GetRequiredService<FlatFileAssetStore>(),
+                "Flat files in the content root"
+            );
+        }
+
         services.TryAddSingleton(sp => new FlatFileContentRouteIndex(
             sp.GetRequiredService<PathGuard>(),
             sp.GetRequiredService<ISiteConfigurationProvider>(),
@@ -90,4 +115,13 @@ public static class FlatFileBuilderExtensions
         _ = services.AddForgeFlatFileLocalization();
         return builder;
     }
+
+    // Keeps a second call, or an operator who registered the name first, from registering it twice.
+    private static bool HasMigrationStore(IServiceCollection services, MigrationStoreKind kind) =>
+        services.Any(d =>
+            d.ServiceType == typeof(MigrationStoreRegistration)
+            && d.ImplementationInstance is MigrationStoreRegistration r
+            && r.Descriptor.Kind == kind
+            && r.Descriptor.Name == MigrationStoreName
+        );
 }
