@@ -39,3 +39,17 @@ are applied too.
 
 With a provider, the store derives `ContentItem.Language` like the file system store: from the language folder or suffix of the path in a
 site with several languages, otherwise `null`.
+
+## Metrics and audit stores
+
+`PostgreSqlMetricsStore` (`IMetricsStore`, migration `0003`) keeps aggregated counters only: one row per day and one per day and page key.
+Adds are atomic, serialized per day, saturate at `long.MaxValue`, and count keys beyond `MetricsLimits.MaxKeysPerDay` on the collective key.
+It does not trim old days.
+
+`PostgreSqlAuditStore` (`IAuditStore`, migration `0004`) appends to the `audit_entry` table; rules turn updates and deletes into no-ops.
+Reads return the newest entry first.
+
+```csharp
+var metrics = new PostgreSqlMetricsStore(dataSource);
+var audit = new PostgreSqlAuditStore(dataSource);
+```
