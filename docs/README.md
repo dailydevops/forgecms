@@ -14,6 +14,7 @@ Documentation for Milestone 1. The quick start is in the [repository README](../
 | [Page view counters](metrics.md) | What is counted (200 and 304), the file store, retention, damaged files, privacy |
 | [Diagnostics](diagnostics.md) | Diagnostic codes, where to read them, the draft check |
 | [Search](search.md) | The full-text search: query syntax, ranking, limits, what an index receives, the search page and its rules |
+| [Forms](forms.md) | Typed contact forms: registration, the directive, spam protection, the `FormSubmitted` event |
 | [Documents](documents.md) | Addresses without layout (sitemap, feeds, `robots.txt`): rules, headers, cache, export |
 | [Static export](static-export.md) | Writing the published site as static files |
 | [Static on demand](static-on-demand.md) | Storing rendered pages as files, the directory rules, what is never written |
