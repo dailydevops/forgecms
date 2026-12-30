@@ -14,6 +14,19 @@ var store = new PostgreSqlContentStore(dataSource, new PostgreSqlContentOptions 
 
 `SlugCollections` names the collections with a `{slug}` URL pattern; the others use the `{path}` folder rules of `ContentQuery`.
 
+## Revisions
+
+The same class implements `IContentRevisionStore` (migration `0006`). Every successful save records the saved state in `content_revision`
+and prunes the oldest beyond `PostgreSqlContentOptions.MaxRevisions` (default 20, values below 1 are rejected by the constructor), in the
+same transaction as the save; a delete removes the revisions with the item. Register one instance under both interfaces so the admin
+shows the history and restore:
+
+```csharp
+services.AddSingleton<PostgreSqlContentStore>(sp => new PostgreSqlContentStore(dataSource, options));
+services.AddSingleton<IContentStore>(sp => sp.GetRequiredService<PostgreSqlContentStore>());
+services.AddSingleton<IContentRevisionStore>(sp => sp.GetRequiredService<PostgreSqlContentStore>());
+```
+
 ## Schema
 
 Migrations are the embedded scripts in `Schema/Migrations` (`NNNN_name.sql`), applied in order, each in a transaction, and recorded in
