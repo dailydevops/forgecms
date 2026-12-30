@@ -223,4 +223,139 @@ public class SiteSettingsTests
         _ = await Assert.That(() => builder.AddSiteSettings<Other>("sample")).Throws<ArgumentException>();
         _ = await Assert.That(services.Count(d => d.ServiceType == typeof(SiteSettingsRegistration))).IsEqualTo(1);
     }
+
+    private static ServiceProvider BuildMixed(IReadOnlyDictionary<string, object?>? sections = null) =>
+        Build(sections, b => _ = b.AddSiteSettings<MixedSettings>("mixed"));
+
+    [Test]
+    public async Task Save_EmptyValues_StoreNullForNullable_AndKeepDefaultsOtherwise(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        using var provider = BuildMixed();
+        var settings = provider.GetRequiredService<ISiteSettings>();
+        var input = new Dictionary<string, string?>
+        {
+            ["Limit"] = " ",
+            ["Ratio"] = "",
+            ["Note"] = null,
+        };
+
+        var result = await settings.SaveAsync("mixed", input, ct);
+        var typed = await settings.GetAsync<MixedSettings>(ct);
+
+        _ = await Assert.That(result.IsValid).IsTrue();
+        _ = await Assert.That(typed.Limit).IsNull();
+        _ = await Assert.That(typed.Ratio).IsEqualTo(1.5m);
+        _ = await Assert.That(typed.Note).IsNull();
+    }
+
+    [Test]
+    public async Task Save_InvalidEnumBooleanAndOverflow_ReportedPerField(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        using var provider = BuildMixed();
+        var input = new Dictionary<string, string?>
+        {
+            ["Kind"] = "Nope",
+            ["Flag"] = "maybe",
+            ["Small"] = "999",
+            ["Ratio"] = "x",
+        };
+
+        var result = await provider.GetRequiredService<ISiteSettings>().SaveAsync("mixed", input, ct);
+
+        _ = await Assert.That(result.Errors.Keys).IsEquivalentTo(["Kind", "Flag", "Small", "Ratio"]);
+    }
+
+    [Test]
+    public async Task Save_SectionRuleWithoutMember_ReportedUnderTheSectionKey(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        using var provider = BuildMixed();
+        var input = new Dictionary<string, string?> { ["Note"] = "bad" };
+
+        var result = await provider.GetRequiredService<ISiteSettings>().SaveAsync("mixed", input, ct);
+
+        _ = await Assert.That(result.Errors[SettingsValidationResult.SectionKey][0]).Contains("section rule");
+    }
+
+    [Test]
+    public async Task Save_Enum_IsStoredAsName_AndKeyCaseOfTheStoredSectionIsKept(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var section = new Dictionary<string, object?> { ["kind"] = "Fast" };
+        using var provider = BuildMixed(new Dictionary<string, object?> { ["mixed"] = section });
+        var input = new Dictionary<string, string?> { ["Kind"] = "slow", ["Limit"] = "7" };
+
+        _ = await provider.GetRequiredService<ISiteSettings>().SaveAsync("mixed", input, ct);
+        var stored = await provider.GetRequiredService<ISiteSettingsStore>().ReadAsync("mixed", ct);
+
+        _ = await Assert.That(stored!["kind"]).IsEqualTo("Slow");
+        _ = await Assert.That(stored["Limit"]).IsEqualTo(7);
+    }
+
+    [Test]
+    public async Task UntypedSection_WithListValue_IsBoundAsFields_ButRejectedAsTypedSettings(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var section = new System.Collections.Hashtable
+        {
+            ["Note"] = new Uri("https://example.test/"),
+            ["Limit"] = 12,
+            ["Ratio"] = 2.5,
+            ["Flag"] = true,
+            [5] = "ignored",
+        };
+        using var provider = BuildMixed(new Dictionary<string, object?> { ["mixed"] = section });
+        var settings = provider.GetRequiredService<ISiteSettings>();
+
+        var typed = await settings.GetAsync<MixedSettings>(ct);
+        var fields = await settings.GetFieldsAsync("mixed", ct);
+
+        _ = await Assert.That(typed.Limit).IsEqualTo(12);
+        _ = await Assert.That(typed.Ratio).IsEqualTo(2.5m);
+        _ = await Assert.That(typed.Flag).IsTrue();
+        _ = await Assert.That(typed.Note).IsEqualTo("https://example.test/");
+        _ = await Assert
+            .That(fields!.Select(f => f.Name))
+            .IsEquivalentTo(["Limit", "Ratio", "Small", "Flag", "Kind", "Note"]);
+
+        var broken = new Dictionary<string, object?> { ["Note"] = new[] { "a", "b" }, ["Flag"] = "True" };
+        using var other = BuildMixed(new Dictionary<string, object?> { ["mixed"] = broken });
+        var otherSettings = other.GetRequiredService<ISiteSettings>();
+        var otherFields = await otherSettings.GetFieldsAsync("mixed", ct);
+
+        _ = await Assert.That(otherFields!.Single(f => f.Name == "Flag").Value).IsEqualTo("true");
+        _ = await Assert.That(otherFields.Single(f => f.Name == "Note").Value).IsEqualTo(string.Empty);
+        _ = await Assert
+            .That(async () => await otherSettings.GetAsync<MixedSettings>(ct))
+            .Throws<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task Calls_WithCancelledTokenOrNullArguments_Throw()
+    {
+        using var provider = Build();
+        var settings = provider.GetRequiredService<ISiteSettings>();
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        _ = await Assert
+            .That(async () => await settings.GetAsync<SampleSettings>(cts.Token))
+            .Throws<OperationCanceledException>();
+        _ = await Assert
+            .That(async () => await settings.GetFieldsAsync("sample", cts.Token))
+            .Throws<OperationCanceledException>();
+        _ = await Assert
+            .That(async () => await settings.SaveAsync("sample", Input(), cts.Token))
+            .Throws<OperationCanceledException>();
+        _ = await Assert.That(async () => await settings.GetFieldsAsync(null!)).Throws<ArgumentNullException>();
+        _ = await Assert.That(async () => await settings.SaveAsync("sample", null!)).Throws<ArgumentNullException>();
+        _ = await Assert.That(async () => await settings.SaveAsync(null!, Input())).Throws<ArgumentNullException>();
+    }
 }

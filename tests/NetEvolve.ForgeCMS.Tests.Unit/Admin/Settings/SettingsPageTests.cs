@@ -144,4 +144,62 @@ public class SettingsPageTests
         _ = await Assert.That(cut.Markup).Contains("Page not found");
         _ = await Assert.That(cut.FindAll("form")).IsEmpty();
     }
+
+    [Test]
+    public async Task Checkbox_IsSaved_AsBoolean(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        using var host = Host();
+        var cut = Render(host);
+
+        Fill(cut, "setting-Title", "Hello");
+        await cut.Find("#setting-Enabled")
+            .ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true });
+        await cut.Find("form").SubmitAsync();
+
+        var typed = await host.Context.Services.GetRequiredService<ISiteSettings>().GetAsync<SampleSettings>(ct);
+        _ = await Assert.That(typed.Enabled).IsTrue();
+    }
+
+    [Test]
+    public async Task SectionLevelMessage_IsShownAsAlert()
+    {
+        using var host = new RoleHost(RoleHost.AdminClaim);
+        _ = new Builder(host.Context.Services).AddSiteSettings<RuleSettings>("rule");
+        var cut = Render(host, "rule");
+
+        await cut.Find("form").SubmitAsync();
+
+        _ = await Assert.That(cut.Find("ul[role='alert']").TextContent).Contains("The section rule is broken.");
+        _ = await Assert.That(cut.FindAll("[role='status']")).IsEmpty();
+    }
+
+    [Test]
+    public async Task Overview_WithoutSections_SaysSo()
+    {
+        using var host = new RoleHost(RoleHost.AdminClaim);
+
+        var cut = Render(host, section: null);
+
+        _ = await Assert.That(cut.Markup).Contains("No settings sections are registered.");
+    }
+
+    [Test]
+    public async Task Save_AfterTheRightIsLost_ShowsNotFound_AndStoresNothing(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        using var host = Host();
+        var cut = Render(host);
+        Fill(cut, "setting-Title", "Hello");
+
+        host.State.Replace("author-1", RoleHost.AuthorClaim, raise: false);
+        await cut.Find("form").SubmitAsync();
+
+        _ = await Assert.That(cut.Markup).Contains("Page not found");
+        _ = await Assert
+            .That(await host.Context.Services.GetRequiredService<ISiteSettingsStore>().ReadAsync("sample", ct))
+            .IsNull();
+    }
 }
