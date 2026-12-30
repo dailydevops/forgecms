@@ -36,20 +36,20 @@ Environment: Intel i7-7567U (4 logical cores), .NET 11.0.1, BenchmarkDotNet 0.15
 
 | Case | Median | Allocated |
 | --- | ---: | ---: |
-| `PostCacheMiss` | 5,757 us | 355 KB |
-| `PostSharedTagCacheMiss` | 11,482 us | 704 KB |
+| `PostCacheMiss` | 2,338 us | 355 KB |
+| `PostSharedTagCacheMiss` | 776 us | 376 KB |
 | `PostCacheHit` | 228 us | 86.6 KB |
-| `ListCacheMiss` | 1,244 us | 109 KB |
+| `ListCacheMiss` | 241 us | 109 KB |
 | `ListCacheHit` | 57.6 us | 30.0 KB |
 
 | Case | 100 items | 1,000 items |
 | --- | ---: | ---: |
 | `ReadSingle` | 60.6 us, 22.1 KB | 60.3 us, 22.1 KB |
 | `QueryPage` | 7.71 us, 6.55 KB | 159 us, 52.3 KB |
-| `TagFilter` | 442 us, 106 KB | 240 us, 106 KB |
+| `TagFilter` | 281 us, 106 KB | 238 us, 106 KB |
 | `IndexColdBuild` | 2.46 ms, 2,577 KB | 50.2 ms, 25,387 KB |
 
-`PostCacheMiss`, `PostSharedTagCacheMiss`, `ListCacheMiss` and `TagFilter` were measured again after related posts and cards were built from the collection snapshot (summary, draft flag and collection per member) instead of one full file read per candidate (issue 480). Before: 2,153 KB, 23,185 KB (new case, measured with the old code), 781 KB and 329 KB. The times of the other cases and the budget times were not re-measured; the time of `PostSharedTagCacheMiss` is from a noisy local run and its time budget is an estimate (see Budgets).
+`PostCacheMiss`, `PostSharedTagCacheMiss`, `ListCacheMiss` and `TagFilter` were measured again after related posts and cards were built from the collection snapshot (summary, draft flag and collection per member) instead of one full file read per candidate (issue 480). Before: 2,153 KB, 23,185 KB (new case, measured with the old code), 781 KB and 329 KB. The times of the other cases and the budget times were not re-measured; the cards use a snapshot only when it is already built (a post request builds it), so the setup of `TagFilter` requests one post first. The time budget of `PostSharedTagCacheMiss` is an estimate (see Budgets).
 
 The numbers in earlier versions of this file (for example 266 KB for `PostCacheMiss`) were stale: the benchmark code has not changed since it was added, and a run of that very commit allocates 2,134 KB for `PostCacheMiss`, so the old numbers came from an earlier draft of the run and not from a different method.
 

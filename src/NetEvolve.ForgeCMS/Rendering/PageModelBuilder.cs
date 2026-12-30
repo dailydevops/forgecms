@@ -385,11 +385,9 @@ internal sealed partial class PageModelBuilder(
     {
         ct.ThrowIfCancellationRequested();
         var cards = new List<PostCardModel>(paths.Count);
-        // Title, date, summary and address of a publicly listed post come from the collection snapshot; only a path
-        // it does not know is read from the store.
-        var members = await readingAids
-            .MembersAsync(paths, site.Collections, collection, language, ct)
-            .ConfigureAwait(false);
+        // Title, date, summary and address of a publicly listed post come from a collection snapshot that is already
+        // built (a first request never builds one); any other path is read from the store.
+        var members = readingAids.BuiltMembers(paths, site.Collections, collection, language);
         foreach (var path in paths)
         {
             if (members.TryGetValue(path, out var member))

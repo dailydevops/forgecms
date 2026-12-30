@@ -259,45 +259,37 @@ internal sealed partial class ReadingAidsComputer(
     }
 
     /// <summary>
-    /// Finds the members for the given paths in the snapshots of <paramref name="collections"/>, the collection named
-    /// <paramref name="first"/> (when given) first. A path that is in none of them is not in the result.
+    /// Finds the members for the given paths in the snapshots that are already built, the collection named
+    /// <paramref name="first"/> (when given) first. Nothing is built here, so a first request never reads a whole
+    /// collection; a path that is in no built snapshot is not in the result.
     /// </summary>
-    internal async ValueTask<Dictionary<ContentPath, CollectionMember>> MembersAsync(
+    internal Dictionary<ContentPath, CollectionMember> BuiltMembers(
         IReadOnlyList<ContentPath> paths,
         IReadOnlyList<CollectionDefinition> collections,
         string? first,
-        string? language,
-        CancellationToken ct
+        string? language
     )
     {
-        ct.ThrowIfCancellationRequested();
         var found = new Dictionary<ContentPath, CollectionMember>(paths.Count);
-        try
+        foreach (var collection in collections.OrderBy(c => c.Name != first))
         {
-            foreach (var collection in collections.OrderBy(c => c.Name != first))
+            if (found.Count >= paths.Count)
             {
-                if (found.Count >= paths.Count)
-                {
-                    break;
-                }
+                break;
+            }
 
-                ct.ThrowIfCancellationRequested();
-                var snapshot = await cache
-                    .GetAsync(store, index, collection, collection.Name, language)
-                    .ConfigureAwait(false);
-                foreach (var path in paths)
+            if (cache.TryGetBuilt(collection.Name, language) is not { } snapshot)
+            {
+                continue;
+            }
+
+            foreach (var path in paths)
+            {
+                if (!found.ContainsKey(path) && snapshot.MemberOf(path) is { } member)
                 {
-                    if (!found.ContainsKey(path) && snapshot.MemberOf(path) is { } member)
-                    {
-                        found[path] = member;
-                    }
+                    found[path] = member;
                 }
             }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // The cards are then read from the store, one by one.
-            LogAidFailed(logger, ex, "cards", "collection snapshot");
         }
 
         return found;
