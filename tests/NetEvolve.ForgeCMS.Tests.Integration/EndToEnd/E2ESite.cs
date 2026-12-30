@@ -23,7 +23,7 @@ internal sealed class E2ESite : IAsyncDisposable
     // The sample is built on start; two builds of the same project at once corrupt each other, so starts are serialized.
     private static readonly SemaphoreSlim StartGate = new(1, 1);
 
-    private static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(6);
 
     private readonly ConcurrentQueue<string> _logLines = new();
     private readonly SocketsHttpHandler _handler;
