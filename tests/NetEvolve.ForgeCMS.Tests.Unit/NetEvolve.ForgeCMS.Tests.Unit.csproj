@@ -17,5 +17,6 @@
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Dashboard\NetEvolve.ForgeCMS.Plugins.Dashboard.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Seo\NetEvolve.ForgeCMS.Plugins.Seo.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Comments.Giscus\NetEvolve.ForgeCMS.Plugins.Comments.Giscus.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki\NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki.csproj" />
   </ItemGroup>
 </Project>
