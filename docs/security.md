@@ -15,7 +15,7 @@ The sample refuses to run it elsewhere: the handler is registered only when the 
 - Map the claims of your identity provider to the roles with `MapRoles`; give people the lowest role that does their work. Make the policy specific (a role or a claim that only your editors have). A policy that only requires an authenticated user is rejected by the admin.
 - Every address below the admin prefix needs the policy, including addresses that do not exist; anonymous callers get `401`, others `403`.
 - Use HTTPS. The admin and the sign-in carry credentials and the antiforgery token.
-- Keep the data protection key ring of the host persistent and protected, as for any ASP.NET Core application that uses antiforgery or cookies.
+- Keep the data protection key ring of the host persistent and protected, as for any ASP.NET Core application that uses antiforgery or cookies. Public pages that contain a form also use antiforgery: the antiforgery cookie is set only on those pages and on the form POST, never on other public pages (see [Forms](forms.md#operating-notes)). Such responses carry `Set-Cookie`, so they are never compressed or stored (see [Compression and caching](#compression-and-caching)).
 
 ## The auth cookie must cover the whole site
 

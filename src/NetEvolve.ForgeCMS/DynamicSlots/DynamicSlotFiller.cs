@@ -3,8 +3,10 @@
 using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Forms;
 using NetEvolve.ForgeCMS.Rendering;
 
 /// <summary>Replaces the placeholders in a rendered page by the slots rendered for the current request.</summary>
@@ -27,7 +29,7 @@ internal sealed class DynamicSlotFiller(
     )
     {
         ct.ThrowIfCancellationRequested();
-        if (slots.IsEmpty || !NeedsFill(body))
+        if (!NeedsFill(body))
         {
             return body;
         }
@@ -46,6 +48,12 @@ internal sealed class DynamicSlotFiller(
                     $"The model of the dynamic slot '{slot.Name}' cannot be rebuilt for this page; only the layout parts and the content slot of a page can be dynamic."
                 );
             html = html.Replace(marker, await RenderAsync(slot, model).ConfigureAwait(false), StringComparison.Ordinal);
+        }
+
+        // Forms follow the slots: a dynamic content slot can hold the placeholder of a form. Only a request fills forms.
+        if (withSearch && services.GetService<FormFiller>() is { } forms)
+        {
+            html = await forms.FillAsync(html, RenderAsync, ct).ConfigureAwait(false);
         }
 
         return Encoding.UTF8.GetBytes(html);
