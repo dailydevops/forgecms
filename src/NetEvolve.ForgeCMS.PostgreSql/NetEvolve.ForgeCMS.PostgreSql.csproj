@@ -2,5 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Abstractions\NetEvolve.ForgeCMS.Abstractions.csproj" />
     <PackageReference Include="Npgsql" />
+    <EmbeddedResource Include="Schema\Migrations\*.sql" />
   </ItemGroup>
 </Project>
