@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
 
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 

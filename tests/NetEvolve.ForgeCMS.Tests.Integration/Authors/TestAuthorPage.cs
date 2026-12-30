@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Authors;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Authors;
 
 using Microsoft.AspNetCore.Components.Rendering;
 using NetEvolve.ForgeCMS.Abstractions.Templates;

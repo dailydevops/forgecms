@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ExternalLinks;
+﻿namespace NetEvolve.ForgeCMS.ExternalLinks;
 
 /// <summary>
 /// The rules a link has to pass before it is requested, decided from its text alone: only <c>http</c> and

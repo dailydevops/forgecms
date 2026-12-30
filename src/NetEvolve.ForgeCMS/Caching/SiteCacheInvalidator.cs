@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Caching;
+﻿namespace NetEvolve.ForgeCMS.Caching;
 
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;

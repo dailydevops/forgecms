@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
 /// A page-local file that would not follow the permalink of its page, as reported by

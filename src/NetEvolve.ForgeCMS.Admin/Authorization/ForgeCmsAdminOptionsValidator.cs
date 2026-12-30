@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Admin.Authorization;
+﻿namespace NetEvolve.ForgeCMS.Admin.Authorization;
 
 using System.Globalization;
 using Microsoft.Extensions.Options;

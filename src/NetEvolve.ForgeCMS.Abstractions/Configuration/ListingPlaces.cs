@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Configuration;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Configuration;
 
 /// <summary>The places where a collection is linked. Combine values to link a collection in several places.</summary>
 [Flags]

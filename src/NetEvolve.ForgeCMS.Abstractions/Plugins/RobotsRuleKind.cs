@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 /// <summary>The kind of a <see cref="RobotsRule"/>.</summary>
 public enum RobotsRuleKind

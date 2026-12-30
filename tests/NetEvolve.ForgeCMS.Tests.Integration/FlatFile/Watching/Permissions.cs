@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Watching;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Watching;
 
 /// <summary>Takes all permissions from a file or folder until disposed; skips the test where the platform does not enforce them.</summary>
 internal sealed class Permissions : IDisposable

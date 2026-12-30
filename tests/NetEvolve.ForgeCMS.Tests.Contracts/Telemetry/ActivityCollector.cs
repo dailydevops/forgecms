@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts.Telemetry;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts.Telemetry;
 
 using System.Diagnostics;
 

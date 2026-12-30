@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Search;
+﻿namespace NetEvolve.ForgeCMS.Search;
 
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;

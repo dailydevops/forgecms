@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>
 /// Marks a slot that a theme need not provide. The start does not fail when a marked slot has no component, and

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Watching;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Watching;
 
 /// <summary>
 /// Stamps (size, modification time) of every Markdown file below the content root, taken before and after a

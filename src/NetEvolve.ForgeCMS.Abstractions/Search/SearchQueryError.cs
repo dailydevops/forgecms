@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Search;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Search;
 
 /// <summary>Why <see cref="SearchQuery.TryCreate"/> rejected a query text.</summary>
 public enum SearchQueryError

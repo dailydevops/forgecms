@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Messaging;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Messaging;
 
 /// <summary>
 /// Thrown when a review command does not fit the state of the item or the review step: approve or reject of an item

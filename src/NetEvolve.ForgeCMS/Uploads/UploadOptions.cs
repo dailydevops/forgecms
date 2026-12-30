@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Uploads;
+﻿namespace NetEvolve.ForgeCMS.Uploads;
 
 /// <summary>Options of the upload check (<c>ForgeCmsOptions.Uploads</c>). Both values are validated when the host starts.</summary>
 public sealed class UploadOptions

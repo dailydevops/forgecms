@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 

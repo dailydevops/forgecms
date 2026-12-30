@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Configuration;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Configuration;
 
 /// <summary>The exception thrown when <c>forgecms.yaml</c> is missing or invalid.</summary>
 public sealed class SiteConfigurationException : Exception

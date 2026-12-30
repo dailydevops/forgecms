@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.StaticOnDemand;
+﻿namespace NetEvolve.ForgeCMS.StaticOnDemand;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;

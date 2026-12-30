@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Assets;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>Why an upload was refused. The value is a fixed key for localized messages.</summary>
 public enum UploadRejectionReason

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Feeds;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Feeds;
 
 using System.ServiceModel.Syndication;
 using Microsoft.Extensions.DependencyInjection;

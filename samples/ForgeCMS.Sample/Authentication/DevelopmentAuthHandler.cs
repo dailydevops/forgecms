@@ -1,4 +1,4 @@
-namespace ForgeCMS.Sample.Authentication;
+﻿namespace ForgeCMS.Sample.Authentication;
 
 using System.Security.Claims;
 using System.Text.Encodings.Web;

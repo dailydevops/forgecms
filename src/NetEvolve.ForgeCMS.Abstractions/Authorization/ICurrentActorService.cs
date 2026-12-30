@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Authorization;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Authorization;
 
 /// <summary>
 /// Tells the core for whom the current command runs. The implementation reads the authentication of the current

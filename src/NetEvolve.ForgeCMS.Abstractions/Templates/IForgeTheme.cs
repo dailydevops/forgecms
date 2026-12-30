@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>A theme: a bundle of template registrations.</summary>
 public interface IForgeTheme

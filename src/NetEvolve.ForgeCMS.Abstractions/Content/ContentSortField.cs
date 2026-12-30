@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Content;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>Field a content query can sort by.</summary>
 public enum ContentSortField

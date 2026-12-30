@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.GitHub;
+﻿namespace NetEvolve.ForgeCMS.Plugins.GitHub;
 
 using System.Net.Http.Headers;
 using System.Text.Json;

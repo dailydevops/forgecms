@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.HotReload;
+﻿namespace NetEvolve.ForgeCMS.HotReload;
 
 /// <summary>
 /// Holds the open reload connections (Development only) and tells all of them to reload. Each connection has its own

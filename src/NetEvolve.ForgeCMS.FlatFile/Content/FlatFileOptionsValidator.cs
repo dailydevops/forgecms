@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Content;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Content;
 
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;

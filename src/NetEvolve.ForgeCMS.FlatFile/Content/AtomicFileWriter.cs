@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Content;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Content;
 
 /// <summary>Writes files atomically: temp file in the same directory, then move with overwrite.</summary>
 public static class AtomicFileWriter

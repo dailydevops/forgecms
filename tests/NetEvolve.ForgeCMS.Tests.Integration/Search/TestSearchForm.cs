@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Search;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Search;
 
 using Microsoft.AspNetCore.Components.Rendering;
 using NetEvolve.ForgeCMS.Abstractions.Search;

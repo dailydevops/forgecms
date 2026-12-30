@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Search;
+﻿namespace NetEvolve.ForgeCMS.Search;
 
 /// <summary>
 /// Internal seam for the metrics of the search index (#59). The core registers no implementation and the seam is no

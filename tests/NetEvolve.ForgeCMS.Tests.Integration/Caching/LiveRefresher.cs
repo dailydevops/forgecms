@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Caching;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Caching;
 
 using NetEvolve.ForgeCMS.Abstractions.Caching;
 

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Documents;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Documents;
 
 using System.Text;
 using System.Xml.Linq;

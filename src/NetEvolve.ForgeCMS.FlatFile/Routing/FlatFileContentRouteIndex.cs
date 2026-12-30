@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Routing;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Routing;
 
 using System.Collections.Concurrent;
 using System.Globalization;

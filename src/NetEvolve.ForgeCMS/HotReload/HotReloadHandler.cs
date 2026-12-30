@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.HotReload;
+﻿namespace NetEvolve.ForgeCMS.HotReload;
 
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.Pulse.Extensibility;

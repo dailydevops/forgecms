@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.ReadingAids;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.ReadingAids;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Templates;

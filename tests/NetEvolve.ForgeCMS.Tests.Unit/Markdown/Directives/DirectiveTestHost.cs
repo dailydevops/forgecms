@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Markdown.Directives;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Markdown.Directives;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

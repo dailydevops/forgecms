@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Assets;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Assets;
 
 using NetEvolve.ForgeCMS.FlatFile.Assets;
 

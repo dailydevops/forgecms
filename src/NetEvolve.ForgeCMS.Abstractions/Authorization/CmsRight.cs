@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Authorization;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Authorization;
 
 /// <summary>
 /// The closed list of permissions the core checks. A host maps its own roles or policies to this list in an

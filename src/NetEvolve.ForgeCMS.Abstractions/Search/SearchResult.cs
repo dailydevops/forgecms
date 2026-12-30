@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Search;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Search;
 
 /// <summary>The answer of <see cref="ISearchIndex.SearchAsync"/>.</summary>
 /// <param name="Hits">The hits of the requested page, best first.</param>

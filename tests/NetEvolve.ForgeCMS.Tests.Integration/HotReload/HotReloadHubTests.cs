@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.HotReload;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.HotReload;
 
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;

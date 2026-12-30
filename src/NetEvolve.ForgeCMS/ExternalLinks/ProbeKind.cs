@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ExternalLinks;
+﻿namespace NetEvolve.ForgeCMS.ExternalLinks;
 
 /// <summary>What the probe found out about one link.</summary>
 internal enum ProbeKind

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.HotReload;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.HotReload;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;

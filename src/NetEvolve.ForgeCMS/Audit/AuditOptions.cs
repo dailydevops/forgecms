@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Audit;
+﻿namespace NetEvolve.ForgeCMS.Audit;
 
 /// <summary>Options of the audit log (<c>ForgeCmsOptions.Audit</c>).</summary>
 public sealed class AuditOptions

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Routing;
+﻿namespace NetEvolve.ForgeCMS.Routing;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Markdown;
+﻿namespace NetEvolve.ForgeCMS.Markdown;
 
 using System.Diagnostics;
 using System.Globalization;

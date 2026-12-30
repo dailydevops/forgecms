@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Markdown;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Markdown;
 
 using Markdig;
 using Microsoft.Extensions.DependencyInjection;

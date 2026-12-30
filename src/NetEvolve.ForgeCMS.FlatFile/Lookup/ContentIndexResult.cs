@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
 
 /// <summary>Result of <see cref="ContentIndexBuilder.Build"/>.</summary>
 /// <param name="Entries">The route table, ordered by URL (ordinal).</param>

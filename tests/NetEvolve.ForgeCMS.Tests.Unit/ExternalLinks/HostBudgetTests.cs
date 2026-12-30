@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.ExternalLinks;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.ExternalLinks;
 
 using Microsoft.Extensions.Time.Testing;
 using NetEvolve.ForgeCMS.ExternalLinks;

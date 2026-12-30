@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Routing;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Logging;

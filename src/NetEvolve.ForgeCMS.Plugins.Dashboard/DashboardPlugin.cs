@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.Dashboard;
+﻿namespace NetEvolve.ForgeCMS.Plugins.Dashboard;
 
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;

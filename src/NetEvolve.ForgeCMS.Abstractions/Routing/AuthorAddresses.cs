@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>The addresses of the author pages; the form is fixed, the identifier is the slug form of a profile file name.</summary>
 public static class AuthorAddresses

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>Model of <see cref="PostNavigation"/>.</summary>
 /// <param name="Previous">The previous post, or <see langword="null"/>.</param>

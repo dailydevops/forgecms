@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Metrics;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Metrics;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;

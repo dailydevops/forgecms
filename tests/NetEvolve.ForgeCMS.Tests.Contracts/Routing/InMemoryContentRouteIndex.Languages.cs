@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts.Routing;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts.Routing;
 
 using System.Globalization;
 using NetEvolve.ForgeCMS.Abstractions.Assets;

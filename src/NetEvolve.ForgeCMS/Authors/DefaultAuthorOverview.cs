@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Authors;
+﻿namespace NetEvolve.ForgeCMS.Authors;
 
 using System.Globalization;
 using Microsoft.AspNetCore.Components.Rendering;

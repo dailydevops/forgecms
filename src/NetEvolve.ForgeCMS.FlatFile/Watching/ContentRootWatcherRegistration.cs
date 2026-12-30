@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Watching;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Watching;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

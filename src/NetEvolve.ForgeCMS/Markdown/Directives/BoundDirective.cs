@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Markdown.Directives;
+﻿namespace NetEvolve.ForgeCMS.Markdown.Directives;
 
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Search;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Search;
 
 /// <summary>How far the answer of an index can be trusted.</summary>
 public enum SearchIndexState

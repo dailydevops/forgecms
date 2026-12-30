@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.SecurityHeaders;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.SecurityHeaders;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;

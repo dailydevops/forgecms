@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>The reading aids of a post. A <see langword="null"/> member means the aid does not apply.</summary>
 public sealed record ReadingAidsModel

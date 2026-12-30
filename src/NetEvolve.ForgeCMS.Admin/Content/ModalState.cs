@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Admin.Content;
+﻿namespace NetEvolve.ForgeCMS.Admin.Content;
 
 /// <summary>Tracks open modal dialogs so the layout can make the rest of the page inert.</summary>
 public sealed class ModalState

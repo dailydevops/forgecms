@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Metrics;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Metrics;
 
 /// <summary>The result of <see cref="IMetricsStore.ReadAsync"/>.</summary>
 /// <param name="Days">The days of the range that have counters, oldest first. Days without any counter are left out.</param>

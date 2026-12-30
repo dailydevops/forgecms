@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 /// <summary>The Content Security Policy directives a plugin may extend. <c>style-src</c>, <c>default-src</c> and <c>form-action</c> are not listed on purpose. <see cref="ScriptSource"/> lets a plugin name an exact https origin whose code then runs on every page of the site, including the admin.</summary>
 public enum ForgeContentSecurityPolicyDirective

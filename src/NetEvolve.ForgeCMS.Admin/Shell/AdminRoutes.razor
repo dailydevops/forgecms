@@ -1,4 +1,4 @@
-<Router AppAssembly="typeof(AdminApp).Assembly" AdditionalAssemblies="PluginAssemblies">
+﻿<Router AppAssembly="typeof(AdminApp).Assembly" AdditionalAssemblies="PluginAssemblies">
     <Found Context="routeData">
         @* A page that demands a right renders only after the check (on every navigation); without it, exactly the markup of the NotFound branch. *@
         <AdminRouteGate RouteData="routeData" NotFound="NotFoundContent">

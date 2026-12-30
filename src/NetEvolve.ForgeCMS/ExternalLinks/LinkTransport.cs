@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ExternalLinks;
+﻿namespace NetEvolve.ForgeCMS.ExternalLinks;
 
 using System.Collections.Concurrent;
 using System.Net;

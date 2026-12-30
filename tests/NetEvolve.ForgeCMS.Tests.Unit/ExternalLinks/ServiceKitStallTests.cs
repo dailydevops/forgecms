@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.ExternalLinks;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.ExternalLinks;
 
 /// <summary>A slow machine must not make the fake clock fire the production time limits (WP-203l).</summary>
 public class ServiceKitStallTests

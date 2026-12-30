@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.StaticOnDemand;
+﻿namespace NetEvolve.ForgeCMS.StaticOnDemand;
 
 using Microsoft.AspNetCore.Http;
 using NetEvolve.ForgeCMS.Abstractions.Routing;

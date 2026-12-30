@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

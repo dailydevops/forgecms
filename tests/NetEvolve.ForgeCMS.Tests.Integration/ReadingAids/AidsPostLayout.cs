@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.ReadingAids;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.ReadingAids;
 
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Components;

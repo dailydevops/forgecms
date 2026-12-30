@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Assets;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>Opaque, non-empty version token of an asset. The contract fixes no format.</summary>
 public readonly record struct AssetVersion

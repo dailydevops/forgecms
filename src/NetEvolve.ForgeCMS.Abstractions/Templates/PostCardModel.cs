@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>Model of <see cref="PostCard"/>.</summary>
 /// <param name="Url">The post URL.</param>

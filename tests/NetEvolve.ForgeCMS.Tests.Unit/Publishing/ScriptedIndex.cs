@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Publishing;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Publishing;
 
 using System.Reflection;
 using NetEvolve.ForgeCMS.Abstractions.Routing;

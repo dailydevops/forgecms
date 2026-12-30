@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.GitHub;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.GitHub;
 
 using System.Net;
 using System.Text;

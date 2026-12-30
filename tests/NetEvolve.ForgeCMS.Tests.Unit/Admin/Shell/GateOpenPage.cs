@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Shell;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Shell;
 
 using Microsoft.AspNetCore.Components;
 

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Markdown.Directives;
+﻿namespace NetEvolve.ForgeCMS.Markdown.Directives;
 
 /// <summary>Shared vocabulary of the directive placeholder and the rules for names.</summary>
 internal static class DirectiveSyntax

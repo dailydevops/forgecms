@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts.Storage;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts.Storage;
 
 using NetEvolve.ForgeCMS.Abstractions.Storage;
 

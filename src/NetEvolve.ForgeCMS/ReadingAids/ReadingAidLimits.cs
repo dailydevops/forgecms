@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ReadingAids;
+﻿namespace NetEvolve.ForgeCMS.ReadingAids;
 
 /// <summary>The fixed values of the reading aids; they are constants, not options.</summary>
 internal static class ReadingAidLimits

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts.Routing;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts.Routing;
 
 /// <summary>A collection (content source) of a route index contract test.</summary>
 /// <param name="Name">The collection name.</param>

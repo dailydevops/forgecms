@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Head;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Head;
 
 using static HeadExpected;
 

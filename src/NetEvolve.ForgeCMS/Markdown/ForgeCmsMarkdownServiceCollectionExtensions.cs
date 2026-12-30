@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Markdown;
+﻿namespace NetEvolve.ForgeCMS.Markdown;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

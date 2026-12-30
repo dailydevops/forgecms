@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Assets;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>
 /// Answers which content uses an asset. The answer comes from the evaluation of the link check, not from a scan per call:

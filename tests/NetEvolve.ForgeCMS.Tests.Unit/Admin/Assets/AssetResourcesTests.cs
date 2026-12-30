@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Assets;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Assets;
 
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;

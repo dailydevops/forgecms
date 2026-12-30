@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Content;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>Reads and writes content items.</summary>
 /// <remarks>

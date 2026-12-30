@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins;
 
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;

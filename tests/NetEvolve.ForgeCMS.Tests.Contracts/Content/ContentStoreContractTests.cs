@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts.Content;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts.Content;
 
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using TUnit.Assertions.Enums;

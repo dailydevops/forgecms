@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Assets;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>
 /// An upload (<c>SaveAsset</c>) was refused by the content check. Nothing was stored. The message is fixed text and never

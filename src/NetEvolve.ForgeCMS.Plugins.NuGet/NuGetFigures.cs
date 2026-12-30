@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.NuGet;
+﻿namespace NetEvolve.ForgeCMS.Plugins.NuGet;
 
 /// <summary>The figures of one package.</summary>
 /// <param name="TotalDownloads">The total downloads of all versions.</param>

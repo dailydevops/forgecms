@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Search;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Search;
 
 using System.Reflection;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;

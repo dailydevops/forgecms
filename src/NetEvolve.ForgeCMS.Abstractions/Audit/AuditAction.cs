@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Audit;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Audit;
 
 /// <summary>What happened to the target.</summary>
 public enum AuditAction

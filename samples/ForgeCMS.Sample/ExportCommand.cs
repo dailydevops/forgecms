@@ -1,4 +1,4 @@
-namespace ForgeCMS.Sample;
+﻿namespace ForgeCMS.Sample;
 
 using NetEvolve.ForgeCMS.Export;
 

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.NuGet;
+﻿namespace NetEvolve.ForgeCMS.Plugins.NuGet;
 
 using System.Net;
 using System.Text.Json;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Routing;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Routing;
 
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;

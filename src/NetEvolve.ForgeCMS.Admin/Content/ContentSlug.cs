@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Admin.Content;
+﻿namespace NetEvolve.ForgeCMS.Admin.Content;
 
 using System.Globalization;
 using System.Text;

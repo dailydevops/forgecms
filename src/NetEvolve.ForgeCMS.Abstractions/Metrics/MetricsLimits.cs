@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Metrics;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Metrics;
 
 /// <summary>The bounds of the metrics contract. Every store enforces the same values.</summary>
 public static class MetricsLimits

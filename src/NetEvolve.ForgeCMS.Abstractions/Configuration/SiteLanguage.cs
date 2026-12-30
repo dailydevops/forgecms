@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Configuration;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Configuration;
 
 using System.Globalization;
 using System.Text.RegularExpressions;

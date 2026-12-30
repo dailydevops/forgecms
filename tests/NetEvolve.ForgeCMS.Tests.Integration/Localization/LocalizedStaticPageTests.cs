@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Localization;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Localization;
 
 using NetEvolve.ForgeCMS.Tests.Integration.StaticOnDemand;
 

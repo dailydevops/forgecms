@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Authorization;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Authorization;
 
 /// <summary>
 /// The signed-in subject a command runs for. It carries only the stable subject identifier of the sign-in (for

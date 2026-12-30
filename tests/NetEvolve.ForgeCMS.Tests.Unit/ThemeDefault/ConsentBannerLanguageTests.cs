@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.ThemeDefault;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.ThemeDefault;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;

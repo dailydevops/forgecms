@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Assets;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>How far an <see cref="AssetUsageResult"/> can be trusted.</summary>
 public enum AssetUsageStatus

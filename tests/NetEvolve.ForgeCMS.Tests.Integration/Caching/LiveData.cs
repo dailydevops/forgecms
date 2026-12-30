@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Caching;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Caching;
 
 /// <summary>The data a background service of a plugin keeps.</summary>
 public sealed class LiveData

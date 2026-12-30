@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ReadingAids;
+﻿namespace NetEvolve.ForgeCMS.ReadingAids;
 
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;

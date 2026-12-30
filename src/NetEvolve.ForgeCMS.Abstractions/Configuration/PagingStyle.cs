@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Configuration;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Configuration;
 
 /// <summary>URL form of the follow-up pages of a collection overview.</summary>
 public enum PagingStyle

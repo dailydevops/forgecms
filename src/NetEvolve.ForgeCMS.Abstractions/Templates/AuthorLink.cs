@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>A link of an author profile. Only absolute <c>http</c>, <c>https</c> and <c>mailto</c> addresses are accepted.</summary>
 public sealed record AuthorLink

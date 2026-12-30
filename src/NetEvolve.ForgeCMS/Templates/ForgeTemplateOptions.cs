@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Templates;
+﻿namespace NetEvolve.ForgeCMS.Templates;
 
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 

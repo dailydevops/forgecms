@@ -1,4 +1,4 @@
-var builder = DistributedApplication.CreateBuilder(args);
+﻿var builder = DistributedApplication.CreateBuilder(args);
 
 // ForgeCms__ContentRoot is bound by the flat-file store (section ForgeCms, key ContentRoot).
 var sample = builder

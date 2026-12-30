@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ExternalLinks;
+﻿namespace NetEvolve.ForgeCMS.ExternalLinks;
 
 /// <summary>The effective, clamped values of <see cref="ExternalLinkCheckOptions"/>.</summary>
 internal sealed record ExternalLinkCheckSettings(

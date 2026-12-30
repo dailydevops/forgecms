@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Assets;
+﻿namespace NetEvolve.ForgeCMS.Assets;
 
 using System.Security.Cryptography;
 using System.Text;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Admin.Shell;
+﻿namespace NetEvolve.ForgeCMS.Admin.Shell;
 
 using System.Reflection;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;

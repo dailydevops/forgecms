@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Assets;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>
 /// Read-only view of the upload size limit, for callers that offer uploads (the admin, plugins) and must stop reading a too

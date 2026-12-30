@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Messaging;
+﻿namespace NetEvolve.ForgeCMS.Messaging;
 
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;

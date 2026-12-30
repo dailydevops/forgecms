@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Build;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Build;
 
 using System.Diagnostics;
 using System.IO.Compression;

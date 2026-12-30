@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Localization;
+﻿namespace NetEvolve.ForgeCMS.Localization;
 
 using System.Globalization;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;

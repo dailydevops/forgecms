@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>A feed autodiscovery link for the document head.</summary>
 /// <param name="Title">The feed title.</param>

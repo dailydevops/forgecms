@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Uploads;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Uploads;
 
 using System.Text;
 

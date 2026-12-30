@@ -1,4 +1,4 @@
-using Aspire.Hosting.ApplicationModel;
+﻿using Aspire.Hosting.ApplicationModel;
 
 /// <summary>The pin of the Nu HTML Checker image (issue #63), kept out of the top-level program so it can be tested.</summary>
 internal static class HtmlCheckerImage

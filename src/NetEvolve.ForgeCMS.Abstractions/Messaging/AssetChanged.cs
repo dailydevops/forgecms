@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Messaging;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Messaging;
 
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.Pulse.Extensibility;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts.Search;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts.Search;
 
 using System.Globalization;
 using System.Text;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts;
 
 public class PlaceholderTests
 {

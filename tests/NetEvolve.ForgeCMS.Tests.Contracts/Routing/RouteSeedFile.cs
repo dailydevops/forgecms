@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts.Routing;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts.Routing;
 
 /// <summary>A file of a route index contract test.</summary>
 /// <param name="Path">

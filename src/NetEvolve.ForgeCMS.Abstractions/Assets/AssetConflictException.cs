@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Assets;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>Thrown when the expected version does not match the stored version.</summary>
 public sealed class AssetConflictException : Exception

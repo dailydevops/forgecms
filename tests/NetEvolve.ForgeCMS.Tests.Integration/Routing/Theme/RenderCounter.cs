@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
 
 /// <summary>Counts how often the test theme rendered a page or list body, to prove a request was served from the cache.</summary>
 public sealed class RenderCounter

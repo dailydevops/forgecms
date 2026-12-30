@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Messaging;
+﻿namespace NetEvolve.ForgeCMS.Messaging;
 
 using System.Globalization;
 using Microsoft.Extensions.Logging;

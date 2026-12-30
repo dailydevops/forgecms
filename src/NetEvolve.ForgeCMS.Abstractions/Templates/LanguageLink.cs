@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>One entry of the language switcher.</summary>
 /// <param name="Language">The language as a BCP 47 tag.</param>

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>Model of <see cref="AuthorPage"/>.</summary>
 /// <param name="Author">The author.</param>

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>The result of <see cref="IContentRouteIndex.ReEvaluateAsync"/>.</summary>
 /// <param name="Changed">The items whose visibility changed through <c>publishAt</c> since the last evaluation; empty when none.</param>

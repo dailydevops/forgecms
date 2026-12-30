@@ -1,4 +1,4 @@
-namespace ForgeCMS.ServiceDefaults;
+﻿namespace ForgeCMS.ServiceDefaults;
 
 using System.Diagnostics;
 using OpenTelemetry;

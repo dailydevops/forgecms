@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Audit;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Audit;
 
 /// <summary>
 /// Records who changed what and when. The contract has no member to change or delete an entry: a store is append only.

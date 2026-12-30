@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
 
 using System.Globalization;
 using System.Text;

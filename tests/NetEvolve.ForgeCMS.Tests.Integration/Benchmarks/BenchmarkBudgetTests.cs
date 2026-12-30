@@ -1,4 +1,4 @@
-extern alias Benchmarks;
+﻿extern alias Benchmarks;
 
 namespace NetEvolve.ForgeCMS.Tests.Integration.Benchmarks;
 

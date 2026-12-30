@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>Looks up the component that renders a slot, after theme registration and <c>ReplaceTemplate</c> were applied.</summary>
 public interface IForgeTemplateResolver

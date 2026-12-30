@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Localization;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Localization;
 
 using System.Globalization;
 using Bunit;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>The public address of a content item, see <see cref="IContentRouteIndex.GetAddressAsync"/>.</summary>
 /// <param name="Address">

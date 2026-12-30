@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>An alternate language version of the current page, for <c>hreflang</c>.</summary>
 /// <param name="Language">The language as a BCP 47 tag.</param>

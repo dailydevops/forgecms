@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ReadingAids;
+﻿namespace NetEvolve.ForgeCMS.ReadingAids;
 
 /// <summary>The value of <c>showToc</c>.</summary>
 /// <param name="Show">Whether the table of contents is asked for.</param>

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit;
 
 public class ForgeCmsOptionsTests
 {

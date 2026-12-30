@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Taxonomy;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Taxonomy;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Content;

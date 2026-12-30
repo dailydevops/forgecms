@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Robots;
+﻿namespace NetEvolve.ForgeCMS.Robots;
 
 /// <summary>Options of the <c>/robots.txt</c> document; see <see cref="ForgeCmsOptions.Robots"/>.</summary>
 public sealed class RobotsOptions

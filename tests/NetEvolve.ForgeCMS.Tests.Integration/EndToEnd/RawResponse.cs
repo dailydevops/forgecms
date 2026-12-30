@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
 
 /// <summary>A response read from a raw socket: status code, header block and body text.</summary>
 internal sealed record RawResponse(int Status, string Headers, string Body)

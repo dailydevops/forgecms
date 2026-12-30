@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Configuration;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Configuration;
 
 /// <summary>What a visitor gets at the address of a language for which a page has no published translation.</summary>
 public enum MissingTranslationMode

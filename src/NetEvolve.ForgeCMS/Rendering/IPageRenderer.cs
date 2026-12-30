@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Rendering;
+﻿namespace NetEvolve.ForgeCMS.Rendering;
 
 using NetEvolve.ForgeCMS.Abstractions.Content;
 

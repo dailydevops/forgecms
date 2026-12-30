@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ReadingAids;
+﻿namespace NetEvolve.ForgeCMS.ReadingAids;
 
 /// <summary>The <c>series</c> and <c>seriesOrder</c> of a post.</summary>
 /// <param name="Name">The trimmed name, or <see langword="null"/> when the post is in no series (absent or invalid).</param>

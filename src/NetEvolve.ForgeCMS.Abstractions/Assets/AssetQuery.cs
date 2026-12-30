@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Assets;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>Query for <see cref="IAssetStore.ListAsync"/>.</summary>
 public sealed record AssetQuery

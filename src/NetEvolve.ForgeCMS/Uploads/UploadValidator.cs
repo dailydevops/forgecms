@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Uploads;
+﻿namespace NetEvolve.ForgeCMS.Uploads;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;

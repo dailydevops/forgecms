@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Build;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Build;
 
 public class PackableProjectsTests
 {

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Redirects;
+﻿namespace NetEvolve.ForgeCMS.Redirects;
 
 using Microsoft.Extensions.DependencyInjection;
 

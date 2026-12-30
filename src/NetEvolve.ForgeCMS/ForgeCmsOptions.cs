@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS;
+﻿namespace NetEvolve.ForgeCMS;
 
 using NetEvolve.ForgeCMS.Audit;
 using NetEvolve.ForgeCMS.ExternalLinks;

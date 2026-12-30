@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Metrics;
+﻿namespace NetEvolve.ForgeCMS.Metrics;
 
 using NetEvolve.ForgeCMS.Abstractions.Metrics;
 

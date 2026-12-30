@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.ReadingAids;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.ReadingAids;
 
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;

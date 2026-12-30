@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Documents;
+﻿namespace NetEvolve.ForgeCMS.Documents;
 
 internal static class DocumentContentTypes
 {

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Admin.Authorization;
+﻿namespace NetEvolve.ForgeCMS.Admin.Authorization;
 
 using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.Extensions.DependencyInjection;

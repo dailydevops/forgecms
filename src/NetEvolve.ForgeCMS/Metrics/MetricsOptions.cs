@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Metrics;
+﻿namespace NetEvolve.ForgeCMS.Metrics;
 
 /// <summary>Options of the page view counters (<c>ForgeCmsOptions.Metrics</c>).</summary>
 public sealed class MetricsOptions

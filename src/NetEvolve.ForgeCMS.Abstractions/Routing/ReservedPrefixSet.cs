@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
 /// The request path prefixes that ForgeCMS never renders: the <see cref="FixedPrefixes"/> plus the prefixes the host

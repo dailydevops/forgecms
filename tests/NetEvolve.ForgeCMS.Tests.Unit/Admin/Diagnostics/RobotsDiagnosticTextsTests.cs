@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Diagnostics;
 
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Admin.Diagnostics;

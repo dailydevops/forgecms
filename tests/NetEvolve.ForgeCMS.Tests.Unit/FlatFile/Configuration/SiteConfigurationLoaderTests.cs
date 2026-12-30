@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.FlatFile.Configuration;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.FlatFile.Configuration;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

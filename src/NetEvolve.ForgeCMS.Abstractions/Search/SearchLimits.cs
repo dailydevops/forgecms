@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Search;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Search;
 
 /// <summary>The bounds every <see cref="ISearchIndex"/> implementation and every caller shares.</summary>
 public static class SearchLimits

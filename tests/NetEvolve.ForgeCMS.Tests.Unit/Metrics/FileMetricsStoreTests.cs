@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Metrics;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Metrics;
 
 using System.Text;
 using Microsoft.Extensions.Logging;

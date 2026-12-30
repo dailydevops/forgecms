@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Benchmarks.Support;
+﻿namespace NetEvolve.ForgeCMS.Benchmarks.Support;
 
 using System.Globalization;
 using System.Text;

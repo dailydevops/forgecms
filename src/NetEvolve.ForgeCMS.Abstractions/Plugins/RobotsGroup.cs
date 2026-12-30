@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 /// <summary>
 /// The rules of one plugin for one crawler. The record holds data only; the core checks it when it builds the document: the user agent

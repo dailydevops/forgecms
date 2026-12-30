@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ExternalLinks;
+﻿namespace NetEvolve.ForgeCMS.ExternalLinks;
 
 /// <summary>Why a link is never requested. Each reason has one fixed text; nothing from the link or from a response is part of it.</summary>
 internal enum BlockReason

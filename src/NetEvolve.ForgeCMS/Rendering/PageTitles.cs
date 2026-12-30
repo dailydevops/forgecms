@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Rendering;
+﻿namespace NetEvolve.ForgeCMS.Rendering;
 
 /// <summary>Chooses the page title handed to the theme; the theme composes the document title.</summary>
 internal static class PageTitles

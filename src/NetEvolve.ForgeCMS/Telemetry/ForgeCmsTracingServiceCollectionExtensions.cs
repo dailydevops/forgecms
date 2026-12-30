@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Telemetry;
+﻿namespace NetEvolve.ForgeCMS.Telemetry;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

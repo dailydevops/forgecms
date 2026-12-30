@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>Model of <see cref="ReadingTime"/>.</summary>
 public sealed record ReadingTimeModel : ForgeModel

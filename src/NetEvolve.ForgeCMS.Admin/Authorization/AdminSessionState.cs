@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Admin.Authorization;
+﻿namespace NetEvolve.ForgeCMS.Admin.Authorization;
 
 /// <summary>
 /// Whether the sign-in of one circuit was revoked by the revalidation. Scoped, so a circuit has its own flag. Once set it never goes back: the user

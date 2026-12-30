@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Content;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Content;
 
 /// <summary>The front matter of a file is invalid.</summary>
 public sealed class FrontMatterException : Exception

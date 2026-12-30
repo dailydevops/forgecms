@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Taxonomy;
+﻿namespace NetEvolve.ForgeCMS.Taxonomy;
 
 using System.Globalization;
 using Microsoft.AspNetCore.Components.Rendering;

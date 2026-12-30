@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Feeds;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Feeds;
 
 using NetEvolve.ForgeCMS.Tests.Integration.Export;
 

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.ReadingAids;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.ReadingAids;
 
 using NetEvolve.ForgeCMS.ReadingAids;
 

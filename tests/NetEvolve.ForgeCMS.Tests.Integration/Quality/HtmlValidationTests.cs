@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 
 /// <summary>The Nu HTML Checker on the rendered pages: errors fail, warnings are reported in the test output.</summary>
 [Category("Quality")]

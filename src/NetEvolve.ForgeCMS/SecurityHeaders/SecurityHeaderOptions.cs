@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.SecurityHeaders;
+﻿namespace NetEvolve.ForgeCMS.SecurityHeaders;
 
 /// <summary>
 /// Options of the security headers. The default policy is

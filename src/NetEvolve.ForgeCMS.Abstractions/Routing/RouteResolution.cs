@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
 /// The result of <see cref="IContentRouteIndex.ResolveAsync"/>. A closed set: <see cref="PageRoute"/>,

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Caching;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Caching;
 
 /// <summary>
 /// Lets a plugin drop every cached rendered page, for example after a background service has fetched new data that a

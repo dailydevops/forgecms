@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.SecurityHeaders;
+﻿namespace NetEvolve.ForgeCMS.SecurityHeaders;
 
 using Microsoft.Extensions.DependencyInjection;
 

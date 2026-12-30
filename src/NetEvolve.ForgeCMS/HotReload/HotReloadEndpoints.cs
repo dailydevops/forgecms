@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.HotReload;
+﻿namespace NetEvolve.ForgeCMS.HotReload;
 
 using System.Text;
 using Microsoft.AspNetCore.Builder;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts.Diagnostics;
 
 /// <summary>One row of the table of the codes: a code, its kind (or <see langword="null"/>) and the argument names.</summary>
 /// <param name="Code">The code.</param>

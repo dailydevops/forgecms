@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Watching;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Watching;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;

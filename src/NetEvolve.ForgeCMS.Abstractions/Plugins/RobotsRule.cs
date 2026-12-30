@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 /// <summary>
 /// One rule of a <c>robots.txt</c> group. The record holds data only; the core checks it when it builds the document and drops

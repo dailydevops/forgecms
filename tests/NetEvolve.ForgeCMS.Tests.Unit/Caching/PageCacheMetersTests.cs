@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Caching;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Caching;
 
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Caching.Hybrid;

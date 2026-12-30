@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ExternalLinks;
+﻿namespace NetEvolve.ForgeCMS.ExternalLinks;
 
 /// <summary>The fixed text of each <see cref="BlockReason"/>.</summary>
 internal static class BlockReasonText

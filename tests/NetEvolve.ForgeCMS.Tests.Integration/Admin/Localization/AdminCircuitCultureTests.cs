@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.Localization;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.Localization;
 
 using NetEvolve.ForgeCMS.Tests.Integration.Admin.Authorization;
 

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>Model of <see cref="FeedTemplate"/>. Text is cleaned of characters that are invalid in XML on creation and on <see langword="with"/>.</summary>
 public sealed record FeedModel : ForgeModel

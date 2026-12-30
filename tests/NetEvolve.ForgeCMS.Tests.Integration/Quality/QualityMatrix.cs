@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 
 /// <summary>The pages, color schemes and viewports every quality run covers (owner decision on issue #63).</summary>
 internal static class QualityMatrix

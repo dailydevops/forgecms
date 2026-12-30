@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts.Metrics;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts.Metrics;
 
 using System.Diagnostics.Metrics;
 

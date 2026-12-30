@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Search;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Search;
 
 /// <summary>
 /// One piece of a snippet. The text is plain text, never markup: the theme encodes it and marks the pieces with

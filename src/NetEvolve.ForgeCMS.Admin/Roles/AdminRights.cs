@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Admin.Roles;
+﻿namespace NetEvolve.ForgeCMS.Admin.Roles;
 
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 

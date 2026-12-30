@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Markdown;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Markdown;
 
 using Markdig;
 

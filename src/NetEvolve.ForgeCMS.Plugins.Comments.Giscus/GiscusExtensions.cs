@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.Comments.Giscus;
+﻿namespace NetEvolve.ForgeCMS.Plugins.Comments.Giscus;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Configuration;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Configuration;
 
 /// <summary>
 /// The consent banner of the site (<c>consent:</c> in <c>forgecms.yaml</c>). The choice of a visitor is stored only in the

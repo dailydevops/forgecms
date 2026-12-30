@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Assets;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>An asset's metadata together with a factory that opens its content.</summary>
 /// <param name="Info">The asset metadata.</param>

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Export;
+﻿namespace NetEvolve.ForgeCMS.Export;
 
 /// <summary>The outcome of a static export. Entries are site addresses (or content paths), cleaned for display.</summary>
 /// <param name="Exported">The addresses that were written.</param>

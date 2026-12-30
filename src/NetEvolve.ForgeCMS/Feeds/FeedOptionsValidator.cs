@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Feeds;
+﻿namespace NetEvolve.ForgeCMS.Feeds;
 
 using Microsoft.Extensions.Options;
 
