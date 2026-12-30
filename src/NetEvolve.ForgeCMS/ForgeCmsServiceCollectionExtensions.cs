@@ -9,6 +9,7 @@ using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Consent;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Documents;
+using NetEvolve.ForgeCMS.DynamicSlots;
 using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.ExternalLinks;
 using NetEvolve.ForgeCMS.Feeds;
@@ -58,6 +59,7 @@ public static class ForgeCmsServiceCollectionExtensions
         _ = services
             .AddForgeMarkdown()
             .AddForgeTemplates()
+            .AddForgeDynamicSlots()
             .AddForgeTheming()
             .AddForgeRouting()
             .AddForgeDocuments()

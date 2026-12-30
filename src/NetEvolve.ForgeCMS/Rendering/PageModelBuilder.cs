@@ -681,14 +681,7 @@ internal sealed partial class PageModelBuilder(
 
     private static Uri Relative(string address) => new(address, UriKind.Relative);
 
-    private static RenderFragment Slot(Type slot, ForgeModel model) =>
-        builder =>
-        {
-            builder.OpenComponent<ForgeTemplate>(0);
-            builder.AddAttribute(1, nameof(ForgeTemplate.Slot), slot);
-            builder.AddAttribute(2, nameof(ForgeTemplate.Model), model);
-            builder.CloseComponent();
-        };
+    private static RenderFragment Slot(Type slot, ForgeModel model) => new SlotCall(slot, model).Render;
 
     [LoggerMessage(
         Level = LogLevel.Warning,

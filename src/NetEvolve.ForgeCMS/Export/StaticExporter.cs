@@ -16,6 +16,7 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Assets;
 using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Documents;
+using NetEvolve.ForgeCMS.DynamicSlots;
 using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Robots;
@@ -38,7 +39,9 @@ internal sealed partial class StaticExporter(
     IHostEnvironment environment,
     IServiceProvider provider,
     IOptions<ForgeCmsOptions> options,
-    ILogger<StaticExporter> logger
+    ILogger<StaticExporter> logger,
+    DynamicSlotFiller? dynamicSlots = null,
+    DynamicSlotSet? dynamicSet = null
 )
 {
     /// <summary>The largest file that is written.</summary>
@@ -566,6 +569,19 @@ internal sealed partial class StaticExporter(
             }
 
             var bytes = await renderer.RenderPlainAsync(target, ct).ConfigureAwait(false);
+            if (DynamicSlotFiller.NeedsFill(bytes))
+            {
+                // A page with a dynamic slot is a static file only when the owner marked it so; then the slot is rendered once, now.
+                if (dynamicSet is null || dynamicSlots is null || !dynamicSet.IsExportable(address))
+                {
+                    throw new InvalidOperationException(
+                        "The page has a dynamic slot and is not listed in DynamicSlotOptions.ExportablePaths."
+                    );
+                }
+
+                bytes = await dynamicSlots.FillAsync(target, bytes, ct).ConfigureAwait(false);
+            }
+
             if (bytes.Length > MaxFileBytes)
             {
                 throw new IOException("The rendered page is larger than the allowed size.");

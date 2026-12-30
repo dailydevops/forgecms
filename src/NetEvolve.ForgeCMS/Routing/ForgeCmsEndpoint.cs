@@ -12,6 +12,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Assets;
 using NetEvolve.ForgeCMS.Caching;
 using NetEvolve.ForgeCMS.Documents;
+using NetEvolve.ForgeCMS.DynamicSlots;
 using NetEvolve.ForgeCMS.Metrics;
 using NetEvolve.ForgeCMS.Preview;
 using NetEvolve.ForgeCMS.Rendering;
@@ -26,6 +27,7 @@ internal sealed partial class ForgeCmsEndpoint(
     PageViewRecorder views,
     ISiteConfigurationProvider configuration,
     IOptions<ForgeCmsOptions> options,
+    DynamicSlotFiller dynamicSlots,
     ILogger<ForgeCmsEndpoint> logger
 )
 {
@@ -191,9 +193,16 @@ internal sealed partial class ForgeCmsEndpoint(
         }
 
         var response = context.Response;
+        // The cached bytes stay as they are; a dynamic slot is rendered for this request, so the validator follows the filled body.
+        var isDynamic = DynamicSlotFiller.NeedsFill(body);
+        if (isDynamic)
+        {
+            body = await dynamicSlots.FillAsync(target, body, ct).ConfigureAwait(false);
+        }
+
         var etag = new EntityTagHeaderValue($"\"{Convert.ToHexString(SHA256.HashData(body).AsSpan(0, 16))}\"");
         var maxAge = (long)Math.Max(0, options.Value.ClientCacheMaxAge.TotalSeconds);
-        response.Headers.CacheControl = $"public, max-age={maxAge}, must-revalidate";
+        response.Headers.CacheControl = isDynamic ? "private, no-cache" : $"public, max-age={maxAge}, must-revalidate";
         response.Headers.ETag = etag.ToString();
         if (
             new RequestHeaders(context.Request.Headers).IfNoneMatch is { Count: > 0 } candidates
@@ -223,7 +232,7 @@ internal sealed partial class ForgeCmsEndpoint(
     private async Task SearchAsync(HttpResponse response, SearchTarget target, bool isHead, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var body = await renderer.RenderAsync(target with { Counted = !isHead }, ct).ConfigureAwait(false);
+        var body = await FilledAsync(target with { Counted = !isHead }, ct).ConfigureAwait(false);
         response.Headers.CacheControl = NoStore;
         await WriteHtmlAsync(response, StatusCodes.Status200OK, body, isHead, ct).ConfigureAwait(false);
     }
@@ -250,7 +259,7 @@ internal sealed partial class ForgeCmsEndpoint(
                 byte[] body;
                 try
                 {
-                    body = await renderer.RenderAsync(target, ct).ConfigureAwait(false);
+                    body = await FilledAsync(target, ct).ConfigureAwait(false);
                 }
                 catch (ContentNotFoundException)
                 {
@@ -282,10 +291,16 @@ internal sealed partial class ForgeCmsEndpoint(
     private async Task NotFoundAsync(HttpResponse response, string path, bool isHead, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var body = await renderer.RenderAsync(new NotFoundTarget(path), ct).ConfigureAwait(false);
+        var body = await FilledAsync(new NotFoundTarget(path), ct).ConfigureAwait(false);
         response.Headers.CacheControl = NoStore;
         await WriteHtmlAsync(response, StatusCodes.Status404NotFound, body, isHead, ct).ConfigureAwait(false);
     }
+
+    // A page that is not cached is rendered with placeholders as well; it is filled before it is written.
+    private async ValueTask<byte[]> FilledAsync(RenderTarget target, CancellationToken ct) =>
+        await dynamicSlots
+            .FillAsync(target, await renderer.RenderAsync(target, ct).ConfigureAwait(false), ct)
+            .ConfigureAwait(false);
 
     private static void Bare404(HttpResponse response)
     {

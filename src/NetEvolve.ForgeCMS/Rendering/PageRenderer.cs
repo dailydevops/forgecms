@@ -10,6 +10,7 @@ using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Documents;
+using NetEvolve.ForgeCMS.DynamicSlots;
 using NetEvolve.ForgeCMS.Metrics;
 using NetEvolve.ForgeCMS.Telemetry;
 
@@ -20,7 +21,8 @@ internal sealed partial class PageRenderer(
     ILoggerFactory loggers,
     IContentDiagnosticsSink? sink = null,
     ForgeCmsMeters? meters = null,
-    ForgeCmsActivities? activities = null
+    ForgeCmsActivities? activities = null,
+    DynamicSlotSet? dynamicSlots = null
 ) : IPageRenderer
 {
     public ValueTask<byte[]> RenderAsync(RenderTarget target, CancellationToken ct) => RenderAsync(target, true, ct);
@@ -76,7 +78,11 @@ internal sealed partial class PageRenderer(
         );
 
         var root = (withProvider ? services.GetService<IRootComponentProvider>()?.Root : null) ?? typeof(ForgeTemplate);
-        var renderer = new HtmlRenderer(services, loggers);
+        // A dynamic slot leaves a placeholder in the page; the request fills it (see DynamicSlotFiller).
+        var renderer = new HtmlRenderer(
+            dynamicSlots is { IsEmpty: false } ? new PlaceholderServices(services, dynamicSlots) : services,
+            loggers
+        );
         await using (renderer.ConfigureAwait(false))
         {
             var html = await renderer
