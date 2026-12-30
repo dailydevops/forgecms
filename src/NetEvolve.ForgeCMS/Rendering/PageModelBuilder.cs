@@ -52,34 +52,13 @@ internal sealed partial class PageModelBuilder(
     {
         ct.ThrowIfCancellationRequested();
         var site = configuration.Current;
-        var expander = new FragmentExpander(directives, logger, warnings);
         var preview = target is ContentTarget { IsPreview: true };
         // Null on a site without several languages: then no call below differs from what it always was.
         var language = AddressLanguage(target, site);
-        var (title, isStart, content, facts) = target switch
-        {
-            ContentTarget c => await ContentAsync(c, site, language, expander, warnings, ct).ConfigureAwait(false),
-            OverviewTarget o => await OverviewAsync(o, site, language, expander, ct).ConfigureAwait(false),
-            TermTarget t => await TermPageAsync(t, site, language, ct).ConfigureAwait(false),
-            TermOverviewTarget t => await TermOverviewAsync(t, site, language, ct).ConfigureAwait(false),
-            AuthorTarget t => await AuthorPageAsync(t, site, language, ct).ConfigureAwait(false),
-            AuthorOverviewTarget => await AuthorOverviewAsync(site, language, ct).ConfigureAwait(false),
-            NotFoundTarget n => (
-                null,
-                false,
-                Slot(typeof(NotFound), new NotFoundModel(n.RequestedPath)),
-                new HeadFacts(HeadPageKind.NotFound)
-            ),
-            SearchTarget s when search is not null => (
-                "Search",
-                false,
-                Slot(typeof(SearchResults), await search.ResultsAsync(s, ct).ConfigureAwait(false)),
-                new HeadFacts(HeadPageKind.Search)
-            ),
-            _ => throw new ArgumentException("Unknown render target.", nameof(target)),
-        };
-
+        var (title, isStart, content, facts) = await PartsAsync(target, site, language, warnings, ct)
+            .ConfigureAwait(false);
         var (header, footer, sidebar) = await MenusAsync(site, language, ct).ConfigureAwait(false);
+
         var (links, switcher) =
             target is ContentTarget { IsPreview: false } shown && language is not null
                 ? await LinksAsync(shown, site, facts.Own, ct).ConfigureAwait(false)
@@ -106,6 +85,41 @@ internal sealed partial class PageModelBuilder(
                         .FormAsync(target is SearchTarget searched ? searched.Text : string.Empty, ct)
                         .ConfigureAwait(false)
                     : null,
+        };
+    }
+
+    // The title, the content slot and the head facts of the page the target stands for.
+    private async ValueTask<(string? Title, bool IsStart, RenderFragment Content, HeadFacts Head)> PartsAsync(
+        RenderTarget target,
+        SiteConfiguration site,
+        string? language,
+        RenderWarnings? warnings,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var expander = new FragmentExpander(directives, logger, warnings);
+        return target switch
+        {
+            ContentTarget c => await ContentAsync(c, site, language, expander, warnings, ct).ConfigureAwait(false),
+            OverviewTarget o => await OverviewAsync(o, site, language, expander, ct).ConfigureAwait(false),
+            TermTarget t => await TermPageAsync(t, site, language, ct).ConfigureAwait(false),
+            TermOverviewTarget t => await TermOverviewAsync(t, site, language, ct).ConfigureAwait(false),
+            AuthorTarget t => await AuthorPageAsync(t, site, language, ct).ConfigureAwait(false),
+            AuthorOverviewTarget => await AuthorOverviewAsync(site, language, ct).ConfigureAwait(false),
+            NotFoundTarget n => (
+                null,
+                false,
+                Slot(typeof(NotFound), new NotFoundModel(n.RequestedPath)),
+                new HeadFacts(HeadPageKind.NotFound)
+            ),
+            SearchTarget s when search is not null => (
+                "Search",
+                false,
+                Slot(typeof(SearchResults), await search.ResultsAsync(s, ct).ConfigureAwait(false)),
+                new HeadFacts(HeadPageKind.Search)
+            ),
+            _ => throw new ArgumentException("Unknown render target.", nameof(target)),
         };
     }
 
@@ -696,14 +710,7 @@ internal sealed partial class PageModelBuilder(
 
     private static Uri Relative(string address) => new(address, UriKind.Relative);
 
-    private static RenderFragment Slot(Type slot, ForgeModel model) =>
-        builder =>
-        {
-            builder.OpenComponent<ForgeTemplate>(0);
-            builder.AddAttribute(1, nameof(ForgeTemplate.Slot), slot);
-            builder.AddAttribute(2, nameof(ForgeTemplate.Model), model);
-            builder.CloseComponent();
-        };
+    private static RenderFragment Slot(Type slot, ForgeModel model) => new SlotCall(slot, model).Render;
 
     [LoggerMessage(
         Level = LogLevel.Warning,
