@@ -12,7 +12,7 @@ What ForgeCMS stores, what it sends, and what it sets in the browser. This page 
 | The metrics directory (files), only if `ForgeCmsOptions.Metrics.DataDirectory` is set | Per UTC day: page views per page address, number of searches, number of searches without results | No IP address, user agent, referrer, query string, cookie, visitor identifier or search text. Without a directory the counters live in memory only. See [Page view counters](metrics.md). |
 | The host | The authentication cookie, the data protection keys | Not part of ForgeCMS. See [Security](security.md). |
 
-ForgeCMS has no database in Milestone 1 and keeps no visitor data of its own: no visitor accounts and no tracking of single visitors. It counts page views per address and day, in aggregate (see [Page view counters](metrics.md)). Consent is not needed for this: no cookie, no browser storage, no identifier and nothing is sent to a third party.
+ForgeCMS has no database in Milestone 1 and keeps no visitor data of its own: no visitor accounts and no tracking of single visitors. It counts page views per address and day, in aggregate (see [Page view counters](metrics.md)). Consent is not needed for this: the counting uses no cookie, no browser storage and no identifier, and nothing is sent to a third party. The only cookie of the core on public pages is the antiforgery cookie of a page with a form (see below).
 
 ## What is sent
 
@@ -29,7 +29,8 @@ ForgeCMS has no database in Milestone 1 and keeps no visitor data of its own: no
 
 | Name | Set by | When | Purpose |
 | --- | --- | --- | --- |
-| none | the ForgeCMS core | never | The core sets no cookie on public pages. Visiting the site does not set a cookie. |
+| none | the ForgeCMS core | on pages without a form | The core sets no cookie on public pages that contain no form. Visiting such a page does not set a cookie. |
+| `.AspNetCore.Antiforgery.*` | the ForgeCMS core (ASP.NET Core antiforgery) | on pages that contain a form, and on the form POST | Protects the form against cross-site requests. It is set only there, see [Forms](forms.md#operating-notes). |
 | `.AspNetCore.Antiforgery.*` | the admin (ASP.NET Core antiforgery) | on admin pages | Protects forms of the admin against cross-site requests. |
 | your authentication cookie | the host's authentication scheme | at sign-in | ForgeCMS does not write it. It must cover the whole site so the draft preview works, see [Security](security.md). |
 | `localStorage` key `forgecms-theme` | the default theme (`theme.js`) | when a visitor uses the light/dark toggle | Remembers `light` or `dark` in the visitor's browser. It is never sent to the server. |
