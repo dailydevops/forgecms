@@ -1,0 +1,18 @@
+﻿@inherits SiteLayout
+<!DOCTYPE html>
+<html lang="@Model.Language">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@Model.PageTitle - @Model.SiteTitle</title>
+    <link rel="stylesheet" href="/_content/ForgeThemeProject/theme.css">
+    @* Plugins add their head content here; without this line no plugin can. *@
+    <HeadContributions Model="Model.Head" />
+</head>
+<body>
+    <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />
+    <main>@Model.Content</main>
+    <ForgeTemplate Slot="typeof(Sidebar)" Model="Model.Sidebar" />
+    <ForgeTemplate Slot="typeof(Footer)" Model="Model.Footer" />
+</body>
+</html>

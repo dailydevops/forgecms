@@ -1,0 +1,6 @@
+﻿@inherits NoteDirective
+@{
+    // The kind comes from untrusted content: only known kinds become a CSS class.
+    var kind = Model.Kind is "tip" or "warning" or "danger" ? Model.Kind : "note";
+}
+<aside class="note note-@kind" role="note">@Model.Content</aside>

@@ -1,0 +1,9 @@
+﻿@inherits PostLayout
+<article>
+    <h1>@Model.Title</h1>
+    @if (Model.Date is { } date)
+    {
+        <p><time datetime="@date.ToString("yyyy-MM-dd")">@date.ToString("yyyy-MM-dd")</time></p>
+    }
+    @Model.Content
+</article>

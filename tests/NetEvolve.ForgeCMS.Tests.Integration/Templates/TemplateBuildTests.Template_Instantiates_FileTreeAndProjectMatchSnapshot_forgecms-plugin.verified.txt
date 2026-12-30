@@ -1,0 +1,24 @@
+﻿Acme.Plugin.csproj
+DefaultGreeting.razor
+GreetingDirective.cs
+GreetingExtensions.cs
+GreetingModel.cs
+GreetingPlugin.cs
+GreetingTexts.cs
+GreetingTexts.de.resx
+GreetingTexts.resx
+README.md
+_Imports.razor
+
+=== Acme.Plugin.csproj
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="NetEvolve.ForgeCMS.Abstractions" Version="{ForgeCmsVersion}" />
+  </ItemGroup>
+</Project>

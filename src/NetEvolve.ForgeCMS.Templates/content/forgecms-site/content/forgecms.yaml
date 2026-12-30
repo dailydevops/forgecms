@@ -1,0 +1,20 @@
+site:
+  title: ForgeSiteProject
+  baseUrl: https://example.org
+  language: en
+collections:
+  - name: pages
+    folder: pages
+    urlPattern: /{path}
+    sort: order
+    defaultSlot: PageLayout
+    listed: header
+  - name: posts
+    folder: posts
+    urlPattern: /posts/{slug}
+    sort: date desc
+    defaultSlot: PostLayout
+    listed: header
+    pageSize: 10
+footer:
+  note: Built with ForgeCMS.

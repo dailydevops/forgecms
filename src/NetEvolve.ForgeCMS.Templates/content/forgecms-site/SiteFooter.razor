@@ -1,0 +1,9 @@
+﻿@inherits Footer
+<footer>
+    <p>@Model.SiteTitle</p>
+    @if (Model.GetExtension<FooterNote>() is { } note)
+    {
+        <p class="footer-note">@note.Text</p>
+    }
+    <ForgeTemplate Slot="typeof(Navigation)" Model="Model.Navigation" />
+</footer>

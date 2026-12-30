@@ -1,0 +1,8 @@
+﻿@inherits PostCard
+<article>
+    <h2>@if (ThemeAddress.Href(Model.Url) is { } href){<a href="@href">@Model.Title</a>}else{@Model.Title}</h2>
+    @if (!string.IsNullOrEmpty(Model.Summary))
+    {
+        <p>@Model.Summary</p>
+    }
+</article>
