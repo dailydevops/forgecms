@@ -1,0 +1,133 @@
+﻿@page "/settings"
+@page "/settings/{Section}"
+@attribute [NetEvolve.ForgeCMS.Abstractions.Plugins.RequiresAdminRight(CmsRight.ManageSettings)]
+@implements IDisposable
+@inject ISiteSettings Settings
+@inject ICurrentActorService Actors
+@inject ICmsAuthorizer Authorizer
+@inject IStringLocalizer<SettingsResources> L
+
+@if (!_checked)
+{
+    return;
+}
+@if (!_allowed || (Section is not null && _fields is null))
+{
+    @* The same answer as the router gives for an unknown address (see AdminRoutes); nothing else is revealed. *@
+    <AdminNotFound />
+    return;
+}
+<PageTitle>@L["PageTitle", L["SettingsTitle"]]</PageTitle>
+<h1 tabindex="-1">@L["SettingsTitle"]</h1>
+@if (_fields is null)
+{
+    <ul>
+        @foreach (var registration in Settings.Sections.OrderBy(s => s.Section, StringComparer.Ordinal))
+        {
+            <li><a href="@($"settings/{Uri.EscapeDataString(registration.Section)}")">@registration.Section</a></li>
+        }
+    </ul>
+    @if (Settings.Sections.Count == 0)
+    {
+        <p>@L["NoSections"]</p>
+    }
+    return;
+}
+<h2>@Section</h2>
+@if (_saved)
+{
+    <p role="status">@L["Saved"]</p>
+}
+@if (_errors.TryGetValue(SettingsValidationResult.SectionKey, out var sectionErrors))
+{
+    <ul role="alert">
+        @foreach (var message in sectionErrors)
+        {
+            <li>@message</li>
+        }
+    </ul>
+}
+<form @onsubmit="SaveAsync">
+    @foreach (var field in _fields)
+    {
+        var id = $"setting-{field.Name}";
+        var errors = _errors.TryGetValue(field.Name, out var list) ? list : null;
+        var value = _input.GetValueOrDefault(field.Name) ?? string.Empty;
+        <div>
+            @if (field.Kind == SettingsFieldKind.Boolean)
+            {
+                <input id="@id" type="checkbox" checked="@(value == "true")" aria-invalid="@(errors is null ? null : "true")" aria-describedby="@(errors is null ? null : $"{id}-error")"
+                       @onchange="e => SetBool(field.Name, e)" />
+                <label for="@id">@field.Label</label>
+            }
+            else
+            {
+                <label for="@id">@field.Label</label>
+                <input id="@id" type="text" inputmode="@(field.Kind == SettingsFieldKind.Number ? "decimal" : null)" autocomplete="off" value="@value"
+                       aria-invalid="@(errors is null ? null : "true")" aria-describedby="@(errors is null ? null : $"{id}-error")"
+                       @onchange="e => _input[field.Name] = e.Value?.ToString() ?? string.Empty" />
+            }
+            @if (errors is not null)
+            {
+                <ul id="@($"{id}-error")" role="alert">
+                    @foreach (var message in errors)
+                    {
+                        <li>@message</li>
+                    }
+                </ul>
+            }
+        </div>
+    }
+    <button type="submit">@L["Save"]</button>
+</form>
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private readonly Dictionary<string, string?> _input = new(StringComparer.Ordinal);
+    private bool _checked;
+    private bool _allowed;
+    private bool _saved;
+    private IReadOnlyList<SettingsField>? _fields;
+    private IReadOnlyDictionary<string, IReadOnlyList<string>> _errors = SettingsValidationResult.Success.Errors;
+
+    [Parameter] public string? Section { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _checked = false;
+        _saved = false;
+        _fields = null;
+        _errors = SettingsValidationResult.Success.Errors;
+        _allowed = await SettingsAccess.AllowedAsync(Actors, Authorizer, _cts.Token);
+        if (_allowed && Section is not null)
+        {
+            _fields = await Settings.GetFieldsAsync(Section, _cts.Token);
+            _input.Clear();
+            foreach (var field in _fields ?? [])
+            {
+                _input[field.Name] = field.Value;
+            }
+        }
+
+        _checked = true;
+    }
+
+    private void SetBool(string name, ChangeEventArgs e) => _input[name] = e.Value is true ? "true" : "false";
+
+    private async Task SaveAsync()
+    {
+        // The right is asked again; a refusal replaces the page by the not-found answer.
+        _allowed = await SettingsAccess.AllowedAsync(Actors, Authorizer, _cts.Token);
+        if (!_allowed || Section is null)
+        {
+            return;
+        }
+
+        var result = await Settings.SaveAsync(Section, _input, _cts.Token);
+        _errors = result.Errors;
+        _saved = result.IsValid;
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => _cts.Cancel();
+}

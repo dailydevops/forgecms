@@ -30,6 +30,7 @@ using NetEvolve.ForgeCMS.Robots;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Search;
 using NetEvolve.ForgeCMS.SecurityHeaders;
+using NetEvolve.ForgeCMS.Settings;
 using NetEvolve.ForgeCMS.StaticOnDemand;
 using NetEvolve.ForgeCMS.Taxonomy;
 using NetEvolve.ForgeCMS.Telemetry;
@@ -89,6 +90,7 @@ public static class ForgeCmsServiceCollectionExtensions
             .AddForgeMetrics()
             .AddForgeTracing()
             .AddForgeExternalLinks()
+            .AddForgeSettings()
             .AddForgeForms();
 
         return new ForgeCmsBuilder(services);

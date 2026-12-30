@@ -46,7 +46,7 @@ public partial class ResourceCompletenessTests
     private static string German(string neutral) => Path.ChangeExtension(neutral, ".de.resx");
 
     [Test]
-    public async Task Discovery_FindsTheFiveResourceFiles()
+    public async Task Discovery_FindsTheSixResourceFiles()
     {
         var names = NeutralFiles().Select(f => Path.GetFileName(f)!).ToArray();
 
@@ -58,6 +58,7 @@ public partial class ResourceCompletenessTests
                 "AuditResources.resx",
                 "ContentResources.resx",
                 "DiagnosticsResources.resx",
+                "SettingsResources.resx",
             ]);
     }
 
