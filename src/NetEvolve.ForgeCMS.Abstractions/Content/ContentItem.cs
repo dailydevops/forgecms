@@ -31,6 +31,14 @@ public sealed record ContentItem
     /// </summary>
     public string? OwnerId { get; init; }
 
+    /// <summary>
+    /// Gets the stable subject identifier of the actor who last modified the item, or <see langword="null"/> when
+    /// unknown. The save handler sets it; a store that keeps revisions copies it into the revision
+    /// (<see cref="ContentRevision.AuthorId"/>). A store need not persist it with the item: the FlatFile store does not
+    /// write it and reads it back as <see langword="null"/>.
+    /// </summary>
+    public string? LastModifiedById { get; init; }
+
     /// <summary>Gets the remaining front matter entries.</summary>
     public IReadOnlyDictionary<string, object?> Metadata { get; init; } = new Dictionary<string, object?>();
 

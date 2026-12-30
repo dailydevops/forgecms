@@ -620,6 +620,27 @@ public class FlatFileContentStoreTests
     }
 
     [Test]
+    public async Task Save_LastModifiedById_IsNotWritten(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+
+        _ = await fixture.Store.SaveAsync(
+            Item("docs/a.md") with
+            {
+                LastModifiedById = "user-1",
+            },
+            null,
+            cancellationToken
+        );
+
+        _ = await Assert.That(fixture.Read("docs/a.md")).DoesNotContain("user-1").And.DoesNotContain("modified");
+        _ = await Assert
+            .That((await fixture.Store.GetAsync(P("docs/a.md"), cancellationToken))!.LastModifiedById)
+            .IsNull();
+    }
+
+    [Test]
     public async Task Save_InvalidOwnerId_Throws(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

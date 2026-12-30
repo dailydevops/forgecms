@@ -11,6 +11,7 @@ public sealed class InMemoryContentStore : IContentStore
     private readonly Dictionary<ContentPath, ContentItem> _items = [];
     private readonly Lock _gate = new();
     private readonly HashSet<string> _slugCollections;
+    private readonly InMemoryContentRevisionStore? _revisions;
 
     /// <summary>Initializes a new instance of the <see cref="InMemoryContentStore"/> class.</summary>
     /// <param name="slugCollections">
@@ -18,8 +19,15 @@ public sealed class InMemoryContentStore : IContentStore
     /// (see <see cref="ContentQuery"/>); all other collections use the <c>{path}</c> rules. The collection folder is
     /// the first segment of an item path.
     /// </param>
-    public InMemoryContentStore(IEnumerable<string>? slugCollections = null) =>
+    /// <param name="revisions">When set, the store records a revision per save and removes them on delete.</param>
+    public InMemoryContentStore(
+        IEnumerable<string>? slugCollections = null,
+        InMemoryContentRevisionStore? revisions = null
+    )
+    {
         _slugCollections = [.. slugCollections ?? []];
+        _revisions = revisions;
+    }
 
     /// <inheritdoc/>
     public ValueTask<ContentItem?> GetAsync(ContentPath path, CancellationToken ct)
@@ -86,6 +94,7 @@ public sealed class InMemoryContentStore : IContentStore
 
             var saved = item with { Version = new ContentVersion(Guid.NewGuid().ToString("N")) };
             _items[item.Path] = saved;
+            _revisions?.Capture(saved);
             return ValueTask.FromResult(saved);
         }
     }
@@ -108,6 +117,7 @@ public sealed class InMemoryContentStore : IContentStore
             }
 
             _ = _items.Remove(path);
+            _revisions?.Remove(path);
             return ValueTask.CompletedTask;
         }
     }
