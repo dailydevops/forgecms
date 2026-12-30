@@ -112,7 +112,12 @@ internal sealed class ReadingAidsCache
                     new Uri(AddressEncoder.Path(address.Address), UriKind.Relative),
                     item.Date,
                     series.Name,
-                    series.Order
+                    series.Order,
+                    item.Metadata.TryGetValue("summary", out var summary) && summary is string text
+                        ? text
+                        : string.Empty,
+                    item.Draft,
+                    item.Collection
                 )
             );
         }

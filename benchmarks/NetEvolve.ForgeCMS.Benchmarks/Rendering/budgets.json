@@ -1,6 +1,7 @@
 {
-  "PostCacheMiss": { "maxAllocatedBytes": 2761728, "maxMeanNanoseconds": 6600000 },
+  "PostCacheMiss": { "maxAllocatedBytes": 454656, "maxMeanNanoseconds": 6600000 },
+  "PostSharedTagCacheMiss": { "maxAllocatedBytes": 901120, "maxMeanNanoseconds": 14000000 },
   "PostCacheHit": { "maxAllocatedBytes": 111616, "maxMeanNanoseconds": 250000 },
-  "ListCacheMiss": { "maxAllocatedBytes": 998400, "maxMeanNanoseconds": 2900000 },
+  "ListCacheMiss": { "maxAllocatedBytes": 139264, "maxMeanNanoseconds": 2900000 },
   "ListCacheHit": { "maxAllocatedBytes": 38912, "maxMeanNanoseconds": 150000 }
 }
