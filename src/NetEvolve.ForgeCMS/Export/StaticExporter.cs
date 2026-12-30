@@ -579,7 +579,7 @@ internal sealed partial class StaticExporter(
                     );
                 }
 
-                bytes = await dynamicSlots.FillAsync(target, bytes, ct).ConfigureAwait(false);
+                bytes = await dynamicSlots.FillAsync(target, bytes, ct, withSearch: false).ConfigureAwait(false);
             }
 
             if (bytes.Length > MaxFileBytes)

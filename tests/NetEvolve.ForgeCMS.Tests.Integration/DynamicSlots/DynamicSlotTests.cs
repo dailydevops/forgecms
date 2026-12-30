@@ -16,6 +16,14 @@ public class DynamicSlotTests
         _ = services.Configure<DynamicSlotOptions>(o => o.Slots.Add(typeof(Footer)));
     }
 
+    private static string[] Snapshot(List<string> reads)
+    {
+        lock (reads)
+        {
+            return [.. reads];
+        }
+    }
+
     private static Task<RoutingHost> StartAsync(CancellationToken ct) =>
         RoutingHost.StartAsync(
             StandardSite.Collections(),
@@ -36,6 +44,34 @@ public class DynamicSlotTests
         _ = await Assert.That(host.Parts.Counter.Renders).IsEqualTo(1);
         _ = await Assert.That(first.Body).Contains("stamp:1:").And.DoesNotContain("forge:dynamic");
         _ = await Assert.That(second.Body).Contains("stamp:2:").And.DoesNotContain("forge:dynamic");
+    }
+
+    [Test]
+    public async Task Request_FillsAFooterWithoutReadingTheContentItemAgain(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync(ct);
+        var reads = new List<string>();
+        host.Parts.CountingStore.Fault = path =>
+        {
+            lock (reads)
+            {
+                reads.Add(path.Value);
+            }
+
+            return null;
+        };
+        _ = await host.GetAsync("/about", cancellationToken: ct);
+        _ = await Assert.That(Snapshot(reads)).Contains("pages/about.md");
+        lock (reads)
+        {
+            reads.Clear();
+        }
+
+        _ = await host.GetAsync("/about", cancellationToken: ct);
+
+        // Only the model of the dynamic slot is rebuilt: the item of the page and its Markdown are not touched.
+        _ = await Assert.That(Snapshot(reads)).DoesNotContain("pages/about.md");
     }
 
     [Test]

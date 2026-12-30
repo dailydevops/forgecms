@@ -175,6 +175,7 @@ internal sealed partial class ForgeCmsEndpoint(
         }
 
         byte[] body;
+        var isDynamic = false;
         try
         {
             body = await cache
@@ -185,6 +186,12 @@ internal sealed partial class ForgeCmsEndpoint(
                     ct
                 )
                 .ConfigureAwait(false);
+            // The cached bytes stay as they are; a dynamic slot is rendered for this request, so the validator follows the filled body.
+            isDynamic = DynamicSlotFiller.NeedsFill(body);
+            if (isDynamic)
+            {
+                body = await dynamicSlots.FillAsync(target, body, ct).ConfigureAwait(false);
+            }
         }
         catch (ContentNotFoundException)
         {
@@ -193,13 +200,6 @@ internal sealed partial class ForgeCmsEndpoint(
         }
 
         var response = context.Response;
-        // The cached bytes stay as they are; a dynamic slot is rendered for this request, so the validator follows the filled body.
-        var isDynamic = DynamicSlotFiller.NeedsFill(body);
-        if (isDynamic)
-        {
-            body = await dynamicSlots.FillAsync(target, body, ct).ConfigureAwait(false);
-        }
-
         var etag = new EntityTagHeaderValue($"\"{Convert.ToHexString(SHA256.HashData(body).AsSpan(0, 16))}\"");
         var maxAge = (long)Math.Max(0, options.Value.ClientCacheMaxAge.TotalSeconds);
         response.Headers.CacheControl = isDynamic ? "private, no-cache" : $"public, max-age={maxAge}, must-revalidate";
@@ -232,7 +232,8 @@ internal sealed partial class ForgeCmsEndpoint(
     private async Task SearchAsync(HttpResponse response, SearchTarget target, bool isHead, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var body = await FilledAsync(target with { Counted = !isHead }, ct).ConfigureAwait(false);
+        var body = await FilledAsync(target with { Counted = !isHead }, target with { Counted = false }, ct)
+            .ConfigureAwait(false);
         response.Headers.CacheControl = NoStore;
         await WriteHtmlAsync(response, StatusCodes.Status200OK, body, isHead, ct).ConfigureAwait(false);
     }
@@ -259,7 +260,7 @@ internal sealed partial class ForgeCmsEndpoint(
                 byte[] body;
                 try
                 {
-                    body = await FilledAsync(target, ct).ConfigureAwait(false);
+                    body = await FilledAsync(target, target, ct).ConfigureAwait(false);
                 }
                 catch (ContentNotFoundException)
                 {
@@ -291,15 +292,17 @@ internal sealed partial class ForgeCmsEndpoint(
     private async Task NotFoundAsync(HttpResponse response, string path, bool isHead, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var body = await FilledAsync(new NotFoundTarget(path), ct).ConfigureAwait(false);
+        var notFound = new NotFoundTarget(path);
+        var body = await FilledAsync(notFound, notFound, ct).ConfigureAwait(false);
         response.Headers.CacheControl = NoStore;
         await WriteHtmlAsync(response, StatusCodes.Status404NotFound, body, isHead, ct).ConfigureAwait(false);
     }
 
     // A page that is not cached is rendered with placeholders as well; it is filled before it is written.
-    private async ValueTask<byte[]> FilledAsync(RenderTarget target, CancellationToken ct) =>
+    // The fill never counts a search again: only the render does.
+    private async ValueTask<byte[]> FilledAsync(RenderTarget target, RenderTarget fillTarget, CancellationToken ct) =>
         await dynamicSlots
-            .FillAsync(target, await renderer.RenderAsync(target, ct).ConfigureAwait(false), ct)
+            .FillAsync(fillTarget, await renderer.RenderAsync(target, ct).ConfigureAwait(false), ct)
             .ConfigureAwait(false);
 
     private static void Bare404(HttpResponse response)

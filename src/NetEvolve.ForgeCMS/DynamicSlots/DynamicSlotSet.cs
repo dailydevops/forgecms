@@ -10,11 +10,11 @@ internal sealed class DynamicSlotSet
     internal DynamicSlotSet(DynamicSlotOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        Slots = [.. options.Slots.Distinct()];
+        Slots = options.Slots.ToFrozenSet();
         _exportable = options.ExportablePaths.Select(Normalize).ToFrozenSet(StringComparer.Ordinal);
     }
 
-    internal IReadOnlyList<Type> Slots { get; }
+    internal FrozenSet<Type> Slots { get; }
 
     internal bool IsEmpty => Slots.Count == 0;
 

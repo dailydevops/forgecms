@@ -18,8 +18,13 @@ internal sealed class DynamicSlotFiller(
     /// <summary>Tells whether the bytes hold a placeholder; only then a fill is needed.</summary>
     internal static bool NeedsFill(byte[] body) => DynamicSlotMarker.IsPresent(body);
 
-    /// <summary>Fills every placeholder; a page without one is returned as it is.</summary>
-    internal async ValueTask<byte[]> FillAsync(RenderTarget target, byte[] body, CancellationToken ct)
+    /// <summary>Fills every placeholder; a page without one is returned as it is. A layout slot has a search form only with <paramref name="withSearch"/>.</summary>
+    internal async ValueTask<byte[]> FillAsync(
+        RenderTarget target,
+        byte[] body,
+        CancellationToken ct,
+        bool withSearch = true
+    )
     {
         ct.ThrowIfCancellationRequested();
         if (slots.IsEmpty || !NeedsFill(body))
@@ -36,9 +41,9 @@ internal sealed class DynamicSlotFiller(
                 continue;
             }
 
-            var model = await builder.BuildSlotAsync(slot, target, ct).ConfigureAwait(false)
+            var model = await builder.BuildSlotAsync(slot, target, withSearch, ct).ConfigureAwait(false)
                 ?? throw new InvalidOperationException(
-                    $"The model of the dynamic slot '{slot.Name}' cannot be rebuilt; only the layout parts and the content slot of a page can be dynamic."
+                    $"The model of the dynamic slot '{slot.Name}' cannot be rebuilt for this page; only the layout parts and the content slot of a page can be dynamic."
                 );
             html = html.Replace(marker, await RenderAsync(slot, model).ConfigureAwait(false), StringComparison.Ordinal);
         }

@@ -3,7 +3,6 @@
 using Microsoft.AspNetCore.Http;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Caching;
-using NetEvolve.ForgeCMS.DynamicSlots;
 using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Metrics;
@@ -80,8 +79,7 @@ internal sealed class StaticPageLayer(
         var body = await render(ct).ConfigureAwait(false);
         // A cookie set while rendering means the answer is not for everyone.
         string result;
-        // A page with a placeholder is not a file: a web server would deliver the placeholder.
-        if (!context.Response.Headers.ContainsKey("Set-Cookie") && !DynamicSlotMarker.IsPresent(body))
+        if (!context.Response.Headers.ContainsKey("Set-Cookie"))
         {
             await store.TryWriteAsync(area, address, body, generation, ct).ConfigureAwait(false);
             result = ForgeCmsMeters.Tags.Miss;

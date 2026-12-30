@@ -1,4 +1,4 @@
-﻿namespace NetEvolve.ForgeCMS.Tests.Integration.DynamicSlots;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.DynamicSlots;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
@@ -42,5 +42,30 @@ public class DynamicSlotSetTests
         var set = new DynamicSlotSet(options);
 
         _ = await Assert.That(set.IsExportable(address)).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Validate_AcceptsLayoutPartsAndContentSlots()
+    {
+        var options = new DynamicSlotOptions();
+        options.Slots.Add(typeof(Footer));
+        options.Slots.Add(typeof(PostLayout));
+
+        var result = new DynamicSlotValidator().Validate(null, options);
+
+        _ = await Assert.That(result.Succeeded).IsTrue();
+    }
+
+    [Test]
+    public async Task Validate_RejectsASlotWhoseModelCannotBeRebuilt_AndNamesIt()
+    {
+        var options = new DynamicSlotOptions();
+        options.Slots.Add(typeof(Navigation));
+        options.Slots.Add(typeof(Footer));
+
+        var result = new DynamicSlotValidator().Validate(null, options);
+
+        _ = await Assert.That(result.Failed).IsTrue();
+        _ = await Assert.That(result.FailureMessage).Contains("Navigation").And.DoesNotContain("Footer,");
     }
 }
