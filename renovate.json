@@ -20,12 +20,27 @@
       ],
       "depNameTemplate": "grafana/k6",
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "yuzutech/kroki image pinned by tag and digest in the AppHost",
+      "managerFilePatterns": ["/^aspire\\/ForgeCMS\\.AppHost\\/Program\\.cs$/"],
+      "matchStrings": [
+        "var krokiImageTag = \"(?<currentValue>[^\"]+)\";\\s*var krokiImageDigest = \"(?<currentDigest>sha256:[a-f0-9]{64})\";"
+      ],
+      "depNameTemplate": "yuzutech/kroki",
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
     {
       "matchDatasources": ["docker"],
       "matchPackageNames": ["grafana/k6"],
+      "pinDigests": true
+    },
+    {
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["yuzutech/kroki"],
       "pinDigests": true
     },
     {
