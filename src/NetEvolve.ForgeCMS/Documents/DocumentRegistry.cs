@@ -6,7 +6,7 @@ using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Routing;
 
 /// <summary>
-/// Looks up a document by its exact address. A later registration of the same address replaces the earlier one. An
+/// Looks up a document by its exact address. A later registration of the same address replaces the earlier one (core and host only: a plugin document that collides with another document stops the start). An
 /// invalid registration (address rule, reserved prefix) is an error of the host code and stops the start.
 /// </summary>
 internal sealed class DocumentRegistry
@@ -57,19 +57,41 @@ internal sealed class DocumentRegistry
         foreach (var definition in options.Definitions)
         {
             var name = LogText.Clean(definition.Address);
+            var owner = definition.Plugin is null
+                ? string.Empty
+                : $" of the plugin '{LogText.Clean(definition.Plugin)}'";
             if (DocumentAddresses.Validate(definition.Address) is { } reason)
             {
-                errors.Add($"The document address '{name}' is invalid: {reason}.");
+                errors.Add($"The document address '{name}'{owner} is invalid: {reason}.");
             }
             else if (reserved.IsReserved(definition.Address))
             {
-                errors.Add($"The document address '{name}' lies on a reserved prefix.");
+                errors.Add($"The document address '{name}'{owner} lies on a reserved prefix.");
             }
 
             if (definition.Slot is null || definition.CreateModel is null)
             {
-                errors.Add($"The document '{name}' needs a slot and a model factory.");
+                errors.Add($"The document '{name}'{owner} needs a slot and a model factory.");
             }
+        }
+
+        // A plugin never replaces a document of the core or the host (two plugins are reported by the plugin validator, which names both).
+        foreach (
+            var group in options
+                .Definitions.GroupBy(static d => d.Address, StringComparer.Ordinal)
+                .Where(static g => g.Any(static d => d.Plugin is not null) && g.Any(static d => d.Plugin is null))
+        )
+        {
+            var plugins = string.Join(
+                ", ",
+                group
+                    .Where(static d => d.Plugin is not null)
+                    .Select(static d => $"'{LogText.Clean(d.Plugin!)}'")
+                    .Distinct()
+            );
+            errors.Add(
+                $"The document address '{LogText.Clean(group.Key)}' of the plugin {plugins} is already registered by the core or the host."
+            );
         }
 
         return errors;
