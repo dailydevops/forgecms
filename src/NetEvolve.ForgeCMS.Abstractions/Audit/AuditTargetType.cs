@@ -11,4 +11,7 @@ public enum AuditTargetType
 
     /// <summary>The site configuration.</summary>
     Settings,
+
+    /// <summary>A migration run between two stores.</summary>
+    Migration,
 }

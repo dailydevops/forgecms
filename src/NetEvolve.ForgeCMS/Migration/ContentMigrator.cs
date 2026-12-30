@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Migration;
 
 /// <summary>Copies the content of one <see cref="IContentStore"/> into another.</summary>
 public static class ContentMigrator
@@ -20,14 +21,16 @@ public static class ContentMigrator
     /// <param name="target">The store to write to.</param>
     /// <param name="collections">The collections to copy; a store cannot list them.</param>
     /// <param name="dryRun">When <see langword="true"/>, nothing is written; the report states what would happen.</param>
-    /// <param name="ct">The cancellation token.</param>
+    /// <param name="ct">The cancellation token; it is checked before every item.</param>
+    /// <param name="progress">Receives one report per source item, in order, or <see langword="null"/> for none.</param>
     /// <returns>The report.</returns>
     public static async ValueTask<MigrationReport> CopyAsync(
         IContentStore source,
         IContentStore target,
         IReadOnlyCollection<string> collections,
         bool dryRun,
-        CancellationToken ct
+        CancellationToken ct,
+        IProgress<MigrationProgress>? progress = null
     )
     {
         ct.ThrowIfCancellationRequested();
@@ -40,6 +43,19 @@ public static class ContentMigrator
             skipped = 0,
             targetCount = 0;
         var mismatches = new List<string>();
+        int? total = null;
+        if (progress is not null)
+        {
+            total = 0;
+            foreach (var collection in collections)
+            {
+                total += (
+                    await source
+                        .QueryAsync(new ContentQuery(collection, 1, IncludeDrafts: true), ct)
+                        .ConfigureAwait(false)
+                ).TotalCount;
+            }
+        }
 
         foreach (var collection in collections)
         {
@@ -50,7 +66,9 @@ public static class ContentMigrator
                     .ConfigureAwait(false);
                 foreach (var item in result.Items)
                 {
+                    ct.ThrowIfCancellationRequested();
                     sourceCount++;
+                    progress?.Report(new MigrationProgress(sourceCount, total, item.Path.Value));
                     var existing = await target.GetAsync(item.Path, ct).ConfigureAwait(false);
                     if (existing is not null)
                     {

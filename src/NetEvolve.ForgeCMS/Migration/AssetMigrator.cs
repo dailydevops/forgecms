@@ -2,6 +2,7 @@
 
 using System.Security.Cryptography;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Migration;
 
 /// <summary>Copies the assets of one <see cref="IAssetStore"/> into another.</summary>
 public static class AssetMigrator
@@ -16,13 +17,15 @@ public static class AssetMigrator
     /// <param name="source">The store to read from.</param>
     /// <param name="target">The store to write to.</param>
     /// <param name="dryRun">When <see langword="true"/>, nothing is written; the report states what would happen.</param>
-    /// <param name="ct">The cancellation token.</param>
+    /// <param name="ct">The cancellation token; it is checked before every asset.</param>
+    /// <param name="progress">Receives one report per source asset, in order, or <see langword="null"/> for none.</param>
     /// <returns>The report.</returns>
     public static async ValueTask<MigrationReport> CopyAsync(
         IAssetStore source,
         IAssetStore target,
         bool dryRun,
-        CancellationToken ct
+        CancellationToken ct,
+        IProgress<MigrationProgress>? progress = null
     )
     {
         ct.ThrowIfCancellationRequested();
@@ -39,7 +42,9 @@ public static class AssetMigrator
             var result = await source.ListAsync(new AssetQuery(PageSize, Page: page), ct).ConfigureAwait(false);
             foreach (var info in result.Items)
             {
+                ct.ThrowIfCancellationRequested();
                 sourceCount++;
+                progress?.Report(new MigrationProgress(sourceCount, result.TotalCount, info.Path.Value));
                 var from = await source.GetAsync(info.Path, ct).ConfigureAwait(false);
                 if (from is null)
                 {
