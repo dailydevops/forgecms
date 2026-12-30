@@ -79,3 +79,6 @@
 
 /* "Insert asset" sits on the line above the editor toolbar: keep it 24px high and clear of the toolbar buttons (axe target-size). */
 #insert-asset { min-height: 1.5rem; margin-bottom: 0.5rem; }
+
+/* Main navigation: links wrap to several lines on a phone; keep every link 24px high with a gap (axe target-size). */
+header nav a { display: inline-block; min-height: 1.5rem; margin: 0 0.5rem 0.25rem 0; }
