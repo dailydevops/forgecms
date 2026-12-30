@@ -16,7 +16,7 @@ SDK 11.0.x, target framework `net11.0` only. Package versions live in `Directory
 - Layout: `src/` (packages), `samples/`, `aspire/`, `tests/`, `benchmarks/`.
 - Every `src` project except the core (`NetEvolve.ForgeCMS`) references `NetEvolve.ForgeCMS.Abstractions` only. The core references Abstractions. The host (`samples/ForgeCMS.Sample`) composes all packages.
 - Themes and plugins compile against Abstractions only.
-- `AddForgeCms()` in the core calls one internal stub per feature folder (`AddForgeMarkdown`, `AddForgeTemplates`, `AddForgeTheming`, `AddForgeRouting`, `AddForgeMessaging`, `AddForgeHotReload`, `AddForgeExport`, `AddForgeSecurityHeaders`). Each feature is filled only by the issue that owns its folder.
+- `AddForgeCms()` in the core calls one internal stub per feature folder (`AddForgeMarkdown`, `AddForgeTemplates`, `AddForgeTheming`, `AddForgeRouting`, `AddForgeMessaging`, `AddForgeHotReload`, `AddForgeExport`, `AddForgeSecurityHeaders`, `AddForgeMigration`). Each feature is filled only by the issue that owns its folder.
 - Shared contracts in Abstractions change only through a contract issue reviewed by the owner.
 - Do not edit `ForgeCMS.slnx` or `Directory.Packages.props` outside scaffold or package issues.
 - Change only the folders your issue owns.
