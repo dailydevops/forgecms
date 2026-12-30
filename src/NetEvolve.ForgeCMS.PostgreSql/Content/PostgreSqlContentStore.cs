@@ -1,6 +1,7 @@
 ﻿namespace NetEvolve.ForgeCMS.PostgreSql.Content;
 
 using System.Text.Json;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using Npgsql;
 using NpgsqlTypes;
@@ -10,7 +11,7 @@ using NpgsqlTypes;
 /// The database must be migrated first (see <see cref="Schema.PostgreSqlSchema"/>). Versions are random tokens that change on
 /// every save; the compare-and-set happens in one statement. Titles are sorted by their upper-cased form in the <c>C</c>
 /// collation: this matches <see cref="StringComparison.OrdinalIgnoreCase"/> for ASCII text, other scripts may differ in rare cases.
-/// <see cref="ContentItem.Language"/> is not derived: the store knows no language list.
+/// <see cref="ContentItem.Language"/> is derived from the path and the language list of the site configuration, as the file system store does.
 /// </remarks>
 public sealed class PostgreSqlContentStore : IContentStore
 {
@@ -19,16 +20,23 @@ public sealed class PostgreSqlContentStore : IContentStore
 
     private readonly NpgsqlDataSource _dataSource;
     private readonly string[] _slugCollections;
+    private readonly ISiteConfigurationProvider? _configuration;
 
     /// <summary>Initializes a new instance of the <see cref="PostgreSqlContentStore"/> class.</summary>
     /// <param name="dataSource">The migrated database.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
-    public PostgreSqlContentStore(NpgsqlDataSource dataSource, PostgreSqlContentOptions? options = null)
+    /// <param name="configuration">The site configuration whose language list the item languages are derived from, or <see langword="null"/> for none (<see cref="ContentItem.Language"/> stays <see langword="null"/>).</param>
+    public PostgreSqlContentStore(
+        NpgsqlDataSource dataSource,
+        PostgreSqlContentOptions? options = null,
+        ISiteConfigurationProvider? configuration = null
+    )
     {
         ArgumentNullException.ThrowIfNull(dataSource);
 
         _dataSource = dataSource;
         _slugCollections = [.. options?.SlugCollections ?? []];
+        _configuration = configuration;
     }
 
     /// <inheritdoc/>
@@ -39,7 +47,7 @@ public sealed class PostgreSqlContentStore : IContentStore
         using var command = _dataSource.CreateCommand($"SELECT {Columns} FROM content_item WHERE path = $1");
         _ = command.Parameters.Add(new NpgsqlParameter { Value = path.Value });
         using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        return await reader.ReadAsync(ct).ConfigureAwait(false) ? Read(reader) : null;
+        return await reader.ReadAsync(ct).ConfigureAwait(false) ? Read(reader, _configuration) : null;
     }
 
     /// <inheritdoc/>
@@ -95,7 +103,7 @@ public sealed class PostgreSqlContentStore : IContentStore
         var items = new List<ContentItem>();
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
-            items.Add(Read(reader));
+            items.Add(Read(reader, _configuration));
         }
 
         return new PagedResult<ContentItem>(items, total, query.Page, query.PageSize);
@@ -161,6 +169,7 @@ public sealed class PostgreSqlContentStore : IContentStore
 
         return item with
         {
+            Language = LanguageOf(_configuration?.Current, item.Path.Value),
             Version = new ContentVersion(version),
         };
     }
@@ -195,7 +204,7 @@ public sealed class PostgreSqlContentStore : IContentStore
         return exists ? new ContentConflictException(path) : new ContentNotFoundException(path);
     }
 
-    private static ContentItem Read(NpgsqlDataReader reader) =>
+    private static ContentItem Read(NpgsqlDataReader reader, ISiteConfigurationProvider? configuration) =>
         new()
         {
             Id = new ContentId(reader.GetGuid(0)),
@@ -208,8 +217,64 @@ public sealed class PostgreSqlContentStore : IContentStore
             OwnerId = reader.IsDBNull(7) ? null : reader.GetString(7),
             Metadata = ReadMetadata(reader.GetString(8)),
             Body = reader.GetString(9),
+            Language = LanguageOf(configuration?.Current, reader.GetString(2)),
             Version = new ContentVersion(reader.GetString(10)),
         };
+
+    // The same rules as the file system store (FileLanguages.Locate): a language folder above the collection folder or a
+    // language suffix before ".md" names the language, otherwise it is the default language. Only a site with several
+    // languages has item languages; a path outside every collection or with conflicting folder and suffix has none.
+    internal static string? LanguageOf(SiteConfiguration? configuration, string path)
+    {
+        if (configuration is not { IsMultilingual: true })
+        {
+            return null;
+        }
+
+        SiteLanguage? ByMarker(string marker) =>
+            configuration.Languages.FirstOrDefault(l =>
+                string.Equals(l.Prefix, marker, StringComparison.OrdinalIgnoreCase)
+            );
+        CollectionDefinition? Match(string p) =>
+            configuration
+                .Collections.Where(c => p.StartsWith(c.Folder + "/", StringComparison.Ordinal))
+                .OrderByDescending(c => c.Folder.Length)
+                .FirstOrDefault();
+
+        SiteLanguage? folder = null;
+        var neutral = path;
+        var collection = Match(path);
+        if (
+            collection is null
+            && path.IndexOf('/', StringComparison.Ordinal) is var slash and > 0
+            && ByMarker(path[..slash]) is { } found
+        )
+        {
+            collection = Match(path[(slash + 1)..]);
+            if (collection is not null)
+            {
+                folder = found;
+                neutral = path[(slash + 1)..];
+            }
+        }
+
+        if (collection is null)
+        {
+            return null;
+        }
+
+        SiteLanguage? suffix = null;
+        if (neutral.EndsWith(".md", StringComparison.Ordinal))
+        {
+            var name = neutral[(neutral.LastIndexOf('/', StringComparison.Ordinal) + 1)..^3];
+            var dot = name.LastIndexOf('.', StringComparison.Ordinal);
+            suffix = dot > 0 ? ByMarker(name[(dot + 1)..]) : null;
+        }
+
+        return suffix is not null && folder is not null && suffix != folder
+            ? null
+            : (suffix ?? folder ?? configuration.FindLanguage(configuration.Language))?.Tag;
+    }
 
     private static Dictionary<string, object?> ReadMetadata(string json)
     {
@@ -217,7 +282,7 @@ public sealed class PostgreSqlContentStore : IContentStore
         return document.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => ToObject(p.Value));
     }
 
-    private static object? ToObject(JsonElement element) =>
+    internal static object? ToObject(JsonElement element) =>
         element.ValueKind switch
         {
             JsonValueKind.String => element.GetString(),

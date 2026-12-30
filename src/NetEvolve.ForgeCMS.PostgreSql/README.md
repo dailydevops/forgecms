@@ -19,7 +19,23 @@ var store = new PostgreSqlContentStore(dataSource, new PostgreSqlContentOptions 
 Migrations are the embedded scripts in `Schema/Migrations` (`NNNN_name.sql`), applied in order, each in a transaction, and recorded in
 `schema_version`. An advisory lock serializes concurrent runs. A script holds no semicolon inside a statement.
 
-## Not yet implemented
+## Site configuration
 
-- Site settings and collections in the database (`ISiteConfigurationProvider`).
-- `ContentItem.Language` is not derived (the store knows no language list).
+`PostgreSqlSiteConfigurationProvider` implements `ISiteConfigurationProvider` on the single `site_settings` row (migration `0002`):
+a jsonb document in the shape of `forgecms.yaml` (collections, languages, consent banner, unknown sections).
+
+```csharp
+var provider = new PostgreSqlSiteConfigurationProvider(dataSource, logger);
+await provider.SaveAsync(configuration, ct); // optional: write the row
+await provider.LoadAsync(ct);                // at startup, throws PostgreSqlSiteConfigurationException when missing or invalid
+await provider.ReloadAsync(ct);              // explicit; an invalid row is logged and the last valid configuration stays
+var store = new PostgreSqlContentStore(dataSource, options, provider);
+```
+
+`Current` is synchronous and served from the in-memory snapshot. The document is mapped through plain records (the configuration
+types have validating constructors and are not deserialized directly), so the constructors stay the shared validation; the rules the
+YAML loader adds on top (no empty language list, `missingTranslation` needs two languages, reserved language prefixes, unique folders)
+are applied too.
+
+With a provider, the store derives `ContentItem.Language` like the file system store: from the language folder or suffix of the path in a
+site with several languages, otherwise `null`.
