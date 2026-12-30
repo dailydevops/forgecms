@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Localization;
+﻿namespace NetEvolve.ForgeCMS.Localization;
 
 using Microsoft.AspNetCore.Http;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;

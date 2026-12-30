@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 
 /// <summary>
 /// Read-only view of the current content diagnostics. The data is internal: nothing here is served over HTTP.

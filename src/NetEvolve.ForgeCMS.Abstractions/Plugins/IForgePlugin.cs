@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 /// <summary>
 /// A plugin: a bundle of registrations, like <see cref="Templates.IForgeTheme"/> is for a theme. A plugin is a type in a NuGet package

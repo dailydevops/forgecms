@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>The page of one author, see <see cref="AuthorAddresses.Author"/>. Following pages are not routes of the index.</summary>
 /// <param name="Id">The author identifier as it appears in the address.</param>

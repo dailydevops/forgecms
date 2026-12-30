@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Head;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Head;
 
 /// <summary>Builds the expected dump of a head; every member not named is expected to be empty.</summary>
 internal static class HeadExpected

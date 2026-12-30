@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>An author with the address of the author page.</summary>
 /// <param name="Name">The display name.</param>

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Configuration;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Configuration;
 
 /// <summary>Provides the current site configuration.</summary>
 public interface ISiteConfigurationProvider

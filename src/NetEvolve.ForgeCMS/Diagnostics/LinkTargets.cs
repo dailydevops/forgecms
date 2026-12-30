@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Diagnostics;
 
 using System.Text;
 

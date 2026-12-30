@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>One page of the published items of an author, see <see cref="IContentRouteIndex.GetAuthorItemsAsync"/>.</summary>
 /// <param name="Author">The author.</param>

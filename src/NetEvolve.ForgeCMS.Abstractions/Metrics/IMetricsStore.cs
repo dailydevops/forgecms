@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Metrics;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Metrics;
 
 /// <summary>
 /// Keeps daily counters: page views per confirmed page address, the number of searches and the number of searches

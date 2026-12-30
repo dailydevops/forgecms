@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
 
 /// <summary>A file of one collection folder, prepared by the caller.</summary>
 /// <param name="RelativePath">Forward-slash path relative to the collection folder.</param>

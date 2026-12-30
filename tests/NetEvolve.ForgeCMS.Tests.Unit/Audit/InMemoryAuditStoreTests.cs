@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Audit;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Audit;
 
 using NetEvolve.Extensions.TUnit;
 using NetEvolve.ForgeCMS.Abstractions.Audit;

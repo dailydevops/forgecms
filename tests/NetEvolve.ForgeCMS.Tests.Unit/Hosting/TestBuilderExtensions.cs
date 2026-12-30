@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Hosting;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Hosting;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;

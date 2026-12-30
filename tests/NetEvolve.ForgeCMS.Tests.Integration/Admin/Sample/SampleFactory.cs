@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.Sample;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.Sample;
 
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;

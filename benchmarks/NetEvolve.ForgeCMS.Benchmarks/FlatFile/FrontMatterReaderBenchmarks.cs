@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Benchmarks.FlatFile;
+﻿namespace NetEvolve.ForgeCMS.Benchmarks.FlatFile;
 
 using System.Text;
 using BenchmarkDotNet.Attributes;

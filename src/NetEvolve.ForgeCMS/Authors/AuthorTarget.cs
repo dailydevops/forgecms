@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Authors;
+﻿namespace NetEvolve.ForgeCMS.Authors;
 
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Rendering;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Search;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Search;
 
 using NetEvolve.ForgeCMS.Tests.Integration.Routing;
 

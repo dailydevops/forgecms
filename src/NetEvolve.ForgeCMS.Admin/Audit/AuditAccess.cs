@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Admin.Audit;
+﻿namespace NetEvolve.ForgeCMS.Admin.Audit;
 
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Admin.Shell;

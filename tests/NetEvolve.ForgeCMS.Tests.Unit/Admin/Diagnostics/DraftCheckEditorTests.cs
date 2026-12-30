@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Diagnostics;
 
 using AngleSharp.Dom;
 using Bunit;

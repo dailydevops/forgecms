@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>An alias address that redirects to a page, see <see cref="IContentRouteIndex.GetAliasesAsync"/>.</summary>
 /// <param name="Alias">

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.Giscus;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.Giscus;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Templates;

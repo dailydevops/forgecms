@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Routing.Theme;
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;

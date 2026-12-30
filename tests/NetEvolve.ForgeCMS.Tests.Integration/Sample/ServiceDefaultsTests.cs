@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Sample;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Sample;
 
 using global::ForgeCMS.ServiceDefaults;
 using Microsoft.Extensions.DependencyInjection;

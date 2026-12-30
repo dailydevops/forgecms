@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Benchmarks.Rendering;
+﻿namespace NetEvolve.ForgeCMS.Benchmarks.Rendering;
 
 using BenchmarkDotNet.Attributes;
 using NetEvolve.ForgeCMS.Benchmarks.Support;

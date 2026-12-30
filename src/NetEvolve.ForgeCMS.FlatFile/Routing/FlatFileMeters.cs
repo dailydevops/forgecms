@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Routing;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Routing;
 
 using System.Diagnostics;
 using System.Diagnostics.Metrics;

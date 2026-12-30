@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Content;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>Thrown when a value is not a valid <see cref="ContentPath"/>.</summary>
 public sealed class InvalidContentPathException : Exception

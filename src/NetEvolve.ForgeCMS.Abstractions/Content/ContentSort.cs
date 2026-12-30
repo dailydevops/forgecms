@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Content;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>Sort order of a content query.</summary>
 /// <param name="Field">The field to sort by.</param>

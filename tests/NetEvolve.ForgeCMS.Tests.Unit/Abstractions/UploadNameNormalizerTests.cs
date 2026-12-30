@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Abstractions;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Abstractions;
 
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 

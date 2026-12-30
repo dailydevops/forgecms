@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Routing;
+﻿namespace NetEvolve.ForgeCMS.Routing;
 
 using System.Globalization;
 

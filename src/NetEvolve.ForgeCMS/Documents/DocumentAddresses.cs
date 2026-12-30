@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Documents;
+﻿namespace NetEvolve.ForgeCMS.Documents;
 
 /// <summary>The address rules of a document.</summary>
 internal static class DocumentAddresses

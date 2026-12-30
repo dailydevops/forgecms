@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.Seo;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.Seo;
 
 using System.Text.Json;
 using System.Text.RegularExpressions;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.Seo;
+﻿namespace NetEvolve.ForgeCMS.Plugins.Seo;
 
 using System.Globalization;
 using System.Text.Json.Nodes;

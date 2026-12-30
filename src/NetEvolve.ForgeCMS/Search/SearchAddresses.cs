@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Search;
+﻿namespace NetEvolve.ForgeCMS.Search;
 
 /// <summary>The address rules of the search page (the rules of the documents, without the file extension).</summary>
 internal static class SearchAddresses

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ExternalLinks;
+﻿namespace NetEvolve.ForgeCMS.ExternalLinks;
 
 /// <summary>One external link of published content, as the internal link pass found it.</summary>
 /// <param name="SourcePath">The content path of the page.</param>

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 
 /// <summary>
 /// Write side of the content diagnostics: stores, the core and plugins report through it. Every call replaces what

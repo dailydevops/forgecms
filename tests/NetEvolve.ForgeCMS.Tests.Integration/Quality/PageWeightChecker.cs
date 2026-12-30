@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 
 /// <summary>The page weight and JavaScript budgets of NFR-12, evaluated on transferred bytes.</summary>
 internal static class PageWeightChecker

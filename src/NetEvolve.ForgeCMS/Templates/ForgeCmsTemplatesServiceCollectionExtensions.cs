@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Templates;
+﻿namespace NetEvolve.ForgeCMS.Templates;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

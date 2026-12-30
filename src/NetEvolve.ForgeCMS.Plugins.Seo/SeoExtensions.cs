@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.Seo;
+﻿namespace NetEvolve.ForgeCMS.Plugins.Seo;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;

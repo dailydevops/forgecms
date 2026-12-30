@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Localization;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Localization;
 
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Localization;

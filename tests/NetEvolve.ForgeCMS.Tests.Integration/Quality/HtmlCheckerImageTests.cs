@@ -1,4 +1,4 @@
-extern alias AppHost;
+﻿extern alias AppHost;
 
 namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 

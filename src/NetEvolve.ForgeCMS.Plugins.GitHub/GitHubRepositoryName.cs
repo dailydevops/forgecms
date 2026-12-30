@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.GitHub;
+﻿namespace NetEvolve.ForgeCMS.Plugins.GitHub;
 
 /// <summary>The rules for <c>owner/name</c>: letters, digits, <c>-</c>, <c>_</c>, <c>.</c>; owner up to 39, name up to 100 characters.</summary>
 internal static class GitHubRepositoryName

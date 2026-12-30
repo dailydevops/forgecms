@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts.Authorization;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts.Authorization;
 
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 

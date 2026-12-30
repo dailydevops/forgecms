@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.Seo;
+﻿namespace NetEvolve.ForgeCMS.Plugins.Seo;
 
 /// <summary>
 /// The options of the SEO plugin, set by host code in <see cref="SeoExtensions.AddSeo"/>. A value outside its range stops the start

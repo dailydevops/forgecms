@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>One post of a series.</summary>
 /// <param name="Title">The post title.</param>

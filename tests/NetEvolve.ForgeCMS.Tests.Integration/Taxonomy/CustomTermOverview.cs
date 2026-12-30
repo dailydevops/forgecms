@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Taxonomy;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Taxonomy;
 
 using Microsoft.AspNetCore.Components.Rendering;
 using NetEvolve.ForgeCMS.Abstractions.Templates;

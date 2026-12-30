@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.FlatFile.Lookup;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.FlatFile.Lookup;
 
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.FlatFile.Lookup;

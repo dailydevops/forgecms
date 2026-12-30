@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins;
+﻿namespace NetEvolve.ForgeCMS.Plugins;
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;

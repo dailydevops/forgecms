@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Diagnostics;
 
 /// <summary>
 /// A minimal, tolerant scan of raw HTML for the references the renderer outputs: <c>img[src, srcset]</c>,

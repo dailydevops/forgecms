@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Watching;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Watching;
 
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;

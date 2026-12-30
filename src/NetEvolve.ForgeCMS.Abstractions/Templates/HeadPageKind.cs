@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>The kind of page a <see cref="HeadModel"/> describes. A head contribution decides from it, for example, which structured data fits.</summary>
 public enum HeadPageKind

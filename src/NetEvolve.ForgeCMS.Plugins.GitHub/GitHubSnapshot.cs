@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.GitHub;
+﻿namespace NetEvolve.ForgeCMS.Plugins.GitHub;
 
 using System.Collections.Concurrent;
 

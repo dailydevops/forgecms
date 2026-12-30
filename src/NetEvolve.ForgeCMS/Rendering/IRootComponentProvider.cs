@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Rendering;
+﻿namespace NetEvolve.ForgeCMS.Rendering;
 
 /// <summary>Optionally replaces the root component of a page render (a component with the parameters of <c>ForgeTemplate</c>).</summary>
 internal interface IRootComponentProvider

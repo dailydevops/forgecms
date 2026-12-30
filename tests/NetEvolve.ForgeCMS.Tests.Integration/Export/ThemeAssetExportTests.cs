@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Export;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Export;
 
 using System.Text;
 using System.Text.RegularExpressions;

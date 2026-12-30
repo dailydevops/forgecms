@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Audit;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Audit;
 
 /// <summary>One page of audit entries, newest first.</summary>
 /// <param name="Entries">The entries of the page.</param>

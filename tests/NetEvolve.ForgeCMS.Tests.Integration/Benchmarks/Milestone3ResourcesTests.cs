@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Benchmarks;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Benchmarks;
 
 using System.Reflection;
 using Aspire.Hosting;

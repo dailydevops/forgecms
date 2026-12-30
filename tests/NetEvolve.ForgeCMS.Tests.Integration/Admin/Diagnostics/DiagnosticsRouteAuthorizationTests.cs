@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.Diagnostics;
 
 using System.Net;
 using Microsoft.AspNetCore.Authentication;

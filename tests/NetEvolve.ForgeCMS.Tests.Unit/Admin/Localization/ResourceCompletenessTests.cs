@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Localization;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Localization;
 
 using System.Text.RegularExpressions;
 using System.Xml.Linq;

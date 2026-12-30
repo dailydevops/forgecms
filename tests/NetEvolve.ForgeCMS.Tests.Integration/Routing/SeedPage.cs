@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Routing;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
 /// <summary>A synthetic content file of a routing test.</summary>
 /// <param name="Path">The path relative to the content root, for example <c>pages/about.md</c>.</param>

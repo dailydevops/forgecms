@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>A term of the overview, see <see cref="IContentRouteIndex.GetTermsAsync"/>.</summary>
 /// <param name="Slug">The address form of the term.</param>

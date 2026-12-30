@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Routing;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Routing;
 
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 
 using System.Globalization;
 using Aspire.Hosting.ApplicationModel;

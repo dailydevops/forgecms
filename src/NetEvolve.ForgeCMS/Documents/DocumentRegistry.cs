@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Documents;
+﻿namespace NetEvolve.ForgeCMS.Documents;
 
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;

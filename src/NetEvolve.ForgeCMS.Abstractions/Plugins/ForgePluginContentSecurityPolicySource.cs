@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 /// <summary>A validated Content Security Policy source a plugin adds.</summary>
 /// <param name="Directive">The directive.</param>

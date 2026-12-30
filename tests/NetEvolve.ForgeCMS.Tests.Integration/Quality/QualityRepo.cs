@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 
 /// <summary>Finds files of the repository from the test output (the tests run from <c>bin/</c>, the sample files stay in the source tree).</summary>
 internal static class QualityRepo

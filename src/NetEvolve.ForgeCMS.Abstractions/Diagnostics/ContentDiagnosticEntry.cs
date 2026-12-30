@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 
 /// <summary>One content problem. Text values are plain data, never markup; the collector limits and cleans them.</summary>
 /// <param name="Severity">The severity; <see cref="ContentDiagnosticSeverity.Warning"/> for stored content; the draft check also reports <see cref="ContentDiagnosticSeverity.Error"/>.</param>

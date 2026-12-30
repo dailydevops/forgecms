@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Taxonomy;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Taxonomy;
 
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 

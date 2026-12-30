@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Authorization;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Authorization;
 
 /// <summary>
 /// Decides whether an actor holds a permission. The core asks this contract in the command handlers and never decides

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Messaging;
+﻿namespace NetEvolve.ForgeCMS.Messaging;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.Pulse;

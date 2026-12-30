@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Robots;
+﻿namespace NetEvolve.ForgeCMS.Robots;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Audit;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Audit;
 
 using System.Text.Json;
 using Microsoft.Extensions.Logging;

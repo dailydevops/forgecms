@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Routing;
+﻿namespace NetEvolve.ForgeCMS.Routing;
 
 /// <summary>Makes request-controlled values safe for log messages: no control characters, limited length.</summary>
 internal static class LogText

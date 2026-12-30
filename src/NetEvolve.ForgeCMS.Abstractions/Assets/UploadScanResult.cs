@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Assets;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>The answer of an <see cref="IUploadScanner"/>. The default value is not clean.</summary>
 /// <param name="IsClean"><see langword="true"/> when the upload may be stored.</param>

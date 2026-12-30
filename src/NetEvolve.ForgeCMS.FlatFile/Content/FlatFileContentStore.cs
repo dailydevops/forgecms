@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Content;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Content;
 
 using System.Text;
 using Microsoft.Extensions.Logging;

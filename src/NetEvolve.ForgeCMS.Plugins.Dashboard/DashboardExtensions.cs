@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.Dashboard;
+﻿namespace NetEvolve.ForgeCMS.Plugins.Dashboard;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

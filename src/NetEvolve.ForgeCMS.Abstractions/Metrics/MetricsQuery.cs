@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Metrics;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Metrics;
 
 /// <summary>Query for <see cref="IMetricsStore.ReadAsync"/>: an inclusive range of UTC days.</summary>
 /// <param name="From">The first day.</param>

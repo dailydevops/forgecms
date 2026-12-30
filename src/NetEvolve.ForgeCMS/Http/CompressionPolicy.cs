@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Http;
+﻿namespace NetEvolve.ForgeCMS.Http;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.StaticAssets;

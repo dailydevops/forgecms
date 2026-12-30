@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts.Assets;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 
 using NetEvolve.Extensions.TUnit;
 using NetEvolve.ForgeCMS.Abstractions.Assets;

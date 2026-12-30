@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 /// <summary>
 /// A diagnostic code of a plugin together with the names of its arguments. The plugin's resources hold the texts of the code

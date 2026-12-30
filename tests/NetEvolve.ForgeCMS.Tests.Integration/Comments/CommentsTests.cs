@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Comments;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Comments;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Templates;

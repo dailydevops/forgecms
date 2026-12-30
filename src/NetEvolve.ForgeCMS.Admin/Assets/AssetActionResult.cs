@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Admin.Assets;
+﻿namespace NetEvolve.ForgeCMS.Admin.Assets;
 
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 

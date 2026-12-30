@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts.Routing;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts.Routing;
 
 using System.Collections;
 using System.Security.Cryptography;

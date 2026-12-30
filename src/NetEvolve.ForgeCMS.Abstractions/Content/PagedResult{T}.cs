@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Content;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>One page of a result set.</summary>
 /// <typeparam name="T">The item type.</typeparam>

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>One page of the published items of a term, see <see cref="IContentRouteIndex.GetTermItemsAsync"/>.</summary>
 /// <param name="Title">The display name of the term.</param>

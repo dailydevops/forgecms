@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Uploads;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Uploads;
 
 /// <summary>A stream of valid PNG start bytes followed by zeros, without an end; counts what is read.</summary>
 internal sealed class EndlessStream(bool seekable) : Stream

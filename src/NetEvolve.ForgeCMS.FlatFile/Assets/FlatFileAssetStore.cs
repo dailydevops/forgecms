@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Assets;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Assets;
 
 using System.Collections.Concurrent;
 using System.Globalization;

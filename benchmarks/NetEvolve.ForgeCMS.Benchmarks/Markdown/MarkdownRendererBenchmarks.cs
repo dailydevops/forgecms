@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Benchmarks.Markdown;
+﻿namespace NetEvolve.ForgeCMS.Benchmarks.Markdown;
 
 using System.Text;
 using BenchmarkDotNet.Attributes;

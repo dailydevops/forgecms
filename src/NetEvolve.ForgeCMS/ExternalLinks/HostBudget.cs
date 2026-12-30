@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ExternalLinks;
+﻿namespace NetEvolve.ForgeCMS.ExternalLinks;
 
 /// <summary>
 /// The per-run request plan of the hosts: at least <c>minInterval</c> between two requests to one host, at most

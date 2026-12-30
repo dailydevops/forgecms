@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Contracts.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Tests.Contracts.Diagnostics;
 
 /// <summary>
 /// The contract table of <c>docs/diagnostics.md</c> ("Arguments of the codes"): which named values each code (and

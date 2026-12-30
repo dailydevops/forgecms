@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Http;
+﻿namespace NetEvolve.ForgeCMS.Http;
 
 using System.IO.Compression;
 using Microsoft.AspNetCore.Builder;

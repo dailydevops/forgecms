@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Abstractions.Configuration;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Abstractions.Configuration;
 
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 

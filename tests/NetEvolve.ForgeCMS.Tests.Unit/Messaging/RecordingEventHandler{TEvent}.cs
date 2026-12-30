@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Messaging;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Messaging;
 
 using NetEvolve.Pulse.Extensibility;
 

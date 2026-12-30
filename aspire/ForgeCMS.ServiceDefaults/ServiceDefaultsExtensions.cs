@@ -1,4 +1,4 @@
-namespace ForgeCMS.ServiceDefaults;
+﻿namespace ForgeCMS.ServiceDefaults;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;

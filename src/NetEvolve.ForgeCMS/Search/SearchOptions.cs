@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Search;
+﻿namespace NetEvolve.ForgeCMS.Search;
 
 /// <summary>Options of the public search page; see <see cref="ForgeCmsOptions.Search"/>.</summary>
 public sealed class SearchOptions

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Http;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Http;
 
 using System.IO.Compression;
 using System.Security.Claims;

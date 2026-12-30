@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Feeds;
+﻿namespace NetEvolve.ForgeCMS.Feeds;
 
 using System.Globalization;
 using Microsoft.AspNetCore.Components.Rendering;

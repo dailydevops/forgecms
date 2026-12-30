@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Messaging;
+﻿namespace NetEvolve.ForgeCMS.Messaging;
 
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Assets;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Assets;
 
 /// <summary>
 /// The one table of media types an asset may be saved with. Only these types are accepted on save, and only these

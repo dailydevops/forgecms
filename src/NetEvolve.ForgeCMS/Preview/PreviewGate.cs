@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Preview;
+﻿namespace NetEvolve.ForgeCMS.Preview;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;

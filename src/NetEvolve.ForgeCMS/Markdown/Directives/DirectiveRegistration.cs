@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Markdown.Directives;
+﻿namespace NetEvolve.ForgeCMS.Markdown.Directives;
 
 using System.Linq.Expressions;
 using System.Reflection;

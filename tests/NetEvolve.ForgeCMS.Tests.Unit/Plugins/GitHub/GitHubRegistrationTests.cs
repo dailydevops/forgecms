@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.GitHub;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.GitHub;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

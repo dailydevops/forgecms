@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Content;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Content;
 
 /// <summary>A Markdown file split into front matter and body.</summary>
 /// <param name="Id">The <c>id</c> key, or <see langword="null"/>.</param>

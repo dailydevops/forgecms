@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.StaticAssets;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.StaticAssets;
 
 using System.Net;
 using Microsoft.AspNetCore.Builder;

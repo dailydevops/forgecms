@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Admin.Authorization;
+﻿namespace NetEvolve.ForgeCMS.Admin.Authorization;
 
 using Microsoft.AspNetCore.Authorization;
 using NetEvolve.ForgeCMS.Admin.Roles;

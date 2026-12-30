@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins;
+﻿namespace NetEvolve.ForgeCMS.Plugins;
 
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
 

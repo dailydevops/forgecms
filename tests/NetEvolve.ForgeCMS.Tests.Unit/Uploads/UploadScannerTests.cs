@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Uploads;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Uploads;
 
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Assets;

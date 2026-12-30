@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Admin.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Admin.Diagnostics;
 
 using System.Collections.Frozen;
 using Microsoft.Extensions.Localization;

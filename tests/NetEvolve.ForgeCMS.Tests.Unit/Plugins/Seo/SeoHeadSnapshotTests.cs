@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.Seo;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.Seo;
 
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using static SeoTestHost;

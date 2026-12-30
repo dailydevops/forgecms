@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.NuGet;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.NuGet;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;

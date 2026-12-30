@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Localization;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Localization;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Assets;

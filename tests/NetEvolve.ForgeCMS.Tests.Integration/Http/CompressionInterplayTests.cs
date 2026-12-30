@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Http;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Http;
 
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;

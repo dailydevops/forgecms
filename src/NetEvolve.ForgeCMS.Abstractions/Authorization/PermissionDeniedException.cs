@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Authorization;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Authorization;
 
 /// <summary>A command was refused because the actor lacks a permission, is unknown, or may not do this to this item.</summary>
 public sealed class PermissionDeniedException : Exception

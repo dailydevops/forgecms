@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Rendering;
+﻿namespace NetEvolve.ForgeCMS.Rendering;
 
 using Microsoft.AspNetCore.Components;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;

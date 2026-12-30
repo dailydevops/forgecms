@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Caching;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Caching;
 
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;

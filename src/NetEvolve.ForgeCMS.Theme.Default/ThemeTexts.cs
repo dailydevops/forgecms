@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Theme.Standard;
+﻿namespace NetEvolve.ForgeCMS.Theme.Standard;
 
 using System.Globalization;
 using System.Resources;

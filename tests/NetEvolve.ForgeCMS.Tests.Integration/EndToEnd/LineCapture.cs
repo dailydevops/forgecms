@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
 
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Plugins;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Plugins;
 
 using Microsoft.AspNetCore.Components.Rendering;
 

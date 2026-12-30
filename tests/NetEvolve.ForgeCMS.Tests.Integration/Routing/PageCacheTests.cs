@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Routing;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Routing;
 
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Http;

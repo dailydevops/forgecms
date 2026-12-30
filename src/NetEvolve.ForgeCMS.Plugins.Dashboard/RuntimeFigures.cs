@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.Dashboard;
+﻿namespace NetEvolve.ForgeCMS.Plugins.Dashboard;
 
 /// <summary>The technical figures since the start of the host; a figure the runtime has not reported yet is <see langword="null"/>.</summary>
 /// <param name="WorkingSetBytes">The working set of the process.</param>

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Authors;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Authors;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;

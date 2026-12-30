@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.Composition;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.Composition;
 
 using System.Net;
 using Microsoft.AspNetCore.TestHost;

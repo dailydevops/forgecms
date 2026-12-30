@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Assets;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>Thrown when a write targets an asset that does not exist.</summary>
 public sealed class AssetNotFoundException : Exception

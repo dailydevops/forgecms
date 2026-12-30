@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Quality;
 
 using NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
 using TUnit.Core.Interfaces;

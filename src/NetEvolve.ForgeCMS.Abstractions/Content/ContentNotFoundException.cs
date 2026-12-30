@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Content;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>Thrown when a write targets a content item that does not exist.</summary>
 public sealed class ContentNotFoundException : Exception

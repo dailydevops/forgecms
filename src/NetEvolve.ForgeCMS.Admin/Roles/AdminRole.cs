@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Admin.Roles;
+﻿namespace NetEvolve.ForgeCMS.Admin.Roles;
 
 /// <summary>
 /// The roles of the admin. Admin includes Editor and Editor includes Author. A user holds the union of the rights of all roles

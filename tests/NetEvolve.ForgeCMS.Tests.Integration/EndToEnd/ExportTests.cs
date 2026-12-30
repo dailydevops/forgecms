@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
 
 /// <summary>The sample started as a real process with <c>--export</c>: exit codes, written files and refusals.</summary>
 [NotInParallel("EndToEnd")]

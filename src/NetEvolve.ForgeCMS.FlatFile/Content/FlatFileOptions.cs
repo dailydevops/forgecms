@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Content;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Content;
 
 /// <summary>Options of the flat-file stores. Bound from the <c>ForgeCms</c> configuration section.</summary>
 public sealed class FlatFileOptions

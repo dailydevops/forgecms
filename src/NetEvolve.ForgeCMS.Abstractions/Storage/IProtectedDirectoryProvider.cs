@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Storage;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Storage;
 
 /// <summary>
 /// Announces directories that no other component may ever write to (for example the content root of a store), so

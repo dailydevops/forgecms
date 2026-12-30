@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Search;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Search;
 
 /// <summary>One result of the page.</summary>
 /// <param name="Url">The address of the page, from the route index.</param>

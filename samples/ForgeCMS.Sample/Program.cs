@@ -1,4 +1,4 @@
-using System.Threading.RateLimiting;
+﻿using System.Threading.RateLimiting;
 using ForgeCMS.Sample;
 using ForgeCMS.Sample.Authentication;
 using ForgeCMS.ServiceDefaults;

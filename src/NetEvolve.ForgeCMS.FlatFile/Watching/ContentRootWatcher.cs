@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Watching;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Watching;
 
 using System.Security.Cryptography;
 using System.Threading.Channels;

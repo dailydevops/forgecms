@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Markdown.Directives;
+﻿namespace NetEvolve.ForgeCMS.Markdown.Directives;
 
 /// <summary>A directive placeholder found in a rendered Markdown fragment.</summary>
 /// <param name="Name">The directive name, for example <c>note</c>.</param>

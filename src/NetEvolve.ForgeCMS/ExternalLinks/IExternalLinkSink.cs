@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ExternalLinks;
+﻿namespace NetEvolve.ForgeCMS.ExternalLinks;
 
 /// <summary>Receives the external links of published content when the internal link pass has finished.</summary>
 internal interface IExternalLinkSink

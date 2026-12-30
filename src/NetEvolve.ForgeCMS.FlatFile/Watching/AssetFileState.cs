@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Watching;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Watching;
 
 /// <summary>What the watcher knows about one file: size and modification time decide whether it is hashed again.</summary>
 /// <param name="Length">The size in bytes.</param>

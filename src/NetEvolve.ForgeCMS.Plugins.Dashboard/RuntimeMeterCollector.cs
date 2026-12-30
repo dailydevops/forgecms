@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.Dashboard;
+﻿namespace NetEvolve.ForgeCMS.Plugins.Dashboard;
 
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Hosting;

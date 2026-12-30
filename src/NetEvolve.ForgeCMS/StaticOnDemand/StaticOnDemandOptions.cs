@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.StaticOnDemand;
+﻿namespace NetEvolve.ForgeCMS.StaticOnDemand;
 
 /// <summary>
 /// Options of static on demand: rendered public pages are also stored as files below a directory and read back as a second

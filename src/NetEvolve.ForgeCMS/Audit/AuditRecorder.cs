@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Audit;
+﻿namespace NetEvolve.ForgeCMS.Audit;
 
 using NetEvolve.ForgeCMS.Abstractions.Audit;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;

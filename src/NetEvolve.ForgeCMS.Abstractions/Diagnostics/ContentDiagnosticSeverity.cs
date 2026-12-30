@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 
 /// <summary>How serious a content diagnostic is.</summary>
 public enum ContentDiagnosticSeverity

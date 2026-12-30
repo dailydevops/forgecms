@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration;
 
 public class PlaceholderTests
 {

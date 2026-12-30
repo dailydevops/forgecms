@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.Dashboard;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.Dashboard;
 
 using System.Globalization;
 using System.Reflection;

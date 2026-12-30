@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.HotReload;
+﻿namespace NetEvolve.ForgeCMS.HotReload;
 
 using System.Threading.Channels;
 

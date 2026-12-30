@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Feeds;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Feeds;
 
 using Microsoft.AspNetCore.Components.Rendering;
 using NetEvolve.ForgeCMS.Abstractions.Templates;

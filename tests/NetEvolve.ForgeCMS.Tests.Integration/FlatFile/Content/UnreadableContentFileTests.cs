@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Content;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.FlatFile.Content;
 
 using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;

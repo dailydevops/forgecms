@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Caching;
+﻿namespace NetEvolve.ForgeCMS.Caching;
 
 using System.Security.Cryptography;
 using System.Text;

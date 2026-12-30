@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Metrics;
+﻿namespace NetEvolve.ForgeCMS.Metrics;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;

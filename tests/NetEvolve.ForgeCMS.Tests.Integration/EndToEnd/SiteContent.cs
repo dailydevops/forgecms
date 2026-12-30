@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
 
 /// <summary>Writes the synthetic content tree every end-to-end test starts from. Nothing here is real data.</summary>
 internal static class SiteContent

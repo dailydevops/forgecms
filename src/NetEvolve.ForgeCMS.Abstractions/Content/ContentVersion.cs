@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Content;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>Opaque, non-empty version token of a content item. The contract fixes no format.</summary>
 public readonly record struct ContentVersion

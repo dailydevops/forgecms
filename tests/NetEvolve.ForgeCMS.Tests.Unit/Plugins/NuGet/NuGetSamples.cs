@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.NuGet;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.NuGet;
 
 /// <summary>Synthetic example responses in the shape of the documented NuGet search service.</summary>
 internal static class NuGetSamples

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Export;
+﻿namespace NetEvolve.ForgeCMS.Export;
 
 /// <summary>An in-memory response body that refuses to grow beyond a limit.</summary>
 internal sealed class BoundedBuffer(int limit) : MemoryStream

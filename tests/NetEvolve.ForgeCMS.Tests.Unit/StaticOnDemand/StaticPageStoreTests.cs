@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.StaticOnDemand;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.StaticOnDemand;
 
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;

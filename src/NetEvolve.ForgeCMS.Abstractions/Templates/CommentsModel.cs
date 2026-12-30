@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>Model of <see cref="Comments"/>.</summary>
 /// <param name="PageUrl">The address of the post the comments belong to.</param>

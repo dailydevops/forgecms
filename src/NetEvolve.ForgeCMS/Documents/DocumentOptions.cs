@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Documents;
+﻿namespace NetEvolve.ForgeCMS.Documents;
 
 /// <summary>The registered documents. Internal: hosts and plugins cannot open addresses.</summary>
 internal sealed class DocumentOptions

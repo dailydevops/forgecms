@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Assets;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Assets;
 
 /// <summary>Names that are never addressable as assets, so an asset write can never touch content or configuration.</summary>
 internal static class AssetNames

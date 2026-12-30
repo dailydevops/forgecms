@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 
 /// <summary>The fixed codes of <see cref="ContentDiagnosticEntry.Code"/>.</summary>
 public static class ContentDiagnosticCodes

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Feeds;
+﻿namespace NetEvolve.ForgeCMS.Feeds;
 
 /// <summary>The bound of one sitemap. Internal and registered as a service only so a test can lower it.</summary>
 /// <param name="MaxAddresses">The number of addresses one sitemap may hold; the protocol allows 50,000.</param>

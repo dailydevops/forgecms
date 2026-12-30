@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 using Microsoft.AspNetCore.Components;
 using NetEvolve.ForgeCMS.Abstractions.Search;

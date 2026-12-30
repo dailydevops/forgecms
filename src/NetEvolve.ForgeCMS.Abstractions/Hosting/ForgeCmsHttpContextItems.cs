@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Hosting;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Hosting;
 
 /// <summary>Keys ForgeCMS components use in <c>HttpContext.Items</c> to tell each other what already happened for the current request.</summary>
 /// <remarks>

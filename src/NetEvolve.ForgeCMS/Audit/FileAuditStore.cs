@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Audit;
+﻿namespace NetEvolve.ForgeCMS.Audit;
 
 using System.Globalization;
 using System.Text.Json;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Build;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Build;
 
 // Shared by the pack tests: "dotnet pack" runs on a private copy of the sources, because building in the checkout's
 // obj/bin folders collides with other builds of the checkout (MSB3026).

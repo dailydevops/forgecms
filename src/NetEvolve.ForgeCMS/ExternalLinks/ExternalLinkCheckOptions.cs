@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.ExternalLinks;
+﻿namespace NetEvolve.ForgeCMS.ExternalLinks;
 
 /// <summary>
 /// Options of the external link check (<see cref="NetEvolve.ForgeCMS.ForgeCmsOptions.ExternalLinkCheck"/>): an optional background service

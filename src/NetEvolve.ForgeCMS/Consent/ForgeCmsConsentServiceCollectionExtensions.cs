@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Consent;
+﻿namespace NetEvolve.ForgeCMS.Consent;
 
 using Microsoft.Extensions.DependencyInjection;
 

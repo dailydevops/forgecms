@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Metrics;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Metrics;
 
 /// <summary>The counters of one UTC day.</summary>
 /// <param name="Day">The day.</param>

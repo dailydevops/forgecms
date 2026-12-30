@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>The overview of all authors, see <see cref="AuthorAddresses.Overview"/>; served only when at least one author page is.</summary>
 public sealed record AuthorOverviewRoute : RouteResolution

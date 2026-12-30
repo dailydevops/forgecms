@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Content;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Content;
 
 /// <summary>A latch: everything that calls <see cref="WaitAsync"/> waits until <see cref="Open"/> was called once.</summary>
 public sealed class TestGate : IDisposable

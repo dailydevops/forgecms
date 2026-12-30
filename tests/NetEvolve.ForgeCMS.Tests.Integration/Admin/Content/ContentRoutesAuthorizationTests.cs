@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.Content;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Admin.Content;
 
 using System.Net;
 using NetEvolve.ForgeCMS.Tests.Integration.Admin.Authorization;

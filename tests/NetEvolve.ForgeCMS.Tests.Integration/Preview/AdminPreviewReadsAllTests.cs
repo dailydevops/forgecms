@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Preview;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Preview;
 
 using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Metrics;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Metrics;
 
 /// <summary>
 /// Deltas of one UTC day, added to the stored counters. The only text a batch can carry is a page address key; it

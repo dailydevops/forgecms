@@ -1,4 +1,4 @@
-@inherits SearchForm
+﻿@inherits SearchForm
 @using NetEvolve.ForgeCMS.Abstractions.Search
 @{
     var action = Uri.TryCreate(Model.Action, UriKind.RelativeOrAbsolute, out var uri) ? ThemeAddress.Href(uri) : null;

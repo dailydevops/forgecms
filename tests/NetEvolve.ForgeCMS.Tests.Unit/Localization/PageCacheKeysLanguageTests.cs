@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Localization;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Localization;
 
 using System.Security.Cryptography;
 using System.Text;

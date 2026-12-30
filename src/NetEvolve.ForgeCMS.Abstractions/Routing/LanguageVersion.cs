@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>One language version of a page: the same content in one language, see <see cref="IContentRouteIndex.GetLanguageVersionsAsync"/>.</summary>
 /// <param name="Language">The tag of the language, as <see cref="Configuration.SiteLanguage.Tag"/>.</param>

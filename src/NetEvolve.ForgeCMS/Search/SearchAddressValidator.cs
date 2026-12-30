@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Search;
+﻿namespace NetEvolve.ForgeCMS.Search;
 
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Routing;

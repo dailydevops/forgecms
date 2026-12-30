@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Diagnostics;
 
 /// <summary>What a Markdown link target is, decided from its text alone.</summary>
 internal enum LinkTargetKind

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Telemetry;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Telemetry;
 
 using System.Diagnostics;
 using Markdig;

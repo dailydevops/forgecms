@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Markdown.Directives;
+﻿namespace NetEvolve.ForgeCMS.Markdown.Directives;
 
 using Markdig.Extensions.CustomContainers;
 using Markdig.Extensions.GenericAttributes;

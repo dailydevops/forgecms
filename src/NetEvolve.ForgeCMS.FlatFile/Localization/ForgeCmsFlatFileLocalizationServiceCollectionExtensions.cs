@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.FlatFile.Localization;
+﻿namespace NetEvolve.ForgeCMS.FlatFile.Localization;
 
 using Microsoft.Extensions.DependencyInjection;
 

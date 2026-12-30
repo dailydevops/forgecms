@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Admin.Audit;
+﻿namespace NetEvolve.ForgeCMS.Admin.Audit;
 
 using Microsoft.Extensions.DependencyInjection;
 

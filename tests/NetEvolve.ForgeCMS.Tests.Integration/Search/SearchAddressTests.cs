@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.Search;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Search;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;

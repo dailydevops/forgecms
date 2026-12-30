@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Plugins.Comments.Giscus;
+﻿namespace NetEvolve.ForgeCMS.Plugins.Comments.Giscus;
 
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
 using NetEvolve.ForgeCMS.Abstractions.Templates;

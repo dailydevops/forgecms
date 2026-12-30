@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Admin;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Admin;
 
 using Bunit;
 using Microsoft.AspNetCore.Components;

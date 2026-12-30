@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Taxonomy;
+﻿namespace NetEvolve.ForgeCMS.Taxonomy;
 
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Templates;

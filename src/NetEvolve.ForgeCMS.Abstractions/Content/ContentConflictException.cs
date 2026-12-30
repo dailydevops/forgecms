@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Content;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Content;
 
 /// <summary>Thrown when the expected version does not match the stored version.</summary>
 public sealed class ContentConflictException : Exception

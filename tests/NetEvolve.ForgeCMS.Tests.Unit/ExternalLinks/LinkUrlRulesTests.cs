@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.ExternalLinks;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.ExternalLinks;
 
 using NetEvolve.ForgeCMS.ExternalLinks;
 

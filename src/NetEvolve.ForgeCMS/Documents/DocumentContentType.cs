@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Documents;
+﻿namespace NetEvolve.ForgeCMS.Documents;
 
 /// <summary>The closed list of content types a document may have. Every answer is UTF-8.</summary>
 internal enum DocumentContentType

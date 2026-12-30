@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Templates;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>
 /// Model of <see cref="Head"/>. Every member has an empty default. The core fills the members that apply to the page it renders

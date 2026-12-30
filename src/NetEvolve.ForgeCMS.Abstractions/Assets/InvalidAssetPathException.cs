@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Assets;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Assets;
 
 /// <summary>Thrown when a value is not a valid <see cref="AssetPath"/>.</summary>
 public sealed class InvalidAssetPathException : Exception

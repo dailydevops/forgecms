@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Diagnostics;
+﻿namespace NetEvolve.ForgeCMS.Diagnostics;
 
 /// <summary>The classification of a link target; <see cref="Path"/> is set for <see cref="LinkTargetKind.Internal"/>.</summary>
 /// <param name="Kind">The kind.</param>

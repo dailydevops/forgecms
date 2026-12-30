@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Integration.StaticOnDemand;
+﻿namespace NetEvolve.ForgeCMS.Tests.Integration.StaticOnDemand;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;

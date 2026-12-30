@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Benchmarks.Store;
+﻿namespace NetEvolve.ForgeCMS.Benchmarks.Store;
 
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;

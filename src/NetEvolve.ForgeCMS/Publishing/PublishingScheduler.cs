@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Publishing;
+﻿namespace NetEvolve.ForgeCMS.Publishing;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Abstractions.Preview;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Preview;
 
 using Microsoft.AspNetCore.Http;
 using NetEvolve.ForgeCMS.Abstractions.Content;
