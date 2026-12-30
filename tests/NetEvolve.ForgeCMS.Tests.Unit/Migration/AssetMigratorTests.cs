@@ -1,6 +1,7 @@
 ﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Migration;
 
 using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Migration;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 
@@ -78,5 +79,114 @@ public sealed class AssetMigratorTests
         _ = await Assert.That(again.Skipped).IsEqualTo(2);
         _ = await Assert.That(clash.Verified).IsFalse();
         _ = await Assert.That(clash.Mismatches).Contains("media/a.txt");
+    }
+
+    private sealed class FaultyStore(
+        InMemoryAssetStore inner,
+        bool hideGet = false,
+        bool dropSave = false,
+        bool corruptSave = false
+    ) : IAssetStore
+    {
+        public ValueTask<AssetHandle?> GetAsync(AssetPath path, CancellationToken ct) =>
+            hideGet ? ValueTask.FromResult<AssetHandle?>(null) : inner.GetAsync(path, ct);
+
+        public ValueTask<PagedResult<AssetInfo>> ListAsync(AssetQuery query, CancellationToken ct) =>
+            inner.ListAsync(query, ct);
+
+        public async ValueTask<AssetInfo> SaveAsync(
+            AssetPath path,
+            Stream content,
+            string contentType,
+            AssetVersion? expectedVersion,
+            CancellationToken ct
+        )
+        {
+            ct.ThrowIfCancellationRequested();
+            if (dropSave)
+            {
+                return await new InMemoryAssetStore().SaveAsync(path, content, contentType, expectedVersion, ct);
+            }
+
+            if (corruptSave)
+            {
+                using var bad = new MemoryStream([1, 2, 3]);
+                return await inner.SaveAsync(path, bad, contentType, expectedVersion, ct);
+            }
+
+            return await inner.SaveAsync(path, content, contentType, expectedVersion, ct);
+        }
+
+        public ValueTask DeleteAsync(AssetPath path, AssetVersion expectedVersion, CancellationToken ct) =>
+            inner.DeleteAsync(path, expectedVersion, ct);
+    }
+
+    [Test]
+    public async Task CopyAsync_SourceItemVanishes_IsReported(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var source = new FaultyStore(await SeedAsync(ct), hideGet: true);
+
+        var report = await AssetMigrator.CopyAsync(source, new InMemoryAssetStore(), false, ct);
+
+        _ = await Assert.That(report.Copied).IsEqualTo(0);
+        _ = await Assert.That(report.Mismatches).Contains("media/a.txt");
+    }
+
+    [Test]
+    public async Task CopyAsync_ReadBackDiffers_IsReported(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var target = new FaultyStore(new InMemoryAssetStore(), corruptSave: true);
+
+        var report = await AssetMigrator.CopyAsync(await SeedAsync(ct), target, false, ct);
+
+        _ = await Assert.That(report.Verified).IsFalse();
+        _ = await Assert.That(report.Mismatches).Contains("media/a.txt");
+    }
+
+    [Test]
+    public async Task CopyAsync_TargetDropsItems_ReportsCountMismatch(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var target = new FaultyStore(new InMemoryAssetStore(), dropSave: true);
+
+        var report = await AssetMigrator.CopyAsync(await SeedAsync(ct), target, false, ct);
+
+        _ = await Assert.That(report.Mismatches).Contains("(count)");
+        _ = await Assert.That(report.Mismatches).Contains("media/b.txt");
+    }
+
+    [Test]
+    public async Task CopyAsync_SameBytesOtherType_IsMismatch(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var source = await SeedAsync(ct);
+        var target = new InMemoryAssetStore();
+        await AddAsync(target, "media/a.txt", "alpha", "text/html", ct);
+
+        var report = await AssetMigrator.CopyAsync(source, target, false, ct);
+
+        _ = await Assert.That(report.Mismatches).Contains("media/a.txt");
+        _ = await Assert.That(report.Skipped).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task CopyAsync_InvalidArguments_Throw(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var store = new InMemoryAssetStore();
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        _ = await Assert.ThrowsAsync<ArgumentNullException>(async () =>
+            await AssetMigrator.CopyAsync(null!, store, false, ct)
+        );
+        _ = await Assert.ThrowsAsync<ArgumentNullException>(async () =>
+            await AssetMigrator.CopyAsync(store, null!, false, ct)
+        );
+        _ = await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+            await AssetMigrator.CopyAsync(store, store, false, cts.Token)
+        );
     }
 }
