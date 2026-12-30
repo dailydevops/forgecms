@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="NetEvolve.ForgeCMS.Tests.Integration" />
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Abstractions\NetEvolve.ForgeCMS.Abstractions.csproj" />
     <PackageReference Include="Npgsql" />
     <EmbeddedResource Include="Schema\Migrations\*.sql" />
