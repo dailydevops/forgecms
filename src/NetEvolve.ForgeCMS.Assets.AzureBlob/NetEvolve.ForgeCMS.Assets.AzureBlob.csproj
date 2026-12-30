@@ -2,5 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Abstractions\NetEvolve.ForgeCMS.Abstractions.csproj" />
     <PackageReference Include="Azure.Storage.Blobs" />
+    <PackageReference Include="Npgsql" />
   </ItemGroup>
 </Project>
