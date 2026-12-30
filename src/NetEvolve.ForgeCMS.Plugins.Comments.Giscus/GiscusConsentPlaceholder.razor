@@ -1,16 +1,23 @@
-﻿@inherits NetEvolve.ForgeCMS.Abstractions.Templates.ConsentPlaceholder
+﻿@using System.Resources
+@using NetEvolve.ForgeCMS.Abstractions.Plugins
+@inherits NetEvolve.ForgeCMS.Abstractions.Templates.ConsentPlaceholder
+@{
+    var texts = ForgeTexts.For(Resources, Model.Language);
+}
 <section class="forge-consent" data-provider="@Model.ProviderId" data-loader="@Model.LoaderUrl.OriginalString" @attributes="Attributes">
-    <p>Comments are provided by @Model.ProviderName, a third-party service. Loading them sends your data to that provider.</p>
+    <p>@texts.Format("ConsentNotice", Model.ProviderName)</p>
     <p>
-        <button type="button" data-giscus-load>Load comments</button>
+        <button type="button" data-giscus-load>@texts["LoadComments"]</button>
         @if (Model.PrivacyPolicyUrl is { } privacy)
         {
-            <a href="@privacy.OriginalString" rel="noopener noreferrer">Privacy policy</a>
+            <a href="@privacy.OriginalString" rel="noopener noreferrer">@texts["PrivacyPolicy"]</a>
         }
     </p>
 </section>
 <script src="@Model.LoaderUrl.OriginalString" defer></script>
 @code {
+    private static readonly ResourceManager Resources = new(typeof(GiscusTexts));
+
     private IEnumerable<KeyValuePair<string, object>> Attributes =>
         Model.Settings.Select(static s => new KeyValuePair<string, object>(s.Key, s.Value));
 }

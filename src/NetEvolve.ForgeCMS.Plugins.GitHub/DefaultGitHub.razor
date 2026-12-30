@@ -1,4 +1,6 @@
 ﻿@using System.Globalization
+@using System.Resources
+@using NetEvolve.ForgeCMS.Abstractions.Plugins
 @inherits GitHubDirective
 @inject GitHubOptions Options
 @inject GitHubSnapshot Snapshot
@@ -12,6 +14,7 @@
         Diagnostics.NotAllowedName(name);
     }
     var figures = listed ? Snapshot.Get(name) : null;
+    var texts = ForgeTexts.For(Resources, Model.Language);
 }
 <span class="forge-github">
     @if (valid)
@@ -24,12 +27,15 @@
     }
     @if (figures is not null)
     {
-        <span> Stars: @figures.Stars.ToString(CultureInfo.InvariantCulture)</span>
-        <span> Forks: @figures.Forks.ToString(CultureInfo.InvariantCulture)</span>
-        <span> Open issues and pull requests: @figures.OpenIssues.ToString(CultureInfo.InvariantCulture)</span>
+        <span>@texts.Format("Stars", figures.Stars)</span>
+        <span>@texts.Format("Forks", figures.Forks)</span>
+        <span>@texts.Format("OpenIssues", figures.OpenIssues)</span>
         @if (figures.Language is not null)
         {
-            <span> Language: @figures.Language</span>
+            <span>@texts.Format("Language", figures.Language)</span>
         }
     }
 </span>
+@code {
+    private static readonly ResourceManager Resources = new(typeof(GitHubTexts));
+}

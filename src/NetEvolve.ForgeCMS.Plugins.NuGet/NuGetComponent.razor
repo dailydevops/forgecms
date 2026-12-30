@@ -1,4 +1,6 @@
 ﻿@namespace NetEvolve.ForgeCMS.Plugins.NuGet
+@using System.Resources
+@using NetEvolve.ForgeCMS.Abstractions.Plugins
 @inherits NuGetDirective
 @inject NuGetPackageIds Ids
 @inject NuGetSnapshot Snapshot
@@ -7,11 +9,13 @@
 {
     <p class="forge-nuget"><a href="@_url" rel="noopener noreferrer">@Model.Id</a>@if (_figures is { } figures)
     {
-        <text>: @figures.TotalDownloads.ToString(System.Globalization.CultureInfo.InvariantCulture) total downloads, latest version @figures.LatestVersion</text>
+        @ForgeTexts.For(Resources, Model.Language).Format("Summary", figures.TotalDownloads, figures.LatestVersion)
     }</p>
 }
 
 @code {
+    private static readonly ResourceManager Resources = new(typeof(NuGetTexts));
+
     private bool _valid;
     private string _url = string.Empty;
     private NuGetFigures? _figures;

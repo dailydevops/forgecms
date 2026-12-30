@@ -18,6 +18,7 @@ using NetEvolve.ForgeCMS.Markdown.Directives;
 internal sealed partial class FragmentExpander(
     DirectiveRegistry registry,
     ILogger logger,
+    string? language = null,
     RenderWarnings? warnings = null
 )
 {
@@ -44,7 +45,7 @@ internal sealed partial class FragmentExpander(
             var overLimit = depth > MaxDepth || ++_count > MaxDirectives;
             var bound = overLimit
                 ? null
-                : registry.Resolve(placeholder, inner => Write(inner, placeholder.InnerHtml, depth + 1));
+                : registry.Resolve(placeholder, inner => Write(inner, placeholder.InnerHtml, depth + 1), language);
             if (bound is null)
             {
                 if (overLimit)
