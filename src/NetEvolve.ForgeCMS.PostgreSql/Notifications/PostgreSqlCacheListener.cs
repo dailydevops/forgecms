@@ -1,0 +1,199 @@
+﻿namespace NetEvolve.ForgeCMS.PostgreSql.Notifications;
+
+using System.Collections.Concurrent;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.Pulse.Extensibility;
+using Npgsql;
+
+/// <summary>
+/// Listens for the notifications of the other instances and replays each as the local event, so the handlers that clear the
+/// local <c>HybridCache</c> run as for a local change. A lost connection is re-established with a growing delay; because
+/// notifications sent meanwhile are lost, a reconnect clears the whole site cache. The first connection is made in
+/// <see cref="StartAsync"/>, so a change after startup is never missed; if it fails the loop keeps trying.
+/// </summary>
+internal sealed partial class PostgreSqlCacheListener(
+    NpgsqlDataSource dataSource,
+    IMediator mediator,
+    InstanceId instance,
+    RemoteEvents remote,
+    ILogger<PostgreSqlCacheListener> logger
+) : IHostedService, IDisposable
+{
+    internal static readonly TimeSpan MinDelay = TimeSpan.FromMilliseconds(250);
+    internal static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(30);
+
+    private readonly CancellationTokenSource _stopping = new();
+    private readonly ConcurrentQueue<string> _received = new();
+    private Task _loop = Task.CompletedTask;
+
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        NpgsqlConnection? first = null;
+        try
+        {
+            first = await ListenAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogConnectionLost(logger, ex);
+        }
+
+        _loop = Task.Run(() => RunAsync(first, _stopping.Token), CancellationToken.None);
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await _stopping.CancelAsync().ConfigureAwait(false);
+        await _loop.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public void Dispose() => _stopping.Dispose();
+
+    private async Task<NpgsqlConnection> ListenAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var connection = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+        try
+        {
+            connection.Notification += (_, e) => _received.Enqueue(e.Payload);
+            var command = new NpgsqlCommand($"LISTEN {CacheNotification.Channel}", connection);
+            await using var disposer = command.ConfigureAwait(false);
+            _ = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task RunAsync(NpgsqlConnection? connection, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var delay = MinDelay;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                if (connection is null)
+                {
+                    connection = await ListenAsync(ct).ConfigureAwait(false);
+                    // Notifications sent while the connection was down are lost.
+                    await ReplayAsync(
+                            new CacheNotification(
+                                Guid.Empty,
+                                "s",
+                                string.Empty,
+                                string.Empty,
+                                ChangeKind.Updated,
+                                null
+                            ),
+                            ct
+                        )
+                        .ConfigureAwait(false);
+                    LogReconnected(logger);
+                }
+
+                delay = MinDelay;
+                while (true)
+                {
+                    await connection.WaitAsync(ct).ConfigureAwait(false);
+                    while (_received.TryDequeue(out var payload))
+                    {
+                        await HandleAsync(payload, ct).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                LogConnectionLost(logger, ex);
+            }
+
+            if (connection is not null)
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+                connection = null;
+            }
+
+            _received.Clear();
+            try
+            {
+                await Task.Delay(delay, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
+            delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaxDelay.Ticks));
+        }
+
+        if (connection is not null)
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async Task HandleAsync(string payload, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var notification = CacheNotification.TryParse(payload);
+        if (notification?.Origin == instance.Value)
+        {
+            return;
+        }
+
+        // Unreadable or unknown: clear everything.
+        await ReplayAsync(
+                notification
+                    ?? new CacheNotification(Guid.Empty, "s", string.Empty, string.Empty, ChangeKind.Updated, null),
+                ct
+            )
+            .ConfigureAwait(false);
+    }
+
+    private async Task ReplayAsync(CacheNotification notification, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var id = remote.Add();
+        try
+        {
+            switch (notification.ToEvent(id))
+            {
+                case ContentChanged content:
+                    await mediator.PublishAsync(content, ct).ConfigureAwait(false);
+                    break;
+                case AssetChanged asset:
+                    await mediator.PublishAsync(asset, ct).ConfigureAwait(false);
+                    break;
+                default:
+                    await mediator
+                        .PublishAsync(new SiteConfigurationChanged { Id = id, Kind = ChangeKind.Updated }, ct)
+                        .ConfigureAwait(false);
+                    break;
+            }
+        }
+        finally
+        {
+            remote.Remove(id);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The cache notification connection is not available; retrying.")]
+    private static partial void LogConnectionLost(ILogger logger, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "The cache notification connection is back; the cache was cleared."
+    )]
+    private static partial void LogReconnected(ILogger logger);
+}
