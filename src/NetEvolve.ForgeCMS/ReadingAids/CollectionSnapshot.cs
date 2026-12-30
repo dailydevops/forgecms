@@ -60,6 +60,10 @@ internal sealed class CollectionSnapshot
     /// <summary>Gets the position of a post in reading order, or -1 when it is no member (it is not publicly listed).</summary>
     internal int PositionOf(ContentPath path) => _positions.TryGetValue(path, out var position) ? position : -1;
 
+    /// <summary>Gets a member by path, or <see langword="null"/> when the post is no member.</summary>
+    internal CollectionMember? MemberOf(ContentPath path) =>
+        _positions.TryGetValue(path, out var position) ? Members[position] : null;
+
     /// <summary>Gets the members of a series in series order; empty for an unknown name.</summary>
     internal IReadOnlyList<CollectionMember> SeriesOf(string name) => _series.TryGetValue(name, out var m) ? m : [];
 }

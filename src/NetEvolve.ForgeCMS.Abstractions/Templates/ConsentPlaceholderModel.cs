@@ -115,6 +115,9 @@ public sealed partial record ConsentPlaceholderModel : ForgeModel
     /// <summary>Gets an optional description as plain text, or <see langword="null"/>.</summary>
     public string? Description { get; init; }
 
+    /// <summary>Gets the page language as a BCP 47 tag (for example <c>de-AT</c>) for the visitor texts, or <see langword="null"/> for English.</summary>
+    public string? Language { get; init; }
+
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,31}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex ProviderIdPattern();
 

@@ -50,6 +50,8 @@ public class ContentStoreBenchmarks
         );
 
         // Fails the setup when a case would measure nothing.
+        // A post request builds the collection snapshot the cards of the term page are taken from.
+        _ = _site.Get("/posts/post-00001");
         _ = _site.Get("/tags/bench/");
         if (ReadSingle() is null || QueryPage().TotalCount != ItemCount)
         {

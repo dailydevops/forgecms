@@ -3,6 +3,8 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.Abstractions.Enrichers;
 
 /// <summary>Renders the component registered for a slot, also from inside a theme component to render nested slots: <c>&lt;ForgeTemplate Slot="typeof(PostCard)" Model="..." /&gt;</c>.</summary>
 public sealed class ForgeTemplate : ComponentBase
@@ -18,10 +20,28 @@ public sealed class ForgeTemplate : ComponentBase
     [Inject]
     private IForgeTemplateResolver Resolver { get; set; } = default!;
 
+    [Inject]
+    private IServiceProvider Services { get; set; } = default!;
+
+    private ForgeModel? _model;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        var pipeline = Services.GetService<IModelEnrichmentPipeline>();
+        _model = pipeline is null ? Model : await pipeline.EnrichAsync(Model).ConfigureAwait(false);
+    }
+
     /// <inheritdoc />
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+
+        // The first render happens while an asynchronous enricher is still running; nothing renders until it completes.
+        if (_model is null)
+        {
+            return;
+        }
 
         var component = Resolver.Resolve(Slot);
         if (component is null)
@@ -39,7 +59,7 @@ public sealed class ForgeTemplate : ComponentBase
         builder.AddAttribute(
             2,
             nameof(DynamicComponent.Parameters),
-            new Dictionary<string, object?> { [nameof(Model)] = Model }
+            new Dictionary<string, object?> { [nameof(Model)] = _model }
         );
         builder.CloseComponent();
     }

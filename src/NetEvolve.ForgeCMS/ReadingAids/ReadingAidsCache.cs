@@ -13,10 +13,23 @@ using NetEvolve.ForgeCMS.Routing;
 /// </summary>
 internal sealed class ReadingAidsCache
 {
-    private ConcurrentDictionary<(string Collection, string Language), Task<CollectionSnapshot>> _snapshots = new();
+    // The builds, and next to them the results of the builds that finished; both are dropped together.
+    private sealed class State
+    {
+        internal ConcurrentDictionary<(string Collection, string Language), Task<CollectionSnapshot>> Builds { get; } =
+            new();
+
+        internal ConcurrentDictionary<(string Collection, string Language), CollectionSnapshot> Built { get; } = new();
+    }
+
+    private State _state = new();
 
     /// <summary>Drops every snapshot; the next request builds them again.</summary>
-    internal void Clear() => Interlocked.Exchange(ref _snapshots, new());
+    internal void Clear() => Interlocked.Exchange(ref _state, new());
+
+    /// <summary>Gets the snapshot when it is already built successfully, otherwise <see langword="null"/>; never builds.</summary>
+    internal CollectionSnapshot? TryGetBuilt(string collectionName, string? language) =>
+        _state.Built.TryGetValue((collectionName, language ?? string.Empty), out var snapshot) ? snapshot : null;
 
     internal Task<CollectionSnapshot> GetAsync(
         IContentStore store,
@@ -26,13 +39,14 @@ internal sealed class ReadingAidsCache
         string? language
     )
     {
-        var snapshots = _snapshots;
+        var state = _state;
+        var snapshots = state.Builds;
         var key = (collectionName, language ?? string.Empty);
         // The build is bounded (at most 5,000 posts) and shared by all requests, so it does not depend on the token of
         // the request that happens to start it. Two requests that start it at the same moment both build; one result wins.
         return snapshots.GetOrAdd(key, k =>
         {
-            var build = BuildAsync(store, index, collection, k.Collection, language, CancellationToken.None);
+            var build = BuildAndRecordAsync(state, k, store, index, collection, language, CancellationToken.None);
             // A failed build is not kept: the next request tries again.
             _ = build.ContinueWith(
                 t => snapshots.TryRemove(new KeyValuePair<(string, string), Task<CollectionSnapshot>>(k, t)),
@@ -42,6 +56,22 @@ internal sealed class ReadingAidsCache
             );
             return build;
         });
+    }
+
+    private static async Task<CollectionSnapshot> BuildAndRecordAsync(
+        State state,
+        (string Collection, string Language) key,
+        IContentStore store,
+        IContentRouteIndex index,
+        CollectionDefinition? collection,
+        string? language,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var snapshot = await BuildAsync(store, index, collection, key.Collection, language, ct).ConfigureAwait(false);
+        state.Built[key] = snapshot;
+        return snapshot;
     }
 
     private static async Task<CollectionSnapshot> BuildAsync(
@@ -112,7 +142,12 @@ internal sealed class ReadingAidsCache
                     new Uri(AddressEncoder.Path(address.Address), UriKind.Relative),
                     item.Date,
                     series.Name,
-                    series.Order
+                    series.Order,
+                    item.Metadata.TryGetValue("summary", out var summary) && summary is string text
+                        ? text
+                        : string.Empty,
+                    item.Draft,
+                    item.Collection
                 )
             );
         }
