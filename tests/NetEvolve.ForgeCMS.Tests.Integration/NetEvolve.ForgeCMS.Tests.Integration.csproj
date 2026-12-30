@@ -2,6 +2,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Aspire.Hosting.Testing" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
     <PackageReference Include="Verify.TUnit" />
     <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="TUnit.Playwright" />
@@ -10,6 +11,7 @@
     <PackageReference Include="System.ServiceModel.Syndication" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS\NetEvolve.ForgeCMS.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.FlatFile\NetEvolve.ForgeCMS.FlatFile.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.PostgreSql\NetEvolve.ForgeCMS.PostgreSql.csproj" />
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Tests.Contracts\NetEvolve.ForgeCMS.Tests.Contracts.csproj" />
     <ProjectReference Include="..\..\samples\ForgeCMS.Sample\ForgeCMS.Sample.csproj" />
     <ProjectReference Include="..\..\aspire\ForgeCMS.AppHost\ForgeCMS.AppHost.csproj" Aliases="AppHost" />
@@ -20,5 +22,6 @@
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Seo\NetEvolve.ForgeCMS.Plugins.Seo.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Comments.Giscus\NetEvolve.ForgeCMS.Plugins.Comments.Giscus.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki\NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Plugins.Diagrams.Mermaid\NetEvolve.ForgeCMS.Plugins.Diagrams.Mermaid.csproj" />
   </ItemGroup>
 </Project>

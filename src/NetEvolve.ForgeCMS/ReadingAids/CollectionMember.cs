@@ -9,5 +9,8 @@ internal sealed record CollectionMember(
     Uri Url,
     DateTimeOffset? Date,
     string? Series,
-    int? SeriesOrder
+    int? SeriesOrder,
+    string Summary,
+    bool Draft,
+    string Collection
 );

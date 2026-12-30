@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
@@ -215,9 +216,23 @@ internal sealed partial class ReadingAidsComputer(
                 }
             }
 
+            // The date, the draft flag and the collection come from the snapshot; only a path it does not know is read.
+            var snapshot = await cache
+                .GetAsync(store, index, request.Collection, request.CollectionName, request.Language)
+                .ConfigureAwait(false);
             var candidates = new List<(ContentPath Path, int Score, DateTimeOffset? Date)>();
             foreach (var (path, score) in scores)
             {
+                if (snapshot.MemberOf(path) is { } member)
+                {
+                    if (!member.Draft && member.Collection == request.CollectionName)
+                    {
+                        candidates.Add((path, score, member.Date));
+                    }
+
+                    continue;
+                }
+
                 var item = await store.GetAsync(path, ct).ConfigureAwait(false);
                 if (item is { Draft: false } && item.Collection == request.CollectionName)
                 {
@@ -241,6 +256,43 @@ internal sealed partial class ReadingAidsComputer(
             LogAidFailed(logger, ex, "related posts", LogText.Clean(request.Item.Path.Value));
             return [];
         }
+    }
+
+    /// <summary>
+    /// Finds the members for the given paths in the snapshots that are already built, the collection named
+    /// <paramref name="first"/> (when given) first. Nothing is built here, so a first request never reads a whole
+    /// collection; a path that is in no built snapshot is not in the result.
+    /// </summary>
+    internal Dictionary<ContentPath, CollectionMember> BuiltMembers(
+        IReadOnlyList<ContentPath> paths,
+        IReadOnlyList<CollectionDefinition> collections,
+        string? first,
+        string? language
+    )
+    {
+        var found = new Dictionary<ContentPath, CollectionMember>(paths.Count);
+        foreach (var collection in collections.OrderBy(c => c.Name != first))
+        {
+            if (found.Count >= paths.Count)
+            {
+                break;
+            }
+
+            if (cache.TryGetBuilt(collection.Name, language) is not { } snapshot)
+            {
+                continue;
+            }
+
+            foreach (var path in paths)
+            {
+                if (!found.ContainsKey(path) && snapshot.MemberOf(path) is { } member)
+                {
+                    found[path] = member;
+                }
+            }
+        }
+
+        return found;
     }
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);

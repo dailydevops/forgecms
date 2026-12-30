@@ -116,6 +116,17 @@ Rules, checked when the plugin is registered (a violation throws `ArgumentExcept
 
 The admin looks at the table of the core first and asks the plugin texts only for a code without a core row, so a plugin never changes the text of a core code. The plugin text is cleaned with `ContentDiagnosticText.Clean` and output encoded: markup in a text is shown as text. For a missing key, a placeholder that is not declared or has no value, a culture without resources or an exception of the resources, the admin shows the English `Message` of the entry; a missing text never stops the start. List the codes in the table of [Diagnostics](diagnostics.md#codes-of-plugins).
 
+## Visitor texts of a plugin
+
+A plugin that renders texts to visitors can localize them with `ForgeTexts` (`NetEvolve.ForgeCMS.Abstractions.Plugins`). This is a recommendation: no plugin rule enforces it, and a third-party plugin may localize in its own way. Texts of the dashboard and the admin pages are not covered; they stay on `IStringLocalizer` and the UI culture.
+
+- The texts live in the plugin's own resources: a neutral English `.resx` (the fixed fallback) and `.de.resx` for German. Create a `ResourceManager` for the marker type and call `ForgeTexts.For(resources, language, logger)`.
+- The **page language reaches the component through its model, never through the ambient culture.** `ConsentPlaceholderModel`, `GitHubModel` and `NuGetModel` carry `Language`, a BCP 47 tag such as `de-AT`, or `null` for English. The property is optional (`init`); existing constructors are unchanged.
+- Lookup: tag, then the parent culture (`de-AT` to `de`), then English. An unknown or invalid tag gives English.
+- `texts["Key"]` returns the text. A key missing in every language shows the key name and logs one warning, it never throws.
+- `texts.Format("Key", args)` fills `{0}`-style placeholders and returns a `RenderFragment`. Arguments are HTML-encoded (a `RenderFragment` argument renders as given) and numbers are written culture-invariant. Use two keys for plural forms.
+- First-party plugins check their texts with the shared test setup `PluginTextsCompletenessTests` (tests project): the same keys in English and German, no empty value, the same placeholders, every key used in a `.razor` file, and the culture fallback.
+
 ## Event handlers
 
 The core publishes an event only after the write it reports has succeeded. A handler that throws is caught at the one place every event passes (the event dispatcher of the core): the failure is logged as an error naming the handler, the event and the affected content or asset path (none for events without a path, such as a site configuration change), the other handlers still run, and the command counts as successful. This applies to **all** event handlers, not only those of plugins. It does not hide the failure of the write itself or of the authorization, which happen before the event, and a cancelled request still cancels.
