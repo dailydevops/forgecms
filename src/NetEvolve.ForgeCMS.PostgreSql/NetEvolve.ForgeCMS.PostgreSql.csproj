@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\NetEvolve.ForgeCMS.Abstractions\NetEvolve.ForgeCMS.Abstractions.csproj" />
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+</Project>

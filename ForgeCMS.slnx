@@ -10,6 +10,12 @@
     <Project Path="src/NetEvolve.ForgeCMS.Plugins.Dashboard/NetEvolve.ForgeCMS.Plugins.Dashboard.csproj" />
     <Project Path="src/NetEvolve.ForgeCMS.Plugins.Seo/NetEvolve.ForgeCMS.Plugins.Seo.csproj" />
     <Project Path="src/NetEvolve.ForgeCMS.Plugins.Comments.Giscus/NetEvolve.ForgeCMS.Plugins.Comments.Giscus.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.PostgreSql/NetEvolve.ForgeCMS.PostgreSql.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Assets.AzureBlob/NetEvolve.ForgeCMS.Assets.AzureBlob.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Plugins.Geo/NetEvolve.ForgeCMS.Plugins.Geo.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Plugins.Diagrams.Mermaid/NetEvolve.ForgeCMS.Plugins.Diagrams.Mermaid.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki/NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Templates/NetEvolve.ForgeCMS.Templates.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/ForgeCMS.Sample/ForgeCMS.Sample.csproj" />

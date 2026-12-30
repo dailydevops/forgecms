@@ -10,5 +10,7 @@
     <PackageReference Include="Aspire.Hosting.AppHost" />
     <ProjectReference Include="..\..\samples\ForgeCMS.Sample\ForgeCMS.Sample.csproj" />
     <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+    <PackageReference Include="CommunityToolkit.Aspire.Hosting.Floci" />
   </ItemGroup>
 </Project>

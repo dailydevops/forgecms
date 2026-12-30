@@ -73,4 +73,23 @@ _ = builder.Eventing.Subscribe(
 
 // ---- end of the Nu HTML Checker block ----
 
+// ---- Milestone 3 resources (WP-300), a block of its own ----
+// They start with the AppHost. Nothing references them yet: the PostgreSQL store, the Azure Blob asset store and the Kroki
+// plugin consume them in later work packages. The Kroki image is pinned like k6: the tag is informational, the digest wins.
+_ = builder.AddPostgres("postgres");
+
+var floci = builder.AddFlociAzure("floci");
+_ = floci.WithStorage("storage");
+
+var krokiImageTag = "0.39.0";
+var krokiImageDigest = "sha256:e60f29057e7446c709c200671b324903ea042bad8c0603580e7b546d18062a3e";
+
+_ = builder
+    .AddContainer("kroki", "yuzutech/kroki")
+    .WithImageTag(krokiImageTag)
+    .WithImageSHA256(krokiImageDigest.Replace("sha256:", "", StringComparison.Ordinal))
+    .WithHttpEndpoint(targetPort: 8000, name: "http");
+
+// ---- end of the Milestone 3 block ----
+
 builder.Build().Run();
