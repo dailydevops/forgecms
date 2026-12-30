@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS\NetEvolve.ForgeCMS.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.FlatFile\NetEvolve.ForgeCMS.FlatFile.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.PostgreSql\NetEvolve.ForgeCMS.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Assets.AzureBlob\NetEvolve.ForgeCMS.Assets.AzureBlob.csproj" />
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Tests.Contracts\NetEvolve.ForgeCMS.Tests.Contracts.csproj" />
     <ProjectReference Include="..\..\samples\ForgeCMS.Sample\ForgeCMS.Sample.csproj" />
     <ProjectReference Include="..\..\aspire\ForgeCMS.AppHost\ForgeCMS.AppHost.csproj" Aliases="AppHost" />
