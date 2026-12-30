@@ -39,3 +39,30 @@ are applied too.
 
 With a provider, the store derives `ContentItem.Language` like the file system store: from the language folder or suffix of the path in a
 site with several languages, otherwise `null`.
+
+## Metrics and audit stores
+
+`PostgreSqlMetricsStore` (`IMetricsStore`, migration `0003`) keeps aggregated counters only: one row per day and one per day and page key.
+Adds are atomic, serialized per day, saturate at `long.MaxValue`, and count keys beyond `MetricsLimits.MaxKeysPerDay` on the collective key.
+It does not trim old days.
+
+`PostgreSqlAuditStore` (`IAuditStore`, migration `0004`) appends to the `audit_entry` table; rules turn updates and deletes into no-ops.
+Reads return the newest entry first.
+
+```csharp
+var metrics = new PostgreSqlMetricsStore(dataSource);
+var audit = new PostgreSqlAuditStore(dataSource);
+```
+
+## Search index
+
+`PostgreSqlSearchIndex` implements `ISearchIndex` on the `search_document` table (migration `0005`). The words are produced in .NET by the
+rules of the contract and written as the lexemes of one weighted `tsvector` column (title A, tags B, body C) on every write; queries are
+prefix `tsquery` values answered through a GIN index, scored 4/2/1 per term and field. No language-specific text search configuration
+(stemming, stop words) is used, so matching is identical to the in-memory index. A `tsvector` holds at most 1 MiB: for a document of extreme size
+only the first distinct words (title, tags, then body) are indexed.
+
+```csharp
+await PostgreSqlSchema.MigrateAsync(dataSource, cancellationToken);
+ISearchIndex index = new PostgreSqlSearchIndex(dataSource);
+```
