@@ -1,1 +1,32 @@
-<Project Sdk="Microsoft.NET.Sdk"></Project>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageType>Template</PackageType>
+    <Description>Project templates for ForgeCMS: dotnet new forgecms-theme, forgecms-site and forgecms-plugin.</Description>
+    <PackageTags>$(PackageTags);dotnet-new;templates</PackageTags>
+    <!-- A template package ships files only: no assembly, no symbols, no dependencies. -->
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <!-- The template sources (C#, Razor, resx) are content, never part of this project. -->
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="content\**\*" Exclude="content\**\template.json;content\**\bin\**;content\**\obj\**" Pack="true" PackagePath="content" />
+  </ItemGroup>
+  <!-- Writes the pack version as the default of the template parameter ForgeCmsVersion (a fixed version, never a floating one). -->
+  <Target Name="StampTemplateVersion" BeforeTargets="_GetPackageFiles;GenerateNuspec">
+    <ItemGroup>
+      <_TemplateConfig Include="content\*\.template.config\template.json" />
+    </ItemGroup>
+    <WriteLinesToFile
+      File="$(IntermediateOutputPath)templates\%(_TemplateConfig.RecursiveDir)template.json"
+      Lines="$([MSBuild]::Escape($([System.IO.File]::ReadAllText('%(_TemplateConfig.FullPath)').Replace('&quot;defaultValue&quot;: &quot;0.0.0-forgecms&quot;', '&quot;defaultValue&quot;: &quot;$(PackageVersion)&quot;'))))"
+      Overwrite="true"
+    />
+    <ItemGroup>
+      <Content Include="$(IntermediateOutputPath)templates\%(_TemplateConfig.RecursiveDir)template.json" Pack="true" PackagePath="content\%(_TemplateConfig.RecursiveDir)" />
+    </ItemGroup>
+  </Target>
+</Project>

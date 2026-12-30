@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NetEvolve.ForgeCMS" Version="0.0.0-forgecms" />
+    <PackageReference Include="NetEvolve.ForgeCMS.FlatFile" Version="0.0.0-forgecms" />
+    <PackageReference Include="NetEvolve.ForgeCMS.Theme.Default" Version="0.0.0-forgecms" />
+  </ItemGroup>
+</Project>

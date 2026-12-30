@@ -1,0 +1,16 @@
+﻿@inherits PostList
+<section>
+    <h1>@Model.Title</h1>
+    @foreach (var post in Model.Posts)
+    {
+        <ForgeTemplate Slot="typeof(PostCard)" Model="post" />
+    }
+    @if (ThemeAddress.Href(Model.PreviousPageUrl) is { } previous)
+    {
+        <a rel="prev" href="@previous">&larr;</a>
+    }
+    @if (ThemeAddress.Href(Model.NextPageUrl) is { } next)
+    {
+        <a rel="next" href="@next">&rarr;</a>
+    }
+</section>

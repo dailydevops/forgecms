@@ -1,0 +1,12 @@
+﻿@inherits Navigation
+@if (Model.Items.Count > 0)
+{
+    <nav>
+        <ul>
+            @foreach (var item in Model.Items)
+            {
+                <li>@if (ThemeAddress.Href(item.Url) is { } href){<a href="@href">@item.Title</a>}else{@item.Title}</li>
+            }
+        </ul>
+    </nav>
+}

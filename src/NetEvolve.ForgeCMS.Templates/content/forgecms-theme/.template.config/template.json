@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "NetEvolve",
+  "classifications": ["Web", "ForgeCMS", "Theme"],
+  "identity": "NetEvolve.ForgeCMS.Templates.Theme",
+  "name": "ForgeCMS theme",
+  "description": "A ForgeCMS theme: a Razor class library with one component for each required slot.",
+  "shortName": "forgecms-theme",
+  "sourceName": "ForgeThemeProject",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "symbols": {
+    "ForgeCmsVersion": {
+      "type": "parameter",
+      "datatype": "text",
+      "description": "The version of the ForgeCMS packages the project references.",
+      "defaultValue": "0.0.0-forgecms",
+      "replaces": "0.0.0-forgecms"
+    }
+  },
+  "sources": [
+    {
+      "rename": {
+        "ForgeThemeProject.csproj.template": "ForgeThemeProject.csproj"
+      }
+    }
+  ]
+}

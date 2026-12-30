@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "NetEvolve",
+  "classifications": ["Web", "ForgeCMS", "Site"],
+  "identity": "NetEvolve.ForgeCMS.Templates.Site",
+  "name": "ForgeCMS site",
+  "description": "A small ForgeCMS site: default theme, flat-file content, a content type, an enricher, settings, plugin texts and a contact form.",
+  "shortName": "forgecms-site",
+  "sourceName": "ForgeSiteProject",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "symbols": {
+    "ForgeCmsVersion": {
+      "type": "parameter",
+      "datatype": "text",
+      "description": "The version of the ForgeCMS packages the project references.",
+      "defaultValue": "0.0.0-forgecms",
+      "replaces": "0.0.0-forgecms"
+    }
+  },
+  "sources": [
+    {
+      "rename": {
+        "ForgeSiteProject.csproj.template": "ForgeSiteProject.csproj"
+      }
+    }
+  ]
+}

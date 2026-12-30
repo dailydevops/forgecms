@@ -1,0 +1,33 @@
+﻿Acme.Site.csproj
+ContactForm.cs
+ContactFormComponent.razor
+ContactTexts.cs
+ContactTexts.de.resx
+ContactTexts.resx
+FooterNote.cs
+FooterNoteEnricher.cs
+FooterSettings.cs
+PostFrontMatter.cs
+Program.cs
+README.md
+SiteFooter.razor
+_Imports.razor
+content/forgecms.yaml
+content/pages/contact.md
+content/pages/index.md
+content/posts/2026-01-15-hello.md
+content/posts/_index.md
+
+=== Acme.Site.csproj
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NetEvolve.ForgeCMS" Version="{ForgeCmsVersion}" />
+    <PackageReference Include="NetEvolve.ForgeCMS.FlatFile" Version="{ForgeCmsVersion}" />
+    <PackageReference Include="NetEvolve.ForgeCMS.Theme.Default" Version="{ForgeCmsVersion}" />
+  </ItemGroup>
+</Project>

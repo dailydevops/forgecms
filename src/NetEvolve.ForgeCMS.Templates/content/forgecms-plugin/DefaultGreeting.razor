@@ -1,0 +1,9 @@
+﻿@using System.Resources
+@inherits GreetingDirective
+@{
+    var texts = ForgeTexts.For(Resources, Model.Language);
+}
+<p class="greeting">@texts.Format("Hello", Model.Name)</p>
+@code {
+    private static readonly ResourceManager Resources = new(typeof(GreetingTexts));
+}

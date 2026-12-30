@@ -1,0 +1,31 @@
+﻿Acme.Theme.csproj
+FooterComponent.razor
+HeaderComponent.razor
+NavigationComponent.razor
+NotFoundComponent.razor
+NoteComponent.razor
+PageLayoutComponent.razor
+PostCardComponent.razor
+PostLayoutComponent.razor
+PostListComponent.razor
+README.md
+SidebarComponent.razor
+SiteLayoutComponent.razor
+SiteTheme.cs
+ThemeAddress.cs
+ThemeToggleComponent.razor
+_Imports.razor
+wwwroot/theme.css
+
+=== Acme.Theme.csproj
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="NetEvolve.ForgeCMS.Abstractions" Version="{ForgeCmsVersion}" />
+  </ItemGroup>
+</Project>
