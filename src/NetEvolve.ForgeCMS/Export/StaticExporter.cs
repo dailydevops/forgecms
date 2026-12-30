@@ -17,6 +17,7 @@ using NetEvolve.ForgeCMS.Assets;
 using NetEvolve.ForgeCMS.Authors;
 using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.ForgeCMS.DynamicSlots;
+using NetEvolve.ForgeCMS.Forms;
 using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Rendering;
 using NetEvolve.ForgeCMS.Robots;
@@ -548,6 +549,17 @@ internal sealed partial class StaticExporter(
         }
     }
 
+    // A form needs a request (antiforgery token, timestamp); no listing in ExportablePaths changes that.
+    private static void RejectForm(byte[] bytes)
+    {
+        if (FormMarker.IsPresent(bytes))
+        {
+            throw new InvalidOperationException(
+                "The page has a form, which needs a request; a page with a form is not exported."
+            );
+        }
+    }
+
     private async Task WriteAsync(string address, RenderTarget target, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -569,6 +581,7 @@ internal sealed partial class StaticExporter(
             }
 
             var bytes = await renderer.RenderPlainAsync(target, ct).ConfigureAwait(false);
+            RejectForm(bytes);
             if (DynamicSlotFiller.NeedsFill(bytes))
             {
                 // A page with a dynamic slot is a static file only when the owner marked it so; then the slot is rendered once, now.
@@ -580,6 +593,8 @@ internal sealed partial class StaticExporter(
                 }
 
                 bytes = await dynamicSlots.FillAsync(target, bytes, ct, withSearch: false).ConfigureAwait(false);
+                // A dynamic content slot brings its form only now.
+                RejectForm(bytes);
             }
 
             if (bytes.Length > MaxFileBytes)
