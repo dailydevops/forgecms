@@ -43,7 +43,7 @@ public class GiscusRenderTests
             .And.Contains("data-reactions-enabled=\"0\"")
             .And.Contains("data-input-position=\"bottom\"")
             .And.Contains("data-theme=\"preferred_color_scheme\"")
-            .And.Contains("data-lang=\"de\"");
+            .And.Contains("data-lang=\"en\"");
         _ = await Assert.That(html).Contains("Load comments");
         _ = await Assert.That(html).Contains("github-general-privacy-statement");
     }
