@@ -3,8 +3,8 @@
   "ReadSingle(ItemCount=1000)": { "maxAllocatedBytes": 28672, "maxMeanNanoseconds": 150000 },
   "QueryPage(ItemCount=100)": { "maxAllocatedBytes": 9216, "maxMeanNanoseconds": 32000 },
   "QueryPage(ItemCount=1000)": { "maxAllocatedBytes": 67584, "maxMeanNanoseconds": 360000 },
-  "TagFilter(ItemCount=100)": { "maxAllocatedBytes": 421888, "maxMeanNanoseconds": 2400000 },
-  "TagFilter(ItemCount=1000)": { "maxAllocatedBytes": 421888, "maxMeanNanoseconds": 2400000 },
+  "TagFilter(ItemCount=100)": { "maxAllocatedBytes": 136192, "maxMeanNanoseconds": 2400000 },
+  "TagFilter(ItemCount=1000)": { "maxAllocatedBytes": 136192, "maxMeanNanoseconds": 2400000 },
   "IndexColdBuild(ItemCount=100)": { "maxAllocatedBytes": 3299328, "maxMeanNanoseconds": 7400000 },
   "IndexColdBuild(ItemCount=1000)": { "maxAllocatedBytes": 32495616, "maxMeanNanoseconds": 82000000 }
 }

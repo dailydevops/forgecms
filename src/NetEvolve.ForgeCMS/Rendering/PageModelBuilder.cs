@@ -340,7 +340,7 @@ internal sealed partial class PageModelBuilder(
             throw new ContentNotFoundException("The page is beyond the last page.");
         }
 
-        var cards = await CardsAsync(listed.Paths, ct).ConfigureAwait(false);
+        var cards = await CardsAsync(listed.Paths, site, language, route.Collection, ct).ConfigureAwait(false);
 
         RenderFragment? intro = null;
         if (route.Section is { Body: var introBody } && !string.IsNullOrWhiteSpace(introBody))
@@ -375,12 +375,27 @@ internal sealed partial class PageModelBuilder(
         );
     }
 
-    private async ValueTask<List<PostCardModel>> CardsAsync(IReadOnlyList<ContentPath> paths, CancellationToken ct)
+    private async ValueTask<List<PostCardModel>> CardsAsync(
+        IReadOnlyList<ContentPath> paths,
+        SiteConfiguration site,
+        string? language,
+        string? collection,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
         var cards = new List<PostCardModel>(paths.Count);
+        // Title, date, summary and address of a publicly listed post come from a collection snapshot that is already
+        // built (a first request never builds one); any other path is read from the store.
+        var members = readingAids.BuiltMembers(paths, site.Collections, collection, language);
         foreach (var path in paths)
         {
+            if (members.TryGetValue(path, out var member))
+            {
+                cards.Add(new PostCardModel(member.Url, member.Title, member.Date, member.Summary));
+                continue;
+            }
+
             // An item removed or hidden since the index answered (the watcher has not caught up yet) is skipped; the
             // total stays as the index gave it, so such a page can be short until the next rebuild.
             var item = await store.GetAsync(path, ct).ConfigureAwait(false);
@@ -420,7 +435,7 @@ internal sealed partial class PageModelBuilder(
     )
     {
         ct.ThrowIfCancellationRequested();
-        var related = await CardsAsync(aids.Related, ct).ConfigureAwait(false);
+        var related = await CardsAsync(aids.Related, site, language, item.Collection, ct).ConfigureAwait(false);
         return new PostModel(item.Title, item.Date, body)
         {
             Tags = await ItemsAsync(own, TermKind.Tag, site, language, ct).ConfigureAwait(false),
@@ -504,7 +519,7 @@ internal sealed partial class PageModelBuilder(
                 )
             );
 
-        var cards = await CardsAsync(listing.Items.Paths, ct).ConfigureAwait(false);
+        var cards = await CardsAsync(listing.Items.Paths, site, language, null, ct).ConfigureAwait(false);
         var model = new PostListModel(
             listing.Title,
             cards,

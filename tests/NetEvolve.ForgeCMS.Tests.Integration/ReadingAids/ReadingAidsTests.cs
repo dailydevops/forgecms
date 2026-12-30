@@ -647,9 +647,10 @@ public class ReadingAidsTests
     {
         ct.ThrowIfCancellationRequested();
         await using var host = await StartAsync(ct: ct);
-        // The related posts read their candidates one by one; the page itself and the other aids do not.
+        // A related candidate that is not in the collection snapshot is read from the store (here a page of another
+        // collection that shares the tags); the page itself and the other aids do not read it.
         host.Parts.CountingStore.Fault = path =>
-            path.Value == "posts/gamma.md" ? new InvalidOperationException("store down for one item") : null;
+            path.Value == "pages/tagged.md" ? new InvalidOperationException("store down for one item") : null;
 
         var response = await host.GetAsync("/posts/alpha", cancellationToken: ct);
 

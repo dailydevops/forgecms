@@ -12,7 +12,7 @@ dotnet run -c Release --project benchmarks/NetEvolve.ForgeCMS.Benchmarks -- --fi
 
 | Class | Methods | What is measured |
 | --- | --- | --- |
-| `Rendering/PageRenderingBenchmarks` | `PostCacheMiss`, `PostCacheHit`, `ListCacheMiss`, `ListCacheHit` | A post with a 10 KB body and the list page (10 of 25 posts), each with the page cache off (miss) and warm (hit). Black box: an in-process site (flat-file store, default theme) on a test server, requested over HTTP. |
+| `Rendering/PageRenderingBenchmarks` | `PostCacheMiss`, `PostSharedTagCacheMiss`, `PostCacheHit`, `ListCacheMiss`, `ListCacheHit` | A post with a 10 KB body and the list page (10 of 25 posts), each with the page cache off (miss) and warm (hit); `PostSharedTagCacheMiss` renders a post (cache off) in a site of 150 posts that all share one tag. Black box: an in-process site (flat-file store, default theme) on a test server, requested over HTTP. |
 | `Store/ContentStoreBenchmarks` | `ReadSingle`, `QueryPage`, `TagFilter`, `IndexColdBuild` | The flat-file store with 100 and 1,000 generated items: one read, page 2 of the collection (10 per page, newest first), the tag filter and the cold build of the index. |
 | `Markdown/MarkdownRendererBenchmarks`, `FlatFile/FrontMatterReaderBenchmarks` | see the classes | Existing; the latter has a budget in `FlatFile/budgets.json`. |
 
@@ -36,23 +36,26 @@ Environment: Intel i7-7567U (4 logical cores), .NET 11.0.1, BenchmarkDotNet 0.15
 
 | Case | Median | Allocated |
 | --- | ---: | ---: |
-| `PostCacheMiss` | 6,157 us | 2,157 KB |
+| `PostCacheMiss` | 2,338 us | 355 KB |
+| `PostSharedTagCacheMiss` | 776 us | 376 KB |
 | `PostCacheHit` | 228 us | 86.6 KB |
-| `ListCacheMiss` | 1,103 us | 780 KB |
+| `ListCacheMiss` | 241 us | 109 KB |
 | `ListCacheHit` | 57.6 us | 30.0 KB |
 
 | Case | 100 items | 1,000 items |
 | --- | ---: | ---: |
 | `ReadSingle` | 60.6 us, 22.1 KB | 60.3 us, 22.1 KB |
 | `QueryPage` | 7.71 us, 6.55 KB | 159 us, 52.3 KB |
-| `TagFilter` | 781 us, 329 KB | 921 us, 329 KB |
+| `TagFilter` | 281 us, 106 KB | 238 us, 106 KB |
 | `IndexColdBuild` | 2.46 ms, 2,577 KB | 50.2 ms, 25,387 KB |
+
+`PostCacheMiss`, `PostSharedTagCacheMiss`, `ListCacheMiss` and `TagFilter` were measured again after related posts and cards were built from the collection snapshot (summary, draft flag and collection per member) instead of one full file read per candidate (issue 480). Before: 2,153 KB, 23,185 KB (new case, measured with the old code), 781 KB and 329 KB. The times of the other cases and the budget times were not re-measured; the cards use a snapshot only when it is already built (a post request builds it), so the setup of `TagFilter` requests one post first. The time budget of `PostSharedTagCacheMiss` is an estimate (see Budgets).
 
 The numbers in earlier versions of this file (for example 266 KB for `PostCacheMiss`) were stale: the benchmark code has not changed since it was added, and a run of that very commit allocates 2,134 KB for `PostCacheMiss`, so the old numbers came from an earlier draft of the run and not from a different method.
 
 ### Budgets
 
-Allocation budgets are the local baseline plus 25 %, rounded up to 1 KB, in `Rendering/budgets.json` and `Store/budgets.json`. A key is the method name, or `Method(Parameter=value)` for a parameterized case. Time budgets (`maxMeanNanoseconds`, checked by `Markdown/check-budgets.sh`) are 5 times the mean of a default-job run on the CI runner (`benchmarks.yml`, ubuntu-26.04), rounded up to two significant digits. A test checks that each file names every benchmark case.
+Allocation budgets are the local baseline plus 25 %, rounded up to 1 KB, in `Rendering/budgets.json` and `Store/budgets.json`. A key is the method name, or `Method(Parameter=value)` for a parameterized case. Time budgets (`maxMeanNanoseconds`, checked by `Markdown/check-budgets.sh`) are 5 times the mean of a default-job run on the CI runner (`benchmarks.yml`, ubuntu-26.04), rounded up to two significant digits; the time budget of `PostSharedTagCacheMiss` has no CI run yet and is estimated from the local ratio to `PostCacheMiss`, to be replaced after the first default-job run of `benchmarks.yml`. A test checks that each file names every benchmark case.
 
 ## k6 load test
 

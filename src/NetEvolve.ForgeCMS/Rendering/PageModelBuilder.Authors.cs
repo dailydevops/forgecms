@@ -96,7 +96,7 @@ internal sealed partial class PageModelBuilder
 
         var profile = Profile(listing.Author, site, language)
             ?? throw new ContentNotFoundException("The author has no usable profile.");
-        var cards = await CardsAsync(listing.Items.Paths, ct).ConfigureAwait(false);
+        var cards = await CardsAsync(listing.Items.Paths, site, language, null, ct).ConfigureAwait(false);
         var model = new AuthorPageModel(
             profile,
             new PostListModel(
