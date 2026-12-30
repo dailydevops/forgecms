@@ -8,12 +8,12 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 /// <summary>One directive: its slot type and a model binder that is compiled once at registration.</summary>
 internal sealed class DirectiveRegistration
 {
-    private readonly Func<IReadOnlyDictionary<string, string>, RenderFragment, ForgeModel> _bind;
+    private readonly Func<IReadOnlyDictionary<string, string>, RenderFragment, string?, ForgeModel> _bind;
 
     private DirectiveRegistration(
         string name,
         Type slot,
-        Func<IReadOnlyDictionary<string, string>, RenderFragment, ForgeModel> bind
+        Func<IReadOnlyDictionary<string, string>, RenderFragment, string?, ForgeModel> bind
     )
     {
         Name = name;
@@ -25,8 +25,11 @@ internal sealed class DirectiveRegistration
 
     internal Type Slot { get; }
 
-    internal ForgeModel Bind(IReadOnlyDictionary<string, string> attributes, RenderFragment content) =>
-        _bind(attributes, content);
+    internal ForgeModel Bind(
+        IReadOnlyDictionary<string, string> attributes,
+        RenderFragment content,
+        string? language = null
+    ) => _bind(attributes, content, language);
 
     internal static DirectiveRegistration Create(string name, Type directive)
     {
@@ -50,6 +53,7 @@ internal sealed class DirectiveRegistration
 
         var attributes = Expression.Parameter(typeof(IReadOnlyDictionary<string, string>));
         var content = Expression.Parameter(typeof(RenderFragment));
+        var language = Expression.Parameter(typeof(string));
         var arguments = new List<Expression>();
         foreach (var parameter in constructor.GetParameters())
         {
@@ -71,12 +75,30 @@ internal sealed class DirectiveRegistration
             }
         }
 
-        var body = Expression.Convert(Expression.New(constructor, arguments), typeof(ForgeModel));
+        // A model with a settable string Language receives the page language; other models are bound as before.
+        Expression created = Expression.New(constructor, arguments);
+        if (
+            model.GetProperty(LanguageProperty, BindingFlags.Public | BindingFlags.Instance)
+                is { CanWrite: true } property
+            && property.PropertyType == typeof(string)
+        )
+        {
+            created = Expression.MemberInit((NewExpression)created, Expression.Bind(property, language));
+        }
+
+        var body = Expression.Convert(created, typeof(ForgeModel));
         var bind = Expression
-            .Lambda<Func<IReadOnlyDictionary<string, string>, RenderFragment, ForgeModel>>(body, attributes, content)
+            .Lambda<Func<IReadOnlyDictionary<string, string>, RenderFragment, string?, ForgeModel>>(
+                body,
+                attributes,
+                content,
+                language
+            )
             .Compile();
         return new DirectiveRegistration(name, directive, bind);
     }
+
+    private const string LanguageProperty = "Language";
 
     private static readonly MethodInfo AttributeOrEmpty = typeof(DirectiveRegistration).GetMethod(
         nameof(GetAttributeOrEmpty),

@@ -10,7 +10,7 @@ public class GiscusRenderTests
 {
     private static readonly DateTimeOffset Date = new(2026, 3, 9, 12, 0, 0, TimeSpan.Zero);
 
-    private static readonly CommentsModel Model = new(new Uri("https://example.test/posts/first"), "First post", "de");
+    private static readonly CommentsModel Model = new(new Uri("https://example.test/posts/first"), "First post", "en");
 
     private static void Register(IServiceCollection s) =>
         _ = new ForgeCmsBuilder(s).AddGiscus(o =>
@@ -46,6 +46,23 @@ public class GiscusRenderTests
             .And.Contains("data-lang=\"de\"");
         _ = await Assert.That(html).Contains("Load comments");
         _ = await Assert.That(html).Contains("github-general-privacy-statement");
+    }
+
+    [Test]
+    public async Task CommentsSlot_InGerman_RendersTheGermanTexts()
+    {
+        var html = await ThemeRender.SlotAsync(
+            typeof(NetEvolve.ForgeCMS.Abstractions.Templates.Comments),
+            new CommentsModel(new Uri("https://example.test/posts/first"), "First post", "de"),
+            Register
+        );
+
+        _ = await Assert
+            .That(html)
+            .Contains("Kommentare laden")
+            .And.Contains("Datenschutzerkl&#xE4;rung")
+            .And.Contains("Die Kommentare stellt giscus bereit")
+            .And.DoesNotContain("Load comments");
     }
 
     [Test]

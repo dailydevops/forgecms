@@ -122,6 +122,8 @@ A plugin that renders texts to visitors can localize them with `ForgeTexts` (`Ne
 
 - The texts live in the plugin's own resources: a neutral English `.resx` (the fixed fallback) and `.de.resx` for German. Create a `ResourceManager` for the marker type and call `ForgeTexts.For(resources, language, logger)`.
 - The **page language reaches the component through its model, never through the ambient culture.** `ConsentPlaceholderModel`, `GitHubModel` and `NuGetModel` carry `Language`, a BCP 47 tag such as `de-AT`, or `null` for English. The property is optional (`init`); existing constructors are unchanged.
+- For a directive, the host sets `Language` on the model when the model has a settable `string Language` property: it is the content language of the page (the same value as `SiteLayoutModel.Language`), also for cached pages and the static export. A model without that property is bound as before.
+- The visitor texts of the first-party plugins giscus, GitHub and NuGet are translated this way (English and German); their markers are `GiscusTexts`, `GitHubTexts` and `NuGetTexts`.
 - Lookup: tag, then the parent culture (`de-AT` to `de`), then English. An unknown or invalid tag gives English.
 - `texts["Key"]` returns the text. A key missing in every language shows the key name and logs one warning, it never throws.
 - `texts.Format("Key", args)` fills `{0}`-style placeholders and returns a `RenderFragment`. Arguments are HTML-encoded (a `RenderFragment` argument renders as given) and numbers are written culture-invariant. Use two keys for plural forms.

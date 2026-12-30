@@ -98,7 +98,7 @@ internal sealed partial class PageModelBuilder(
     )
     {
         ct.ThrowIfCancellationRequested();
-        var expander = new FragmentExpander(directives, logger, warnings);
+        var expander = new FragmentExpander(directives, logger, ContentLanguage(target, site, language), warnings);
         return target switch
         {
             ContentTarget c => await ContentAsync(c, site, language, expander, warnings, ct).ConfigureAwait(false),
