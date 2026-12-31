@@ -9,6 +9,7 @@
     "tests/NetEvolve.ForgeCMS.Tests.Contracts/NetEvolve.ForgeCMS.Tests.Contracts.csproj"
   ],
   "configuration": "Release",
+  "no-precompile": true,
   "json-report": ".mutato/reports/report.json",
   "html-report": ".mutato/reports/report.html",
   "thresholds": { "high": 80, "break": 60 }
