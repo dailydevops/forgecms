@@ -1,7 +1,7 @@
 ﻿namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
 
 /// <summary>
-/// Runs the one-time cold start of the sample site (AppHost build, sample build, image pulls, first HTTP 200) exactly once per
+/// Runs the one-time cold start of the sample site (image pulls, first HTTP 200) exactly once per
 /// test run under its own budget. A slow or hanging cold start fails at this one place with a clear message, and the result is
 /// cached so every later test fails fast instead of waiting out the budget again.
 /// </summary>
@@ -37,7 +37,7 @@ internal sealed class ColdStart(TimeSpan budget, TimeProvider? timeProvider = nu
         catch (OperationCanceledException ex) when (timeout.IsCancellationRequested)
         {
             throw new TimeoutException(
-                $"The E2E cold start of the sample site (build, image pulls, first HTTP 200) did not finish within its budget of {budget}.",
+                $"The E2E cold start of the sample site (image pulls, first HTTP 200) did not finish within its budget of {budget}.",
                 ex
             );
         }
