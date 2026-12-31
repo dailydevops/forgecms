@@ -2,7 +2,9 @@
 @implements IDisposable
 @inject IStringLocalizer<TranslationResources> L
 @inject NavigationManager Nav
-@inject IServiceProvider Services
+@inject IEnumerable<NetEvolve.ForgeCMS.Abstractions.Translation.ITranslationProvider> Providers
+@inject ICurrentActorService Actors
+@inject ICmsAuthorizer Authorizer
 @inject AuthenticationStateProvider Authentication
 @* Offered only when a provider is registered and the user may create content. *@
 @if (_visible)
@@ -12,9 +14,6 @@
 
 @code {
     private bool _visible;
-
-    // Resolved on demand: a host that did not register the admin translation feature simply has no entry.
-    private TranslationWorkflow? Workflow => Services.GetService(typeof(TranslationWorkflow)) as TranslationWorkflow;
 
     protected override async Task OnInitializedAsync()
     {
@@ -28,7 +27,7 @@
         StateHasChanged();
     });
 
-    private async Task RefreshAsync() => _visible = Workflow is { Providers.Count: > 0 } workflow && await workflow.AllowedAsync(default);
+    private async Task RefreshAsync() => _visible = Providers.Any() && await AdminAccess.AllowedAsync(Actors, Authorizer, CmsRight.CreateDraft, default);
 
     /// <inheritdoc/>
     public void Dispose() => Authentication.AuthenticationStateChanged -= OnChanged;
