@@ -44,7 +44,11 @@ public class KrokiDiagramTests
         var services = new ServiceCollection();
         _ = services.AddLogging(l => l.AddProvider(log));
         kroki.Register(services);
-        _ = new ForgeCmsBuilder(services).AddKroki(configure);
+        _ = new ForgeCmsBuilder(services).AddKroki(o =>
+        {
+            o.BaseUrl = new Uri("http://kroki"); // explicit, so the startup warning of the default does not count here
+            configure?.Invoke(o);
+        });
         var provider = services.BuildServiceProvider();
         var builder = new MarkdownPipelineBuilder().UseAdvancedExtensions();
         if (disableHtml)
