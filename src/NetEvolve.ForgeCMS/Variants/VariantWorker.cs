@@ -3,6 +3,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Processing;
 
 /// <summary>
 /// Runs the queued variant jobs one after another, so at most one image is processed at a time and the processor's own
@@ -39,6 +41,15 @@ internal sealed partial class VariantWorker(
             var scope = scopes.CreateAsyncScope();
             await using (scope.ConfigureAwait(false))
             {
+                // A host without a processor or a store has nothing to generate.
+                if (
+                    scope.ServiceProvider.GetService<IAssetProcessor>() is null
+                    || scope.ServiceProvider.GetService<IAssetStore>() is null
+                )
+                {
+                    return;
+                }
+
                 var service = scope.ServiceProvider.GetRequiredService<VariantService>();
                 if (await service.PlacementsChangedAsync(cancellationToken).ConfigureAwait(false))
                 {
