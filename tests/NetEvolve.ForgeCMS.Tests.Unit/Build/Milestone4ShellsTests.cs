@@ -3,7 +3,7 @@
 public class Milestone4ShellsTests
 {
     [Test]
-    [Arguments("NetEvolve.ForgeCMS.Assets.Processing")]
+    [Arguments("NetEvolve.ForgeCMS.Assets.Processing.NetVips")]
     [Arguments("NetEvolve.ForgeCMS.Translation.DeepL")]
     [Arguments("NetEvolve.ForgeCMS.Translation.Azure")]
     [Arguments("NetEvolve.ForgeCMS.Translation.AI")]
