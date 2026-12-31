@@ -38,9 +38,11 @@
   <data name="ActionCreated" xml:space="preserve"><value>Angelegt</value></data>
   <data name="ActionUpdated" xml:space="preserve"><value>Geändert</value></data>
   <data name="ActionDeleted" xml:space="preserve"><value>Gelöscht</value></data>
+  <data name="ActionMigrated" xml:space="preserve"><value>Migriert</value></data>
   <data name="TargetTypeContent" xml:space="preserve"><value>Inhalt</value></data>
   <data name="TargetTypeAsset" xml:space="preserve"><value>Datei</value></data>
   <data name="TargetTypeSettings" xml:space="preserve"><value>Einstellungen</value></data>
+  <data name="TargetTypeMigration" xml:space="preserve"><value>Migration</value></data>
   <data name="Pages" xml:space="preserve"><value>Seiten</value></data>
   <data name="Previous" xml:space="preserve"><value>Zurück</value></data>
   <data name="Next" xml:space="preserve"><value>Weiter</value></data>

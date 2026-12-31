@@ -11,7 +11,9 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.ForgeCMS.DynamicSlots;
+using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.Metrics;
+using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Telemetry;
 
 /// <summary>Runs <see cref="HtmlRenderer"/> on the root slot <see cref="SiteLayout"/>.</summary>
@@ -122,9 +124,27 @@ internal sealed partial class PageRenderer(
                     ).ToHtmlString()
                 )
                 .ConfigureAwait(false);
-            return Encoding.UTF8.GetBytes(text);
+            var bytes = Encoding.UTF8.GetBytes(text);
+            if (bytes.Length > StaticExporter.MaxFileBytes)
+            {
+                // The same bound as the export; the request answers 500 and is not cached.
+                LogDocumentTooLarge(
+                    loggers.CreateLogger<PageRenderer>(),
+                    LogText.Clean(document.Address),
+                    StaticExporter.MaxFileBytes
+                );
+                throw new InvalidOperationException("The rendered document is larger than the allowed size.");
+            }
+
+            return bytes;
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "The document '{Address}' is larger than {Limit} bytes and is not served."
+    )]
+    private static partial void LogDocumentTooLarge(ILogger logger, string address, int limit);
 
     // The warnings of a page replace those of its last render; a sink that fails never fails the page.
     private void Report(RenderWarnings? warnings)

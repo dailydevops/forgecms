@@ -2,7 +2,7 @@
 
 A **document** is a response without the site layout: an XML sitemap, an Atom or RSS feed, a `robots.txt`. It has a fixed address, one of four content types and a slot that renders it. This page describes the infrastructure. The core ships four of them: `/feed.xml`, `/rss.xml`, `/sitemap.xml` (see [Feeds and sitemap](#feeds-and-sitemap)) and `/robots.txt` (see [robots.txt](#robotstxt)).
 
-Documents are internal to the core. A host or plugin cannot open a new address; it changes the look of a document by replacing the slot component, like every other slot (see [Templates](templates.md)).
+The registry of documents is internal to the core. A host changes the look of a document by replacing the slot component, like every other slot (see [Templates](templates.md)); a plugin can register its own documents (see [Documents from plugins](#documents-from-plugins)). A host cannot open a new address.
 
 ## Rules
 
@@ -14,7 +14,31 @@ Documents are internal to the core. A host or plugin cannot open a new address; 
 | Exact match | Only the registered address. `/Sitemap.xml`, `/sitemap.xml/` and every other form answer `404`; a query string is ignored and never part of a cache key. |
 | Real content wins | The route index is asked first. Only when it knows nothing at the address, the document is served. Published content at the address is served instead (the order of the rules: real content, moved permalink addresses, aliases, tag and category pages and overviews, paging; documents come after all of them; so a page, a page-local file, an alias, an overview or a term page or overview wins), and one warning in the log names the address and the file. The same situation is a `DocumentShadowed` entry in the [diagnostics](diagnostics.md), evaluated after every index rebuild and removed when the content is gone. |
 | Drafts | A draft does not count for the public: it gets the document. A visitor whom the item-aware `IPreviewAuthorizer` permits to preview exactly that draft gets the draft, with the usual preview headers (`Cache-Control: no-store, private`), as at every other address. A signed-in visitor without that right gets the document. The export never writes the draft. |
-| Errors at start | An address that breaks the pattern, or lies on a reserved prefix (`/media`, `/_content` and the other fixed and host prefixes), stops the start with an options validation error. Registering the same address twice: the later registration wins. |
+| Errors at start | An address that breaks the pattern, or lies on a reserved prefix (`/media`, `/_content` and the other fixed and host prefixes), stops the start with an options validation error. Registering the same address twice in the core: the later registration wins. A plugin document never replaces another document, see [Documents from plugins](#documents-from-plugins). |
+
+## Documents from plugins
+
+A plugin registers a document with `IForgePluginBuilder.AddDocument<TSlot, TComponent, TModel>(address, contentType, createModel)`, for example `/llms.txt`:
+
+```csharp
+plugin.AddDocument<LlmsSlot, DefaultLlms, LlmsModel>(
+    "/llms.txt",
+    ForgeDocumentContentType.Text,
+    static async (sp, ct) => await LlmsModel.CreateAsync(sp.GetRequiredService<IContentRouteIndex>(), ct)
+);
+```
+
+| Rule | Behavior |
+| --- | --- |
+| Address | The rules above, checked when the plugin is added (an invalid address throws `ArgumentException`). Any address they allow, including the root (`/llms.txt`). |
+| Content type | `ForgeDocumentContentType`: `Xml`, `Atom`, `Rss` or `Text`, the same closed list as the core. `text/html` is not expressible. |
+| Slot | `TSlot` derives from `ForgeTemplate<TModel>` and is a slot of the plugin's assembly or an optional slot. `AddDocument` implies `UseTemplate<TSlot, TComponent>()`; one plugin may register several documents on one slot (the same slot with the same component is not an error). A host replaces the component with `ReplaceTemplate` like any slot. |
+| Model | `createModel` runs for every render with the request services. To enumerate pages read `IContentRouteIndex`; it never lists a draft as public content. |
+| Collisions | A plugin document that lies on the address of a core document, of a document of the host or of another plugin stops the start with an options validation error that names the plugin(s). The core keeps "later registration wins" for its own and the host's documents; a plugin never silently replaces anything. There is no switch to turn a plugin document off. |
+| Real content | As for core documents: published content at the address wins at run time. The warning in the log and the `DocumentShadowed` diagnostic name the owning plugin. |
+| Output bound | The rendered output is limited to 16 MiB, the bound of the [static export](static-export.md). A larger document answers `500` (not cached) and logs an error; the export reports it as failed. The bound applies to every document. |
+
+Serving, caching, the `ETag`, the export and the shadow rules are the same as for the documents of the core.
 
 ## What the response looks like
 

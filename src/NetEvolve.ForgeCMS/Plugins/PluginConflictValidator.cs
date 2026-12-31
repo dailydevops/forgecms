@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
 using NetEvolve.ForgeCMS.Markdown.Directives;
 
-/// <summary>Stops the start when plugins conflict: same plugin name, same directive name, a built-in directive name, the same slot, or the same diagnostic code.</summary>
+/// <summary>Stops the start when plugins conflict: same plugin name, same directive name, a built-in directive name, the same slot, the same document address, or the same diagnostic code.</summary>
 internal sealed class PluginConflictValidator(IEnumerable<ForgePluginRegistration> plugins)
     : IValidateOptions<ForgePluginOptions>
 {
@@ -79,6 +79,17 @@ internal sealed class PluginConflictValidator(IEnumerable<ForgePluginRegistratio
         {
             failures.Add(
                 $"The diagnostic code '{group.Key}' is claimed by several plugins: {string.Join(", ", group.Select(static x => x.Plugin).Distinct(StringComparer.Ordinal))}."
+            );
+        }
+
+        foreach (
+            var group in all.SelectMany(static p => p.Documents.Select(d => (Plugin: p.Name, d.Address)))
+                .GroupBy(static x => x.Address, StringComparer.Ordinal)
+                .Where(static g => g.Select(static x => x.Plugin).Distinct(StringComparer.Ordinal).Count() > 1)
+        )
+        {
+            failures.Add(
+                $"The document address '{group.Key}' is used by several plugins: {string.Join(", ", group.Select(static x => x.Plugin).Distinct(StringComparer.Ordinal))}."
             );
         }
 
