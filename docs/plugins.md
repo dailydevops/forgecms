@@ -193,6 +193,27 @@ Data flow: after the click the visitor's browser contacts `giscus.app` and GitHu
 
 A plugin that registers its options with `AddSiteSettings<T>` reads the effective values per render through `ISiteSettings<T>` (`NetEvolve.ForgeCMS.Abstractions.Settings`): stored keys override the instance of `T` that host code registered (otherwise `new T()`), the result is cached for 5 seconds and dropped on every save through `ISiteSettings.SaveAsync` (a store changed by another process shows after the 5 seconds), and it never throws for stored data: an invalid section is logged as a warning and the defaults are used. The returned instance is shared; treat it as read-only.
 
+## First-party plugin: Mermaid diagrams
+
+`NetEvolve.ForgeCMS.Plugins.Diagrams.Mermaid`, registered with `builder.AddMermaid()` (no options).
+
+- **Directive.** A fenced code block with the language `mermaid`. Without JavaScript, or when a diagram does not parse, the code block with the source stays visible.
+- **Loading.** The plugin adds one small same-origin script to the page head; mermaid.js (a static web asset of the plugin) is requested only when the page contains a `mermaid` code block.
+- **Theme.** The diagram follows `data-theme` of the page and `prefers-color-scheme` and renders again when either changes.
+- **CSP.** The plugin adds no Content Security Policy source. Mermaid runs with `securityLevel: "strict"` and its styles are applied through the CSSOM, so the default `style-src 'self'` holds. Verified in Chromium only (see the README, "Known limitations").
+- **Update policy.** The vendored mermaid file changes only through a deliberate pull request that updates the pinned hash and size in the test and in `ORIGIN.md`; the how-to is in the README of the package.
+
+## First-party plugin: Kroki diagrams
+
+`NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki`, registered with `builder.AddKroki(o => ...)`.
+
+- **Directives.** A fenced code block whose language is one of `KrokiOptions.Languages` (default: `plantuml`, `c4plantuml`, `graphviz`, `dot`, `d2`, `ditaa`, `erd`, `nomnoml`, `pikchr`, `svgbob`, `blockdiag`, `seqdiag`, `wavedrom`, `vega`, `vegalite`; `mermaid` is not in the list on purpose). The block is sent to the service and replaced by the returned SVG inside `<div class="forge-diagram">`, once per content version (the SVG is part of the cached fragment).
+- **Options.** `BaseUrl` (default `http://kroki`, only this address is ever requested), `Languages` (lower case names), `Timeout` (10 s), `MaxSvgBytes` (1 MiB). The plugin uses the named `HttpClient` `KrokiOptions.HttpClientName`, so a proxy or handler can be configured through `AddHttpClient`.
+- **`BaseUrl`.** The Markdown pipeline is synchronous and `HttpClient.Send` does not pass the service discovery handler, so with the default `http://kroki` the DNS lookup fails and the source stays. Set `BaseUrl` to the resolved address of the service (for example from the setting `services:kroki:http:0` that the AppHost provides).
+- **CSP.** No source is added; the SVG is part of the page. The default `style-src 'self'` blocks the inline `style` attributes of the SVG (for example PlantUML), so the diagram keeps its geometry but loses decoration that only `style` carried.
+- **Failure.** An unreachable service, an error answer, a timeout, an oversized answer or an unsafe SVG leaves the source visible and logs one warning (language and reason, never the source); that fallback is cached with the fragment until the content changes.
+- **Element ids.** Every SVG `id` and its references (`href="#x"`, `url(#x)`) get a deterministic prefix from a hash of language and source plus the position in the document, so several diagrams on one page do not clash.
+
 ## First-party plugins: Mermaid and Kroki diagrams
 
 `NetEvolve.ForgeCMS.Plugins.Diagrams.Mermaid` (`builder.AddMermaid()`) renders `mermaid` code blocks in the browser with a vendored mermaid.js that is a static web asset of the plugin; it adds no Content Security Policy source. `NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki` (`builder.AddKroki(o => ...)`) renders the fenced blocks of the configured diagram languages (for example `plantuml`) on the server through a [Kroki](https://kroki.io) service and inlines the SVG into the cached fragment. Both are registered in the sample, which shows one diagram of each on `/docs/diagrams/`; the AppHost starts the `kroki` container. Options, failure behavior and the verified limits (service discovery, inline styles, element ids) are in the README of each package.
