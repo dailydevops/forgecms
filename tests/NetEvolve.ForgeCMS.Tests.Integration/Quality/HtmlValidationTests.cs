@@ -43,7 +43,7 @@ public class HtmlValidationTests(BrowserFixture browser, QualitySite site)
         var checker = await site.StartHtmlCheckerAsync(cancellationToken);
         await using var page = await QualityPage.OpenAsync(browser, scheme, width, height);
         _ = await page.GoAsync(new Uri(site.Address, path));
-        var html = await page.Page.ContentAsync();
+        var html = await page.SettledContentAsync();
         if (stripBlazorAttributes)
         {
             // Blazor marks elements with event handlers with _bl_<guid> in the DOM; the checker rejects them.
