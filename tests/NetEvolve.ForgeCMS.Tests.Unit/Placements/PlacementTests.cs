@@ -1,4 +1,4 @@
-namespace NetEvolve.ForgeCMS.Tests.Unit.Placements;
+﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Placements;
 
 using NetEvolve.ForgeCMS.Abstractions.Placements;
 
