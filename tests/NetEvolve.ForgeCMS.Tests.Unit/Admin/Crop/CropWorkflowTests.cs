@@ -1,6 +1,7 @@
 ﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Crop;
 
 using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.Abstractions.Audit;
 using NetEvolve.ForgeCMS.Abstractions.Processing;
 using NetEvolve.ForgeCMS.Abstractions.Variants;
 using NetEvolve.ForgeCMS.Admin.Crop;
@@ -213,5 +214,106 @@ public class CropWorkflowTests
         _ = await Assert
             .That(async () => await workflow.SaveAsync("media/a.png", "hero", null!, cancellationToken))
             .Throws<ArgumentNullException>();
+    }
+
+    [Test]
+    public async Task Save_WritesOneAuditEntryForTheActor(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var host = new CropHost();
+        var asset = await host.SeedAsync();
+        using var scope = host.Roles.Context.Services.CreateScope();
+
+        _ = await host.Workflow(scope).SaveAsync("media/a.png", "hero", Valid, cancellationToken);
+
+        var entry = host.Audit.Entries.Single();
+        using (Assert.Multiple())
+        {
+            _ = await Assert.That(entry.SubjectId).IsEqualTo("author-1");
+            _ = await Assert.That(entry.Source).IsEqualTo(AuditSource.Admin);
+            _ = await Assert.That(entry.Action).IsEqualTo(AuditAction.Updated);
+            _ = await Assert.That(entry.TargetType).IsEqualTo(AuditTargetType.Asset);
+            _ = await Assert.That(entry.Target).IsEqualTo("media/a.png (crop hero)");
+            _ = await Assert.That(entry.TargetId).IsEqualTo(asset.Id.ToString());
+            _ = await Assert.That(entry.Version).IsNull();
+        }
+    }
+
+    [Test]
+    public async Task Save_OfAPathTooLongForTheSuffix_AuditsThePlainPath(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var host = new CropHost();
+        var path = "media/" + new string('a', AuditEntry.MaxTargetLength - 10) + ".png";
+        _ = await host.SeedAsync(path);
+        using var scope = host.Roles.Context.Services.CreateScope();
+
+        _ = await host.Workflow(scope).SaveAsync(path, "hero", Valid, cancellationToken);
+
+        _ = await Assert.That(host.Audit.Entries.Single().Target).IsEqualTo(path);
+    }
+
+    [Test]
+    [Arguments(RoleHost.AuthorClaim, "media/a.png", "hero", 300, false)]
+    [Arguments(RoleHost.EditorClaim, "media/a.png", "nope", 300, false)]
+    [Arguments(RoleHost.EditorClaim, "media/a.png", "hero", 500, false)]
+    [Arguments(RoleHost.EditorClaim, "media/missing.png", "hero", 300, false)]
+    [Arguments(RoleHost.EditorClaim, "media/a.png", "hero", 300, true)]
+    public async Task Save_ThatStoresNothing_WritesNoAuditEntry(
+        string role,
+        string path,
+        string placement,
+        int width,
+        bool serviceFails,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var host = new CropHost(role);
+        _ = await host.SeedAsync();
+        host.Crops.Failure = serviceFails ? new InvalidOperationException("synthetic") : null;
+        using var scope = host.Roles.Context.Services.CreateScope();
+
+        var error = await host.Workflow(scope)
+            .SaveAsync(path, placement, new CropRect(0, 0, width, width / 2), cancellationToken);
+
+        using (Assert.Multiple())
+        {
+            _ = await Assert.That(error).IsNotNull();
+            _ = await Assert.That(host.Audit.Entries).IsEmpty();
+        }
+    }
+
+    [Test]
+    public async Task Save_WhenTheAuditStoreFails_StillSucceeds(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var host = new CropHost();
+        _ = await host.SeedAsync();
+        host.Audit.Failure = new IOException("synthetic");
+        using var scope = host.Roles.Context.Services.CreateScope();
+
+        var error = await host.Workflow(scope).SaveAsync("media/a.png", "hero", Valid, cancellationToken);
+
+        using (Assert.Multiple())
+        {
+            _ = await Assert.That(error).IsNull();
+            _ = await Assert.That(host.Crops.Saved).Count().IsEqualTo(1);
+        }
+    }
+
+    [Test]
+    public async Task Save_CancelledAfterTheCropIsStored_IsStillAudited(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var host = new CropHost();
+        _ = await host.SeedAsync();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        host.Crops.AfterSave = source.Cancel;
+        using var scope = host.Roles.Context.Services.CreateScope();
+
+        _ = await host.Workflow(scope).SaveAsync("media/a.png", "hero", Valid, source.Token);
+
+        _ = await Assert.That(host.Audit.Entries).Count().IsEqualTo(1);
     }
 }
