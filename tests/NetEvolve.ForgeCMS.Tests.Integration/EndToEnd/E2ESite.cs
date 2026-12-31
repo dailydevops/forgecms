@@ -23,7 +23,12 @@ internal sealed class E2ESite : IAsyncDisposable
     // The sample is built on start; two builds of the same project at once corrupt each other, so starts are serialized.
     private static readonly SemaphoreSlim StartGate = new(1, 1);
 
-    private static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(6);
+    // Per-test budget for a start once the sample is built and the images are pulled (an incremental build and a process start).
+    private static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(3);
+
+    // Budget of the one-time cold start (AppHost and sample build, three image pulls, first HTTP 200). Kept generous because the
+    // runner is a loaded 2-core machine (build measured at 2m16s on #492); a real hang still fails here, once, with a clear message.
+    private static readonly ColdStart WarmUp = new(TimeSpan.FromMinutes(12));
 
     private readonly ConcurrentQueue<string> _logLines = new();
     private readonly SocketsHttpHandler _handler;
@@ -69,11 +74,36 @@ internal sealed class E2ESite : IAsyncDisposable
         SiteContent.WriteDefault(Root);
         _seed?.Invoke(Root);
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(StartTimeout);
-        var token = timeout.Token;
-        await StartGate.WaitAsync(token).ConfigureAwait(false);
+        await StartGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
+        {
+            // The first caller pays the cold start under its own budget; the per-test budget starts afterwards.
+            await WarmUp.EnsureAsync(WarmUpAsync, cancellationToken).ConfigureAwait(false);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(StartTimeout);
+            await StartCoreAsync(timeout.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            _ = StartGate.Release();
+        }
+    }
+
+    // Runs under the start gate held by the caller: starts a throwaway site so the builds and image pulls happen once.
+    private static async Task WarmUpAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var site = new E2ESite("Production");
+        await using (site.ConfigureAwait(false))
+        {
+            SiteContent.WriteDefault(site.Root);
+            await site.StartCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task StartCoreAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
         {
             var entryPoint = Assembly.Load("ForgeCMS.AppHost").EntryPoint!.DeclaringType!;
             var builder = await DistributedApplicationTestingBuilder
@@ -95,10 +125,6 @@ internal sealed class E2ESite : IAsyncDisposable
             Address = new Uri(_app.GetEndpoint(Resource, "http").ToString());
             Client.BaseAddress = Address;
             await WaitUntilServingAsync(token).ConfigureAwait(false);
-        }
-        finally
-        {
-            _ = StartGate.Release();
         }
     }
 
