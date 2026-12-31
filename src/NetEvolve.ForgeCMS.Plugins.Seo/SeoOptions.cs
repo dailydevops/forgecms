@@ -1,7 +1,10 @@
 ﻿namespace NetEvolve.ForgeCMS.Plugins.Seo;
 
+using System.ComponentModel.DataAnnotations;
+
 /// <summary>
-/// The options of the SEO plugin, set by host code in <see cref="SeoExtensions.AddSeo"/>. A value outside its range stops the start
+/// The options of the SEO plugin, set by host code in <see cref="SeoExtensions.AddSeo"/> and registered as the typed site settings
+/// section <c>seo</c> (the flat properties are editable in the admin; <see cref="RobotsDisallow"/> is a list and stays host code). A value outside its range stops the start
 /// (<see cref="ArgumentException"/> from <c>AddSeo</c>); an unusable <see cref="DefaultImage"/> does not, it is reported as
 /// <c>SeoImageInvalid</c> and left out.
 /// </summary>
@@ -17,12 +20,15 @@ public sealed class SeoOptions
     public const int MaxRobotsDisallow = 20;
 
     /// <summary>Gets or sets a value indicating whether Open Graph and Twitter card tags are written. Default <see langword="true"/>.</summary>
+    [Display(Name = "Open Graph and Twitter cards")]
     public bool OpenGraph { get; set; } = true;
 
     /// <summary>Gets or sets a value indicating whether JSON-LD blocks are written. Default <see langword="true"/>.</summary>
+    [Display(Name = "JSON-LD")]
     public bool JsonLd { get; set; } = true;
 
     /// <summary>Gets or sets a value indicating whether feed discovery links are written. Default <see langword="true"/>.</summary>
+    [Display(Name = "Feed links")]
     public bool FeedLinks { get; set; } = true;
 
     /// <summary>
@@ -30,15 +36,19 @@ public sealed class SeoOptions
     /// The <c>noindex</c> meta tag for the search page, the not-found page and drafts is always written and not affected.
     /// Default <see langword="true"/>.
     /// </summary>
+    [Display(Name = "robots.txt rules")]
     public bool Robots { get; set; } = true;
 
     /// <summary>
     /// Gets or sets the image of a page that has none: an absolute <c>http</c>/<c>https</c> address or a site-relative one like the front
     /// matter <c>image</c>. Empty (the default) means no fallback image.
     /// </summary>
+    [Display(Name = "Default image")]
     public string? DefaultImage { get; set; }
 
     /// <summary>Gets or sets the length at which <c>og:description</c> is shortened at a word boundary, 50 to 300. Default 160.</summary>
+    [Display(Name = "Description length")]
+    [Range(MinDescriptionLength, MaxDescriptionLength)]
     public int DescriptionMaxLength { get; set; } = 160;
 
     /// <summary>
