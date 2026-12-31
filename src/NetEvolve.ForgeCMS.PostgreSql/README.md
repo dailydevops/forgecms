@@ -113,3 +113,18 @@ builder.Services.AddForgePostgreSqlCacheInvalidation();
 - After a lost connection the listener reconnects with a growing delay (250 ms up to 30 s). Notifications sent meanwhile are lost, so a reconnect clears the whole site cache.
 - A change that publishes no event sends no notification. A failed notification is logged and never fails the write.
 - The sample host uses the flat-file store and does not register this feature; see [Cache invalidation](../../docs/cache-invalidation.md).
+
+## Site settings store
+
+`PostgreSqlSiteSettingsStore` implements `ISiteSettingsStore` (typed site settings) on the table `site_settings_section` (migration
+`0007`): one row per section with the section key and a jsonb object.
+
+```csharp
+services.AddSingleton(dataSource);
+services.AddForgeCms().AddPostgreSqlSiteSettingsStore(); // replaces the default in-memory store
+```
+
+- `ReadAsync` returns the section's values, or `null` when nothing was stored for it. Numbers read back as `long` or `double`, arrays as `List<object?>`, objects as dictionaries.
+- `WriteAsync` replaces the whole section in one `INSERT ... ON CONFLICT DO UPDATE` statement; concurrent writers end with the last writer's complete values and other sections are never touched.
+- A section key must be non-empty and at most 200 characters (`ArgumentException` otherwise); it is always passed as a parameter.
+- The sections are separate from the `site_settings` row of the site configuration (`PostgreSqlSiteConfigurationProvider`), so saving settings does not need a configuration reload.
