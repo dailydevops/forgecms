@@ -1,0 +1,34 @@
+﻿@using Microsoft.AspNetCore.Components.Authorization
+@implements IDisposable
+@inject IStringLocalizer<TranslationResources> L
+@inject NavigationManager Nav
+@inject IEnumerable<NetEvolve.ForgeCMS.Abstractions.Translation.ITranslationProvider> Providers
+@inject ICurrentActorService Actors
+@inject ICmsAuthorizer Authorizer
+@inject AuthenticationStateProvider Authentication
+@* Offered only when a provider is registered and the user may create content. *@
+@if (_visible)
+{
+    <a href="@($"{Nav.BaseUri}translate")">@L["NavTranslate"]</a>
+}
+
+@code {
+    private bool _visible;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Authentication.AuthenticationStateChanged += OnChanged;
+        await RefreshAsync();
+    }
+
+    private void OnChanged(Task<AuthenticationState> state) => _ = InvokeAsync(async () =>
+    {
+        await RefreshAsync();
+        StateHasChanged();
+    });
+
+    private async Task RefreshAsync() => _visible = Providers.Any() && await AdminAccess.AllowedAsync(Actors, Authorizer, CmsRight.CreateDraft, default);
+
+    /// <inheritdoc/>
+    public void Dispose() => Authentication.AuthenticationStateChanged -= OnChanged;
+}

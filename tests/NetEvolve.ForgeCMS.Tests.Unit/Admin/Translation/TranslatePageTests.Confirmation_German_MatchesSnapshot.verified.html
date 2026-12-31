@@ -1,0 +1,11 @@
+﻿
+<h1 tabindex="-1">Inhalt übersetzen</h1><p>Erstellen Sie einen Übersetzungsentwurf für einen vorhandenen Inhalt. Das Ergebnis ist immer ein neuer Entwurf; eine vorhandene Variante wird nie überschrieben. Vor Ihrer Bestätigung wird nichts an einen Übersetzungsdienst gesendet.</p>
+<form blazor:onsubmit="1"><label for="translate-path">Inhaltspfad</label>
+    <input id="translate-path" type="text" autocomplete="off" value="blog/hello.md" blazor:onchange="2" />
+    <p>Der Pfad der Quellvariante, zum Beispiel blog/hello.md.</p>
+    <button type="submit" id="translate-load">Inhalt laden</button></form><section id="translate-confirmation" aria-labelledby="translate-confirm-title"><h2 id="translate-confirm-title" tabindex="-1">Übersetzung bestätigen</h2>
+        <p id="translate-summary">Der Dienst Fake Translator erhält den Text von "HELLO" (Sprache en nach de): 3 Textabschnitte, 5 Wörter, 28 Zeichen. Codeblöcke, Direktiven, URLs, Front-Matter-Schlüssel und Template-Syntax werden nicht gesendet.</p>
+        <p>Das Ergebnis wird als Entwurf unter blog/hello.de.md gespeichert.</p>
+        <p>Es wurde noch nichts gesendet.</p>
+        <button type="button" id="translate-confirm" blazor:onclick="5">An Fake Translator senden und Entwurf erstellen</button>
+        <button type="button" id="translate-back" blazor:onclick="6">Zurück</button></section>

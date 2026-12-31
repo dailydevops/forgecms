@@ -178,3 +178,17 @@ Every later issue that adds an admin text follows this rule:
 - Keep every `{0}`-style placeholder and give the translator the whole sentence: no concatenation of text pieces (word order differs between languages). Use a placeholder instead.
 - The resource test (`ResourceCompletenessTests`) discovers all `*.resx` files of the admin project and fails on a missing or extra key, an empty German value or different placeholders. A new resource file needs its `.de.resx`.
 - Add a German snapshot for a new page.
+
+## Machine pre-translation
+
+With a translation provider registered, the admin offers **Translate** (address `/translate`, optionally `?path=blog/hello.md`). It creates a new draft variant of an existing item in another language of `site.languages`. It needs the same right as creating content (`CmsRight.CreateDraft`). Without a registered provider the entry is not shown and the page explains how to register one.
+
+Register one or more providers on the ForgeCMS builder; API keys belong to the host configuration, never to the content:
+
+```csharp
+builder.Services.AddForgeCms().AddTranslationProvider<MyTranslationProvider>();
+```
+
+A provider implements `ITranslationProvider` (`Name`, `TranslateAsync`). It receives plain text segments made by `TranslationDocument`; fenced code blocks, directives (`:::name`), URLs, link destinations, inline code, front matter keys and template syntax (`{{ }}`, `{% %}`) are never sent. It returns exactly one translated segment per segment, or a failure reason.
+
+The flow has a confirmation step that names the provider, the language pair and the amount of text (segments, words, characters). Nothing is sent before the user confirms. The result is always saved as a draft through the normal save command (authorization, audit, events, revisions). An existing variant is never overwritten; a language that already has the variant is shown as unavailable. The variant path follows the layout of the source (language folder or file suffix). The translated front matter values are `title`, `description`, `summary`, `excerpt` and `subtitle`; the keys `permalink`, `slot`, `cascade`, `owner`, `author(s)`, `publishAt`, `status` and `review` are not copied.
