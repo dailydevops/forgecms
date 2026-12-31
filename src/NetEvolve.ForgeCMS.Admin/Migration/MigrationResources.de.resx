@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NavMigration" xml:space="preserve"><value>Migration</value></data>
+  <data name="MigrationTitle" xml:space="preserve"><value>Migration</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
+  <data name="NoStores" xml:space="preserve"><value>Es sind keine Migrationsspeicher registriert. Registrieren Sie Speicher mit AddMigrationStore oder AddMigrationAssetStore, um Inhalte oder Dateien zu migrieren.</value></data>
+  <data name="Intro" xml:space="preserve"><value>Kopieren Sie Inhalte oder Dateien von einem Speicher in einen anderen. Zuerst läuft ein Probelauf, der nichts verändert.</value></data>
+  <data name="KindLabel" xml:space="preserve"><value>Was migriert werden soll</value></data>
+  <data name="KindContent" xml:space="preserve"><value>Inhalte</value></data>
+  <data name="KindAssets" xml:space="preserve"><value>Dateien</value></data>
+  <data name="SourceLabel" xml:space="preserve"><value>Quellspeicher</value></data>
+  <data name="TargetLabel" xml:space="preserve"><value>Zielspeicher</value></data>
+  <data name="Choose" xml:space="preserve"><value>Speicher wählen</value></data>
+  <data name="CollectionsLabel" xml:space="preserve"><value>Sammlungen</value></data>
+  <data name="CollectionsHint" xml:space="preserve"><value>Durch Kommas getrennt. Leer lassen, um alle Sammlungen der Site-Konfiguration zu migrieren.</value></data>
+  <data name="NoOverwrite" xml:space="preserve"><value>Abweichende Einträge im Ziel werden nur gemeldet und nie überschrieben.</value></data>
+  <data name="DryRun" xml:space="preserve"><value>Probelauf starten</value></data>
+  <data name="ChooseBoth" xml:space="preserve"><value>Wählen Sie einen Quell- und einen Zielspeicher.</value></data>
+  <data name="SameStore" xml:space="preserve"><value>Quell- und Zielspeicher müssen verschieden sein.</value></data>
+  <data name="RunFailed" xml:space="preserve"><value>Die Migration ist fehlgeschlagen. Prüfen Sie die Protokolle des Hosts und versuchen Sie es erneut.</value></data>
+  <data name="ProgressOf" xml:space="preserve"><value>{0} von {1} verarbeitet: {2}</value></data>
+  <data name="ProgressOnly" xml:space="preserve"><value>{0} verarbeitet: {1}</value></data>
+  <data name="AuditFailed" xml:space="preserve"><value>Die Migration ist gelaufen, aber der Audit-Eintrag konnte nicht geschrieben werden.</value></data>
+  <data name="ReportDryRun" xml:space="preserve"><value>Bericht des Probelaufs</value></data>
+  <data name="ReportDone" xml:space="preserve"><value>Migration abgeschlossen</value></data>
+  <data name="DryRunNote" xml:space="preserve"><value>Probelauf: Es wurde nichts verändert.</value></data>
+  <data name="DoneNote" xml:space="preserve"><value>Die Migration wurde tatsächlich ausgeführt.</value></data>
+  <data name="SourceCount" xml:space="preserve"><value>Einträge in der Quelle</value></data>
+  <data name="WouldCopy" xml:space="preserve"><value>Würden kopiert</value></data>
+  <data name="Copied" xml:space="preserve"><value>Kopiert</value></data>
+  <data name="Skipped" xml:space="preserve"><value>Übersprungen (bereits identisch)</value></data>
+  <data name="TargetCount" xml:space="preserve"><value>Einträge im Ziel</value></data>
+  <data name="Result" xml:space="preserve"><value>Ergebnis</value></data>
+  <data name="Verified" xml:space="preserve"><value>Geprüft: Quelle und Ziel stimmen überein.</value></data>
+  <data name="NotVerified" xml:space="preserve"><value>Nicht geprüft: Es wurden Abweichungen gefunden.</value></data>
+  <data name="Mismatches" xml:space="preserve"><value>Abweichungen</value></data>
+  <data name="MismatchNote" xml:space="preserve"><value>Diese Einträge weichen im Ziel ab und werden nicht überschrieben.</value></data>
+  <data name="MoreMismatches" xml:space="preserve"><value>und {0} weitere</value></data>
+  <data name="Confirm" xml:space="preserve"><value>Ich bestätige, dass jetzt Inhalte oder Dateien von {0} nach {1} kopiert werden.</value></data>
+  <data name="Start" xml:space="preserve"><value>Migration starten</value></data>
+</root>

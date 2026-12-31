@@ -1,0 +1,22 @@
+﻿
+<h1 tabindex="-1">Migration</h1><p>Kopieren Sie Inhalte oder Dateien von einem Speicher in einen anderen. Zuerst läuft ein Probelauf, der nichts verändert.</p>
+<form blazor:onsubmit="1"><label for="migration-kind">Was migriert werden soll</label>
+    <select id="migration-kind" value="Content" blazor:onchange="2"><option value="Content" selected>Inhalte</option>
+        <option value="Assets">Dateien</option></select>
+    <label for="migration-source">Quellspeicher</label>
+    <select id="migration-source" value="flatfile" blazor:onchange="3"><option value>Speicher wählen</option><option value="flatfile" selected>flatfile</option><option value="postgres">postgres (Synthetic database)</option></select>
+    <label for="migration-target">Zielspeicher</label>
+    <select id="migration-target" value="postgres" blazor:onchange="4"><option value>Speicher wählen</option><option value="flatfile">flatfile</option><option value="postgres" selected>postgres (Synthetic database)</option></select><label for="migration-collections">Sammlungen</label>
+        <input id="migration-collections" type="text" autocomplete="off" value="blog" blazor:onchange="5" />
+        <p>Durch Kommas getrennt. Leer lassen, um alle Sammlungen der Site-Konfiguration zu migrieren.</p><p>Abweichende Einträge im Ziel werden nur gemeldet und nie überschrieben.</p>
+    <button type="submit" id="migration-dry-run">Probelauf starten</button></form><section id="migration-report" aria-labelledby="migration-report-title"><h2 id="migration-report-title">Bericht des Probelaufs</h2>
+        <p>Probelauf: Es wurde nichts verändert.</p>
+        <dl><dt>Einträge in der Quelle</dt><dd>3</dd>
+            <dt>Würden kopiert</dt><dd>1</dd>
+            <dt>Übersprungen (bereits identisch)</dt><dd>1</dd>
+            <dt>Einträge im Ziel</dt><dd>3</dd>
+            <dt>Ergebnis</dt><dd>Nicht geprüft: Es wurden Abweichungen gefunden.</dd></dl><h3>Abweichungen</h3>
+            <p>Diese Einträge weichen im Ziel ab und werden nicht überschrieben.</p>
+            <ul><li>blog/a.md</li></ul></section><p><input id="migration-confirm" type="checkbox" blazor:onchange="6" />
+        <label for="migration-confirm">Ich bestätige, dass jetzt Inhalte oder Dateien von flatfile nach postgres kopiert werden.</label></p>
+    <button type="button" id="migration-start" disabled blazor:onclick="7">Migration starten</button>

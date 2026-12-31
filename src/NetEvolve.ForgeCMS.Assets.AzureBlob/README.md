@@ -8,3 +8,15 @@ IAssetStore store = new AzureBlobAssetStore(containerClient, dataSource);
 ```
 
 The host owns the credentials: it builds the `BlobContainerClient` and the `NpgsqlDataSource` from its configuration.
+
+## Registration
+
+```csharp
+services.AddSingleton(dataSource); // or AddPostgreSqlContentStore(connectionString), which registers one
+services.AddForgeCms().AddAzureBlobAssetStore(sp => containerClient);
+```
+
+`AddAzureBlobAssetStore` registers `AzureBlobAssetStore` once as a singleton under its own type and `IAssetStore` (`TryAdd`, an existing
+`IAssetStore` stays), and for migration under the name `azureblob`. The migration registry gets a factory that resolves the singleton,
+so the container owns and disposes the store. Calling it twice registers the name once. The metadata table is not created implicitly:
+call `AzureBlobAssetSchema.EnsureAsync` at startup.

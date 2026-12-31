@@ -1,0 +1,12 @@
+﻿
+<h1 tabindex="-1">Migration</h1><p>Copy content or assets from one store to another. A dry run comes first and changes nothing.</p>
+<form blazor:onsubmit="1"><label for="migration-kind">What to migrate</label>
+    <select id="migration-kind" value="Content" blazor:onchange="2"><option value="Content" selected>Content</option>
+        <option value="Assets">Assets</option></select>
+    <label for="migration-source">Source store</label>
+    <select id="migration-source" value="" blazor:onchange="3"><option value>Choose a store</option><option value="flatfile">flatfile</option><option value="postgres">postgres (Synthetic database)</option></select>
+    <label for="migration-target">Target store</label>
+    <select id="migration-target" value="" blazor:onchange="4"><option value>Choose a store</option><option value="flatfile">flatfile</option><option value="postgres">postgres (Synthetic database)</option></select><label for="migration-collections">Collections</label>
+        <input id="migration-collections" type="text" autocomplete="off" value="blog" blazor:onchange="5" />
+        <p>Comma-separated. Leave empty to migrate all collections of the site configuration.</p><p>Entries that differ in the target are only reported and never overwritten.</p>
+    <button type="submit" id="migration-dry-run">Run dry run</button></form>

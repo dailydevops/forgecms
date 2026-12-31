@@ -89,7 +89,8 @@ internal sealed partial class PageRenderer(
         {
             var html = await renderer
                 .Dispatcher.InvokeAsync(async () =>
-                    (await renderer.RenderComponentAsync(root, parameters).ConfigureAwait(false)).ToHtmlString()
+                    // ToHtmlString() asserts the renderer's dispatcher; ConfigureAwait(false) would resume it on a thread-pool thread when the render completes asynchronously (#562).
+                    (await renderer.RenderComponentAsync(root, parameters).ConfigureAwait(true)).ToHtmlString()
                 )
                 .ConfigureAwait(false);
             Report(warnings);
@@ -120,7 +121,8 @@ internal sealed partial class PageRenderer(
             var text = await renderer
                 .Dispatcher.InvokeAsync(async () =>
                     (
-                        await renderer.RenderComponentAsync<ForgeTemplate>(parameters).ConfigureAwait(false)
+                        // Dispatcher-bound on purpose, see #562.
+                        await renderer.RenderComponentAsync<ForgeTemplate>(parameters).ConfigureAwait(true)
                     ).ToHtmlString()
                 )
                 .ConfigureAwait(false);

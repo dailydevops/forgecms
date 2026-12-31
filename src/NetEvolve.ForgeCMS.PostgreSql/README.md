@@ -14,6 +14,19 @@ var store = new PostgreSqlContentStore(dataSource, new PostgreSqlContentOptions 
 
 `SlugCollections` names the collections with a `{slug}` URL pattern; the others use the `{path}` folder rules of `ContentQuery`.
 
+## Revisions
+
+The same class implements `IContentRevisionStore` (migration `0006`). Every successful save records the saved state in `content_revision`
+and prunes the oldest beyond `PostgreSqlContentOptions.MaxRevisions` (default 20, values below 1 are rejected by the constructor), in the
+same transaction as the save; a delete removes the revisions with the item. Register one instance under both interfaces so the admin
+shows the history and restore:
+
+```csharp
+services.AddSingleton<PostgreSqlContentStore>(sp => new PostgreSqlContentStore(dataSource, options));
+services.AddSingleton<IContentStore>(sp => sp.GetRequiredService<PostgreSqlContentStore>());
+services.AddSingleton<IContentRevisionStore>(sp => sp.GetRequiredService<PostgreSqlContentStore>());
+```
+
 ## Schema
 
 Migrations are the embedded scripts in `Schema/Migrations` (`NNNN_name.sql`), applied in order, each in a transaction, and recorded in
@@ -66,6 +79,22 @@ only the first distinct words (title, tags, then body) are indexed.
 await PostgreSqlSchema.MigrateAsync(dataSource, cancellationToken);
 ISearchIndex index = new PostgreSqlSearchIndex(dataSource);
 ```
+
+## Registration
+
+```csharp
+services.AddForgeCms().AddPostgreSqlContentStore(connectionString, o => o.SlugCollections.Add("blog"));
+// or with an NpgsqlDataSource you registered yourself:
+services.AddSingleton(dataSource);
+services.AddForgeCms().AddPostgreSqlContentStore(o => o.SlugCollections.Add("blog"));
+```
+
+`AddPostgreSqlContentStore` registers `PostgreSqlContentStore` once as a singleton under its own type and `IContentStore` (`TryAdd`, an
+existing `IContentStore` stays), and for migration under the name `postgresql`. The migration registry never disposes what a factory
+creates, so the factory resolves the container singleton and the container owns the store; with a connection string the container also
+owns the `NpgsqlDataSource` (an already registered one is kept). Calling it twice registers the name once. The database is not migrated
+implicitly: call `PostgreSqlSchema.MigrateAsync` at startup. The store is registered under `IContentStore` only; further interfaces
+(such as a revision store) are registered by the change that adds them.
 
 ## Cache invalidation across instances
 

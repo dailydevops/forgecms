@@ -9,6 +9,7 @@ using NetEvolve.ForgeCMS.Abstractions.Preview;
 using NetEvolve.ForgeCMS.Admin.Assets;
 using NetEvolve.ForgeCMS.Admin.Audit;
 using NetEvolve.ForgeCMS.Admin.Diagnostics;
+using NetEvolve.ForgeCMS.Admin.Migration;
 using NetEvolve.ForgeCMS.Admin.Roles;
 using NetEvolve.ForgeCMS.Admin.Workflow;
 
@@ -44,7 +45,12 @@ public static class ForgeCmsAdminServiceCollectionExtensions
         services.TryAddScoped<ICmsAuthorizer, AdminAuthorizer>();
         services.TryAddScoped<ICurrentActorService, AdminActorService>();
         _ = services.AddForgeAdminSession();
-        _ = services.AddForgeAdminRoles().AddForgeAdminAssets().AddForgeAdminWorkflow().AddForgeAdminAudit();
+        _ = services
+            .AddForgeAdminRoles()
+            .AddForgeAdminAssets()
+            .AddForgeAdminWorkflow()
+            .AddForgeAdminAudit()
+            .AddForgeAdminMigration();
         return services;
     }
 }

@@ -13,18 +13,20 @@ using NpgsqlTypes;
 /// collation: this matches <see cref="StringComparison.OrdinalIgnoreCase"/> for ASCII text, other scripts may differ in rare cases.
 /// <see cref="ContentItem.Language"/> is derived from the path and the language list of the site configuration, as the file system store does.
 /// </remarks>
-public sealed class PostgreSqlContentStore : IContentStore
+public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStore
 {
     private const string Columns =
         "id, collection, path, title, date, draft, sort_order, owner_id, metadata, body, version";
 
     private readonly NpgsqlDataSource _dataSource;
     private readonly string[] _slugCollections;
+    private readonly int _maxRevisions;
     private readonly ISiteConfigurationProvider? _configuration;
 
     /// <summary>Initializes a new instance of the <see cref="PostgreSqlContentStore"/> class.</summary>
     /// <param name="dataSource">The migrated database.</param>
     /// <param name="options">The options, or <see langword="null"/> for the defaults.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PostgreSqlContentOptions.MaxRevisions"/> is less than 1.</exception>
     /// <param name="configuration">The site configuration whose language list the item languages are derived from, or <see langword="null"/> for none (<see cref="ContentItem.Language"/> stays <see langword="null"/>).</param>
     public PostgreSqlContentStore(
         NpgsqlDataSource dataSource,
@@ -36,6 +38,8 @@ public sealed class PostgreSqlContentStore : IContentStore
 
         _dataSource = dataSource;
         _slugCollections = [.. options?.SlugCollections ?? []];
+        _maxRevisions = options?.MaxRevisions ?? 20;
+        ArgumentOutOfRangeException.ThrowIfLessThan(_maxRevisions, 1, nameof(options));
         _configuration = configuration;
     }
 
@@ -137,8 +141,182 @@ public sealed class PostgreSqlContentStore : IContentStore
                 WHERE path = @path AND version = @expected
                 """;
 
-        using var command = _dataSource.CreateCommand(sql);
-        var parameters = command.Parameters;
+        var now = DateTimeOffset.UtcNow;
+        var changed = false;
+        using (var connection = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false))
+        using (var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false))
+        {
+            using var command = new NpgsqlCommand(sql, connection, transaction);
+            var parameters = command.Parameters;
+            AddItemParameters(parameters, item, version);
+            if (expectedVersion is { } expected)
+            {
+                _ = parameters.AddWithValue("expected", expected.Value);
+            }
+
+            if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0)
+            {
+                // The revision and its pruning belong to the save: one transaction, so a failure leaves neither.
+                using var revision = new NpgsqlCommand(RevisionSql, connection, transaction);
+                AddItemParameters(revision.Parameters, item, version);
+                _ = revision.Parameters.AddWithValue("revision", Guid.NewGuid().ToString("N"));
+                _ = revision.Parameters.AddWithValue("created", now);
+                _ = revision.Parameters.Add(new NpgsqlParameter<string?>("author", item.LastModifiedById));
+                _ = revision.Parameters.AddWithValue("max", _maxRevisions);
+                _ = await revision.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                await transaction.CommitAsync(ct).ConfigureAwait(false);
+                changed = true;
+            }
+        }
+
+        if (!changed)
+        {
+            throw await MismatchAsync(item.Path, expectedVersion is not null, ct).ConfigureAwait(false);
+        }
+
+        return item with
+        {
+            Language = LanguageOf(_configuration?.Current, item.Path.Value),
+            Version = new ContentVersion(version),
+        };
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask DeleteAsync(ContentPath path, ContentVersion expectedVersion, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var deleted = false;
+        using (var connection = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false))
+        using (var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false))
+        {
+            using var command = new NpgsqlCommand(
+                "DELETE FROM content_item WHERE path = @path AND version = @version",
+                connection,
+                transaction
+            );
+            _ = command.Parameters.AddWithValue("path", path.Value);
+            _ = command.Parameters.AddWithValue("version", expectedVersion.Value);
+            if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0)
+            {
+                // The revisions go with the item, in the same transaction.
+                using var revisions = new NpgsqlCommand(
+                    "DELETE FROM content_revision WHERE path = @path",
+                    connection,
+                    transaction
+                );
+                _ = revisions.Parameters.AddWithValue("path", path.Value);
+                _ = await revisions.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                await transaction.CommitAsync(ct).ConfigureAwait(false);
+                deleted = true;
+            }
+        }
+
+        if (!deleted)
+        {
+            throw await MismatchAsync(path, true, ct).ConfigureAwait(false);
+        }
+    }
+
+    private const string RevisionSql = """
+        INSERT INTO content_revision (id, path, created_at, author_id, item_id, collection, title, date, draft, sort_order, owner_id, metadata, body, version)
+        VALUES (@revision, @path, @created, @author, @id, @collection, @title, @date, @draft, @order, @owner, @metadata, @body, @version);
+        DELETE FROM content_revision WHERE path = @path AND seq NOT IN (
+            SELECT seq FROM content_revision WHERE path = @path ORDER BY created_at DESC, seq DESC LIMIT @max)
+        """;
+
+    private const string RevisionColumns =
+        "item_id, collection, path, title, date, draft, sort_order, owner_id, metadata, body, version, id, created_at, author_id";
+
+    /// <inheritdoc/>
+    public async ValueTask<PagedResult<ContentRevisionSummary>> ListAsync(
+        ContentPath path,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+
+        using var batch = _dataSource.CreateBatch();
+        var count = new NpgsqlBatchCommand("SELECT count(*) FROM content_revision WHERE path = @path");
+        var list = new NpgsqlBatchCommand(
+            "SELECT id, created_at, author_id FROM content_revision WHERE path = @path ORDER BY created_at DESC, seq DESC LIMIT @limit OFFSET @offset"
+        );
+        foreach (var command in new[] { count, list })
+        {
+            _ = command.Parameters.AddWithValue("path", path.Value);
+        }
+
+        _ = list.Parameters.AddWithValue("limit", pageSize);
+        _ = list.Parameters.AddWithValue("offset", (long)(page - 1) * pageSize);
+        batch.BatchCommands.Add(count);
+        batch.BatchCommands.Add(list);
+
+        using var reader = await batch.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        _ = await reader.ReadAsync(ct).ConfigureAwait(false);
+        var total = (int)reader.GetInt64(0);
+        _ = await reader.NextResultAsync(ct).ConfigureAwait(false);
+        var items = new List<ContentRevisionSummary>();
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            items.Add(ReadSummary(reader, path));
+        }
+
+        return new PagedResult<ContentRevisionSummary>(items, total, page, pageSize);
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<ContentRevision?> GetAsync(ContentPath path, string revisionId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(revisionId);
+
+        using var command = _dataSource.CreateCommand(
+            $"SELECT {RevisionColumns} FROM content_revision WHERE path = $1 AND id = $2"
+        );
+        _ = command.Parameters.Add(new NpgsqlParameter { Value = path.Value });
+        _ = command.Parameters.Add(new NpgsqlParameter { Value = revisionId });
+        using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        return ReadRevision(reader, path, _configuration);
+    }
+
+    private static ContentRevisionSummary ReadSummary(NpgsqlDataReader reader, ContentPath path) =>
+        new(
+            reader.GetString(0),
+            path,
+            reader.GetFieldValue<DateTimeOffset>(1).ToUniversalTime(),
+            reader.IsDBNull(2) ? null : reader.GetString(2)
+        );
+
+    private static ContentRevision ReadRevision(
+        NpgsqlDataReader reader,
+        ContentPath path,
+        ISiteConfigurationProvider? configuration
+    )
+    {
+        var author = reader.IsDBNull(13) ? null : reader.GetString(13);
+        return new ContentRevision(
+            reader.GetString(11),
+            path,
+            Read(reader, configuration) with
+            {
+                LastModifiedById = author,
+            },
+            reader.GetFieldValue<DateTimeOffset>(12).ToUniversalTime(),
+            author
+        );
+    }
+
+    private static void AddItemParameters(NpgsqlParameterCollection parameters, ContentItem item, string version)
+    {
         _ = parameters.AddWithValue("id", item.Id.Value);
         _ = parameters.AddWithValue("collection", item.Collection);
         _ = parameters.AddWithValue("path", item.Path.Value);
@@ -157,35 +335,6 @@ public sealed class PostgreSqlContentStore : IContentStore
         );
         _ = parameters.AddWithValue("body", item.Body);
         _ = parameters.AddWithValue("version", version);
-        if (expectedVersion is { } expected)
-        {
-            _ = parameters.AddWithValue("expected", expected.Value);
-        }
-
-        if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 0)
-        {
-            throw await MismatchAsync(item.Path, expectedVersion is not null, ct).ConfigureAwait(false);
-        }
-
-        return item with
-        {
-            Language = LanguageOf(_configuration?.Current, item.Path.Value),
-            Version = new ContentVersion(version),
-        };
-    }
-
-    /// <inheritdoc/>
-    public async ValueTask DeleteAsync(ContentPath path, ContentVersion expectedVersion, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-
-        using var command = _dataSource.CreateCommand("DELETE FROM content_item WHERE path = $1 AND version = $2");
-        _ = command.Parameters.Add(new NpgsqlParameter { Value = path.Value });
-        _ = command.Parameters.Add(new NpgsqlParameter { Value = expectedVersion.Value });
-        if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 0)
-        {
-            throw await MismatchAsync(path, true, ct).ConfigureAwait(false);
-        }
     }
 
     // A statement that changed no row: the path exists (stale or unexpected version: conflict) or it does not.

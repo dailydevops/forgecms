@@ -3,6 +3,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
+using NetEvolve.ForgeCMS.Abstractions.Settings;
 
 /// <summary>Registration of the giscus plugin.</summary>
 public static class GiscusExtensions
@@ -24,6 +25,7 @@ public static class GiscusExtensions
         options = options.Validated();
 
         _ = builder.ConfigureServices(services => services.AddSingleton(options));
+        _ = builder.AddSiteSettings<GiscusOptions>("giscus");
         return builder.AddForgeCmsPlugin<GiscusPlugin>();
     }
 }
