@@ -12,8 +12,10 @@ builder.AddMermaid();
 - **Light and dark.** The diagram follows `data-theme` of the page (the default theme toggle) and `prefers-color-scheme`, and renders
   again when either changes.
 - **Strict mode.** Mermaid runs with `securityLevel: "strict"`. The default Content Security Policy (`style-src 'self'`) is kept: the
-  SVG styles are applied through the CSSOM (`adoptedStyleSheets`, `element.style`). Mermaid logs a few CSP violation messages to the
-  browser console while it measures text in a temporary element; the diagrams are not affected.
+  SVG styles are applied through the CSSOM (`adoptedStyleSheets`, `element.style`). Verified in Chromium (Playwright, the sample page
+  `/docs/diagrams/`, default CSP, no `BypassCSP`): the SVG renders and Mermaid causes no console error. An earlier note expected two to three
+  "Applying inline style violates ..." messages; they did not appear. Firefox and WebKit are not verified. The sample host needs
+  `Sample:StaticWebAssets=true` when run unpublished outside Development (see `samples/ForgeCMS.Sample/Program.cs`).
 - The texts of the plugin are none: it shows no text of its own.
 
 ## Data flow
