@@ -52,6 +52,11 @@ internal static class DocumentShadows
                 _ => (document.Address, "term", null, null),
             };
             var pairs = new List<(string, string)> { ("kind", kind), ("address", document.Address) };
+            if (document.Plugin is not null)
+            {
+                pairs.Add(("plugin", document.Plugin));
+            }
+
             if (name is not null && value is not null)
             {
                 pairs.Add((name, value));
@@ -64,7 +69,7 @@ internal static class DocumentShadows
                     source,
                     null,
                     null,
-                    $"The document at '{document.Address}' is hidden by {RouteResolver.Describe(resolution)}, which is served there instead."
+                    $"The document at '{document.Address}'{(document.Plugin is null ? string.Empty : $" (plugin '{document.Plugin}')")} is hidden by {RouteResolver.Describe(resolution)}, which is served there instead."
                 )
                 {
                     Arguments = ContentDiagnosticArguments.Of([.. pairs]),

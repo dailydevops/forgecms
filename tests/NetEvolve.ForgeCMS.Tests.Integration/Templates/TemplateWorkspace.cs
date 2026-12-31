@@ -240,7 +240,11 @@ public sealed partial class TemplateWorkspace : IAsyncInitializer, IAsyncDisposa
             );
     }
 
-    internal static Process Start(string directory, IEnumerable<string> arguments)
+    internal static Process Start(string directory, IEnumerable<string> arguments) =>
+        Process.Start(CreateStartInfo(directory, arguments))
+        ?? throw new InvalidOperationException("dotnet did not start.");
+
+    internal static ProcessStartInfo CreateStartInfo(string directory, IEnumerable<string> arguments)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -254,10 +258,29 @@ public sealed partial class TemplateWorkspace : IAsyncInitializer, IAsyncDisposa
             start.ArgumentList.Add(argument);
         }
 
+        StripCoverageProfiler(start.Environment);
         start.Environment["DOTNET_NOLOGO"] = "1";
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-        return Process.Start(start) ?? throw new InvalidOperationException("dotnet did not start.");
+        return start;
     }
+
+    /// <summary>
+    /// Removes the code coverage profiler variables, so that the child processes are not instrumented: otherwise the copies of the
+    /// sources below the temporary folder end up as a second set of classes in the cobertura file and skew the reported coverage.
+    /// </summary>
+    internal static void StripCoverageProfiler(IDictionary<string, string?> environment)
+    {
+        foreach (var name in environment.Keys.Where(IsCoverageProfilerVariable).ToArray())
+        {
+            _ = environment.Remove(name);
+        }
+    }
+
+    internal static bool IsCoverageProfilerVariable(string name) =>
+        name.StartsWith("CODE_COVERAGE_", StringComparison.Ordinal)
+        || name.StartsWith("CORECLR_", StringComparison.Ordinal)
+        || name.StartsWith("COR_", StringComparison.Ordinal)
+        || name.StartsWith("MicrosoftInstrumentationEngine_", StringComparison.Ordinal);
 
     private static void Append(StringBuilder output, string? line)
     {

@@ -66,3 +66,21 @@ only the first distinct words (title, tags, then body) are indexed.
 await PostgreSqlSchema.MigrateAsync(dataSource, cancellationToken);
 ISearchIndex index = new PostgreSqlSearchIndex(dataSource);
 ```
+
+## Cache invalidation across instances
+
+`AddForgePostgreSqlCacheInvalidation()` makes every instance of a site clear its local cache when another instance changes content, an
+asset or the site configuration. Each change is sent with `pg_notify` on the channel `forgecms_cache` and replayed on the other instances
+as the local event (`ContentChanged`, `AssetChanged`, `SiteConfigurationChanged`).
+
+```csharp
+builder.Services.AddNpgsqlDataSource(connectionString); // the host owns the data source
+builder.Services.AddForgeCms();
+builder.Services.AddForgePostgreSqlCacheInvalidation();
+```
+
+- The registration is idempotent and needs an `NpgsqlDataSource` plus the ForgeCMS core in the same service collection. The host owns the data source and its connection string.
+- The listener is a hosted service that holds one dedicated connection (`LISTEN`); it is opened in `StartAsync`.
+- After a lost connection the listener reconnects with a growing delay (250 ms up to 30 s). Notifications sent meanwhile are lost, so a reconnect clears the whole site cache.
+- A change that publishes no event sends no notification. A failed notification is logged and never fails the write.
+- The sample host uses the flat-file store and does not register this feature; see [Cache invalidation](../../docs/cache-invalidation.md).

@@ -12,6 +12,41 @@ internal static partial class ForgePluginRules
     private const int MaxPathLength = 128;
     private const int MaxTitleLength = 64;
 
+    /// <summary>
+    /// The address rules of a document, the same as <c>DocumentAddresses.Validate</c> of the core (a test keeps both in step).
+    /// </summary>
+    /// <returns>The reason it is invalid, or <see langword="null"/>.</returns>
+    internal static string? ValidateDocumentAddress(string? address)
+    {
+        if (string.IsNullOrEmpty(address) || address.Length > 200 || address[0] != '/')
+        {
+            return "it must start with '/' and be at most 200 characters long";
+        }
+
+        if (address[^1] == '/')
+        {
+            return "it must not end with '/'";
+        }
+
+        var segments = address[1..].Split('/');
+        foreach (var segment in segments)
+        {
+            if (
+                segment.Length == 0
+                || segment[0] == '.'
+                || !segment.All(static c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '.' or '_' or '-')
+            )
+            {
+                return "every segment must consist of a-z, 0-9, '.', '_' and '-' and not start with '.'";
+            }
+        }
+
+        var last = segments[^1];
+        return last.EndsWith(".xml", StringComparison.Ordinal) || last.EndsWith(".txt", StringComparison.Ordinal)
+            ? null
+            : "the last segment must end with '.xml' or '.txt'";
+    }
+
     [GeneratedRegex("^[a-z][a-z0-9-]{0,31}\\z", RegexOptions.CultureInvariant)]
     private static partial Regex NamePattern();
 

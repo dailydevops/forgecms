@@ -44,6 +44,11 @@ public sealed class ForgePluginRegistration
     /// <summary>Gets the diagnostic codes with their resources, in registration order.</summary>
     public IReadOnlyList<ForgePluginDiagnosticTexts> DiagnosticTexts => DiagnosticTextList;
 
+    /// <summary>Gets the documents, in registration order; the core checks them against its own and other plugins' documents at start.</summary>
+    public IReadOnlyList<ForgePluginDocument> Documents => DocumentList;
+
+    internal List<ForgePluginDocument> DocumentList { get; } = [];
+
     internal List<ForgePluginDirective> DirectiveList { get; } = [];
 
     internal List<ForgePluginTemplate> TemplateList { get; } = [];
