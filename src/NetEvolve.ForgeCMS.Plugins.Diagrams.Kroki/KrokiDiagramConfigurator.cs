@@ -15,9 +15,23 @@ using NetEvolve.ForgeCMS.Abstractions.Markdown;
 internal sealed partial class KrokiDiagramConfigurator(
     KrokiOptions options,
     IHttpClientFactory httpClientFactory,
-    ILogger<KrokiDiagramConfigurator> logger
+    ILogger<KrokiDiagramConfigurator> logger,
+    TimeProvider time
 ) : IMarkdownPipelineConfigurator
 {
+    // The core does not cache a document that carries this data (see the Kroki section of docs/plugins.md).
+    private const string DoNotCacheKey = "NetEvolve.ForgeCMS.DoNotCache";
+
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(30);
+
+    // Rendered SVGs (so the admin preview does not ask again) and, for a short while, transient failures (null, so an outage
+    // does not block every request). ponytail: cleared as a whole when full; an LRU when a site has more diagrams than fit.
+    private const int MaxEntries = 256;
+    private const int MaxMemoChars = 8 * 1024 * 1024;
+
+    private readonly Dictionary<string, (string? Svg, DateTimeOffset Until)> _memo = new(StringComparer.Ordinal);
+    private int _memoChars;
+
     public void Configure(MarkdownPipelineBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -41,12 +55,19 @@ internal sealed partial class KrokiDiagramConfigurator(
             var source = string.Concat(
                 block.Lines.Lines.Take(block.Lines.Count).Select(l => l.Slice.ToString() + "\n")
             );
-            if (TryRender(language, source) is not { } rendered)
+            var hash = Hash(language, source);
+            var (rendered, transient) = Render(hash, language, source);
+            if (transient)
+            {
+                document.SetData(DoNotCacheKey, true);
+            }
+
+            if (rendered is null)
             {
                 continue;
             }
 
-            var svg = NamespaceIds(rendered, $"kroki-{Hash(language, source)}-{number++}-");
+            var svg = NamespaceIds(rendered, $"kroki-{hash[..8]}-{number++}-");
 
             var html = new HtmlBlock(null) { Lines = new StringLineGroup(1) };
             html.Lines.Add(
@@ -58,8 +79,57 @@ internal sealed partial class KrokiDiagramConfigurator(
         }
     }
 
-    // ponytail: the Markdig pipeline is synchronous, so this blocks a thread per uncached diagram; one request per content version.
-    private string? TryRender(string language, string source)
+    private (string? Svg, bool Transient) Render(string hash, string language, string source)
+    {
+        lock (_memo)
+        {
+            if (_memo.TryGetValue(hash, out var known) && time.GetUtcNow() < known.Until)
+            {
+                return (known.Svg, known.Svg is null);
+            }
+        }
+
+        var (svg, transient) = TryRender(language, source);
+        if (svg is not null)
+        {
+            Remember(hash, svg, DateTimeOffset.MaxValue);
+        }
+        else if (transient)
+        {
+            Remember(hash, null, time.GetUtcNow() + RetryAfter);
+        }
+
+        return (svg, transient);
+    }
+
+    private void Remember(string hash, string? svg, DateTimeOffset until)
+    {
+        var length = svg?.Length ?? 0;
+        if (length > MaxMemoChars)
+        {
+            return;
+        }
+
+        lock (_memo)
+        {
+            if (_memo.Remove(hash, out var old))
+            {
+                _memoChars -= old.Svg?.Length ?? 0;
+            }
+
+            if (_memo.Count >= MaxEntries || _memoChars + length > MaxMemoChars)
+            {
+                _memo.Clear();
+                _memoChars = 0;
+            }
+
+            _memo[hash] = (svg, until);
+            _memoChars += length;
+        }
+    }
+
+    // ponytail: the Markdig pipeline is synchronous, so this blocks a thread per diagram that is not in the memo.
+    private (string? Svg, bool Transient) TryRender(string language, string source)
     {
         try
         {
@@ -73,25 +143,29 @@ internal sealed partial class KrokiDiagramConfigurator(
             if (!response.IsSuccessStatusCode)
             {
                 LogFailed(logger, language, $"HTTP {(int)response.StatusCode}", null);
-                return null;
+                // A client error is about this diagram and stays; a timeout, throttling or server error passes.
+                return (null, (int)response.StatusCode is 408 or 429 or >= 500);
             }
 
             var body = ReadBounded(response.Content, cts.Token);
             if (body is null)
             {
                 LogFailed(logger, language, "the answer is larger than MaxSvgBytes", null);
-                return null;
+                return (null, false);
             }
 
             var start = body.IndexOf("<svg", StringComparison.OrdinalIgnoreCase);
             var svg = start < 0 ? "" : body[start..].TrimEnd();
-            if (!svg.EndsWith("</svg>", StringComparison.OrdinalIgnoreCase) || Unsafe().IsMatch(svg))
+            var complete = svg.EndsWith("</svg>", StringComparison.OrdinalIgnoreCase);
+            svg = complete ? SvgPresentationAttributes.Apply(svg) : svg;
+            // Checked after the rewrite, which decodes character references.
+            if (!complete || Unsafe().IsMatch(svg))
             {
                 LogFailed(logger, language, "the answer is not a safe SVG", null);
-                return null;
+                return (null, false);
             }
 
-            return svg;
+            return (svg, false);
         }
         catch (Exception ex)
             when (ex
@@ -102,7 +176,7 @@ internal sealed partial class KrokiDiagramConfigurator(
             )
         {
             LogFailed(logger, language, ex.GetType().Name, ex);
-            return null;
+            return (null, ex is HttpRequestException or OperationCanceledException);
         }
     }
 
@@ -122,7 +196,7 @@ internal sealed partial class KrokiDiagramConfigurator(
     }
 
     private static string Hash(string language, string source) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(language + "\n" + source)), 0, 4);
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(language + "\n" + source)));
 
     private Uri BaseWithSlash() =>
         options.BaseUrl.AbsoluteUri[^1] == '/' ? options.BaseUrl : new Uri(options.BaseUrl.AbsoluteUri + "/");

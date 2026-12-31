@@ -76,10 +76,10 @@ internal sealed class StaticPageLayer(
             return (stored, ForgeCmsMeters.Tags.Hit);
         }
 
-        var body = await render(ct).ConfigureAwait(false);
-        // A cookie set while rendering means the answer is not for everyone.
+        var (body, temporary) = await RenderCacheability.TrackAsync(() => render(ct)).ConfigureAwait(false);
+        // A cookie set while rendering means the answer is not for everyone; a temporary one is not stored.
         string result;
-        if (!context.Response.Headers.ContainsKey("Set-Cookie"))
+        if (!temporary && !context.Response.Headers.ContainsKey("Set-Cookie"))
         {
             await store.TryWriteAsync(area, address, body, generation, ct).ConfigureAwait(false);
             result = ForgeCmsMeters.Tags.Miss;
