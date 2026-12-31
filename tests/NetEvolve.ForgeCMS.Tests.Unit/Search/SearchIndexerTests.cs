@@ -119,7 +119,9 @@ public sealed class SearchIndexerTests : IAsyncDisposable
     private static async Task UntilAsync(Func<ValueTask<bool>> condition, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var deadline = DateTime.UtcNow.AddSeconds(30);
+        // Only ends a test whose condition never holds; it is no time budget. A build of the maximum number of documents
+        // takes seconds alone and far longer on a busy machine.
+        var deadline = DateTime.UtcNow.AddMinutes(5);
         while (!await condition())
         {
             _ = await Assert.That(DateTime.UtcNow < deadline).IsTrue();

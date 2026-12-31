@@ -139,27 +139,30 @@ public class RenderedHtmlTests
         _ = await Assert.That(scan.Headings).IsEmpty();
     }
 
+    // The budget is CPU time of the process, not wall clock, and the test runs alone: a busy machine only makes it wait,
+    // while a scan that is not linear still burns far more than the budget on inputs of this size.
     [Test]
+    [NotInParallel]
     public async Task HostileInput_RunsInLinearTime()
     {
         var inputs = new[]
         {
-            string.Concat(Enumerable.Repeat("<h2 id=\"a\" ", 50_000)),
-            string.Concat(Enumerable.Repeat("<", 200_000)),
-            string.Concat(Enumerable.Repeat("<h2 id=a>", 50_000)),
-            "<h2 id=\"a\">" + new string('x', 2_000_000),
-            string.Concat(Enumerable.Repeat("<!--", 100_000)),
-            string.Concat(Enumerable.Repeat("<script>", 100_000)),
-            string.Concat(Enumerable.Repeat("&amp;", 200_000)),
+            string.Concat(Enumerable.Repeat("<h2 id=\"a\" ", 200_000)),
+            string.Concat(Enumerable.Repeat("<", 800_000)),
+            string.Concat(Enumerable.Repeat("<h2 id=a>", 200_000)),
+            "<h2 id=\"a\">" + new string('x', 8_000_000),
+            string.Concat(Enumerable.Repeat("<!--", 400_000)),
+            string.Concat(Enumerable.Repeat("<script>", 400_000)),
+            string.Concat(Enumerable.Repeat("&amp;", 800_000)),
         };
 
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var before = Environment.CpuUsage.TotalTime;
         foreach (var input in inputs)
         {
             _ = RenderedHtml.Scan(input);
         }
 
-        _ = await Assert.That(watch.Elapsed).IsLessThan(TimeSpan.FromSeconds(5));
+        _ = await Assert.That(Environment.CpuUsage.TotalTime - before).IsLessThan(TimeSpan.FromSeconds(5));
     }
 
     [Test]
