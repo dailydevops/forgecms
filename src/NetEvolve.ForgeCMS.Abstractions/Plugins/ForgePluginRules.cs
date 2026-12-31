@@ -13,7 +13,9 @@ internal static partial class ForgePluginRules
     private const int MaxTitleLength = 64;
 
     /// <summary>
-    /// The address rules of a document, the same as <c>DocumentAddresses.Validate</c> of the core (a test keeps both in step).
+    /// The address rules of a document: it starts with <c>/</c>, has no trailing slash, every segment consists of <c>a-z</c>,
+    /// <c>0-9</c>, <c>.</c>, <c>_</c> and <c>-</c> and does not start with a dot, and the last segment has the extension
+    /// <c>.xml</c> or <c>.txt</c> after a non-empty name. The single copy: the core calls it, too.
     /// </summary>
     /// <returns>The reason it is invalid, or <see langword="null"/>.</returns>
     internal static string? ValidateDocumentAddress(string? address)

@@ -53,7 +53,8 @@ internal sealed partial class HeadContributionRenderer(
             );
             return await renderer
                 .Dispatcher.InvokeAsync(async () =>
-                    (await renderer.RenderComponentAsync(contribution, parameters).ConfigureAwait(false)).ToHtmlString()
+                    // ToHtmlString() asserts the renderer's dispatcher; ConfigureAwait(false) would resume it on a thread-pool thread when the render completes asynchronously (#562).
+                    (await renderer.RenderComponentAsync(contribution, parameters).ConfigureAwait(true)).ToHtmlString()
                 )
                 .ConfigureAwait(false);
         }

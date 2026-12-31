@@ -8,8 +8,10 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Settings;
 using NetEvolve.ForgeCMS.FlatFile.Configuration;
 using NetEvolve.ForgeCMS.FlatFile.Content;
+using NetEvolve.ForgeCMS.FlatFile.Settings;
 using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 
 public class AddFlatFileStoreTests
@@ -59,6 +61,23 @@ public class AddFlatFileStoreTests
     [Test]
     public async Task AddFlatFileStore_NullBuilder_Throws() =>
         _ = await Assert.That(() => FlatFileBuilderExtensions.AddFlatFileStore(null!)).Throws<ArgumentNullException>();
+
+    [Test]
+    public async Task Resolve_SettingsStore_IsFlatFileStoreAndWritesThrough(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var fixture = new FlatFileFixture();
+        using var provider = Provider(o => o.ContentRoot = fixture.Root);
+
+        var store = provider.GetRequiredService<ISiteSettingsStore>();
+        await store.WriteAsync("seo", new Dictionary<string, object?> { ["robots"] = "noindex" }, cancellationToken);
+
+        _ = await Assert.That(store).IsTypeOf<FlatFileSiteSettingsStore>();
+        _ = await Assert.That((await store.ReadAsync("seo", cancellationToken))!["robots"]).IsEqualTo("noindex");
+        _ = await Assert
+            .That(provider.GetRequiredService<ISiteConfigurationProvider>().Current.Sections.ContainsKey("seo"))
+            .IsTrue();
+    }
 
     [Test]
     public async Task Resolve_RegistersLoaderAndStoreAsSingletons()

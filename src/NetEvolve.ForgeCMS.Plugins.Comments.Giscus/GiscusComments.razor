@@ -1,8 +1,13 @@
-﻿@using NetEvolve.ForgeCMS.Abstractions.Templates
+﻿@using NetEvolve.ForgeCMS.Abstractions.Settings
+@using NetEvolve.ForgeCMS.Abstractions.Templates
 @inherits NetEvolve.ForgeCMS.Abstractions.Templates.Comments
-@inject GiscusOptions Options
+@inject ISiteSettings<GiscusOptions> Settings
 @code {
     internal const string LoaderPath = "/_content/NetEvolve.ForgeCMS.Plugins.Comments.Giscus/giscus-loader.js";
+
+    private GiscusOptions Options { get; set; } = new();
+
+    protected override async Task OnParametersSetAsync() => Options = await Settings.GetAsync();
 
     private ConsentPlaceholderModel Placeholder => new(
         "giscus",

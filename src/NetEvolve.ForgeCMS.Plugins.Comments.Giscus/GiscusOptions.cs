@@ -22,19 +22,27 @@ public sealed partial class GiscusOptions
 
     /// <summary>Gets or sets the repository as <c>owner/name</c>. Required.</summary>
     [Display(Name = "Repository")]
+    [MinLength(1)]
+    [MaxLength(ConsentPlaceholderModel.MaxSettingValueLength)]
     [RegularExpression(RepoRegex, ErrorMessage = "Repo must be 'owner/name'.")]
     public string? Repo { get; set; }
 
     /// <summary>Gets or sets the repository id from the giscus configuration. Required.</summary>
     [Display(Name = "Repository id")]
+    [MinLength(1)]
+    [MaxLength(ConsentPlaceholderModel.MaxSettingValueLength)]
     public string? RepoId { get; set; }
 
     /// <summary>Gets or sets the discussion category name. Required.</summary>
     [Display(Name = "Category")]
+    [MinLength(1)]
+    [MaxLength(ConsentPlaceholderModel.MaxSettingValueLength)]
     public string? Category { get; set; }
 
     /// <summary>Gets or sets the discussion category id from the giscus configuration. Required.</summary>
     [Display(Name = "Category id")]
+    [MinLength(1)]
+    [MaxLength(ConsentPlaceholderModel.MaxSettingValueLength)]
     public string? CategoryId { get; set; }
 
     /// <summary>Gets or sets how a page maps to a discussion: <c>pathname</c> (default), <c>url</c>, <c>title</c> or <c>og:title</c>.</summary>

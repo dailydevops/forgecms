@@ -6,7 +6,7 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 /// A document without layout: a fixed address, a content type and the slot that renders it. Registered by the core
 /// or, through a validated plugin registration, by a plugin; the address is never taken from a request.
 /// </summary>
-/// <param name="Address">The site-relative address, for example <c>/sitemap.xml</c>; see <see cref="DocumentAddresses"/>.</param>
+/// <param name="Address">The site-relative address, for example <c>/sitemap.xml</c>; see <c>ForgePluginRules.ValidateDocumentAddress</c>.</param>
 /// <param name="ContentType">The content type from the closed list.</param>
 /// <param name="Slot">The slot type; the template registry resolves its component like for every slot.</param>
 /// <param name="CreateModel">Creates the model of the slot for one render.</param>

@@ -224,7 +224,7 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
 
             if (!folders.Add(definition.Folder))
             {
-                throw Fail(node, $"Duplicate collection folder '{definition.Folder}'.");
+                throw Fail(node, SiteConfigurationRules.DuplicateFolder(definition.Folder));
             }
 
             var first = definition.Folder.Split('/', 2)[0];
@@ -529,7 +529,7 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
 
         if (list.Children.Count == 0)
         {
-            throw Fail(list, "'languages' must not be an empty list; leave it out for a site with one language.");
+            throw Fail(list, SiteConfigurationRules.EmptyLanguageList);
         }
 
         if (list.Children.Count > SiteConfiguration.MaxLanguages)
@@ -557,21 +557,9 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
             );
         }
 
-        if (result.Count > 1)
+        if (SiteConfigurationRules.ReservedLanguagePrefix(result, defaultLanguage, _reserved) is { } clash)
         {
-            foreach (var (language, node) in result.Zip(list.Children))
-            {
-                if (
-                    !string.Equals(language.Tag, defaultLanguage, StringComparison.OrdinalIgnoreCase)
-                    && (_reserved ?? ReservedPrefixSet.Default).IsReserved("/" + language.Prefix)
-                )
-                {
-                    throw Fail(
-                        node,
-                        $"The prefix '/{language.Prefix}' of the language '{language.Tag}' is a reserved path prefix of the host."
-                    );
-                }
-            }
+            throw Fail(list.Children[clash.Index], clash.Reason);
         }
 
         return result;
@@ -634,7 +622,7 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
             _ => throw Fail(entry.Value, "'missingTranslation' must be 'fallback' or 'notFound'."),
         };
         return languages.Count < 2
-            ? throw Fail(entry.Key, "'missingTranslation' has no effect without 'languages' with at least two entries.")
+            ? throw Fail(entry.Key, SiteConfigurationRules.MissingTranslationWithoutLanguages)
             : mode;
     }
 
@@ -691,7 +679,7 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
         {
             if (pagingStyle == PagingStyle.Query)
             {
-                throw Fail(segmentNode.Key, "'pagingSegment' has no effect together with 'paging: query'.");
+                throw Fail(segmentNode.Key, SiteConfigurationRules.PagingSegmentWithQuery);
             }
 
             pagingSegment = Scalar(segmentNode);
