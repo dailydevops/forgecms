@@ -4,6 +4,7 @@ using System.Globalization;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using NetEvolve.ForgeCMS.Abstractions.Forms;
@@ -14,7 +15,7 @@ using NetEvolve.Pulse.Extensibility;
 /// Handles the form POST. Order: rate limit, body limits, antiforgery, form token, honeypot and fill time (dropped
 /// submissions look like success), bind and validate, captcha, event.
 /// </summary>
-internal sealed class FormSubmissionHandler(
+internal sealed partial class FormSubmissionHandler(
     IOptions<FormEndpointOptions> options,
     FormRateLimiter limiter,
     IAntiforgery antiforgery,
@@ -23,11 +24,13 @@ internal sealed class FormSubmissionHandler(
     FormSubmissionState state,
     IMediator mediator,
     IEnumerable<ICaptchaProvider> captchas,
-    ForgeCmsEndpoint pages
+    ForgeCmsEndpoint pages,
+    ILogger<FormSubmissionHandler> logger
 )
 {
     private const string UrlEncoded = "application/x-www-form-urlencoded";
     private const string CaptchaFailed = "The captcha check failed.";
+    private const string HandlerFailed = "Your message could not be sent. Please try again later.";
 
     internal async Task HandleAsync(HttpContext context, CancellationToken ct)
     {
@@ -106,23 +109,61 @@ internal sealed class FormSubmissionHandler(
 
         if (errors.Count > 0)
         {
-            await RenderAgainAsync(context, new FormSubmission(name, form, errors, token), page, ct)
+            await RenderAgainAsync(
+                    context,
+                    new FormSubmission(name, form, errors, token),
+                    page,
+                    StatusCodes.Status422UnprocessableEntity,
+                    ct
+                )
                 .ConfigureAwait(false);
             return;
         }
 
-        await mediator
-            .PublishAsync(
-                new FormSubmitted
-                {
-                    FormName = name,
-                    Form = form,
-                    SubmittedAt = age,
-                },
-                ct
-            )
-            .ConfigureAwait(false);
+        var failed = await PublishAsync(name, form, age, ct).ConfigureAwait(false);
+        if (failed > 0)
+        {
+            LogHandlersFailed(logger, failed, name);
+            errors[string.Empty] = [HandlerFailed];
+            await RenderAgainAsync(
+                    context,
+                    new FormSubmission(name, form, errors, token),
+                    page,
+                    StatusCodes.Status500InternalServerError,
+                    ct
+                )
+                .ConfigureAwait(false);
+            return;
+        }
+
         Sent(context, name, page);
+    }
+
+    // The dispatcher swallows handler failures; it counts them for this call, so that the visitor does not see success.
+    private async Task<int> PublishAsync(string name, object form, DateTimeOffset submittedAt, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var tally = FormHandlerFailures.Begin();
+        try
+        {
+            await mediator
+                .PublishAsync(
+                    new FormSubmitted
+                    {
+                        FormName = name,
+                        Form = form,
+                        SubmittedAt = submittedAt,
+                    },
+                    ct
+                )
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            FormHandlerFailures.End();
+        }
+
+        return tally.Count;
     }
 
     // Reads the form with its own limits, so that an oversized or malformed body ends here and not inside the antiforgery check.
@@ -193,16 +234,18 @@ internal sealed class FormSubmissionHandler(
     }
 
     // The page the form is on answers as it would for a GET, with the submission in the scoped state; the draft check,
-    // the cache and the fill are the ones of the page endpoint. The answer is a 422 and never stored.
+    // the cache and the fill are the ones of the page endpoint. The answer is a 422 (a 500 when a handler failed) and never stored.
     private async Task RenderAgainAsync(
         HttpContext context,
         FormSubmission submission,
         string page,
+        int status,
         CancellationToken ct
     )
     {
         ct.ThrowIfCancellationRequested();
         state.Current = submission;
+        context.Items[FormSubmissionState.NotCounted] = true;
         var request = context.Request;
         request.Method = HttpMethods.Get;
         request.Path = new PathString(page);
@@ -211,18 +254,24 @@ internal sealed class FormSubmissionHandler(
         context.Response.OnStarting(
             static r =>
             {
-                var response = (HttpResponse)r;
+                var (response, status) = ((HttpResponse, int))r;
                 if (response.StatusCode == StatusCodes.Status200OK)
                 {
-                    response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+                    response.StatusCode = status;
                     response.Headers.CacheControl = "no-store";
                     _ = response.Headers.Remove(HeaderNames.ETag);
                 }
 
                 return Task.CompletedTask;
             },
-            context.Response
+            (context.Response, status)
         );
         await pages.HandleAsync(context, ct).ConfigureAwait(false);
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "{Failed} handler(s) of FormSubmitted failed for the form '{Form}'; the visitor is told that the message was not sent."
+    )]
+    private static partial void LogHandlersFailed(ILogger logger, int failed, string form);
 }

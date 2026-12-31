@@ -1,7 +1,9 @@
 ﻿namespace NetEvolve.ForgeCMS.Messaging;
 
 using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Forms;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.ForgeCMS.Forms;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.Pulse.Extensibility;
 
@@ -43,6 +45,12 @@ internal sealed partial class ForgeEventDispatcher(ILogger<ForgeEventDispatcher>
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            if (message is FormSubmitted)
+            {
+                // Still swallowed here; the form endpoint asks for the count to tell the visitor.
+                FormHandlerFailures.Note();
+            }
+
             var handlerName = handler.GetType().FullName ?? handler.GetType().Name;
             var path = message switch
             {

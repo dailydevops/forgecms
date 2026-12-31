@@ -3,16 +3,19 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Routing;
 
 /// <summary>Replaces the form placeholders of a page by the forms rendered for this request, with fresh tokens.</summary>
-internal sealed class FormFiller(
+internal sealed partial class FormFiller(
     IOptions<FormEndpointOptions> options,
     IHttpContextAccessor accessor,
     IAntiforgery antiforgery,
     FormToken tokens,
-    FormSubmissionState state
+    FormSubmissionState state,
+    ILogger<FormFiller> logger
 )
 {
     /// <summary>Fills every placeholder; <paramref name="render"/> renders a slot with its model to HTML.</summary>
@@ -28,13 +31,23 @@ internal sealed class FormFiller(
         foreach (Match match in FormMarker.Pattern().Matches(html))
         {
             var name = match.Groups[1].Value;
-            if (!rendered.ContainsKey(name) && options.Value.Forms.TryGetValue(name, out var form))
+            if (rendered.ContainsKey(name))
+            {
+                continue;
+            }
+
+            if (options.Value.Forms.TryGetValue(name, out var form))
             {
                 rendered[name] = await render(form.Slot, Model(form, context)).ConfigureAwait(false);
             }
+            else
+            {
+                // A placeholder that no registered form owns (a fragment that reached the page without the directive, or markup written by hand): nothing is rendered.
+                LogUnknownForm(logger, LogText.Clean(name));
+                rendered[name] = string.Empty;
+            }
         }
 
-        // An unknown name cannot occur (the directive writes registered names only); it would be removed.
         return FormMarker.Pattern().Replace(html, m => rendered.GetValueOrDefault(m.Groups[1].Value, string.Empty));
     }
 
@@ -52,4 +65,10 @@ internal sealed class FormFiller(
             succeeded
         );
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "The page holds the placeholder of the form '{Form}', which is not registered; the placeholder is removed and no form is rendered."
+    )]
+    private static partial void LogUnknownForm(ILogger logger, string form);
 }

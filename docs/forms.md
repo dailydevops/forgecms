@@ -89,7 +89,7 @@ Write the directive on a page of its own line; the leaf form works too:
 ::form{name="contact"}
 ```
 
-A name that is not registered renders nothing. The form is rendered for every request (like a dynamic slot): the antiforgery token and the timestamp are fresh, and the page is sent with `Cache-Control: private, no-cache`. The cached page itself stays one entry for all visitors.
+A name that is not registered renders nothing. A placeholder comment that no registered form owns (for example one written by hand into a fragment) is removed from the page and logged as a warning, so the raw comment never reaches the visitor. The form is rendered for every request (like a dynamic slot): the antiforgery token and the timestamp are fresh, and the page is sent with `Cache-Control: private, no-cache`. The cached page itself stays one entry for all visitors.
 
 ## What happens on a submission
 
@@ -104,15 +104,15 @@ Visitors post `application/x-www-form-urlencoded` to `/_forgecms/forms/{name}`. 
 | Honeypot filled, or submitted less than 3 seconds after the form was rendered | **dropped** |
 | Binding and DataAnnotations validation | page rendered again, status `422`, with the messages |
 | Every registered `ICaptchaProvider` accepts | page rendered again, status `422`, message in `Errors[""]` |
-| `FormSubmitted` is published | |
+| `FormSubmitted` is published; a handler failed | page rendered again, status `500`, generic message in `Errors[""]` |
 
 A dropped submission looks like success (same redirect) and publishes no event, so a bot learns nothing. After success the answer is `303` to the page with `?form-sent={name}#form-{name}`; the page then renders the form with `Succeeded` set.
 
-The page that is rendered again after a failed validation is the page the form was on, rendered the way a `GET` would (a draft is shown only to those who may preview it). It is never cached, has `Cache-Control: no-store` and no `ETag`, and counts as a page view like the `GET` would. The minimum fill time keeps counting from the first rendering, so fixing a typo quickly is not dropped.
+The page that is rendered again after a failed validation is the page the form was on, rendered the way a `GET` would (a draft is shown only to those who may preview it). It is never cached, has `Cache-Control: no-store` and no `ETag`, and is **not** counted as a page view (only the `GET` is). The minimum fill time keeps counting from the first rendering, so fixing a typo quickly is not dropped.
 
 ## Handle the event
 
-`FormSubmitted` carries `FormName`, `Form` (the validated instance, of the registered type) and `SubmittedAt`. Register an `IEventHandler<FormSubmitted>`. A handler that throws is logged and does not fail the request: **the visitor sees success even when your mail handler failed**, so make the handler reliable or write to something durable first.
+`FormSubmitted` carries `FormName`, `Form` (the validated instance, of the registered type) and `SubmittedAt`. Register an `IEventHandler<FormSubmitted>`. The dispatcher still isolates handler failures (the other handlers run, the failure is logged with the handler name), but the form endpoint notices that any handler of `FormSubmitted` failed. It then logs an error and renders the page again with status `500` and the generic message "Your message could not be sent. Please try again later." in `Errors[""]`, keeping the visitor's input, instead of redirecting to the success page. The other handlers have run by then, so a retry can deliver the submission to them twice: make handlers idempotent or tolerant of repeats.
 
 ## Captcha
 

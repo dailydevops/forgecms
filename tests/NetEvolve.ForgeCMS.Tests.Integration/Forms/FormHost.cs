@@ -55,6 +55,7 @@ internal sealed class FormHost : IAsyncDisposable
         Action<FormEndpointOptions>? options = null,
         Action<IServiceCollection>? services = null,
         bool withTemplate = true,
+        IReadOnlyList<SeedPage>? extraPages = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -62,7 +63,11 @@ internal sealed class FormHost : IAsyncDisposable
         var events = new RecordingEventHandler<FormSubmitted>();
         var host = await RoutingHost.StartAsync(
             StandardSite.Collections(),
-            [.. StandardSite.Pages(), ContactPage],
+            [
+                .. StandardSite.Pages().Where(p => extraPages?.Any(e => e.Path == p.Path) != true),
+                ContactPage,
+                .. extraPages ?? [],
+            ],
             services: s =>
             {
                 Register(s, withTemplate);
