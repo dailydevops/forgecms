@@ -56,4 +56,7 @@
     <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Floci" Version="17.0.0" />
     <PackageVersion Include="Npgsql" Version="11.0.0" />
   </ItemGroup>
+  <ItemGroup Label="Milestone 4 - runtime">
+    <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0" />
+  </ItemGroup>
 </Project>
