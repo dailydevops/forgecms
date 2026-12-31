@@ -37,6 +37,17 @@ An importer needs no dry-run branch. It must never use `request.SourceName` or a
 
 Without a registered importer the wizard shows an empty state.
 
+## Markdown import (Jekyll and Hugo)
+
+The package `NetEvolve.ForgeCMS.Import.Markdown` provides the importer `markdown`. Enable it with `builder.AddMarkdownImport();`. It accepts a `.zip` of a Jekyll or Hugo site (a single wrapping folder, as a repository download has, is removed).
+
+- **Jekyll:** `_posts/YYYY-MM-DD-slug.md` becomes `posts/slug.md` with the date of the file name (a `date` in the front matter wins); `_drafts` become drafts; `_pages` and Markdown files in other plain folders or in the root become collection `pages`; any other `_name/` folder becomes the collection `name`. `_layouts`, `_includes`, `_data`, `_sass`, `_site`, `_plugins` and `README`-like root files are skipped.
+- **Hugo:** `content/<section>/...` becomes the collection `<section>`; files directly in `content` become `pages`. `_index.md` is imported as an ordinary item. A leaf bundle `content/<section>/<name>/index.md` becomes `<section>/<name>.md`.
+- **Front matter (YAML):** `title`, `date` (Hugo: `publishDate` as fallback), `draft`, `published: false` (draft), `slug`, `weight` (order), `tags`, `categories` (a string is split at spaces and commas); other fields are kept as metadata. `layout`, `id` and `owner` are ignored with a note. TOML front matter is not supported: the file is reported as `Failed`. A file with invalid front matter is `Failed`, the import goes on.
+- **Not translated:** Liquid tags (`{% ... %}`) and shortcodes (`{{< ... >}}`, `{{% ... %}}`) stay verbatim in the body; each occurrence is a warning with file and line.
+- **Assets:** images and other non-Markdown files are not imported by this importer (it does not use `WriteAssetAsync`); each is skipped with an info note.
+- **Limits:** the archive is untrusted. More than 5000 entries, more than 100 MiB unpacked, or an unsafe entry name (`..`, absolute path, drive letter) is reported as an error (the first two reject the import, an unsafe entry is skipped); a Markdown file over 5 MiB or not valid UTF-8 is `Failed`. Entry names are never used as file system paths.
+
 ## Assets
 
 `IImportSink.WriteAssetAsync` hands a file to the framework (`ImportAsset`: asset path, content, media type). The sink writes it through `IAssetStore`, never overwrites an existing asset (the item is `Skipped` with a warning) and, in a dry run, only records it. Without a registered `IAssetStore` the file is skipped with a warning. The path is the name of the item in the report.

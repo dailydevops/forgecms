@@ -1,0 +1,105 @@
+﻿{
+  Items: [
+    Created posts/work-in-progress.md,
+    Created pages/about-us.md,
+    Created posts/hello-world.md,
+    Created posts/no-title.md,
+    Created posts/hidden.md,
+    Failed _posts/2024-06-01-broken.md,
+    Created pages/index.md
+  ],
+  Problems: [
+    Info [] 'README.md' is not imported (not part of the site content).,
+    Info [] '_layouts/default.html' is not imported (only Markdown is imported; images and other assets are skipped).,
+    Info [posts/hello-world.md] '_posts/2024-03-05-hello-world.md': the front matter field 'layout' is ignored.,
+    Warning [posts/hello-world.md] '_posts/2024-03-05-hello-world.md', line 10: '{% highlight ruby %}' is not translated and stays in the text.,
+    Warning [posts/hello-world.md] '_posts/2024-03-05-hello-world.md', line 12: '{% endhighlight %}' is not translated and stays in the text.,
+    Error [_posts/2024-06-01-broken.md] The front matter is not valid YAML.,
+    Info [] 'assets/logo.png' is not imported (only Markdown is imported; images and other assets are skipped).
+  ],
+  Content: [
+    {
+      Path: {
+        Value: posts/work-in-progress.md
+      },
+      Collection: posts,
+      Title: Work in progress,
+      Draft: true,
+      Metadata: [],
+      Body:
+Soon.
+
+    },
+    {
+      Path: {
+        Value: pages/about-us.md
+      },
+      Collection: pages,
+      Title: About,
+      Draft: false,
+      Metadata: [],
+      Body:
+About text.
+
+    },
+    {
+      Path: {
+        Value: posts/hello-world.md
+      },
+      Collection: posts,
+      Title: Hello World,
+      Date: DateTimeOffset_1,
+      Draft: false,
+      Metadata: [
+        tags=alpha|beta,
+        categories=news|updates,
+        custom=yes
+      ],
+      Body:
+First line.
+
+{% highlight ruby %}
+puts 1
+{% endhighlight %}
+
+    },
+    {
+      Path: {
+        Value: posts/no-title.md
+      },
+      Collection: posts,
+      Title: No title,
+      Date: DateTimeOffset_2,
+      Draft: false,
+      Metadata: [],
+      Body:
+Just a body.
+
+    },
+    {
+      Path: {
+        Value: posts/hidden.md
+      },
+      Collection: posts,
+      Title: Hidden,
+      Date: DateTimeOffset_3,
+      Draft: true,
+      Metadata: [],
+      Body:
+x
+
+    },
+    {
+      Path: {
+        Value: pages/index.md
+      },
+      Collection: pages,
+      Title: Home,
+      Draft: false,
+      Metadata: [],
+      Body:
+Welcome.
+
+    }
+  ]
+}

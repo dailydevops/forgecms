@@ -1,0 +1,88 @@
+﻿{
+  Items: [
+    Created pages/about.md,
+    Created blog/_index.md,
+    Created blog/bundle.md,
+    Created blog/the-first.md,
+    Created docs/guide/setup.md,
+    Failed content/docs/toml.md
+  ],
+  Problems: [
+    Info [] 'config.toml' is not imported (only Markdown is imported; images and other assets are skipped).,
+    Info [] 'content/blog/bundle/pic.png' is not imported (only Markdown is imported; images and other assets are skipped).,
+    Warning [blog/the-first.md] 'content/blog/first.md', line 13: '{{< youtube abc123 >}}' is not translated and stays in the text.,
+    Warning [blog/the-first.md] 'content/blog/first.md', line 15: '{{% note %}}' is not translated and stays in the text.,
+    Warning [blog/the-first.md] 'content/blog/first.md', line 15: '{{% /note %}}' is not translated and stays in the text.,
+    Error [content/docs/toml.md] TOML front matter is not supported.
+  ],
+  Content: [
+    {
+      Path: {
+        Value: pages/about.md
+      },
+      Collection: pages,
+      Title: About,
+      Draft: false,
+      Metadata: [],
+      Body:
+About.
+
+    },
+    {
+      Path: {
+        Value: blog/_index.md
+      },
+      Collection: blog,
+      Title: Blog,
+      Draft: false,
+      Metadata: [],
+      Body:
+All posts.
+
+    },
+    {
+      Path: {
+        Value: blog/bundle.md
+      },
+      Collection: blog,
+      Title: Bundle,
+      Draft: false,
+      Metadata: [],
+      Body:
+Bundle body.
+
+    },
+    {
+      Path: {
+        Value: blog/the-first.md
+      },
+      Collection: blog,
+      Title: First post,
+      Date: DateTimeOffset_1,
+      Draft: true,
+      Order: 3,
+      Metadata: [
+        tags=one|two
+      ],
+      Body:
+Intro.
+
+{{< youtube abc123 >}}
+
+Text {{% note %}}inline{{% /note %}} end.
+
+    },
+    {
+      Path: {
+        Value: docs/guide/setup.md
+      },
+      Collection: docs,
+      Title: Setup,
+      Draft: false,
+      Metadata: [],
+      Body:
+Steps.
+
+    }
+  ]
+}
