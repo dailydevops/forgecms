@@ -1,0 +1,119 @@
+﻿@inject IMediator Mediator
+@inject IStringLocalizer<ContentResources> L
+
+<section aria-labelledby="history-title">
+    <h2 id="history-title">@L["HistoryTitle"]</h2>
+    @if (_error is not null)
+    {
+        <p role="alert">@L[_error]</p>
+    }
+    @if (_status is not null)
+    {
+        <p role="status">@L[_status]</p>
+    }
+    @if (_revisions is { Items.Count: 0 })
+    {
+        <p>@L["HistoryEmpty"]</p>
+    }
+    else if (_revisions is not null)
+    {
+        <ul id="history-list">
+            @foreach (var revision in _revisions.Items)
+            {
+                <li>
+                    <time datetime="@revision.CreatedAt.ToString("u")">@revision.CreatedAt.ToString("yyyy-MM-dd HH:mm") UTC</time>
+                    <span>@(revision.AuthorId ?? L["HistoryUnknownAuthor"])</span>
+                    <button type="button" data-revision="@revision.Id" @onclick="() => ViewAsync(revision.Id)">@L["HistoryView"]</button>
+                </li>
+            }
+        </ul>
+    }
+    @if (_viewed is not null)
+    {
+        <div id="history-view">
+            <h3>@L["HistoryViewing", _viewed.Item.Title]</h3>
+            <pre>@_viewed.Item.Body</pre>
+            <button type="button" id="history-restore" @onclick="RestoreAsync">@L["HistoryRestore"]</button>
+        </div>
+    }
+</section>
+
+@code {
+    // ponytail: one page of this size; a store that keeps more revisions than this shows the newest ones only, add paging when a retention above it is used.
+    private const int PageSize = 100;
+
+    private PagedResult<ContentRevisionSummary>? _revisions;
+    private ContentRevision? _viewed;
+    private string? _error;
+    private string? _status;
+    private string? _listedVersion;
+
+    /// <summary>Gets or sets the revision store.</summary>
+    [Parameter, EditorRequired] public IContentRevisionStore Store { get; set; } = default!;
+
+    /// <summary>Gets or sets the item as currently stored.</summary>
+    [Parameter, EditorRequired] public ContentItem Item { get; set; } = default!;
+
+    /// <summary>Gets or sets the callback that receives the item saved by a restore.</summary>
+    [Parameter] public EventCallback<ContentItem> OnRestored { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The list is read again whenever the item has a new version (a save or a restore added a revision).
+        if (_listedVersion == Item.Version?.Value)
+        {
+            return;
+        }
+
+        _listedVersion = Item.Version?.Value;
+        _revisions = await Store.ListAsync(Item.Path, 1, PageSize, default);
+        _viewed = null;
+    }
+
+    private async Task ViewAsync(string id)
+    {
+        _error = _status = null;
+        _viewed = await Store.GetAsync(Item.Path, id, default);
+        if (_viewed is null)
+        {
+            _error = "HistoryGone";
+        }
+    }
+
+    // A restore is a normal save of the old snapshot: authorization, review rules, the version check, the route refresh and the events all apply.
+    private async Task RestoreAsync()
+    {
+        if (_viewed is null)
+        {
+            return;
+        }
+
+        _error = _status = null;
+        var restored = _viewed.Item with
+        {
+            Id = Item.Id,
+            Collection = Item.Collection,
+            Path = Item.Path,
+            OwnerId = Item.OwnerId,
+            Version = Item.Version,
+        };
+        try
+        {
+            var saved = await Mediator.SendAsync<SaveContent, ContentItem>(new SaveContent(restored, Item.Version), default);
+            _status = "HistoryRestored";
+            await OnRestored.InvokeAsync(saved);
+        }
+        catch (ContentConflictException)
+        {
+            _error = "HistoryConflict";
+        }
+        catch (ContentNotFoundException)
+        {
+            _error = "ItemNotFound";
+        }
+        catch (PermissionDeniedException)
+        {
+            _error = "NotPermitted";
+        }
+    }
+}

@@ -56,6 +56,7 @@ internal sealed class SaveContentHandler(
                 command.Item with
                 {
                     OwnerId = owner,
+                    LastModifiedById = access.Actor.SubjectId,
                     Metadata = metadata,
                 },
                 command.ExpectedVersion,
