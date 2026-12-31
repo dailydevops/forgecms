@@ -14,6 +14,9 @@ public class AdminChecksTests(BrowserFixture browser, QualitySite site)
     private const string DefaultPolicy =
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
+    private const string LongPollingFallbackWarning =
+        "Failed to connect via WebSockets, using the Long Polling fallback transport.";
+
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ReconnectWait = TimeSpan.FromSeconds(90);
 
@@ -50,7 +53,18 @@ public class AdminChecksTests(BrowserFixture browser, QualitySite site)
         var request = await poll;
 
         _ = await Assert.That(request.Url).Contains("/_blazor?id=");
-        _ = await Assert.That(page.ConsoleProblems).IsEmpty();
+        // The test removes WebSocket on purpose, so SignalR logs this one warning when it falls back; whether it arrives before
+        // or after the first poll request is a race. Every other console problem still fails the test.
+        string[] problems;
+        lock (page.ConsoleProblems)
+        {
+            problems =
+            [
+                .. page.ConsoleProblems.Where(p => !p.Contains(LongPollingFallbackWarning, StringComparison.Ordinal)),
+            ];
+        }
+
+        _ = await Assert.That(problems).IsEmpty();
     }
 
     [Test]
