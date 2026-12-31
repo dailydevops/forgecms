@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Audit;
+using NetEvolve.ForgeCMS.Abstractions.Import;
 using NetEvolve.ForgeCMS.Admin.Import;
 using NetEvolve.ForgeCMS.Admin.Shell;
 using NetEvolve.ForgeCMS.Tests.Unit.Admin.Roles;
@@ -182,6 +183,69 @@ public class ImportPageTests
         await PickAsync(cut, "site.zip", (int)ImportPage.MaxUploadBytes + 1);
 
         _ = await Assert.That(cut.Find("#import-error").TextContent).Contains("too large");
+    }
+
+    [Test]
+    public async Task ConfiguredLimit_IsShown_AndEnforced(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var host = new ImportHost();
+        host.Service.MaxUploadBytes = 2 * 1024 * 1024;
+        var cut = Render(host);
+        await ChooseImporterAsync(cut);
+        _ = await Assert.That(cut.Markup).Contains("Largest file: 2 MiB");
+
+        await PickAsync(cut, "site.zip", (2 * 1024 * 1024) + 1);
+        _ = await Assert.That(cut.Find("#import-error").TextContent).Contains("too large");
+
+        await PickAsync(cut, "site.zip", 2 * 1024 * 1024);
+        _ = await Assert.That(cut.FindAll("#import-file-name")).HasSingleItem();
+    }
+
+    [Test]
+    [Arguments("en", "Import.Markdown", "Markdown site (Jekyll or Hugo)")]
+    [Arguments("de", "Import.Markdown", "Markdown-Website (Jekyll oder Hugo)")]
+    [Arguments("en", "Import.WordPress", "WordPress export")]
+    [Arguments("de", "Import.WordPress", "WordPress-Export")]
+    [Arguments("de", "Third party importer", "Third party importer")]
+    public async Task ImporterName_IsLocalized_OrShownAsIs(
+        string culture,
+        string key,
+        string expected,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var previous = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = new CultureInfo(culture);
+        try
+        {
+            using var host = new ImportHost();
+            host.Service.Importers = [new NamedImporter(key)];
+
+            var cut = Render(host);
+
+            _ = await Assert.That(cut.Find("option[value=named]").TextContent).IsEqualTo(expected);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    private sealed class NamedImporter(string nameKey) : IContentImporter
+    {
+        public string Id => "named";
+
+        public string NameKey => nameKey;
+
+        public IReadOnlyCollection<string> Extensions => [".zip"];
+
+        public ValueTask<ImportReport> ImportAsync(
+            ImportRequest request,
+            IProgress<ImportProgress>? progress,
+            CancellationToken ct
+        ) => throw new NotSupportedException();
     }
 
     [Test]

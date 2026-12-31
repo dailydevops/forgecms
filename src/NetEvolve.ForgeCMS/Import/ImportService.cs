@@ -1,6 +1,7 @@
 ﻿namespace NetEvolve.ForgeCMS.Import;
 
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Import;
@@ -16,12 +17,18 @@ internal sealed partial class ImportService : IImportService
     private readonly IAssetStore? _assets;
     private readonly IReadOnlyList<IContentImporter> _importers;
 
-    public ImportService(IContentStore store, IEnumerable<IContentImporter> importers, IAssetStore? assets = null)
+    public ImportService(
+        IContentStore store,
+        IEnumerable<IContentImporter> importers,
+        IAssetStore? assets = null,
+        IOptions<ForgeCmsOptions>? settings = null
+    )
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(importers);
         _store = store;
         _assets = assets;
+        MaxUploadBytes = settings?.Value.Import.MaxUploadBytes ?? IImportService.DefaultMaxUploadBytes;
         _importers = [.. importers];
         var duplicate = _importers.GroupBy(i => i.Id, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
         if (duplicate is not null)
@@ -29,6 +36,8 @@ internal sealed partial class ImportService : IImportService
             throw new InvalidOperationException($"The importer id '{duplicate.Key}' is registered more than once.");
         }
     }
+
+    public long MaxUploadBytes { get; }
 
     public IReadOnlyList<IContentImporter> GetImporters() => _importers;
 

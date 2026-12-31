@@ -63,4 +63,6 @@
   <data name="RejectedExtensionNotAllowed" xml:space="preserve"><value>Dieser Dateityp wird vom Importer nicht akzeptiert.</value></data>
   <data name="RejectedInvalidOptions" xml:space="preserve"><value>Die Optionen sind ungültig. Verwenden Sie pro Zeile einen Eintrag Schlüssel=Wert.</value></data>
   <data name="RunFailed" xml:space="preserve"><value>Der Import ist fehlgeschlagen. Prüfen Sie die Protokolle des Hosts und versuchen Sie es erneut.</value></data>
+  <data name="Import.Markdown" xml:space="preserve"><value>Markdown-Website (Jekyll oder Hugo)</value></data>
+  <data name="Import.WordPress" xml:space="preserve"><value>WordPress-Export</value></data>
 </root>

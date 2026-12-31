@@ -50,7 +50,7 @@ public sealed partial class MarkdownSiteImporter : IContentImporter
     public string Id => "markdown";
 
     /// <inheritdoc/>
-    public string NameKey => "Markdown site (Jekyll or Hugo)";
+    public string NameKey => "Import.Markdown";
 
     /// <inheritdoc/>
     public IReadOnlyCollection<string> Extensions { get; } = [".zip"];
@@ -103,7 +103,7 @@ public sealed partial class MarkdownSiteImporter : IContentImporter
                 continue;
             }
 
-            if (!IsSafe(name))
+            if (!ImportEntryName.IsSafe(name))
             {
                 Error(sink, $"The entry '{Clean(name)}' has an unsafe name and is rejected.");
                 continue;
@@ -268,20 +268,6 @@ public sealed partial class MarkdownSiteImporter : IContentImporter
         {
             return null;
         }
-    }
-
-    private static bool IsSafe(string name)
-    {
-        if (
-            name.StartsWith('/', StringComparison.Ordinal)
-            || (name.Length > 1 && name[1] == ':')
-            || name.Contains('\0', StringComparison.Ordinal)
-        )
-        {
-            return false;
-        }
-
-        return !name.Split('/').Contains("..");
     }
 
     // A zip made from a repository usually wraps everything in one folder.

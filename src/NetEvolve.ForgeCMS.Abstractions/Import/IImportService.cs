@@ -3,6 +3,12 @@
 /// <summary>Runs the registered importers. It never overwrites an existing item and writes nothing in a dry run.</summary>
 public interface IImportService
 {
+    /// <summary>The largest upload the import wizard accepts unless the host configures another value: 20 MiB.</summary>
+    const long DefaultMaxUploadBytes = 20L * 1024 * 1024;
+
+    /// <summary>Gets the largest file in bytes a caller that takes an upload (the import wizard) accepts.</summary>
+    long MaxUploadBytes => DefaultMaxUploadBytes;
+
     /// <summary>Gets the registered importers; empty when none is registered.</summary>
     /// <returns>The importers.</returns>
     IReadOnlyList<IContentImporter> GetImporters();

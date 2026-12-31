@@ -116,6 +116,22 @@ public sealed class MarkdownSiteImporterTests
     }
 
     [Test]
+    [Arguments("content/a:b.md")]
+    [Arguments("content/./a.md")]
+    [Arguments("content//a.md")]
+    [Arguments("content/a\tb.md")]
+    public async Task Import_NameTheSharedCheckRefuses_IsRejected(string name, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var zip = MarkdownSiteBuilder.Zip((name, "bad"), ("content/ok.md", "---\ntitle: Ok\n---\nok\n"));
+
+        var (report, sink) = await MarkdownSiteBuilder.RunAsync(zip, ct);
+
+        _ = await Assert.That(sink.Written.Select(i => i.Path.Value).ToArray()).IsEquivalentTo(["pages/ok.md"]);
+        _ = await Assert.That(report.Problems.Any(p => p.Severity == ImportProblemSeverity.Error)).IsTrue();
+    }
+
+    [Test]
     public async Task Import_TooManyEntries_IsRejectedBeforeAnythingIsRead(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

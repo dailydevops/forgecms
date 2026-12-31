@@ -56,7 +56,7 @@
     <form @onsubmit="ToOptions">
         <label for="import-file">@L["FileLabel"]</label>
         <InputFile id="import-file" OnChange="OnFile" disabled="@_running" accept="@Accept" />
-        <p>@L["FileHint", Accept, MaxUploadBytes / (1024 * 1024)]</p>
+        <p>@L["FileHint", Accept, Math.Round(Import.MaxUploadBytes / (1024d * 1024d), 2)]</p>
         @if (_bytes is not null)
         {
             <p id="import-file-name">@L["FileChosen", _fileName]</p>
@@ -142,8 +142,8 @@
 }
 
 @code {
-    // ponytail: the whole upload is held in memory (one per circuit); stream to a temp store if archives outgrow this.
-    internal const long MaxUploadBytes = 20 * 1024 * 1024;
+    // ponytail: the whole upload is held in memory (one per circuit), capped by the host option; stream to a temp store if archives outgrow it.
+    internal const long MaxUploadBytes = IImportService.DefaultMaxUploadBytes;
     private const int MaxShownItems = 500;
     private const int MaxShownProblems = 200;
     private static readonly string[] StepKeys = ["StepImporter", "StepSource", "StepOptions", "StepReport"];
@@ -226,7 +226,7 @@
         GoTo(3);
     }
 
-    // The file is untrusted: exactly one, an allowed extension and at most MaxUploadBytes, checked here on the server. Its name is kept for display only.
+    // The file is untrusted: exactly one, an allowed extension and at most the configured size, checked here on the server. Its name is kept for display only.
     private async Task OnFile(InputFileChangeEventArgs e)
     {
         (_bytes, _fileName) = (null, string.Empty);
@@ -245,7 +245,7 @@
             return;
         }
 
-        if (file.Size > MaxUploadBytes)
+        if (file.Size > Import.MaxUploadBytes)
         {
             _error = "FileTooLarge";
             return;
@@ -253,7 +253,7 @@
 
         try
         {
-            await using var stream = file.OpenReadStream(MaxUploadBytes, _cts.Token);
+            await using var stream = file.OpenReadStream(Import.MaxUploadBytes, _cts.Token);
             using var copy = new MemoryStream();
             await stream.CopyToAsync(copy, _cts.Token);
             _bytes = copy.ToArray();

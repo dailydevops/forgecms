@@ -21,7 +21,7 @@ app.MapForgeCms();
 app.Run();
 ```
 
-- `AddForgeCms()` registers the core. Options (`ForgeCmsOptions`) are set in code: `DisableHtml`, `PageCacheDuration`, `ClientCacheMaxAge`, `AssetCacheMaxAge`, `TermPageSize`, `FeedEntryCount`, `ReservedPrefixes`, `EnableHotReload`, `ExternalLinkCheck`, `Uploads` (`MaxBytes`, `ScannerTimeout`); `IUploadLimits` exposes `MaxBytes` read-only.
+- `AddForgeCms()` registers the core. Options (`ForgeCmsOptions`) are set in code: `DisableHtml`, `PageCacheDuration`, `ClientCacheMaxAge`, `AssetCacheMaxAge`, `TermPageSize`, `FeedEntryCount`, `ReservedPrefixes`, `EnableHotReload`, `ExternalLinkCheck`, `Uploads` (`MaxBytes`, `ScannerTimeout`), `Import` (`MaxUploadBytes`, default 20 MiB, at most 100 MiB); `IUploadLimits` exposes `MaxBytes` read-only.
 - Reading aids (table of contents with `showToc: true`, reading time, related posts, series with `series` / `seriesOrder`, previous/next) are computed into the page models; a theme draws them through five optional slots; see `docs/content.md`.
 - Author profiles (`authors/<id>.md`) get pages at `/authors/` and `/authors/<id>/` (paging, sitemap and static export included); a core default component renders the overview unless the theme or the host registers an `AuthorOverview`; see `docs/content.md`.
 - Tags and categories get pages at `/tags/`, `/tags/<slug>/` and `/categories/...` (own page size `TermPageSize`, static export included). A core default component renders the overview unless the theme or the host registers a `TermOverview`.

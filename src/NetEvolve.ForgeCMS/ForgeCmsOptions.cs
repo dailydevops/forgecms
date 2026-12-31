@@ -2,6 +2,7 @@
 
 using NetEvolve.ForgeCMS.Audit;
 using NetEvolve.ForgeCMS.ExternalLinks;
+using NetEvolve.ForgeCMS.Import;
 using NetEvolve.ForgeCMS.Metrics;
 using NetEvolve.ForgeCMS.Robots;
 using NetEvolve.ForgeCMS.Search;
@@ -79,6 +80,9 @@ public sealed class ForgeCmsOptions
     /// <see cref="UploadOptions"/>.
     /// </summary>
     public UploadOptions Uploads { get; } = new();
+
+    /// <summary>Gets the options of the import framework; see <see cref="ImportOptions"/>.</summary>
+    public ImportOptions Import { get; } = new();
 
     /// <summary>
     /// Gets the options of the public search page, an address (default <c>/search</c>) that the core renders in the site
