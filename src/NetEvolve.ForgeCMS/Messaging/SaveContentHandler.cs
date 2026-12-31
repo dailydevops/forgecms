@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.ContentTypes;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
@@ -19,7 +20,8 @@ internal sealed class SaveContentHandler(
     ISiteConfigurationProvider? configuration = null,
     ICmsAuthorizer? authorizer = null,
     ICurrentActorService? actors = null,
-    IContentDiagnosticsSink? sink = null
+    IContentDiagnosticsSink? sink = null,
+    ContentTypeRegistry? contentTypes = null
 ) : ICommandHandler<SaveContent, ContentItem>
 {
     // Front matter keys that decide visibility, addresses and ownership; only an actor who may edit all content sets them.
@@ -41,6 +43,12 @@ internal sealed class SaveContentHandler(
 
         var access = await CommandAccess.ResolveAsync(authorizer, actors, cancellationToken).ConfigureAwait(false);
         var (owner, keepReview) = await AuthorizeAsync(command, access, cancellationToken).ConfigureAwait(false);
+        // After the permission checks, so that a refused actor learns nothing about the content type.
+        if (contentTypes?.Validate(command.Item) is { Count: > 0 } errors)
+        {
+            throw new ContentValidationException(command.Item.Path, errors);
+        }
+
         var metadata = keepReview ? ReviewRules.With(command.Item.Metadata, "review", false) : command.Item.Metadata;
 
         var saved = await store
