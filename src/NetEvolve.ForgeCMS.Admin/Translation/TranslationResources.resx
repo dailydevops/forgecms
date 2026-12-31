@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NavTranslate" xml:space="preserve"><value>Translate</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
+  <data name="TranslateTitle" xml:space="preserve"><value>Translate content</value></data>
+  <data name="NoProvider" xml:space="preserve"><value>No translation provider is registered, so content cannot be translated. Register a provider with AddTranslationProvider&lt;T&gt;() on the ForgeCMS builder, for example from a translation package, and configure its API key in the host configuration.</value></data>
+  <data name="Intro" xml:space="preserve"><value>Create a draft translation of an existing content item. The result is always a new draft; an existing variant is never overwritten. Nothing is sent to a translation service before you confirm.</value></data>
+  <data name="PathLabel" xml:space="preserve"><value>Content path</value></data>
+  <data name="PathHint" xml:space="preserve"><value>The path of the source variant, for example blog/hello.md.</value></data>
+  <data name="Load" xml:space="preserve"><value>Load item</value></data>
+  <data name="ItemNotFound" xml:space="preserve"><value>The content item was not found.</value></data>
+  <data name="SourceLanguage" xml:space="preserve"><value>Source language: {0}</value></data>
+  <data name="NoLanguages" xml:space="preserve"><value>The site has no other configured language to translate into.</value></data>
+  <data name="TargetLabel" xml:space="preserve"><value>Target language</value></data>
+  <data name="Choose" xml:space="preserve"><value>Choose</value></data>
+  <data name="VariantExistsShort" xml:space="preserve"><value>variant exists</value></data>
+  <data name="NoOverwrite" xml:space="preserve"><value>Languages that already have this variant are not available; existing variants are never overwritten.</value></data>
+  <data name="ProviderLabel" xml:space="preserve"><value>Translation provider</value></data>
+  <data name="ProviderSingle" xml:space="preserve"><value>Translation provider: {0}</value></data>
+  <data name="Continue" xml:space="preserve"><value>Continue</value></data>
+  <data name="ConfirmTitle" xml:space="preserve"><value>Confirm translation</value></data>
+  <data name="ConfirmText" xml:space="preserve"><value>The service {0} will receive the text of "{1}" (language {2} to {3}): {4} text segments, {5} words, {6} characters. Code blocks, directives, URLs, front matter keys and template syntax are not sent.</value></data>
+  <data name="ConfirmDraft" xml:space="preserve"><value>The result is saved as a draft at {0}.</value></data>
+  <data name="NothingSentYet" xml:space="preserve"><value>Nothing has been sent yet.</value></data>
+  <data name="ConfirmSend" xml:space="preserve"><value>Send to {0} and create draft</value></data>
+  <data name="Back" xml:space="preserve"><value>Back</value></data>
+  <data name="Done" xml:space="preserve"><value>The draft {0} was created.</value></data>
+  <data name="OpenDraft" xml:space="preserve"><value>Open the draft</value></data>
+  <data name="Denied" xml:space="preserve"><value>You are not allowed to create content.</value></data>
+  <data name="ChoiceInvalid" xml:space="preserve"><value>The chosen language or provider is not available.</value></data>
+  <data name="VariantExists" xml:space="preserve"><value>A variant for this language already exists. Existing variants are never overwritten.</value></data>
+  <data name="ProviderError" xml:space="preserve"><value>The translation provider failed. Nothing was saved.</value></data>
+  <data name="ProviderFailed" xml:space="preserve"><value>The translation provider reported a failure. Nothing was saved.</value></data>
+  <data name="ProviderMismatch" xml:space="preserve"><value>The translation provider returned an unexpected result. Nothing was saved.</value></data>
+  <data name="Invalid" xml:space="preserve"><value>The translated draft is not valid for its content type. Nothing was saved.</value></data>
+</root>

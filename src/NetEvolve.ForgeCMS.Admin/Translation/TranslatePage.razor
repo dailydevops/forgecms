@@ -1,0 +1,233 @@
+﻿@page "/translate"
+@attribute [NetEvolve.ForgeCMS.Abstractions.Plugins.RequiresAdminRight(CmsRight.CreateDraft)]
+@implements IDisposable
+@inject TranslationWorkflow Workflow
+@inject NavigationManager Nav
+@inject IStringLocalizer<TranslationResources> L
+
+@if (!_checked)
+{
+    return;
+}
+@if (!_allowed)
+{
+    @* The same answer as the router gives for an unknown address (see AdminRoutes); nothing else is revealed. *@
+    <AdminNotFound />
+    return;
+}
+<PageTitle>@L["PageTitle", L["TranslateTitle"]]</PageTitle>
+<h1 tabindex="-1">@L["TranslateTitle"]</h1>
+@if (Workflow.Providers.Count == 0)
+{
+    <p id="translate-no-provider" role="status">@L["NoProvider"]</p>
+    return;
+}
+<p>@L["Intro"]</p>
+<form @onsubmit="LoadAsync">
+    <label for="translate-path">@L["PathLabel"]</label>
+    <input id="translate-path" type="text" autocomplete="off" disabled="@_busy" value="@_path" @onchange="e => OnPath(e.Value?.ToString())" />
+    <p>@L["PathHint"]</p>
+    <button type="submit" id="translate-load" disabled="@_busy">@L["Load"]</button>
+</form>
+@if (_error is not null)
+{
+    <p id="translate-error" role="alert">@L[_error]@(_reason is null ? "" : $" {_reason}")</p>
+}
+@if (_saved is not null)
+{
+    <p id="translate-done" role="status">@L["Done", _saved.Path.Value] <a href="@EditUrl(_saved)">@L["OpenDraft"]</a></p>
+}
+@if (_source is not null && _preview is null)
+{
+    <section aria-labelledby="translate-source">
+        <h2 id="translate-source">@_source.Title</h2>
+        <p>@L["SourceLanguage", _from]</p>
+        @if (_targets.Count == 0)
+        {
+            <p id="translate-no-languages">@L["NoLanguages"]</p>
+        }
+        else
+        {
+            <form @onsubmit="PrepareAsync">
+                <label for="translate-target">@L["TargetLabel"]</label>
+                <select id="translate-target" disabled="@_busy" value="@_target" @onchange="e => _target = e.Value?.ToString() ?? string.Empty">
+                    <option value="">@L["Choose"]</option>
+                    @foreach (var target in _targets)
+                    {
+                        <option value="@target.Language.Tag" disabled="@(!target.Available)">@(target.Available ? target.Language.Name : $"{target.Language.Name} ({L["VariantExistsShort"]})")</option>
+                    }
+                </select>
+                <p>@L["NoOverwrite"]</p>
+                @if (Workflow.Providers.Count > 1)
+                {
+                    <label for="translate-provider">@L["ProviderLabel"]</label>
+                    <select id="translate-provider" disabled="@_busy" value="@_provider" @onchange="e => _provider = e.Value?.ToString() ?? string.Empty">
+                        <option value="">@L["Choose"]</option>
+                        @foreach (var provider in Workflow.Providers)
+                        {
+                            <option value="@provider.Name">@provider.Name</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <p>@L["ProviderSingle", Workflow.Providers[0].Name]</p>
+                }
+                <button type="submit" id="translate-continue" disabled="@(_busy || _target.Length == 0 || ProviderName.Length == 0)">@L["Continue"]</button>
+            </form>
+        }
+    </section>
+}
+@if (_preview is not null)
+{
+    <section id="translate-confirmation" aria-labelledby="translate-confirm-title">
+        <h2 id="translate-confirm-title" tabindex="-1">@L["ConfirmTitle"]</h2>
+        <p id="translate-summary">@L["ConfirmText", _preview.Provider.Name, _preview.Source.Title, _preview.SourceLanguage, _preview.Target.Tag, _preview.SegmentCount, _preview.WordCount, _preview.CharacterCount]</p>
+        <p>@L["ConfirmDraft", _preview.TargetPath.Value]</p>
+        <p>@L["NothingSentYet"]</p>
+        <button type="button" id="translate-confirm" disabled="@_busy" @onclick="ConfirmAsync">@L["ConfirmSend", _preview.Provider.Name]</button>
+        <button type="button" id="translate-back" disabled="@_busy" @onclick="Back">@L["Back"]</button>
+    </section>
+}
+
+@code {
+    private readonly CancellationTokenSource _cts = new();
+    private bool _checked;
+    private bool _allowed;
+    private bool _busy;
+    private string _path = string.Empty;
+    private string _target = string.Empty;
+    private string _provider = string.Empty;
+    private string _from = string.Empty;
+    private string? _error;
+    private string? _reason;
+    private NetEvolve.ForgeCMS.Abstractions.Content.ContentItem? _source;
+    private NetEvolve.ForgeCMS.Abstractions.Content.ContentItem? _saved;
+    private IReadOnlyList<TranslationTarget> _targets = [];
+    private TranslationPreview? _preview;
+
+    [SupplyParameterFromQuery(Name = "path")]
+    private string? QueryPath { get; set; }
+
+    // With a single provider there is nothing to choose; the confirmation names it either way.
+    private string ProviderName => Workflow.Providers.Count == 1 ? Workflow.Providers[0].Name : _provider;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _allowed = await Workflow.AllowedAsync(_cts.Token);
+        _checked = true;
+        if (_allowed && Workflow.Providers.Count > 0 && !string.IsNullOrWhiteSpace(QueryPath))
+        {
+            _path = QueryPath.Trim();
+            await LoadAsync();
+        }
+    }
+
+    private void OnPath(string? value)
+    {
+        _path = value ?? string.Empty;
+        ResetSource();
+    }
+
+    private void ResetSource() =>
+        (_source, _saved, _preview, _error, _reason, _target, _targets) = (null, null, null, null, null, string.Empty, []);
+
+    private async Task LoadAsync()
+    {
+        ResetSource();
+        _busy = true;
+        try
+        {
+            if (!await Workflow.AllowedAsync(_cts.Token))
+            {
+                _allowed = false;
+                return;
+            }
+
+            _source = await Workflow.FindAsync(_path.Trim(), _cts.Token);
+            if (_source is null)
+            {
+                _error = "ItemNotFound";
+                return;
+            }
+
+            _from = Workflow.LanguageOf(_source);
+            _targets = await Workflow.TargetsAsync(_source, _cts.Token);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task PrepareAsync()
+    {
+        if (_busy || _source is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        (_error, _reason, _saved) = (null, null, null);
+        try
+        {
+            var (preview, error) = await Workflow.PrepareAsync(_source, _target, ProviderName, _cts.Token);
+            _preview = preview;
+            _error = error;
+            if (error == "Denied")
+            {
+                _allowed = false;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    // The only button that sends content to the provider.
+    private async Task ConfirmAsync()
+    {
+        if (_busy || _preview is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var outcome = await Workflow.ConfirmAsync(_preview, _cts.Token);
+            (_error, _reason, _saved) = (outcome.Error, outcome.Reason, outcome.Saved);
+            _preview = null;
+            if (outcome.Error == "Denied")
+            {
+                _allowed = false;
+            }
+            else if (outcome.Saved is not null)
+            {
+                _source = null;
+                _targets = [];
+            }
+            else if (_source is not null)
+            {
+                _targets = await Workflow.TargetsAsync(_source, _cts.Token);
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Back() => _preview = null;
+
+    private string EditUrl(NetEvolve.ForgeCMS.Abstractions.Content.ContentItem item) =>
+        $"{Nav.BaseUri}content/{Uri.EscapeDataString(item.Collection)}/edit/{string.Join('/', item.Path.Value.Split('/').Select(Uri.EscapeDataString))}";
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}
