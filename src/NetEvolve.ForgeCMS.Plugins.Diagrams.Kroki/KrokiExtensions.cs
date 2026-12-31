@@ -1,13 +1,15 @@
 ﻿namespace NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
 
 /// <summary>Registration of the Kroki plugin.</summary>
-public static class KrokiExtensions
+public static partial class KrokiExtensions
 {
     /// <summary>
     /// Renders fenced code blocks of the configured diagram languages to inline SVG through a Kroki service, once per content version
@@ -23,15 +25,47 @@ public static class KrokiExtensions
         ArgumentNullException.ThrowIfNull(builder);
         var options = new KrokiOptions();
         configure?.Invoke(options);
-        options = options.Validated();
+        _ = options.Validated();
 
         return builder.ConfigureServices(services =>
         {
-            _ = services.AddSingleton(options);
+            _ = services.AddSingleton(sp => Resolve(options, sp));
             _ = services.AddHttpClient(KrokiOptions.HttpClientName);
             services.TryAddEnumerable(
                 ServiceDescriptor.Singleton<IMarkdownPipelineConfigurator, KrokiDiagramConfigurator>()
             );
         });
     }
+
+    // Precedence: explicit BaseUrl, then the Aspire service discovery key, then the default (with one warning, as the options exist once).
+    private static KrokiOptions Resolve(KrokiOptions options, IServiceProvider services)
+    {
+        if (options.IsBaseUrlExplicit)
+        {
+            return options;
+        }
+
+        var configured = services.GetService<IConfiguration>()?["services:kroki:http:0"];
+        if (Uri.TryCreate(configured, UriKind.Absolute, out var url))
+        {
+            options.BaseUrl = url;
+            return options.Validated();
+        }
+
+        if (services.GetService<ILoggerFactory>() is { } factory)
+        {
+            LogDefaultUsed(
+                factory.CreateLogger("NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki"),
+                KrokiOptions.DefaultBaseUrl
+            );
+        }
+
+        return options;
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Neither KrokiOptions.BaseUrl nor the configuration key services:kroki:http:0 is set; using {BaseUrl}, which does not resolve without service discovery (the plugin sends synchronously)."
+    )]
+    private static partial void LogDefaultUsed(ILogger logger, Uri baseUrl);
 }

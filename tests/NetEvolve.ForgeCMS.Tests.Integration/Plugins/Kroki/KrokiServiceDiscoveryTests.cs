@@ -16,15 +16,15 @@ using NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki;
 
 /// <summary>
 /// The Kroki plugin behind service discovery, the way the sample runs it (<c>AddServiceDefaults()</c>, default address
-/// <c>http://kroki</c>). The Markdig pipeline is synchronous, so the plugin sends with <c>HttpClient.Send</c>; this proves the
-/// discovery handler is not used on that path. No container runtime is needed: a local server stands in for Kroki.
+/// <c>http://kroki</c>). The Markdig pipeline is synchronous, so the plugin sends with <c>HttpClient.Send</c>, which skips the
+/// discovery handler; this proves the address from <c>services:kroki:http:0</c> is used without a <c>BaseUrl</c>. No container runtime is needed: a local server stands in for Kroki.
 /// </summary>
 public class KrokiServiceDiscoveryTests
 {
     private const string Svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"></svg>";
 
     [Test]
-    public async Task Render_DoesNotResolveAServiceDiscoveryName_SoTheSourceStays(CancellationToken cancellationToken)
+    public async Task Render_TakesTheAspireConfigurationAddress_WithoutBaseUrl(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var builder = WebApplication.CreateSlimBuilder();
@@ -56,9 +56,8 @@ public class KrokiServiceDiscoveryTests
 
         var html = Markdown.ToHtml("```plantuml\nA -> B\n```", pipeline.Build());
 
-        // Verified limitation (issue #510): HttpClient.Send does not pass the discovery handler, so http://kroki goes to DNS and fails.
-        // Hosts pass the resolved address as BaseUrl (the sample does). No exception escapes: the source stays and a warning is logged.
-        _ = await Assert.That(html).DoesNotContain("<svg").And.Contains("language-plantuml");
+        // HttpClient.Send skips the discovery handler, so the plugin reads the Aspire key itself (issue #575).
+        _ = await Assert.That(html).Contains("<svg").And.DoesNotContain("language-plantuml");
         await kroki.StopAsync(cancellationToken);
     }
 }

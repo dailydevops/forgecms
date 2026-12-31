@@ -50,15 +50,9 @@ builder
     .AddFlatFileStore()
     .AddSeo()
     .AddMermaid()
-    // The Markdig pipeline sends synchronously and HttpClient.Send skips service discovery, so the address the AppHost hands over
-    // (services__kroki__http__0) is used directly. Without it the default http://kroki cannot be resolved and the diagram source stays visible.
-    .AddKroki(o =>
-    {
-        if (builder.Configuration["services:kroki:http:0"] is { Length: > 0 } kroki)
-        {
-            o.BaseUrl = new Uri(kroki);
-        }
-    })
+    // The address comes from the AppHost setting services__kroki__http__0 (read by the plugin; the Markdig pipeline sends synchronously
+    // and would skip service discovery).
+    .AddKroki()
     .AddForgeCmsTheme<DefaultTheme>();
 
 // The request line of ASP.NET Core ("Request starting ... ?q=...") names the URL including the search text. This hides
