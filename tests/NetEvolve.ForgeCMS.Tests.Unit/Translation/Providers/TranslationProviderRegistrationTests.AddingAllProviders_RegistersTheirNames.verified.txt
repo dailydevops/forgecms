@@ -1,0 +1,5 @@
+﻿[
+  DeepL,
+  Azure Translator,
+  AI
+]

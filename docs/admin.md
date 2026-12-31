@@ -192,3 +192,15 @@ builder.Services.AddForgeCms().AddTranslationProvider<MyTranslationProvider>();
 A provider implements `ITranslationProvider` (`Name`, `TranslateAsync`). It receives plain text segments made by `TranslationDocument`; fenced code blocks, directives (`:::name`), URLs, link destinations, inline code, front matter keys and template syntax (`{{ }}`, `{% %}`) are never sent. It returns exactly one translated segment per segment, or a failure reason.
 
 The flow has a confirmation step that names the provider, the language pair and the amount of text (segments, words, characters). Nothing is sent before the user confirms. The result is always saved as a draft through the normal save command (authorization, audit, events, revisions). An existing variant is never overwritten; a language that already has the variant is shown as unavailable. The variant path follows the layout of the source (language folder or file suffix). The translated front matter values are `title`, `description`, `summary`, `excerpt` and `subtitle`; the keys `permalink`, `slot`, `cascade`, `owner`, `author(s)`, `publishAt`, `status` and `review` are not copied.
+
+### Translation providers
+
+Three provider packages are available; each reads its settings from the host configuration (the key never from content, never logged, never part of a failure reason). The provider is checked at host start: a missing key or an invalid address stops the host.
+
+| Package and registration | Configuration section | Keys (default) |
+| --- | --- | --- |
+| `NetEvolve.ForgeCMS.Translation.DeepL`, `AddDeepLTranslation()` | `ForgeCms:Translation:DeepL` | `ApiKey` (required), `BaseUrl` (`https://api.deepl.com`; `https://api-free.deepl.com` for the Free plan), `Timeout` (30 s) |
+| `NetEvolve.ForgeCMS.Translation.Azure`, `AddAzureTranslation()` | `ForgeCms:Translation:Azure` | `ApiKey` (required), `Region` (none), `Endpoint` (`https://api.cognitive.microsofttranslator.com`), `Timeout` (30 s) |
+| `NetEvolve.ForgeCMS.Translation.AI`, `AddAiTranslation()` | `ForgeCms:Translation:AI` | `ModelId` (the default of the chat client), `MaxBatchCharacters` (6000); the host registers an `IChatClient` and its credentials itself |
+
+The provider names shown in the confirmation step are `DeepL`, `Azure Translator` and `AI`. See the README of each package for details.
