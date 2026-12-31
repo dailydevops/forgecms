@@ -154,7 +154,7 @@ else
         {
             <button type="button" @ref="_delete" @onclick="AskDelete">@L["Delete"]</button>
         }
-    </form>
+    </form>@HistoryPanel
     <h2 id="preview-title">@L["Preview"]</h2>
     @(_previewReady ? PreviewFrame : null)
     </div>
@@ -201,6 +201,7 @@ else
     private CancellationTokenSource? _previewCts;
     private string? _loadedKey;
     private IContentDraftCheck? _draftCheck;
+    private IContentRevisionStore? _history;
     private IReadOnlyList<ContentDiagnosticEntry>? _warnings;
     private IReadOnlyList<ContentDiagnosticEntry>? _blocked;
     private bool _checkFailed;
@@ -241,6 +242,20 @@ else
         {
             builder.AddContent(5, PublishAtField);
             builder.AddContent(6, "\n        ");
+        }
+    };
+
+    // A fragment, not an @if block, for the same reason as above: the German snapshot pins the white space after the form.
+    private RenderFragment HistoryPanel => builder =>
+    {
+        if (_history is not null && _loaded is not null && !IsNew && !_readOnly)
+        {
+            builder.AddContent(0, "\n    ");
+            builder.OpenComponent<ContentHistory>(1);
+            builder.AddComponentParameter(2, nameof(ContentHistory.Store), _history);
+            builder.AddComponentParameter(3, nameof(ContentHistory.Item), _loaded);
+            builder.AddComponentParameter(4, nameof(ContentHistory.OnRestored), EventCallback.Factory.Create<ContentItem>(this, RestoredAsync));
+            builder.CloseComponent();
         }
     };
 
@@ -419,6 +434,8 @@ else
     {
         _draftCheck = (IContentDraftCheck?)Services.GetService(typeof(IContentDraftCheck));
         _canPick = Services.GetService(typeof(IAssetStore)) is not null;
+        // Without a revision store (the FlatFile store keeps none) the history is not offered.
+        _history = (IContentRevisionStore?)Services.GetService(typeof(IContentRevisionStore));
     }
 
     protected override async Task OnParametersSetAsync()
@@ -899,6 +916,13 @@ else
     {
         _snapshot = Current;
         Nav.NavigateTo($"{Nav.BaseUri}content/{Uri.EscapeDataString(_definition!.Name)}?status=gone");
+    }
+
+    // A restore saved an old version as a new one: show it in the form.
+    private async Task RestoredAsync(ContentItem saved)
+    {
+        Populate(saved);
+        _previewHtml = await RenderPreviewAsync(default);
     }
 
     private async Task ReloadAsync()

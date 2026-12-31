@@ -100,4 +100,13 @@
   <data name="InvalidTransition" xml:space="preserve"><value>The item is no longer in the state this action needs. Reload the page to see its current state.</value></data>
   <data name="Scheduled" xml:space="preserve"><value>Scheduled</value></data>
   <data name="InsertAsset" xml:space="preserve"><value>Insert asset</value></data>
+  <data name="HistoryTitle" xml:space="preserve"><value>History</value></data>
+  <data name="HistoryEmpty" xml:space="preserve"><value>No earlier versions.</value></data>
+  <data name="HistoryUnknownAuthor" xml:space="preserve"><value>Unknown author</value></data>
+  <data name="HistoryView" xml:space="preserve"><value>View</value></data>
+  <data name="HistoryViewing" xml:space="preserve"><value>Version: {0}</value></data>
+  <data name="HistoryRestore" xml:space="preserve"><value>Restore this version</value></data>
+  <data name="HistoryGone" xml:space="preserve"><value>This version no longer exists.</value></data>
+  <data name="HistoryRestored" xml:space="preserve"><value>Version restored. It is saved as a new version.</value></data>
+  <data name="HistoryConflict" xml:space="preserve"><value>The item was changed in the meantime. Reload the page and try again.</value></data>
 </root>
