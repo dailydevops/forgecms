@@ -61,6 +61,33 @@ public partial class AdminShellAssetsTests
         _ = await Assert.That(EventHandlerAttribute().IsMatch(html)).IsFalse();
     }
 
+    [GeneratedRegex("""<title[\s>]""", RegexOptions.IgnoreCase)]
+    private static partial Regex TitleElement();
+
+    [Test]
+    [Arguments("/cms")]
+    [Arguments("/cms/content")]
+    [Arguments("/cms/content/pages")]
+    [Arguments("/cms/content/posts/new")]
+    [Arguments("/cms/diagnostics")]
+    [Arguments("/cms/assets")]
+    [Arguments("/cms/audit")]
+    [Arguments("/cms/settings")]
+    [Arguments("/cms/migration")]
+    public async Task PrerenderedPage_HasExactlyOneTitle(string path, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var factory = new SampleFactory("Development", true);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.RoleHeader, AdminHost.RequiredRole);
+
+        using var response = await client.GetAsync(Rel(path), cancellationToken);
+        var html = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        _ = await Assert.That(html).Contains("<head>");
+        _ = await Assert.That(TitleElement().Count(html)).IsEqualTo(1);
+    }
+
     [Test]
     public async Task Shell_LinksStylesheetThatIsPublicBelowThePrefix(CancellationToken cancellationToken)
     {
