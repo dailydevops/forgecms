@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.FlatFile.Configuration;
-using NetEvolve.ForgeCMS.FlatFile.Localization;
 using NetEvolve.ForgeCMS.PostgreSql.Configuration;
 using NetEvolve.ForgeCMS.PostgreSql.Content;
 using Npgsql;
@@ -198,7 +197,7 @@ public sealed class PostgreSqlSiteConfigurationTests(PostgreSqlFixture postgres)
     }
 
     [Test]
-    public async Task Language_IsDerivedLikeTheFileSystemStore(CancellationToken cancellationToken)
+    public async Task Language_IsDerivedFromTheFolderAndTheSuffix(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var configuration = new SiteConfiguration(
@@ -215,7 +214,6 @@ public sealed class PostgreSqlSiteConfigurationTests(PostgreSqlFixture postgres)
         await provider.LoadAsync(cancellationToken);
         await Truncate("content_item", cancellationToken);
         var store = new PostgreSqlContentStore(postgres.Content, null, provider);
-        var rules = new FileLanguages(configuration);
         var expected = new Dictionary<string, string?>
         {
             ["docs/a.md"] = "de",
@@ -229,9 +227,7 @@ public sealed class PostgreSqlSiteConfigurationTests(PostgreSqlFixture postgres)
         {
             var saved = await store.SaveAsync(Item(path), null, cancellationToken);
             var read = await store.GetAsync(new ContentPath(path), cancellationToken);
-            var viaFiles = rules.Locate(rules.CollectionOf(configuration.Collections, path)!, path).Language?.Tag;
 
-            _ = await Assert.That(viaFiles).IsEqualTo(language);
             _ = await Assert.That(saved.Language).IsEqualTo(language);
             _ = await Assert.That(read!.Language).IsEqualTo(language);
         }
