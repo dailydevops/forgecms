@@ -1,6 +1,6 @@
 # Audit log
 
-The core writes one audit entry for every successful change of content or assets and for every change of `forgecms.yaml` that the file watcher reports. The default store keeps them in files. The entry and the events are described in [Host API](host-api.md#audit-log-iauditstore); this page is about the file store.
+The core writes one audit entry for every successful change of content or assets and for every change of `forgecms.yaml` that the file watcher reports. Saving a crop in the admin crop editor writes an entry too: action `Updated`, type `Asset`, target `<path> (crop <placement>)`, no version. The default store keeps them in files. The entry and the events are described in [Host API](host-api.md#audit-log-iauditstore); this page is about the file store.
 
 ## Configuration
 

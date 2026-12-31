@@ -5,12 +5,14 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Audit;
 using NetEvolve.ForgeCMS.Abstractions.Placements;
 using NetEvolve.ForgeCMS.Abstractions.Processing;
 using NetEvolve.ForgeCMS.Abstractions.Variants;
 using NetEvolve.ForgeCMS.Admin.Assets;
 using NetEvolve.ForgeCMS.Admin.Crop;
 using NetEvolve.ForgeCMS.Tests.Unit.Admin.Assets;
+using NetEvolve.ForgeCMS.Tests.Unit.Admin.Migration;
 using NetEvolve.ForgeCMS.Tests.Unit.Admin.Roles;
 
 /// <summary>The role host with the crop workflow, placements, a processor that reports a fixed image size and a recording crop service.</summary>
@@ -33,6 +35,7 @@ internal sealed class CropHost : IDisposable
         var services = Roles.Context.Services;
         _ = services.RemoveAll<IAssetCropService>().RemoveAll<IPlacementCatalog>().RemoveAll<IAssetProcessor>();
         _ = services.AddSingleton<IAssetCropService>(Crops).AddSingleton<IPlacementCatalog>(Placements);
+        _ = services.AddSingleton<IAuditStore>(Audit);
         if (withProcessor)
         {
             _ = services.AddSingleton<IAssetProcessor>(Processor);
@@ -48,6 +51,8 @@ internal sealed class CropHost : IDisposable
     public FakeCatalog Placements { get; }
 
     public FakeCrops Crops { get; } = new();
+
+    public RecordingAuditStore Audit { get; } = new();
 
     public CropWorkflow Workflow(IServiceScope scope) => scope.ServiceProvider.GetRequiredService<CropWorkflow>();
 
@@ -115,6 +120,8 @@ internal sealed class CropHost : IDisposable
 
         public bool FailOnRead { get; set; }
 
+        public Action? AfterSave { get; set; }
+
         public ValueTask<IReadOnlyDictionary<string, CropRect>> GetCropsAsync(
             AssetPath assetPath,
             CancellationToken cancellationToken = default
@@ -141,6 +148,7 @@ internal sealed class CropHost : IDisposable
 
             Saved.Add((assetPath, placementName, crop));
             Existing[placementName] = crop;
+            AfterSave?.Invoke();
             return ValueTask.CompletedTask;
         }
     }

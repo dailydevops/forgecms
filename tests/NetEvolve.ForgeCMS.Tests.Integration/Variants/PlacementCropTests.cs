@@ -3,6 +3,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Audit;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Placements;
 using NetEvolve.ForgeCMS.Abstractions.Processing;
@@ -37,6 +38,8 @@ public class PlacementCropTests
             services.GetRequiredService<IPlacementCatalog>(),
             everyone,
             everyone,
+            services.GetRequiredService<IAuditStore>(),
+            TimeProvider.System,
             NullLogger<CropWorkflow>.Instance,
             services.GetRequiredService<IAssetProcessor>()
         );
