@@ -11,11 +11,13 @@ using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Migration;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Settings;
 using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.FlatFile.Assets;
 using NetEvolve.ForgeCMS.FlatFile.Configuration;
 using NetEvolve.ForgeCMS.FlatFile.Localization;
 using NetEvolve.ForgeCMS.FlatFile.Routing;
+using NetEvolve.ForgeCMS.FlatFile.Settings;
 using NetEvolve.ForgeCMS.FlatFile.Watching;
 
 /// <summary>Registration of the flat-file stores on the ForgeCMS builder.</summary>
@@ -70,6 +72,13 @@ public static class FlatFileBuilderExtensions
             return loader;
         });
         services.TryAddSingleton<ISiteConfigurationProvider>(sp => sp.GetRequiredService<SiteConfigurationLoader>());
+        // Durable write-back to forgecms.yaml replaces the in-memory settings store of the core.
+        _ = services.Replace(
+            ServiceDescriptor.Singleton<ISiteSettingsStore>(sp => new FlatFileSiteSettingsStore(
+                sp.GetRequiredService<PathGuard>(),
+                sp.GetRequiredService<SiteConfigurationLoader>()
+            ))
+        );
         // A plain ServiceCollection has no IMeterFactory; AddMetrics registers it once (a host has it already).
         _ = services.AddMetrics();
         services.TryAddSingleton<FlatFileMeters>();
