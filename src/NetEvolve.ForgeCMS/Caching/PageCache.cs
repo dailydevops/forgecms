@@ -87,15 +87,21 @@ internal sealed partial class PageCache(
                         state.failure.Ran = true;
                         // The factory may run detached from the caller's context; the render span is still a child of the cache span.
                         Activity.Current = state.failure.Parent;
+                        byte[] rendered;
+                        bool temporary;
                         try
                         {
-                            return await state.render(token).ConfigureAwait(false);
+                            (rendered, temporary) = await RenderCacheability
+                                .TrackAsync(() => state.render(token))
+                                .ConfigureAwait(false);
                         }
                         catch
                         {
                             state.failure.Render = true;
                             throw;
                         }
+
+                        return temporary ? throw RenderCacheability.Uncacheable(rendered) : rendered;
                     },
                     new HybridCacheEntryOptions { Expiration = duration, LocalCacheExpiration = duration },
                     PageCacheKeys.TagsOf(target, site),
@@ -106,6 +112,13 @@ internal sealed partial class PageCache(
             var result = failure.Ran ? ForgeCmsMeters.Tags.Miss : ForgeCmsMeters.Tags.Hit;
             meters?.CacheRequest(result);
             return (bytes, result);
+        }
+        catch (InvalidOperationException ex) when (RenderCacheability.UncacheableValue(ex) is byte[] temporary)
+        {
+            // Every request that waited for this render learns that it is temporary.
+            RenderCacheability.Forbid();
+            meters?.CacheRequest(ForgeCmsMeters.Tags.Bypass);
+            return (temporary, ForgeCmsMeters.Tags.Bypass);
         }
         catch (Exception ex) when (!failure.Render && ex is not OperationCanceledException)
         {

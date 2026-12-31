@@ -74,8 +74,7 @@ _ = builder.Eventing.Subscribe(
 // ---- end of the Nu HTML Checker block ----
 
 // ---- Milestone 3 resources (WP-300), a block of its own ----
-// They start with the AppHost. Nothing references them yet: the PostgreSQL store, the Azure Blob asset store and the Kroki
-// plugin consume them in later work packages. The Kroki image is pinned like k6: the tag is informational, the digest wins.
+// They start with the AppHost. The sample asks Kroki (below); nothing references PostgreSQL or the blob storage yet. The Kroki image is pinned like k6: the tag is informational, the digest wins.
 // The content database of the PostgreSQL content store (WP-302).
 _ = builder.AddPostgres("postgres").AddDatabase("content");
 

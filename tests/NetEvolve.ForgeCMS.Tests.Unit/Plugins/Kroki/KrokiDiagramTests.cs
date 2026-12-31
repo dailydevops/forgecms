@@ -4,6 +4,7 @@ using System.Net;
 using Markdig;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
 using NetEvolve.ForgeCMS.Hosting;
 using NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki;
@@ -36,7 +37,8 @@ public class KrokiDiagramTests
 
     private static (MarkdownPipeline Pipeline, FakeKroki Kroki, ListLogger Log, ServiceProvider Provider) Build(
         Action<KrokiOptions>? configure = null,
-        bool disableHtml = false
+        bool disableHtml = false,
+        TimeProvider? time = null
     )
     {
         var kroki = new FakeKroki();
@@ -44,6 +46,11 @@ public class KrokiDiagramTests
         var services = new ServiceCollection();
         _ = services.AddLogging(l => l.AddProvider(log));
         kroki.Register(services);
+        if (time is not null)
+        {
+            _ = services.AddSingleton(time);
+        }
+
         _ = new ForgeCmsBuilder(services).AddKroki(o =>
         {
             o.BaseUrl = new Uri("http://kroki"); // explicit, so the startup warning of the default does not count here
@@ -276,5 +283,76 @@ public class KrokiDiagramTests
 
         // deterministic: the same content renders the same ids
         _ = await Assert.That(again).IsEqualTo(html);
+    }
+
+    [Test]
+    public async Task SameDiagram_IsRequestedOnlyOnce_WhereverItIsRendered(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var (pipeline, kroki, _, provider) = Build();
+        using var owned = provider;
+
+        var first = Markdown.ToHtml(Plantuml, pipeline);
+        var second = Markdown.ToHtml(Plantuml, pipeline);
+        _ = Markdown.ToHtml("```graphviz\nAlice -> Bob: Hi\n```", pipeline);
+
+        _ = await Assert.That(second).IsEqualTo(first);
+        // same source in another language is another diagram
+        _ = await Assert.That(kroki.Requests.Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task TransientFailure_IsRetriedAfterAShortWhile_AndLoggedOncePerAttempt(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var time = new FakeTimeProvider();
+        var (pipeline, kroki, log, provider) = Build(time: time);
+        using var owned = provider;
+        kroki.Respond = () => throw new HttpRequestException("down");
+
+        _ = Markdown.ToHtml(Plantuml, pipeline);
+        _ = Markdown.ToHtml(Plantuml, pipeline);
+        var callsBefore = kroki.Requests.Count;
+        var warningsBefore = log.Entries.Count(e => e.Level == LogLevel.Warning);
+        time.Advance(TimeSpan.FromSeconds(31));
+        kroki.Respond = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(FakeKroki.Svg) };
+        var html = Markdown.ToHtml(Plantuml, pipeline);
+
+        _ = await Assert.That(callsBefore).IsEqualTo(1);
+        _ = await Assert.That(warningsBefore).IsEqualTo(1);
+        _ = await Assert.That(html).Contains("<svg");
+        _ = await Assert.That(kroki.Requests.Count).IsEqualTo(2);
+    }
+
+    // The default Content-Security-Policy (style-src 'self') drops inline style attributes: PlantUML draws its lines only there.
+    [Test]
+    public async Task InlineStyles_BecomePresentationAttributes_SoTheDefaultPolicyKeepsThem(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var (pipeline, kroki, _, provider) = Build();
+        using var owned = provider;
+        kroki.Respond = () =>
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    "<svg xmlns=\"http://www.w3.org/2000/svg\" style=\"width:10px;background:#FFFFFF;\">"
+                        + "<line stroke=\"red\" style=\"stroke:#181818;stroke-width:0.5;stroke-dasharray:5.0,5.0;\"/>"
+                        + "<rect style=\"fill: url(http://evil.test/x.svg#a) !important; opacity: 0.5 !important\"/>"
+                        + "<path style=\"fill:url(#g);behavior:x\"/><linearGradient id=\"g\"/></svg>"
+                ),
+            };
+
+        var html = Markdown.ToHtml(Plantuml, pipeline);
+
+        _ = await Assert
+            .That(html)
+            .DoesNotContain("style=")
+            .And.Contains("<line stroke=\"#181818\" stroke-width=\"0.5\" stroke-dasharray=\"5.0,5.0\"")
+            .And.Contains("<rect opacity=\"0.5\"")
+            .And.DoesNotContain("evil.test")
+            .And.DoesNotContain("behavior")
+            .And.Contains("fill=\"url(#kroki-")
+            // the background of the diagram stays, so dark lines are readable on a dark page
+            .And.Contains("<rect width=\"100%\" height=\"100%\" fill=\"#FFFFFF\" />");
     }
 }

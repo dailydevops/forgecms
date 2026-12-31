@@ -14,17 +14,11 @@ public class DiagramTests(BrowserFixture browser, DiagramSite site)
 {
     private const string Path = "/docs/diagrams/";
 
-    // Under style-src 'self' the browser reports every inline style attribute it blocks. The Kroki SVG (PlantUML) carries them; the
-    // blocked attributes only drop decoration, the diagram keeps its geometry (point 1 of issue #510).
-    private const string InlineStyleCspError = "Applying inline style violates";
-
     [Test]
-    public async Task Mermaid_RendersAnSvg_AndTheConsoleHoldsOnlyTheKrokiStyleErrors(
-        CancellationToken cancellationToken
-    )
+    public async Task Mermaid_RendersAnSvg_AndTheConsoleStaysClean(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        // The page holds the Kroki diagram too, and a failed Kroki request is cached with the fragment: wait for Kroki first.
+        // The page holds the Kroki diagram too, and Kroki answers only once it is ready: wait for Kroki first.
         await site.WaitForKrokiAsync(cancellationToken);
         await using var page = await QualityPage.OpenAsync(browser, "light", 1280, 800);
         var response = await page.GoAsync(new Uri(site.Address, Path));
@@ -49,13 +43,8 @@ public class DiagramTests(BrowserFixture browser, DiagramSite site)
 
         _ = await Assert.That(await page.Page.Locator("div.forge-mermaid svg").CountAsync()).IsEqualTo(1);
         _ = await Assert.That(await page.Page.Locator("pre.mermaid").IsHiddenAsync()).IsTrue();
-        // Mermaid itself causes none: its inline styles move into the CSSOM, so only the Kroki SVG reports (one per style attribute).
-        var unknown = page.ConsoleProblems.Where(p => !IsInlineStyleCspError(p)).ToList();
-        _ = await Assert.That(unknown).IsEmpty();
-        var styled = await page
-            .Page.Locator("div.forge-diagram svg [style], div.forge-diagram svg[style]")
-            .CountAsync();
-        _ = await Assert.That(page.ConsoleProblems.Count).IsEqualTo(styled);
+        // No inline style is blocked: Mermaid's move into the CSSOM, the plugin turns Kroki's into presentation attributes.
+        _ = await Assert.That(page.ConsoleProblems).IsEmpty();
     }
 
     [Test]
@@ -72,8 +61,4 @@ public class DiagramTests(BrowserFixture browser, DiagramSite site)
         _ = await Assert.That(await diagram.CountAsync()).IsEqualTo(1);
         _ = await Assert.That(await page.Page.Locator("pre code.language-plantuml").CountAsync()).IsEqualTo(0);
     }
-
-    internal static bool IsInlineStyleCspError(string problem) =>
-        problem.StartsWith("error:", StringComparison.Ordinal)
-        && problem.Contains(InlineStyleCspError, StringComparison.Ordinal);
 }

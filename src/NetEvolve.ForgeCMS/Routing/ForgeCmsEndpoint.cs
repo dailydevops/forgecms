@@ -177,14 +177,17 @@ internal sealed partial class ForgeCmsEndpoint(
 
         byte[] body;
         var isDynamic = false;
+        var isTemporary = false;
         try
         {
-            body = await cache
-                .GetOrRenderAsync(
-                    target,
-                    configuration.Current,
-                    c => files.ReadOrRenderAsync(context, target, k => renderer.RenderAsync(target, k), c),
-                    ct
+            (body, isTemporary) = await RenderCacheability
+                .TrackAsync(() =>
+                    cache.GetOrRenderAsync(
+                        target,
+                        configuration.Current,
+                        c => files.ReadOrRenderAsync(context, target, k => renderer.RenderAsync(target, k), c),
+                        ct
+                    )
                 )
                 .ConfigureAwait(false);
             // The cached bytes stay as they are; a dynamic slot is rendered for this request, so the validator follows the filled body.
@@ -203,7 +206,8 @@ internal sealed partial class ForgeCmsEndpoint(
         var response = context.Response;
         var etag = new EntityTagHeaderValue($"\"{Convert.ToHexString(SHA256.HashData(body).AsSpan(0, 16))}\"");
         var maxAge = (long)Math.Max(0, options.Value.ClientCacheMaxAge.TotalSeconds);
-        response.Headers.CacheControl = isDynamic ? "private, no-cache" : $"public, max-age={maxAge}, must-revalidate";
+        response.Headers.CacheControl =
+            isDynamic || isTemporary ? "private, no-cache" : $"public, max-age={maxAge}, must-revalidate";
         response.Headers.ETag = etag.ToString();
         if (
             new RequestHeaders(context.Request.Headers).IfNoneMatch is { Count: > 0 } candidates

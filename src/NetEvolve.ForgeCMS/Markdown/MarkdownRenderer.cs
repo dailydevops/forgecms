@@ -15,6 +15,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Markdown;
+using NetEvolve.ForgeCMS.Caching;
 using NetEvolve.ForgeCMS.Markdown.Directives;
 using NetEvolve.ForgeCMS.Metrics;
 using NetEvolve.ForgeCMS.Telemetry;
@@ -70,7 +71,7 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
         _pipeline = builder.Build();
     }
 
-    public ValueTask<string> RenderAsync(ContentItem item, CancellationToken cancellationToken = default)
+    public async ValueTask<string> RenderAsync(ContentItem item, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(item);
@@ -78,42 +79,63 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
         // Without a version there is no stable key, so the fragment is rendered uncached.
         if (item.Version is not { } version)
         {
-            return new ValueTask<string>(Render(item.Body, item.Path.Value));
+            return Tracked(Render(item.Body, item.Path.Value));
         }
 
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(item.Id.ToString() + version.Value)));
         var key = $"forge:md2:{(_disableHtml ? "h1" : "h0")}:{hash}";
 
-        return _cache.GetOrCreateAsync(
-            key,
-            (Renderer: this, item.Body, Path: item.Path.Value, Parent: Activity.Current),
-            static (state, _) =>
-            {
-                // The factory may run detached from the caller's context; the span is still a child of the caller's activity.
-                Activity.Current = state.Parent;
-                return new ValueTask<string>(state.Renderer.Render(state.Body, state.Path));
-            },
-            tags: [$"forge:md:{item.Id}"],
-            cancellationToken: cancellationToken
-        );
+        try
+        {
+            return await _cache
+                .GetOrCreateAsync(
+                    key,
+                    (Renderer: this, item.Body, Path: item.Path.Value, Parent: Activity.Current),
+                    static (state, _) =>
+                    {
+                        // The factory may run detached from the caller's context; the span is still a child of the caller's activity.
+                        Activity.Current = state.Parent;
+                        var (html, temporary) = state.Renderer.Render(state.Body, state.Path);
+                        return temporary ? throw RenderCacheability.Uncacheable(html) : new ValueTask<string>(html);
+                    },
+                    tags: [$"forge:md:{item.Id}"],
+                    cancellationToken: cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex) when (RenderCacheability.UncacheableValue(ex) is string temporary)
+        {
+            RenderCacheability.Forbid();
+            return temporary;
+        }
     }
 
     public ValueTask<string> RenderAsync(string markdown, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(markdown);
         cancellationToken.ThrowIfCancellationRequested();
-        return new ValueTask<string>(Render(markdown));
+        return new ValueTask<string>(Tracked(Render(markdown)));
+    }
+
+    private static string Tracked((string Html, bool Temporary) rendered)
+    {
+        if (rendered.Temporary)
+        {
+            RenderCacheability.Forbid();
+        }
+
+        return rendered.Html;
     }
 
     // With a path, the unknown directives of the document replace those of the last rendering of that file.
-    private string Render(string markdown, string? path = null)
+    private (string Html, bool Temporary) Render(string markdown, string? path = null)
     {
         var started = _meters?.BeginMarkdown() ?? 0;
         var activity = _activities?.Start(ForgeCmsActivities.Spans.MarkdownParse);
-        string html;
+        (string Html, bool Temporary) rendered;
         try
         {
-            html = RenderCore(markdown, path);
+            rendered = RenderCore(markdown, path);
         }
         catch (Exception ex)
         {
@@ -124,10 +146,10 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
 
         _meters?.EndMarkdown(started);
         _activities?.Stop(activity);
-        return html;
+        return rendered;
     }
 
-    private string RenderCore(string markdown, string? path)
+    private (string Html, bool Temporary) RenderCore(string markdown, string? path)
     {
         var document = Markdown.Parse(markdown, _pipeline);
         foreach (var link in document.Descendants<LinkInline>())
@@ -174,7 +196,7 @@ internal sealed partial class MarkdownRenderer : IMarkdownRenderer
             Report(path, document);
         }
 
-        return html;
+        return (html, document.GetData(RenderCacheability.DocumentKey) is true);
     }
 
     private void Report(string path, MarkdownDocument document)

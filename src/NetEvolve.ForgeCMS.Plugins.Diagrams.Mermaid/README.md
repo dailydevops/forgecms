@@ -12,9 +12,12 @@ builder.AddMermaid();
 - **Light and dark.** The diagram follows `data-theme` of the page (the default theme toggle) and `prefers-color-scheme`, and renders
   again when either changes.
 - **Strict mode.** Mermaid runs with `securityLevel: "strict"`. The default Content Security Policy (`style-src 'self'`) is kept: the
-  SVG styles are applied through the CSSOM (`adoptedStyleSheets`, `element.style`). Verified in Chromium (Playwright, the sample page
-  `/docs/diagrams/`, default CSP, no `BypassCSP`): the SVG renders and Mermaid causes no console error. An earlier note expected two to three
-  "Applying inline style violates ..." messages; they did not appear. The sample host needs
+  SVG styles are applied through the CSSOM (`adoptedStyleSheets`, `element.style`), also the style of the root `<svg>`,
+  which holds the colors. Verified in Chromium (Playwright, the sample page
+  `/docs/diagrams/`, default CSP, no `BypassCSP`): the SVG renders. The repository's Chromium (Playwright 1.66.1) logs no
+  console problem; Chromium 156 (Playwright 1.64.1) logs one "Applying inline style violates" error per Mermaid render (one on load,
+  one more per theme change). The diagram is not affected.
+  The sample host needs
   `Sample:StaticWebAssets=true` when run unpublished outside Development (see `samples/ForgeCMS.Sample/Program.cs`).
 - The texts of the plugin are none: it shows no text of its own.
 
@@ -45,5 +48,6 @@ Then enter the version, hash and size in the test and in `ORIGIN.md`, run the Me
 
 ## Known limitations
 
-- Firefox and WebKit are not verified (only Chromium is). The styles are moved into `adoptedStyleSheets` and `element.style`, which
-  those browsers may treat differently under `style-src 'self'`.
+- Only Chromium is checked automatically. Firefox 157 and WebKit 27.2 (Playwright builds) were checked by hand on the sample page
+  `/docs/diagrams/` under the default CSP: the diagram renders with its colors and follows the theme toggle. WebKit logs one
+  "Refused to apply a stylesheet" console error; the diagram is not affected. For the Chromium console messages see "Strict mode" above.

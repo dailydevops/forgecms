@@ -20,6 +20,8 @@
     return theme === "dark" || (theme !== "light" && dark !== null && dark.matches);
   }
 
+  // Works on the parsed (not yet inserted) SVG and returns the node to insert. An inline style attribute that enters the page
+  // is checked against style-src: Firefox drops it, also the one of the root element that holds Mermaid's colors.
   function adopt(svg, item) {
     var sheets = [];
     Array.prototype.forEach.call(svg.querySelectorAll("style"), function (style) {
@@ -28,12 +30,21 @@
       sheets.push(sheet);
       style.remove();
     });
-    Array.prototype.forEach.call(svg.querySelectorAll("[style]"), function (element) {
-      var text = element.getAttribute("style");
-      element.removeAttribute("style");
-      element.style.cssText = text;
+    [svg].concat(Array.prototype.slice.call(svg.querySelectorAll("[style]"))).forEach(function (element) {
+      if (element.hasAttribute("style")) {
+        element.setAttribute("data-forge-style", element.getAttribute("style"));
+        element.removeAttribute("style");
+      }
     });
     item.sheets = sheets;
+    var node = document.importNode(svg, true);
+    [node].concat(Array.prototype.slice.call(node.querySelectorAll("[data-forge-style]"))).forEach(function (element) {
+      if (element.hasAttribute("data-forge-style")) {
+        element.style.cssText = element.getAttribute("data-forge-style");
+        element.removeAttribute("data-forge-style");
+      }
+    });
+    return node;
   }
 
   function show(item, svgText) {
@@ -41,8 +52,7 @@
     if (svg.nodeName.toLowerCase() !== "svg") {
       throw new Error("not an svg");
     }
-    var node = document.importNode(svg, true);
-    adopt(node, item);
+    var node = adopt(svg, item);
     if (item.host === null) {
       item.host = document.createElement("div");
       item.host.className = "forge-mermaid";
