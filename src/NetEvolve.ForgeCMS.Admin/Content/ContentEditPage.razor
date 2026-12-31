@@ -571,7 +571,7 @@ else
     {
         try
         {
-            await Task.Delay(PreviewDebounce, ct);
+            await Task.Delay(PreviewDebounce, Services.GetService(typeof(TimeProvider)) as TimeProvider ?? TimeProvider.System, ct);
             _previewHtml = await RenderPreviewAsync(ct);
             await InvokeAsync(StateHasChanged);
         }
