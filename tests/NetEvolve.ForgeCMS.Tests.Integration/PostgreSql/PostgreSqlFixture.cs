@@ -20,6 +20,9 @@ public sealed class PostgreSqlFixture : IAsyncInitializer, IAsyncDisposable
     /// <summary>Gets the data source of the migrated <c>content</c> database.</summary>
     public NpgsqlDataSource Content { get; private set; } = null!;
 
+    /// <summary>Gets the connection string of the <c>content</c> database, including the password.</summary>
+    public string ContentConnectionString { get; private set; } = null!;
+
     /// <summary>Gets the data source of the empty <c>migrations</c> database.</summary>
     public NpgsqlDataSource Migrations { get; private set; } = null!;
 
@@ -53,9 +56,8 @@ public sealed class PostgreSqlFixture : IAsyncInitializer, IAsyncDisposable
         _ = await _app.ResourceNotifications.WaitForResourceHealthyAsync("content", token).ConfigureAwait(false);
         _ = await _app.ResourceNotifications.WaitForResourceHealthyAsync("migrations", token).ConfigureAwait(false);
 
-        Content = NpgsqlDataSource.Create(
-            (await _app.GetConnectionStringAsync("content", token).ConfigureAwait(false))!
-        );
+        ContentConnectionString = (await _app.GetConnectionStringAsync("content", token).ConfigureAwait(false))!;
+        Content = NpgsqlDataSource.Create(ContentConnectionString);
         Migrations = NpgsqlDataSource.Create(
             (await _app.GetConnectionStringAsync("migrations", token).ConfigureAwait(false))!
         );

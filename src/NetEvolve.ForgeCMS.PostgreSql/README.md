@@ -67,6 +67,22 @@ await PostgreSqlSchema.MigrateAsync(dataSource, cancellationToken);
 ISearchIndex index = new PostgreSqlSearchIndex(dataSource);
 ```
 
+## Registration
+
+```csharp
+services.AddForgeCms().AddPostgreSqlContentStore(connectionString, o => o.SlugCollections.Add("blog"));
+// or with an NpgsqlDataSource you registered yourself:
+services.AddSingleton(dataSource);
+services.AddForgeCms().AddPostgreSqlContentStore(o => o.SlugCollections.Add("blog"));
+```
+
+`AddPostgreSqlContentStore` registers `PostgreSqlContentStore` once as a singleton under its own type and `IContentStore` (`TryAdd`, an
+existing `IContentStore` stays), and for migration under the name `postgresql`. The migration registry never disposes what a factory
+creates, so the factory resolves the container singleton and the container owns the store; with a connection string the container also
+owns the `NpgsqlDataSource` (an already registered one is kept). Calling it twice registers the name once. The database is not migrated
+implicitly: call `PostgreSqlSchema.MigrateAsync` at startup. The store is registered under `IContentStore` only; further interfaces
+(such as a revision store) are registered by the change that adds them.
+
 ## Cache invalidation across instances
 
 `AddForgePostgreSqlCacheInvalidation()` makes every instance of a site clear its local cache when another instance changes content, an
