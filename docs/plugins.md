@@ -39,6 +39,7 @@ public static class WidgetsPluginExtensions
 | --- | --- | --- |
 | Directive | `AddDirective<TSlot, TComponent>(name)` | `TSlot` derives from `ForgeDirective<TModel>` and lives in the plugin's assembly; the name has letters, digits and `-`; the plugin must not use a built-in name (`note`) or a name another plugin uses. `TComponent` inherits the slot and renders it by default. |
 | Slot component | `UseTemplate<TSlot, TComponent>()` | Only for a slot of the plugin's own assembly or an [optional slot](templates.md#optional-slots), never for a required slot of the theme contract. A slot can be filled by one plugin only. |
+| Document | `AddDocument<TSlot, TComponent, TModel>(address, contentType, createModel)` | A document at a fixed address without layout (`/llms.txt`); implies `UseTemplate<TSlot, TComponent>()`. A collision with another document stops the start. See [Documents](documents.md#documents-from-plugins). The registration exposes them as `ForgePluginRegistration.Documents`. |
 | Head contribution | `AddHeadContribution<TComponent>()` | See [below](#head-contributions). |
 | `robots.txt` rules | `AddRobotsGroup(userAgent, rules)` | See [below](#robotstxt-rules). |
 | Content Security Policy source | `AddContentSecurityPolicySource(directive, source)` | See [below](#content-security-policy-sources). |

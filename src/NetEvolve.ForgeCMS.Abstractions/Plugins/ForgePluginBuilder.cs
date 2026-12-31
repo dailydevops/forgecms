@@ -36,6 +36,54 @@ internal sealed class ForgePluginBuilder(ForgePluginRegistration registration) :
         return this;
     }
 
+    public IForgePluginBuilder AddDocument<TSlot, TComponent, TModel>(
+        string address,
+        ForgeDocumentContentType contentType,
+        Func<IServiceProvider, CancellationToken, ValueTask<TModel>> createModel
+    )
+        where TSlot : ForgeTemplate<TModel>
+        where TComponent : TSlot
+        where TModel : ForgeModel
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        ArgumentNullException.ThrowIfNull(createModel);
+        if (!Enum.IsDefined(contentType))
+        {
+            throw new ArgumentOutOfRangeException(nameof(contentType));
+        }
+
+        if (ForgePluginRules.ValidateDocumentAddress(address) is { } reason)
+        {
+            throw new ArgumentException($"The document address '{address}' is invalid: {reason}.", nameof(address));
+        }
+
+        if (registration.DocumentList.Exists(d => d.Address == address))
+        {
+            throw new ArgumentException(
+                $"The plugin '{PluginName}' registers the document '{address}' twice.",
+                nameof(address)
+            );
+        }
+
+        // Several documents on one slot are fine; a different component for a slot already filled is the usual UseTemplate error.
+        if (!registration.TemplateList.Contains(new ForgePluginTemplate(typeof(TSlot), typeof(TComponent))))
+        {
+            _ = UseTemplate<TSlot, TComponent>();
+        }
+
+        registration.DocumentList.Add(
+            new ForgePluginDocument(
+                address,
+                contentType,
+                typeof(TSlot),
+                typeof(TComponent),
+                typeof(TModel),
+                async (sp, ct) => await createModel(sp, ct).ConfigureAwait(false)
+            )
+        );
+        return this;
+    }
+
     public IForgePluginBuilder UseTemplate<TSlot, TComponent>()
         where TSlot : ComponentBase
         where TComponent : TSlot
