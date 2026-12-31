@@ -9,6 +9,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Placements;
 using NetEvolve.ForgeCMS.Abstractions.Processing;
+using NetEvolve.ForgeCMS.Abstractions.Variants;
 using NetEvolve.ForgeCMS.Variants;
 
 public class VariantServiceTests
@@ -17,6 +18,8 @@ public class VariantServiceTests
     private static readonly AssetPath Original = new("media/a.png");
     private static readonly AssetPath Hero32 = new("media/_variants/a.png/hero-32.webp");
     private static readonly AssetPath Hero32Avif = new("media/_variants/a.png/hero-32.avif");
+    private static readonly Placement Card = new("card", new AspectRatio(1, 1), [16]);
+    private static readonly AssetPath Card16 = new("media/_variants/a.png/card-16.webp");
     private static readonly AssetPath Crop = new("media/_variants/a.png/crop.json");
 
     [Test]
@@ -445,6 +448,192 @@ public class VariantServiceTests
         _ = await Assert.That(queue.Reader.TryRead(out _)).IsFalse();
     }
 
+    [Test]
+    public async Task PlacementCrops_AreStoredAsAMapAndTheOthersStay(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var store = new FakeStore().With(Original);
+        var queue = new VariantQueue();
+        var service = new VariantService(
+            store,
+            new FakeCatalog([Hero, Card]),
+            queue,
+            NullLogger<VariantService>.Instance
+        );
+
+        await service.SaveCropAsync(Original, "hero", new CropRect(1, 2, 40, 20), cancellationToken);
+        await service.SaveCropAsync(Original, "card", new CropRect(3, 4, 30, 30), cancellationToken);
+        var crops = await service.GetCropsAsync(Original, cancellationToken);
+
+        _ = queue.Reader.TryRead(out var first);
+        _ = queue.Reader.TryRead(out var second);
+        using (Assert.Multiple())
+        {
+            _ = await Assert.That(crops.Count).IsEqualTo(2);
+            _ = await Assert.That(crops["hero"]).IsEqualTo(new CropRect(1, 2, 40, 20));
+            _ = await Assert.That(crops["card"]).IsEqualTo(new CropRect(3, 4, 30, 30));
+            _ = await Assert.That(first).IsEqualTo(new VariantJob(Original, "hero"));
+            _ = await Assert.That(second).IsEqualTo(new VariantJob(Original, "card"));
+        }
+    }
+
+    [Test]
+    public async Task PlacementCrops_TheOlderSingleCrop_IsTheDefaultOfEveryPlacement(
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var store = new FakeStore().With(Original).With(Crop, "{\"X\":5,\"Y\":6,\"Width\":70,\"Height\":70}");
+        var service = new VariantService(
+            store,
+            new FakeCatalog([Hero, Card]),
+            new VariantQueue(),
+            NullLogger<VariantService>.Instance
+        );
+        var crops = service;
+
+        var before = await crops.GetCropsAsync(Original, cancellationToken);
+        await crops.SaveCropAsync(Original, "hero", new CropRect(0, 0, 60, 30), cancellationToken);
+        var after = await crops.GetCropsAsync(Original, cancellationToken);
+
+        using (Assert.Multiple())
+        {
+            _ = await Assert.That(before["hero"]).IsEqualTo(new CropRect(5, 6, 70, 70));
+            _ = await Assert.That(before["card"]).IsEqualTo(new CropRect(5, 6, 70, 70));
+            _ = await Assert.That(after["hero"]).IsEqualTo(new CropRect(0, 0, 60, 30));
+            // Nothing is lost: the card keeps the crop it had through the default.
+            _ = await Assert.That(after["card"]).IsEqualTo(new CropRect(5, 6, 70, 70));
+        }
+    }
+
+    [Test]
+    [Arguments("{ not json")]
+    [Arguments("[]")]
+    [Arguments("{\"hero\":5}")]
+    [Arguments("{\"hero\":{\"X\":\"a\"}}")]
+    [Arguments("{\"X\":99999999999,\"Y\":0}")]
+    public async Task PlacementCrops_AFileThatIsNotACropMap_ListsNothing(
+        string json,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(json);
+        var store = new FakeStore().With(Original).With(Crop, json);
+        var service = Create(store, new FakeProcessor());
+
+        _ = await Assert.That((await service.GetCropsAsync(Original, cancellationToken)).Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task PlacementCrops_WithoutAFile_ListsNothing(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var service = Create(new FakeStore().With(Original), new FakeProcessor());
+
+        _ = await Assert.That((await service.GetCropsAsync(Original, cancellationToken)).Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task PlacementCrops_Save_RejectsInvalidInput(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var crops = Create(new FakeStore(), new FakeProcessor());
+
+        using (Assert.Multiple())
+        {
+            _ = await Assert
+                .That(async () =>
+                    await crops.SaveCropAsync(Original, "nope", new CropRect(0, 0, 1, 1), cancellationToken)
+                )
+                .Throws<ArgumentException>();
+            _ = await Assert
+                .That(async () =>
+                    await crops.SaveCropAsync(Original, null!, new CropRect(0, 0, 1, 1), cancellationToken)
+                )
+                .Throws<ArgumentException>();
+            _ = await Assert
+                .That(async () =>
+                    await crops.SaveCropAsync(Hero32, "hero", new CropRect(0, 0, 1, 1), cancellationToken)
+                )
+                .Throws<ArgumentException>();
+            _ = await Assert
+                .That(async () =>
+                    await crops.SaveCropAsync(Original, "hero", new CropRect(0, 0, 0, 1), cancellationToken)
+                )
+                .Throws<ArgumentException>();
+            _ = await Assert
+                .That(async () =>
+                    await crops.SaveCropAsync(Original, "hero", new CropRect(-1, 0, 1, 1), cancellationToken)
+                )
+                .Throws<ArgumentException>();
+            _ = await Assert
+                .That(async () => await crops.SaveCropAsync(Original, "hero", null!, cancellationToken))
+                .Throws<ArgumentNullException>();
+        }
+    }
+
+    [Test]
+    public async Task Generate_ForOnePlacement_WritesOnlyThatPlacementAndKeepsTheRest(
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var stale = new AssetPath("media/_variants/a.png/old-16.webp");
+        var store = new FakeStore().With(Original).With(stale);
+        var processor = new FakeProcessor();
+        var service = Create(store, processor, [Hero, Card]);
+
+        var ok = await service.GenerateAsync(Original, cancellationToken, "card");
+        var none = await service.GenerateAsync(Original, cancellationToken, "unknown");
+
+        using (Assert.Multiple())
+        {
+            _ = await Assert.That(ok).IsTrue();
+            _ = await Assert.That(none).IsTrue();
+            _ = await Assert.That(store.Has(Card16)).IsTrue();
+            _ = await Assert.That(store.Has(Hero32)).IsFalse();
+            _ = await Assert.That(store.Has(stale)).IsTrue();
+        }
+    }
+
+    [Test]
+    public async Task Generate_ForOnePlacement_StillCleansUpWhenTheOriginalWasDeletedMeanwhile(
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var store = new FakeStore { OriginalVanishesAfterFirstRead = true }.With(Original);
+        var service = Create(store, new FakeProcessor(), [Hero, Card]);
+
+        _ = await service.GenerateAsync(Original, cancellationToken, "hero");
+
+        _ = await Assert.That(store.Has(Hero32)).IsFalse();
+    }
+
+    [Test]
+    public async Task Generate_EveryPlacementUsesItsOwnCrop(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var store = new FakeStore()
+            .With(Original)
+            .With(Crop, "{\"hero\":{\"X\":0,\"Y\":0,\"Width\":80,\"Height\":80}}");
+        var processor = new FakeProcessor();
+        var service = Create(store, processor, [Hero, Card]);
+
+        _ = await service.GenerateAsync(Original, cancellationToken, "hero");
+        var hero = processor.LastCrop;
+        processor.LastCrop = null;
+        _ = await service.GenerateAsync(Original, cancellationToken, "card");
+
+        using (Assert.Multiple())
+        {
+            _ = await Assert.That(hero).IsEqualTo(new CropRequest(0, 20, 80, 40) { Output = hero!.Output });
+            // The card has no crop and the image is square already: no cut at all.
+            _ = await Assert.That(processor.LastCrop).IsNull();
+        }
+    }
+
     private static VariantWorker Worker(ServiceProvider provider, VariantQueue queue) =>
         new(provider.GetRequiredService<IServiceScopeFactory>(), queue, NullLogger<VariantWorker>.Instance);
 
@@ -505,7 +694,7 @@ public class VariantServiceTests
     {
         public int Calls { get; private set; }
 
-        public CropRequest? LastCrop { get; private set; }
+        public CropRequest? LastCrop { get; set; }
 
         public Func<CropRequest, ImageProcessingResult>? Crop { get; init; }
 

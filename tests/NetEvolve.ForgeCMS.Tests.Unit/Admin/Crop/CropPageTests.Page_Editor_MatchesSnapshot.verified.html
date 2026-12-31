@@ -1,0 +1,18 @@
+﻿
+<h1 tabindex="-1">Crop image</h1>
+<p><a href="http://localhost/assets">Back to assets</a></p>
+<p id="crop-status" role="status"></p><p>Editing media/a.png. Image size: 400 x 300 pixels.</p><div><label for="crop-placement">Placement</label>
+    <select id="crop-placement" value="hero" blazor:onchange="1"><option value>Choose a placement</option><option value="hero" selected>hero (2:1)</option><option value="card">card (1:1)</option></select></div><p id="crop-help">Keys on the crop area: arrow keys move the crop, Shift with Right or Up arrow or the plus key enlarges it, Shift with Left or Down arrow or the minus key shrinks it, Enter saves, Escape resets. The fields below do the same.</p><div id="crop-frame" tabindex="0" role="group" aria-label="Crop area for placement hero" aria-describedby="crop-help" blazor:onkeydown="2"><svg viewBox="0 0 400 300" width="480" aria-hidden="true" focusable="false"><image href="/media/a.png" width="400" height="300"></image>
+            <rect x="40" y="30" width="320" height="160" fill="none" stroke="#ffffff" stroke-width="6"></rect>
+            <rect x="40" y="30" width="320" height="160" fill="none" stroke="#000000" stroke-width="2"></rect></svg></div>
+    <form id="crop-form" blazor:onsubmit="3"><fieldset><legend>Crop for hero (aspect ratio 2:1), in pixels of the image</legend>
+            <label for="crop-x">Left edge (X)</label>
+            <input id="crop-x" type="number" inputmode="numeric" required min="0" max="400" step="1" value="40" blazor:onchange="4" />
+            <label for="crop-y">Top edge (Y)</label>
+            <input id="crop-y" type="number" inputmode="numeric" required min="0" max="300" step="1" value="30" blazor:onchange="5" />
+            <label for="crop-width">Width</label>
+            <input id="crop-width" type="number" inputmode="numeric" required min="1" max="400" step="1" value="320" blazor:onchange="6" />
+            <label for="crop-height">Height</label>
+            <input id="crop-height" type="number" inputmode="numeric" required min="1" max="300" step="1" value="160" blazor:onchange="7" /></fieldset>
+        <button type="submit" id="crop-save">Save crop</button>
+        <button type="button" id="crop-reset" blazor:onclick="8">Reset</button></form><svg id="crop-preview" role="img" aria-label="Preview of the crop for placement hero" viewBox="40 30 320 160" width="320"><image href="/media/a.png" width="400" height="300"></image></svg>

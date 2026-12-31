@@ -73,7 +73,7 @@ internal sealed partial class VariantWorker(
             {
                 var service = scope.ServiceProvider.GetRequiredService<VariantService>();
                 _ = job.Original is { } original
-                    ? await service.GenerateAsync(original, cancellationToken).ConfigureAwait(false)
+                    ? await service.GenerateAsync(original, cancellationToken, job.Placement).ConfigureAwait(false)
                     : await service.RegenerateAllAsync(cancellationToken).ConfigureAwait(false);
             }
         }

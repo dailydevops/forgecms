@@ -8,6 +8,7 @@
   <data name="AssetsTitle" xml:space="preserve"><value>Assets</value></data>
   <data name="PageTitle" xml:space="preserve"><value>{0} – ForgeCMS Administration</value></data>
   <data name="Upload" xml:space="preserve"><value>Upload a file (PNG, JPEG, GIF, WebP, AVIF or PDF)</value></data>
+  <data name="CropLink" xml:space="preserve"><value>Crop {0}</value></data>
   <data name="Replace" xml:space="preserve"><value>Replace {0}</value></data>
   <data name="Preview" xml:space="preserve"><value>Preview</value></data>
   <data name="Path" xml:space="preserve"><value>Path</value></data>

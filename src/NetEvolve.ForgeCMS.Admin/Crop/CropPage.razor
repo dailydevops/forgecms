@@ -1,0 +1,254 @@
+﻿@page "/assets/crop"
+@attribute [NetEvolve.ForgeCMS.Abstractions.Plugins.RequiresAdminRight(CmsRight.EditAny)]
+@implements IDisposable
+@inject CropWorkflow Workflow
+@inject NavigationManager Nav
+@inject IStringLocalizer<CropResources> L
+
+@if (!_checked)
+{
+    return;
+}
+@if (!_allowed)
+{
+    @* The same answer as the router gives for an unknown address (see AdminRoutes); nothing else is revealed. *@
+    <AdminNotFound />
+    return;
+}
+<PageTitle>@L["PageTitle", L["CropTitle"]]</PageTitle>
+<h1 tabindex="-1">@L["CropTitle"]</h1>
+<p><a href="@($"{Nav.BaseUri}assets")">@L["BackToAssets"]</a></p>
+<p id="crop-status" role="status">@_status</p>
+@if (_error is not null)
+{
+    <p id="crop-error" role="alert">@L[_error]</p>
+}
+@if (_path is null)
+{
+    return;
+}
+<p>@L["Editing", _path.Value.Value] @L["ImageSize", _width, _height]</p>
+@if (Workflow.Placements.Count == 0)
+{
+    <p id="crop-no-placements">@L["NoPlacements"]</p>
+    return;
+}
+<div>
+    <label for="crop-placement">@L["PlacementLabel"]</label>
+    <select id="crop-placement" value="@_placement" @onchange="OnPlacement">
+        <option value="">@L["Choose"]</option>
+        @foreach (var placement in Workflow.Placements)
+        {
+            <option value="@placement.Name">@placement.Name (@placement.AspectRatio)</option>
+        }
+    </select>
+</div>
+@if (_current is not null)
+{
+    var stroke = Math.Max(2, _width / 200);
+    <p id="crop-help">@L["Help"]</p>
+    @* A focusable group: the keys work on it, the fields below are the alternative for everything it does. The drawing is an SVG so no inline style is needed. *@
+    <div id="crop-frame" tabindex="0" role="group" aria-label="@L["FrameLabel", _current.Name]" aria-describedby="crop-help" @onkeydown="OnKeyAsync">
+        <svg viewBox="0 0 @_width @_height" width="480" aria-hidden="true" focusable="false">
+            <image href="@_source" width="@_width" height="@_height" />
+            <rect x="@_box.X" y="@_box.Y" width="@_box.Width" height="@_box.Height" fill="none" stroke="#ffffff" stroke-width="@(stroke * 3)" />
+            <rect x="@_box.X" y="@_box.Y" width="@_box.Width" height="@_box.Height" fill="none" stroke="#000000" stroke-width="@stroke" />
+        </svg>
+    </div>
+    <form id="crop-form" @onsubmit="SaveAsync">
+        <fieldset>
+            <legend>@L["FieldsLegend", _current.Name, _current.AspectRatio]</legend>
+            <label for="crop-x">@L["FieldX"]</label>
+            <input id="crop-x" type="number" inputmode="numeric" required min="0" max="@_width" step="1" value="@_box.X" @onchange="e => OnField(Field.X, e)" />
+            <label for="crop-y">@L["FieldY"]</label>
+            <input id="crop-y" type="number" inputmode="numeric" required min="0" max="@_height" step="1" value="@_box.Y" @onchange="e => OnField(Field.Y, e)" />
+            <label for="crop-width">@L["FieldWidth"]</label>
+            <input id="crop-width" type="number" inputmode="numeric" required min="1" max="@_width" step="1" value="@_box.Width" @onchange="e => OnField(Field.Width, e)" />
+            <label for="crop-height">@L["FieldHeight"]</label>
+            <input id="crop-height" type="number" inputmode="numeric" required min="1" max="@_height" step="1" value="@_box.Height" @onchange="e => OnField(Field.Height, e)" />
+        </fieldset>
+        <button type="submit" id="crop-save">@L["Save"]</button>
+        <button type="button" id="crop-reset" @onclick="Reset">@L["Reset"]</button>
+    </form>
+    @if (_box.Width > 0 && _box.Height > 0)
+    {
+        <svg id="crop-preview" role="img" aria-label="@L["PreviewLabel", _current.Name]" viewBox="@_box.X @_box.Y @_box.Width @_box.Height" width="320">
+            <image href="@_source" width="@_width" height="@_height" />
+        </svg>
+    }
+}
+
+@code {
+    private enum Field { X, Y, Width, Height }
+
+    private readonly CancellationTokenSource _cts = new();
+    private bool _checked;
+    private bool _allowed;
+    private AssetPath? _path;
+    private string _source = string.Empty;
+    private int _width;
+    private int _height;
+    private IReadOnlyDictionary<string, CropRect> _saved = new Dictionary<string, CropRect>();
+    private string _placement = string.Empty;
+    private Placement? _current;
+    private CropRect _box = new(0, 0, 0, 0);
+    private string? _status;
+    private string? _error;
+    private bool _invalidField;
+
+    [SupplyParameterFromQuery(Name = "path")]
+    private string? QueryPath { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _allowed = await Workflow.AllowedAsync(_cts.Token);
+        _checked = true;
+        if (!_allowed)
+        {
+            return;
+        }
+
+        var load = await Workflow.LoadAsync(QueryPath, _cts.Token);
+        if (!load.IsSuccess)
+        {
+            _error = load.ErrorKey;
+            _allowed = load.ErrorKey != "NotPermitted";
+            return;
+        }
+
+        (_path, _width, _height, _saved) = (load.Path, load.Width, load.Height, load.Crops);
+        _source = AssetReference.Address(load.Path!.Value);
+    }
+
+    private void OnPlacement(ChangeEventArgs e)
+    {
+        _placement = e.Value?.ToString() ?? string.Empty;
+        _status = _error = null;
+        _invalidField = false;
+        _current = Workflow.Placements.FirstOrDefault(p => p.Name == _placement);
+        Reset();
+    }
+
+    // The saved crop when it still fits the image and the ratio, the largest centered crop otherwise.
+    private void Reset()
+    {
+        if (_current is null)
+        {
+            return;
+        }
+
+        _invalidField = false;
+        var ratio = _current.AspectRatio;
+        _box = _saved.TryGetValue(_current.Name, out var saved) && CropMath.Validate(saved, _width, _height, ratio) is null
+            ? saved
+            : CropMath.Fit(_width, _height, ratio);
+    }
+
+    // A typed value is taken as it is and checked when saving; width and height keep the ratio of the placement.
+    private void OnField(Field field, ChangeEventArgs e)
+    {
+        _status = _error = null;
+        if (_current is null)
+        {
+            return;
+        }
+
+        if (!int.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value))
+        {
+            // The field shows text the crop does not hold: saving waits until a number is entered or the crop is reset.
+            _invalidField = true;
+            _error = "CropNotANumber";
+            return;
+        }
+
+        _invalidField = false;
+
+        var ratio = _current.AspectRatio;
+        _box = field switch
+        {
+            Field.X => _box with { X = value },
+            Field.Y => _box with { Y = value },
+            Field.Width => _box with { Width = value, Height = CropMath.HeightFor(value, ratio) },
+            _ => _box with { Width = CropMath.WidthFor(value, ratio), Height = value },
+        };
+    }
+
+    // Arrows move, Shift+Right/Up and + enlarge, Shift+Left/Down and - shrink, Enter saves, Escape resets.
+    internal async Task OnKeyAsync(KeyboardEventArgs e)
+    {
+        // Browser and system shortcuts (zoom with Ctrl and +/-) are not crop keys.
+        if (_current is null || e.CtrlKey || e.AltKey || e.MetaKey)
+        {
+            return;
+        }
+
+        var step = CropMath.Step(_width);
+        var ratio = _current.AspectRatio;
+        var box = CropMath.Normalize(_box, _width, _height, ratio);
+        _status = _error = null;
+        switch (e.Key)
+        {
+            case "ArrowRight" or "ArrowUp" when e.ShiftKey:
+            case "+" or "=":
+                _box = CropMath.WithWidth(box, box.Width + step, _width, _height, ratio);
+                break;
+            case "ArrowLeft" or "ArrowDown" when e.ShiftKey:
+            case "-" or "_":
+                _box = CropMath.WithWidth(box, box.Width - step, _width, _height, ratio);
+                break;
+            case "ArrowLeft":
+                _box = CropMath.Move(box, -step, 0, _width, _height);
+                break;
+            case "ArrowRight":
+                _box = CropMath.Move(box, step, 0, _width, _height);
+                break;
+            case "ArrowUp":
+                _box = CropMath.Move(box, 0, -step, _width, _height);
+                break;
+            case "ArrowDown":
+                _box = CropMath.Move(box, 0, step, _width, _height);
+                break;
+            case "Enter":
+                await SaveAsync();
+                break;
+            case "Escape":
+                Reset();
+                break;
+            default:
+                break;
+        }
+    }
+
+    internal async Task SaveAsync()
+    {
+        if (_current is null || _path is null)
+        {
+            return;
+        }
+
+        _status = null;
+        if (_invalidField)
+        {
+            _error = "CropNotANumber";
+            return;
+        }
+
+        _error = await Workflow.SaveAsync(_path.Value.Value, _current.Name, _box, _cts.Token);
+        if (_error is null)
+        {
+            _saved = new Dictionary<string, CropRect>(_saved) { [_current.Name] = _box };
+            _status = L["Saved", _current.Name];
+        }
+        else if (_error == "NotPermitted")
+        {
+            _allowed = false;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}
