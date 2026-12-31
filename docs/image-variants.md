@@ -13,3 +13,15 @@ The variants of `dir/name.jpg` are stored in the folder `dir/_variants/name.jpg/
 - At host start, when the placements differ from the ones of the last complete generation. The hash of the placement definitions (names, ratios, sizes) is recorded in the asset `media/_variants/placements.json` once all images were generated successfully; a failed run is repeated at the next start. Changes are therefore picked up by a restart.
 
 Each size is a width. A size above the width of the section is delivered at the width of the section (images are never enlarged) under the declared name. Only one image is processed at a time, which keeps the AVIF encodes within `AssetProcessingOptions.MaxConcurrentAvifEncodes`. A host that stores assets only below `media/` (flat-file store) can only create variants of images below `media/`.
+
+## Rendering a picture
+
+Templates and plugins render an image for a placement with the component `PlacementPicture` (namespace `NetEvolve.ForgeCMS.Pictures`):
+
+```razor
+<PlacementPicture AssetPath="@(new AssetPath("media/photo.jpg"))" Placement="hero" Alt="A cat" />
+```
+
+Parameters: `AssetPath` (the original), `Placement` (name), `Alt` (required; an empty string marks a decorative image), `Sizes` (default `100vw`), `Eager` (default `false`: `loading="lazy"`; use `true` above the fold) and `Class` (optional CSS class of the `<img>`). `decoding="async"` is always set.
+
+The component lists the existing variants through `IVariantCatalog` and never guesses files. It renders a `<picture>` with one `<source>` per format (AVIF first, then WebP) whose `srcset` carries the widths from the variant names. The `<img>` is the largest WebP variant (the original when only AVIF exists) with `width` and `height` of the largest variant and the aspect ratio of the placement. Because a size above the cropped section is delivered under its declared name, a width descriptor can be slightly larger than the real width of that file. Without a usable variant, or for an unknown placement (one warning is logged), the original is rendered as a plain `<img>` without `<picture>`. All attribute values are HTML-encoded and every path segment is URL-encoded. Assets are addressed as `/<asset path>`, for example `/media/photo.jpg`.
