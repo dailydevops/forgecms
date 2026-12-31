@@ -95,6 +95,17 @@ public class MessagingHandlerTests
     }
 
     [Test]
+    public async Task SaveContent_SetsLastModifiedByFromTheActor_IgnoringTheClientValue()
+    {
+        var saved = await SendAsync<SaveContent, ContentItem>(
+            new SaveContent(Item() with { LastModifiedById = "forged" }, null),
+            default
+        );
+
+        _ = await Assert.That(saved.LastModifiedById).IsEqualTo("test-user");
+    }
+
+    [Test]
     public async Task SaveContent_Conflict_ThrowsAndPublishesNothing()
     {
         _ = await _content.SaveAsync(Item(), null, default);
