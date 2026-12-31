@@ -146,10 +146,12 @@ internal sealed class QualityPage : IAsyncDisposable
     private static async Task<TransferredResource> MeasureAsync(IRequest request)
     {
         var sizes = await request.SizesAsync().ConfigureAwait(false);
+        var response = await request.ResponseAsync().ConfigureAwait(false);
         return new TransferredResource(
             request.Url,
             request.ResourceType,
-            sizes.ResponseBodySize + sizes.ResponseHeadersSize
+            sizes.ResponseBodySize + sizes.ResponseHeadersSize,
+            response?.Status ?? 0
         );
     }
 
