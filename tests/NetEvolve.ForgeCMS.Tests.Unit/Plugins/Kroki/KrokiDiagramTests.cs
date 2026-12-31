@@ -251,7 +251,7 @@ public class KrokiDiagramTests
             .Text.RegularExpressions.Regex.Matches(html, "\\sid=\"([^\"]+)\"")
             .Select(m => m.Groups[1].Value)
             .ToList();
-        _ = await Assert.That(ids).HasCount(4);
+        _ = await Assert.That(ids).Count().IsEqualTo(4);
         _ = await Assert.That(ids.Distinct().Count()).IsEqualTo(4);
         _ = await Assert
             .That(html)
