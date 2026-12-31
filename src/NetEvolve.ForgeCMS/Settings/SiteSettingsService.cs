@@ -35,7 +35,42 @@ internal sealed class SiteSettingsService(
         typeof(decimal),
     ];
 
+    private int _version;
+
     public IReadOnlyList<SiteSettingsRegistration> Sections { get; } = [.. registrations];
+
+    /// <summary>Gets a counter that changes with every successful save through this service; caches use it to drop their value.</summary>
+    internal int Version => Volatile.Read(ref _version);
+
+    /// <summary>
+    /// Binds the stored values of the section of <paramref name="type"/> over a copy of <paramref name="defaults"/>. Returns the
+    /// instance, or <see langword="null"/> with the reason when the stored values are invalid.
+    /// </summary>
+    internal async ValueTask<(object? Value, string? Error)> ResolveAsync(
+        Type type,
+        object defaults,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var registration = Sections.FirstOrDefault(r => r.SettingsType == type);
+        if (registration is null)
+        {
+            return (null, $"{type.Name} is not registered with AddSiteSettings.");
+        }
+
+        var raw = await LoadAsync(registration.Section, cancellationToken).ConfigureAwait(false);
+        var errors = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var instance = Bind(type, raw, errors, defaults);
+        if (errors.Count == 0)
+        {
+            Validate(instance, errors);
+        }
+
+        return errors.Count == 0
+            ? (instance, null)
+            : (null, string.Join(" ", errors.SelectMany(e => e.Value.Select(m => $"{e.Key}: {m}"))));
+    }
 
     public async ValueTask<T> GetAsync<T>(CancellationToken cancellationToken = default)
         where T : class
@@ -157,6 +192,7 @@ internal sealed class SiteSettingsService(
         }
 
         await store.WriteAsync(section, raw, cancellationToken).ConfigureAwait(false);
+        _ = Interlocked.Increment(ref _version);
         return SettingsValidationResult.Success;
     }
 
@@ -232,9 +268,26 @@ internal sealed class SiteSettingsService(
         }
     }
 
-    private static object Bind(Type type, Dictionary<string, object?> raw, Dictionary<string, List<string>> errors)
+    private static object Bind(
+        Type type,
+        Dictionary<string, object?> raw,
+        Dictionary<string, List<string>> errors,
+        object? defaults = null
+    )
     {
         var instance = Activator.CreateInstance(type)!;
+        if (defaults is not null)
+        {
+            // Copies every public read-write property, so values of types the binder does not handle (for example addresses) stay.
+            foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (property is { CanRead: true, CanWrite: true } && property.GetIndexParameters().Length == 0)
+                {
+                    property.SetValue(instance, property.GetValue(defaults));
+                }
+            }
+        }
+
         foreach (var member in Members(type))
         {
             var name = member.Property.Name;

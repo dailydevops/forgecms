@@ -1,9 +1,11 @@
 ﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins.Giscus;
 
 using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Hosting;
 using NetEvolve.ForgeCMS.Plugins.Comments.Giscus;
+using NetEvolve.ForgeCMS.Tests.Unit.Admin.Content;
 using NetEvolve.ForgeCMS.Tests.Unit.ThemeDefault;
 
 public class GiscusRenderTests
@@ -12,7 +14,9 @@ public class GiscusRenderTests
 
     private static readonly CommentsModel Model = new(new Uri("https://example.test/posts/first"), "First post", "en");
 
-    private static void Register(IServiceCollection s) =>
+    private static void Register(IServiceCollection s)
+    {
+        _ = s.AddSingleton<ISiteConfigurationProvider>(new FakeSiteConfigurationProvider());
         _ = new ForgeCmsBuilder(s).AddGiscus(o =>
         {
             o.Repo = "example-org/example-repo";
@@ -21,6 +25,7 @@ public class GiscusRenderTests
             o.CategoryId = "DIC_example";
             o.ReactionsEnabled = false;
         });
+    }
 
     [Test]
     public async Task CommentsSlot_RendersThePlaceholder_WithSettingsAsDataAttributes()
