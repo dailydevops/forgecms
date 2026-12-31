@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NavTranslate" xml:space="preserve"><value>Übersetzen</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
+  <data name="TranslateTitle" xml:space="preserve"><value>Inhalt übersetzen</value></data>
+  <data name="NoProvider" xml:space="preserve"><value>Es ist kein Übersetzungsanbieter registriert, daher können keine Inhalte übersetzt werden. Registrieren Sie einen Anbieter mit AddTranslationProvider&lt;T&gt;() am ForgeCMS-Builder, zum Beispiel aus einem Übersetzungspaket, und hinterlegen Sie den API-Schlüssel in der Host-Konfiguration.</value></data>
+  <data name="Intro" xml:space="preserve"><value>Erstellen Sie einen Übersetzungsentwurf für einen vorhandenen Inhalt. Das Ergebnis ist immer ein neuer Entwurf; eine vorhandene Variante wird nie überschrieben. Vor Ihrer Bestätigung wird nichts an einen Übersetzungsdienst gesendet.</value></data>
+  <data name="PathLabel" xml:space="preserve"><value>Inhaltspfad</value></data>
+  <data name="PathHint" xml:space="preserve"><value>Der Pfad der Quellvariante, zum Beispiel blog/hello.md.</value></data>
+  <data name="Load" xml:space="preserve"><value>Inhalt laden</value></data>
+  <data name="ItemNotFound" xml:space="preserve"><value>Der Inhalt wurde nicht gefunden.</value></data>
+  <data name="SourceLanguage" xml:space="preserve"><value>Quellsprache: {0}</value></data>
+  <data name="NoLanguages" xml:space="preserve"><value>Die Site hat keine weitere konfigurierte Sprache, in die übersetzt werden könnte.</value></data>
+  <data name="TargetLabel" xml:space="preserve"><value>Zielsprache</value></data>
+  <data name="Choose" xml:space="preserve"><value>Wählen</value></data>
+  <data name="VariantExistsShort" xml:space="preserve"><value>Variante vorhanden</value></data>
+  <data name="NoOverwrite" xml:space="preserve"><value>Sprachen, die diese Variante schon haben, sind nicht verfügbar; vorhandene Varianten werden nie überschrieben.</value></data>
+  <data name="ProviderLabel" xml:space="preserve"><value>Übersetzungsanbieter</value></data>
+  <data name="ProviderSingle" xml:space="preserve"><value>Übersetzungsanbieter: {0}</value></data>
+  <data name="Continue" xml:space="preserve"><value>Weiter</value></data>
+  <data name="ConfirmTitle" xml:space="preserve"><value>Übersetzung bestätigen</value></data>
+  <data name="ConfirmText" xml:space="preserve"><value>Der Dienst {0} erhält den Text von "{1}" (Sprache {2} nach {3}): {4} Textabschnitte, {5} Wörter, {6} Zeichen. Codeblöcke, Direktiven, URLs, Front-Matter-Schlüssel und Template-Syntax werden nicht gesendet.</value></data>
+  <data name="ConfirmDraft" xml:space="preserve"><value>Das Ergebnis wird als Entwurf unter {0} gespeichert.</value></data>
+  <data name="NothingSentYet" xml:space="preserve"><value>Es wurde noch nichts gesendet.</value></data>
+  <data name="ConfirmSend" xml:space="preserve"><value>An {0} senden und Entwurf erstellen</value></data>
+  <data name="Back" xml:space="preserve"><value>Zurück</value></data>
+  <data name="Done" xml:space="preserve"><value>Der Entwurf {0} wurde erstellt.</value></data>
+  <data name="OpenDraft" xml:space="preserve"><value>Entwurf öffnen</value></data>
+  <data name="Denied" xml:space="preserve"><value>Sie dürfen keine Inhalte erstellen.</value></data>
+  <data name="ChoiceInvalid" xml:space="preserve"><value>Die gewählte Sprache oder der gewählte Anbieter ist nicht verfügbar.</value></data>
+  <data name="VariantExists" xml:space="preserve"><value>Für diese Sprache gibt es schon eine Variante. Vorhandene Varianten werden nie überschrieben.</value></data>
+  <data name="ProviderError" xml:space="preserve"><value>Der Übersetzungsanbieter ist fehlgeschlagen. Es wurde nichts gespeichert.</value></data>
+  <data name="ProviderFailed" xml:space="preserve"><value>Der Übersetzungsanbieter hat einen Fehler gemeldet. Es wurde nichts gespeichert.</value></data>
+  <data name="ProviderMismatch" xml:space="preserve"><value>Der Übersetzungsanbieter hat ein unerwartetes Ergebnis geliefert. Es wurde nichts gespeichert.</value></data>
+  <data name="Invalid" xml:space="preserve"><value>Der übersetzte Entwurf ist für seinen Inhaltstyp nicht gültig. Es wurde nichts gespeichert.</value></data>
+</root>

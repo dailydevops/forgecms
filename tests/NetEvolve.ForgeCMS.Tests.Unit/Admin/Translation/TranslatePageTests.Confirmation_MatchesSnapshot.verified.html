@@ -1,0 +1,11 @@
+﻿
+<h1 tabindex="-1">Translate content</h1><p>Create a draft translation of an existing content item. The result is always a new draft; an existing variant is never overwritten. Nothing is sent to a translation service before you confirm.</p>
+<form blazor:onsubmit="1"><label for="translate-path">Content path</label>
+    <input id="translate-path" type="text" autocomplete="off" value="blog/hello.md" blazor:onchange="2" />
+    <p>The path of the source variant, for example blog/hello.md.</p>
+    <button type="submit" id="translate-load">Load item</button></form><section id="translate-confirmation" aria-labelledby="translate-confirm-title"><h2 id="translate-confirm-title" tabindex="-1">Confirm translation</h2>
+        <p id="translate-summary">The service Fake Translator will receive the text of "HELLO" (language en to de): 3 text segments, 5 words, 28 characters. Code blocks, directives, URLs, front matter keys and template syntax are not sent.</p>
+        <p>The result is saved as a draft at blog/hello.de.md.</p>
+        <p>Nothing has been sent yet.</p>
+        <button type="button" id="translate-confirm" blazor:onclick="5">Send to Fake Translator and create draft</button>
+        <button type="button" id="translate-back" blazor:onclick="6">Back</button></section>
