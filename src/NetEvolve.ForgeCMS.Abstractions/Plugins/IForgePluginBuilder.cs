@@ -2,6 +2,7 @@
 
 using Microsoft.AspNetCore.Components;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>Collects the contributions of one plugin. Every method returns the builder, for chaining.</summary>
 public interface IForgePluginBuilder
@@ -18,6 +19,33 @@ public interface IForgePluginBuilder
     IForgePluginBuilder AddDirective<TSlot, TComponent>(string name)
         where TSlot : ComponentBase
         where TComponent : TSlot;
+
+    /// <summary>
+    /// Registers a document at a fixed address (without layout, for example <c>/llms.txt</c>) and the component that renders it by default; implies
+    /// <see cref="UseTemplate{TSlot, TComponent}"/> (registering the same slot and component again is not an error). The address follows the rules
+    /// of core documents: it starts with <c>/</c>, has no trailing slash, every segment uses <c>a-z</c>, <c>0-9</c>, <c>.</c>, <c>_</c> and <c>-</c>
+    /// and does not start with a dot, and the last segment ends with <c>.xml</c> or <c>.txt</c>. Real content at the address wins at run time.
+    /// An address that collides with a core document, a document of the host or of another plugin, or lies on a reserved prefix, stops the start.
+    /// The rendered output is limited to 16 MiB; more answers <c>500</c> and is logged.
+    /// </summary>
+    /// <typeparam name="TSlot">The slot class, deriving from <see cref="ForgeTemplate{TModel}"/>; own to the plugin's assembly or optional.</typeparam>
+    /// <typeparam name="TComponent">The default component; it inherits the slot.</typeparam>
+    /// <typeparam name="TModel">The model of the slot.</typeparam>
+    /// <param name="address">The address.</param>
+    /// <param name="contentType">The content type.</param>
+    /// <param name="createModel">Creates the model for one render; it may use services of the provider (for example the route index).</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="address"/> or <paramref name="createModel"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The address is invalid or used twice by this plugin, or the slot rules of <see cref="UseTemplate{TSlot, TComponent}"/> are broken.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="contentType"/> is not a member of <see cref="ForgeDocumentContentType"/>.</exception>
+    IForgePluginBuilder AddDocument<TSlot, TComponent, TModel>(
+        string address,
+        ForgeDocumentContentType contentType,
+        Func<IServiceProvider, CancellationToken, ValueTask<TModel>> createModel
+    )
+        where TSlot : ForgeTemplate<TModel>
+        where TComponent : TSlot
+        where TModel : ForgeModel;
 
     /// <summary>
     /// Supplies the default component of a slot. Allowed for slots declared in the plugin's own assembly and for slots marked
