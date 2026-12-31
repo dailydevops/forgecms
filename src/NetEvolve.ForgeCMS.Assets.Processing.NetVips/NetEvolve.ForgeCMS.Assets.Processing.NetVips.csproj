@@ -2,5 +2,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="NetEvolve.ForgeCMS.Tests.Unit" />
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Abstractions\NetEvolve.ForgeCMS.Abstractions.csproj" />
+    <PackageReference Include="NetVips" />
+    <PackageReference Include="NetVips.Native" />
   </ItemGroup>
 </Project>

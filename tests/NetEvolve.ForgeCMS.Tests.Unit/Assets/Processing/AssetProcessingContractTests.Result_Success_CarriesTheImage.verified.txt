@@ -1,0 +1,8 @@
+﻿{
+  IsSuccess: true,
+  Format: Avif,
+  ContentType: image/avif,
+  Width: 4,
+  Height: 5,
+  Length: 3
+}
