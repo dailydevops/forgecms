@@ -20,6 +20,14 @@ internal sealed class RecordingSink : IImportSink
         return ValueTask.FromResult(result);
     }
 
+    public ValueTask<ImportItem> WriteAssetAsync(ImportAsset asset, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var result = new ImportItem(asset.Path.Value, ImportItemStatus.Created);
+        _items.Add(result);
+        return ValueTask.FromResult(result);
+    }
+
     public void Fail(string path, string message)
     {
         _items.Add(new ImportItem(path, ImportItemStatus.Failed));
