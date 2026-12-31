@@ -1,0 +1,32 @@
+﻿[
+  {
+    "Name": "author-avatar",
+    "AspectRatio": "1:1",
+    "Sizes": [
+      64,
+      96,
+      128,
+      192
+    ]
+  },
+  {
+    "Name": "post-card",
+    "AspectRatio": "16:9",
+    "Sizes": [
+      320,
+      480,
+      640,
+      960
+    ]
+  },
+  {
+    "Name": "post-hero",
+    "AspectRatio": "21:9",
+    "Sizes": [
+      640,
+      960,
+      1280,
+      1920
+    ]
+  }
+]
