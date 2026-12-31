@@ -1,5 +1,7 @@
 ﻿namespace NetEvolve.ForgeCMS.Tests.Integration.EndToEnd;
 
+using Microsoft.Extensions.Time.Testing;
+
 public class ColdStartTests
 {
     [Test]
@@ -25,16 +27,34 @@ public class ColdStartTests
     public async Task EnsureAsync_ExceedingBudget_ThrowsTimeoutAndCachesFailure(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var coldStart = new ColdStart(TimeSpan.FromMilliseconds(50));
+        var budget = TimeSpan.FromMinutes(1);
+        var time = new FakeTimeProvider();
+        var coldStart = new ColdStart(budget, time);
         var runs = 0;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         async Task Hang(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             _ = Interlocked.Increment(ref runs);
+            _ = started.TrySetResult();
             await Task.Delay(Timeout.Infinite, token);
         }
 
-        _ = await Assert.ThrowsAsync<TimeoutException>(() => coldStart.EnsureAsync(Hang, cancellationToken));
+        var first = coldStart.EnsureAsync(Hang, cancellationToken);
+        await started.Task.WaitAsync(cancellationToken);
+        time.Advance(budget);
+
+        TimeoutException? timeout = null;
+        try
+        {
+            await first;
+        }
+        catch (TimeoutException ex)
+        {
+            timeout = ex;
+        }
+
+        _ = await Assert.That(timeout).IsNotNull();
         _ = await Assert.ThrowsAsync<TimeoutException>(() => coldStart.EnsureAsync(Hang, cancellationToken));
 
         _ = await Assert.That(runs).IsEqualTo(1);

@@ -5,8 +5,9 @@
 /// test run under its own budget. A slow or hanging cold start fails at this one place with a clear message, and the result is
 /// cached so every later test fails fast instead of waiting out the budget again.
 /// </summary>
-internal sealed class ColdStart(TimeSpan budget)
+internal sealed class ColdStart(TimeSpan budget, TimeProvider? timeProvider = null)
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     private readonly object _sync = new();
     private Task? _run;
 
@@ -25,7 +26,7 @@ internal sealed class ColdStart(TimeSpan budget)
     private async Task RunAsync(Func<CancellationToken, Task> warmUp)
     {
         // The warm-up is deliberately not tied to the first test's token: it is shared by all tests.
-        using var timeout = new CancellationTokenSource(budget);
+        using var timeout = new CancellationTokenSource(budget, _timeProvider);
         var started = DateTimeOffset.UtcNow;
         Console.WriteLine($"E2E cold start: warming up the sample site, budget {budget}.");
         try
