@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
+  <data name="CropTitle" xml:space="preserve"><value>Crop image</value></data>
+  <data name="BackToAssets" xml:space="preserve"><value>Back to assets</value></data>
+  <data name="Editing" xml:space="preserve"><value>Editing {0}.</value></data>
+  <data name="ImageSize" xml:space="preserve"><value>Image size: {0} x {1} pixels.</value></data>
+  <data name="NoPlacements" xml:space="preserve"><value>No image placements are declared, so there is nothing to crop for.</value></data>
+  <data name="PlacementLabel" xml:space="preserve"><value>Placement</value></data>
+  <data name="Choose" xml:space="preserve"><value>Choose a placement</value></data>
+  <data name="Help" xml:space="preserve"><value>Keys on the crop area: arrow keys move the crop, Shift with Right or Up arrow or the plus key enlarges it, Shift with Left or Down arrow or the minus key shrinks it, Enter saves, Escape resets. The fields below do the same.</value></data>
+  <data name="FrameLabel" xml:space="preserve"><value>Crop area for placement {0}</value></data>
+  <data name="PreviewLabel" xml:space="preserve"><value>Preview of the crop for placement {0}</value></data>
+  <data name="FieldsLegend" xml:space="preserve"><value>Crop for {0} (aspect ratio {1}), in pixels of the image</value></data>
+  <data name="FieldX" xml:space="preserve"><value>Left edge (X)</value></data>
+  <data name="FieldY" xml:space="preserve"><value>Top edge (Y)</value></data>
+  <data name="FieldWidth" xml:space="preserve"><value>Width</value></data>
+  <data name="FieldHeight" xml:space="preserve"><value>Height</value></data>
+  <data name="Save" xml:space="preserve"><value>Save crop</value></data>
+  <data name="Reset" xml:space="preserve"><value>Reset</value></data>
+  <data name="Saved" xml:space="preserve"><value>The crop for {0} is saved. The variants of this placement are regenerated in the background.</value></data>
+  <data name="NotPermitted" xml:space="preserve"><value>You are not allowed to crop images.</value></data>
+  <data name="CropNotFound" xml:space="preserve"><value>The image was not found. Only images below media/ can be cropped.</value></data>
+  <data name="CropUnavailable" xml:space="preserve"><value>Image processing is not configured, so images cannot be cropped.</value></data>
+  <data name="CropImageUnreadable" xml:space="preserve"><value>The image could not be read.</value></data>
+  <data name="CropUnknownPlacement" xml:space="preserve"><value>This placement does not exist.</value></data>
+  <data name="CropSaveFailed" xml:space="preserve"><value>The crop could not be saved. Try again.</value></data>
+  <data name="CropNotANumber" xml:space="preserve"><value>Enter a whole number of zero or more.</value></data>
+  <data name="CropTooSmall" xml:space="preserve"><value>The crop is too small.</value></data>
+  <data name="CropOutOfBounds" xml:space="preserve"><value>The crop leaves the image. Keep it inside the image size.</value></data>
+  <data name="CropRatio" xml:space="preserve"><value>The crop does not have the aspect ratio of the placement.</value></data>
+</root>

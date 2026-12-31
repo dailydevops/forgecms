@@ -65,6 +65,10 @@ else
                             <label for="@id">@L["Replace", item.Path.Value]</label>
                             <InputFile id="@id" OnChange="e => OnReplace(item, e)" accept=".png,.jpg,.jpeg,.gif,.webp,.avif,.pdf" />
                         }
+                        @if (_canReplace && IsImage(item.ContentType))
+                        {
+                            <a href="@($"{Nav.BaseUri}assets/crop?path={Uri.EscapeDataString(item.Path.Value)}")">@L["CropLink", item.Path.Value]</a>
+                        }
                         @if (_canDelete)
                         {
                             <button type="button" @onclick="() => OpenDeleteAsync(item)">@L["Delete", item.Path.Value]</button>

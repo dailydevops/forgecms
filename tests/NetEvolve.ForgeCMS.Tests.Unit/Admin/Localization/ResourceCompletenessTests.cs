@@ -55,6 +55,7 @@ public partial class ResourceCompletenessTests
             .IsEquivalentTo([
                 "AdminResources.resx",
                 "AssetResources.resx",
+                "CropResources.resx",
                 "AuditResources.resx",
                 "ContentResources.resx",
                 "DiagnosticsResources.resx",

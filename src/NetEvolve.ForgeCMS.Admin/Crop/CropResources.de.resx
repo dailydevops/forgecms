@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
+  <data name="CropTitle" xml:space="preserve"><value>Bild zuschneiden</value></data>
+  <data name="BackToAssets" xml:space="preserve"><value>Zurück zu den Medien</value></data>
+  <data name="Editing" xml:space="preserve"><value>Bearbeitet wird {0}.</value></data>
+  <data name="ImageSize" xml:space="preserve"><value>Bildgröße: {0} x {1} Pixel.</value></data>
+  <data name="NoPlacements" xml:space="preserve"><value>Es sind keine Bildplätze deklariert, daher gibt es nichts zuzuschneiden.</value></data>
+  <data name="PlacementLabel" xml:space="preserve"><value>Bildplatz</value></data>
+  <data name="Choose" xml:space="preserve"><value>Bildplatz wählen</value></data>
+  <data name="Help" xml:space="preserve"><value>Tasten im Zuschnittbereich: Die Pfeiltasten verschieben den Zuschnitt, Umschalt mit Pfeil rechts oder oben oder die Plustaste vergrößert ihn, Umschalt mit Pfeil links oder unten oder die Minustaste verkleinert ihn, Eingabe speichert, Escape setzt zurück. Die Felder darunter bewirken dasselbe.</value></data>
+  <data name="FrameLabel" xml:space="preserve"><value>Zuschnittbereich für den Bildplatz {0}</value></data>
+  <data name="PreviewLabel" xml:space="preserve"><value>Vorschau des Zuschnitts für den Bildplatz {0}</value></data>
+  <data name="FieldsLegend" xml:space="preserve"><value>Zuschnitt für {0} (Seitenverhältnis {1}), in Pixeln des Bildes</value></data>
+  <data name="FieldX" xml:space="preserve"><value>Linker Rand (X)</value></data>
+  <data name="FieldY" xml:space="preserve"><value>Oberer Rand (Y)</value></data>
+  <data name="FieldWidth" xml:space="preserve"><value>Breite</value></data>
+  <data name="FieldHeight" xml:space="preserve"><value>Höhe</value></data>
+  <data name="Save" xml:space="preserve"><value>Zuschnitt speichern</value></data>
+  <data name="Reset" xml:space="preserve"><value>Zurücksetzen</value></data>
+  <data name="Saved" xml:space="preserve"><value>Der Zuschnitt für {0} ist gespeichert. Die Varianten dieses Bildplatzes werden im Hintergrund neu erzeugt.</value></data>
+  <data name="NotPermitted" xml:space="preserve"><value>Sie dürfen Bilder nicht zuschneiden.</value></data>
+  <data name="CropNotFound" xml:space="preserve"><value>Das Bild wurde nicht gefunden. Nur Bilder unter media/ können zugeschnitten werden.</value></data>
+  <data name="CropUnavailable" xml:space="preserve"><value>Die Bildverarbeitung ist nicht eingerichtet, daher können Bilder nicht zugeschnitten werden.</value></data>
+  <data name="CropImageUnreadable" xml:space="preserve"><value>Das Bild konnte nicht gelesen werden.</value></data>
+  <data name="CropUnknownPlacement" xml:space="preserve"><value>Diesen Bildplatz gibt es nicht.</value></data>
+  <data name="CropSaveFailed" xml:space="preserve"><value>Der Zuschnitt konnte nicht gespeichert werden. Versuchen Sie es erneut.</value></data>
+  <data name="CropNotANumber" xml:space="preserve"><value>Geben Sie eine ganze Zahl ab null ein.</value></data>
+  <data name="CropTooSmall" xml:space="preserve"><value>Der Zuschnitt ist zu klein.</value></data>
+  <data name="CropOutOfBounds" xml:space="preserve"><value>Der Zuschnitt ragt aus dem Bild. Halten Sie ihn innerhalb der Bildgröße.</value></data>
+  <data name="CropRatio" xml:space="preserve"><value>Der Zuschnitt hat nicht das Seitenverhältnis des Bildplatzes.</value></data>
+</root>

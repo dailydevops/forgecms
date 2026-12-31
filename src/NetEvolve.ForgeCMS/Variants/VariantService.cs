@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Placements;
 using NetEvolve.ForgeCMS.Abstractions.Processing;
+using NetEvolve.ForgeCMS.Abstractions.Variants;
 using NetEvolve.ForgeCMS.Routing;
 
 /// <summary>
@@ -18,7 +19,7 @@ internal sealed partial class VariantService(
     VariantQueue queue,
     ILogger<VariantService> logger,
     IAssetProcessor? processor = null
-) : IVariantCatalog, IVariantCropService
+) : IVariantCatalog, IVariantCropService, IAssetCropService
 {
     private const int PageSize = 100;
     private const string JsonType = "application/json";
@@ -51,6 +52,54 @@ internal sealed partial class VariantService(
         queue.Enqueue(new VariantJob(original));
     }
 
+    public async ValueTask<IReadOnlyDictionary<string, CropRect>> GetCropsAsync(
+        AssetPath assetPath,
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var (crops, _) = await ReadCropsAsync(assetPath, cancellationToken).ConfigureAwait(false);
+        return crops.ToDictionary(
+            c => c.Key,
+            c => new CropRect(c.Value.X, c.Value.Y, c.Value.Width, c.Value.Height),
+            StringComparer.Ordinal
+        );
+    }
+
+    public async ValueTask SaveCropAsync(
+        AssetPath assetPath,
+        string placementName,
+        CropRect crop,
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(crop);
+        if (
+            VariantNaming.IsVariantPath(assetPath)
+            || crop is not { Width: > 0, Height: > 0, X: >= 0, Y: >= 0 }
+            || !placements.TryGet(placementName ?? string.Empty, out _)
+        )
+        {
+            throw new ArgumentException(
+                "The path must be an original, the placement must exist and the crop must have a positive size."
+            );
+        }
+
+        // A single crop stored by the older format becomes the explicit crop of every placement here, so nothing is lost.
+        var (crops, version) = await ReadCropsAsync(assetPath, cancellationToken).ConfigureAwait(false);
+        crops[placementName!] = new ImageCrop(crop.X, crop.Y, crop.Width, crop.Height);
+        using (var stream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(crops)))
+        {
+            // The version that was read: a save of another placement in between is a conflict, not a lost update.
+            _ = await store
+                .SaveAsync(VariantNaming.CropOf(assetPath), stream, JsonType, version, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        queue.Enqueue(new VariantJob(assetPath, placementName));
+    }
+
     /// <summary>Deletes every variant of the original, including its crop.</summary>
     internal async ValueTask DeleteAsync(AssetPath original, CancellationToken cancellationToken)
     {
@@ -61,9 +110,16 @@ internal sealed partial class VariantService(
         }
     }
 
-    /// <summary>Generates all variants of the original; does nothing for a missing asset or one that is not an image.</summary>
+    /// <summary>
+    /// Generates all variants of the original, or only those of <paramref name="placement"/>; does nothing for a missing asset or one
+    /// that is not an image.
+    /// </summary>
     /// <returns><see langword="true"/> when nothing failed.</returns>
-    internal async ValueTask<bool> GenerateAsync(AssetPath original, CancellationToken cancellationToken)
+    internal async ValueTask<bool> GenerateAsync(
+        AssetPath original,
+        CancellationToken cancellationToken,
+        string? placement = null
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (processor is null || VariantNaming.IsVariantPath(original))
@@ -96,18 +152,31 @@ internal sealed partial class VariantService(
             return probe.Failure == ImageProcessingFailure.UnsupportedFormat;
         }
 
-        var crop = await ReadCropAsync(original, cancellationToken).ConfigureAwait(false);
+        var (crops, _) = await ReadCropsAsync(original, cancellationToken).ConfigureAwait(false);
         var plan = VariantPlanner.Plan(original, placements.All);
         var ok = true;
-        foreach (var group in plan.GroupBy(s => s.Placement))
+        foreach (
+            var group in plan.Where(s => placement is null || s.Placement.Name == placement).GroupBy(s => s.Placement)
+        )
         {
-            ok &= await GeneratePlacementAsync(group.ToList(), source, probe, crop, cancellationToken)
+            ok &= await GeneratePlacementAsync(
+                    group.ToList(),
+                    source,
+                    probe,
+                    crops.GetValueOrDefault(group.Key.Name),
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
+        }
+
+        var originalGone = await store.GetAsync(original, cancellationToken).ConfigureAwait(false) is null;
+        if (placement is not null && !originalGone)
+        {
+            return ok; // the other variants are untouched, and so is the cleanup of stale ones
         }
 
         var planned = plan.Select(s => s.Path.Value).ToHashSet(StringComparer.Ordinal);
         var cropPath = VariantNaming.CropOf(original).Value;
-        var originalGone = await store.GetAsync(original, cancellationToken).ConfigureAwait(false) is null;
         foreach (var asset in await ListFolderAsync(original, cancellationToken).ConfigureAwait(false))
         {
             // Stale: the placement is gone or changed its sizes, or the original was deleted while generating.
@@ -296,12 +365,17 @@ internal sealed partial class VariantService(
         _ = await store.SaveAsync(path, stream, contentType, existing?.Info.Version, ct).ConfigureAwait(false);
     }
 
-    private async ValueTask<ImageCrop?> ReadCropAsync(AssetPath original, CancellationToken ct)
+    // The crops by placement name. The older format (one crop, no placement) applies to every placement of the catalog.
+    private async ValueTask<(Dictionary<string, ImageCrop> Crops, AssetVersion? Version)> ReadCropsAsync(
+        AssetPath original,
+        CancellationToken ct
+    )
     {
         ct.ThrowIfCancellationRequested();
+        var crops = new Dictionary<string, ImageCrop>(StringComparer.Ordinal);
         if (await store.GetAsync(VariantNaming.CropOf(original), ct).ConfigureAwait(false) is not { } handle)
         {
-            return null;
+            return (crops, null);
         }
 
         var stream = await handle.OpenReadAsync(ct).ConfigureAwait(false);
@@ -309,15 +383,43 @@ internal sealed partial class VariantService(
         {
             try
             {
-                return await JsonSerializer
-                    .DeserializeAsync<ImageCrop>(stream, cancellationToken: ct)
-                    .ConfigureAwait(false);
+                using var document = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                {
+                    return (crops, handle.Info.Version);
+                }
+
+                // Placement names are lowercase, so the capital X only exists in the older single-crop format.
+                if (root.TryGetProperty("X", out var x) && x.ValueKind == JsonValueKind.Number)
+                {
+                    var single = root.Deserialize<ImageCrop>();
+                    if (single is not null)
+                    {
+                        foreach (var p in placements.All)
+                        {
+                            crops[p.Name] = single;
+                        }
+                    }
+
+                    return (crops, handle.Info.Version);
+                }
+
+                foreach (var property in root.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.Object))
+                {
+                    if (property.Value.Deserialize<ImageCrop>() is { } crop)
+                    {
+                        crops[property.Name] = crop;
+                    }
+                }
             }
             catch (JsonException)
             {
-                return null; // a broken crop falls back to the centered one
+                crops.Clear(); // a broken crop file falls back to the centered sections
             }
         }
+
+        return (crops, handle.Info.Version);
     }
 
     private static async ValueTask<byte[]> ReadAsync(AssetHandle handle, CancellationToken ct)

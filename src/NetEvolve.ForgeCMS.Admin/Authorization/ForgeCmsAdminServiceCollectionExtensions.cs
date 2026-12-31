@@ -8,6 +8,7 @@ using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Preview;
 using NetEvolve.ForgeCMS.Admin.Assets;
 using NetEvolve.ForgeCMS.Admin.Audit;
+using NetEvolve.ForgeCMS.Admin.Crop;
 using NetEvolve.ForgeCMS.Admin.Diagnostics;
 using NetEvolve.ForgeCMS.Admin.Migration;
 using NetEvolve.ForgeCMS.Admin.Roles;
@@ -49,6 +50,7 @@ public static class ForgeCmsAdminServiceCollectionExtensions
         _ = services
             .AddForgeAdminRoles()
             .AddForgeAdminAssets()
+            .AddForgeAdminCrop()
             .AddForgeAdminWorkflow()
             .AddForgeAdminAudit()
             .AddForgeAdminMigration()
