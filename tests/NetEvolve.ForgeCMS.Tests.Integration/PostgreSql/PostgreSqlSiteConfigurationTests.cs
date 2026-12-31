@@ -188,6 +188,13 @@ public sealed class PostgreSqlSiteConfigurationTests(PostgreSqlFixture postgres)
                     + "collections:\n"
                     + YamlCollection("a", "en/x")
             );
+        yield return () =>
+            (
+                "{"
+                    + site
+                    + ",\"collections\":[{\"name\":\"a\",\"folder\":\"x\",\"urlPattern\":\"/a/{path}\",\"defaultSlot\":\"index\",\"paging\":\"query\",\"pagingSegment\":\"seite\"}]}",
+                yamlSite + "collections:\n" + YamlCollection("a", "x") + "    paging: query\n    pagingSegment: seite\n"
+            );
     }
 
     [Test]

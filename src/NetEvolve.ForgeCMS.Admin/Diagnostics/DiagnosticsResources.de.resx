@@ -130,6 +130,10 @@
   <data name="Diag.DocumentShadowed.alias" xml:space="preserve"><value>Das Dokument unter „{address}“ wird von einem Alias auf „{target}“ verdeckt, der stattdessen ausgeliefert wird.</value></data>
   <data name="Diag.DocumentShadowed.overview" xml:space="preserve"><value>Das Dokument unter „{address}“ wird von der Übersicht der Sammlung „{name}“ verdeckt, die stattdessen ausgeliefert wird.</value></data>
   <data name="Diag.DocumentShadowed.term" xml:space="preserve"><value>Das Dokument unter „{address}“ wird von einer Tag- oder Kategorieseite verdeckt, die stattdessen ausgeliefert wird.</value></data>
+  <data name="Diag.DocumentShadowed.file.plugin" xml:space="preserve"><value>Das Dokument unter „{address}“ des Plugins „{plugin}“ wird von der Datei „{file}“ verdeckt, die stattdessen ausgeliefert wird.</value></data>
+  <data name="Diag.DocumentShadowed.alias.plugin" xml:space="preserve"><value>Das Dokument unter „{address}“ des Plugins „{plugin}“ wird von einem Alias auf „{target}“ verdeckt, der stattdessen ausgeliefert wird.</value></data>
+  <data name="Diag.DocumentShadowed.overview.plugin" xml:space="preserve"><value>Das Dokument unter „{address}“ des Plugins „{plugin}“ wird von der Übersicht der Sammlung „{name}“ verdeckt, die stattdessen ausgeliefert wird.</value></data>
+  <data name="Diag.DocumentShadowed.term.plugin" xml:space="preserve"><value>Das Dokument unter „{address}“ des Plugins „{plugin}“ wird von einer Tag- oder Kategorieseite verdeckt, die stattdessen ausgeliefert wird.</value></data>
   <data name="Diag.InvalidCompanion.tooLarge" xml:space="preserve"><value>„{file}“ ist größer als {limit} Byte.</value></data>
   <data name="Diag.InvalidCompanion.unreadable" xml:space="preserve"><value>„{file}“ kann nicht gelesen werden: {detail}</value></data>
   <data name="Diag.InvalidCompanion.noContentType" xml:space="preserve"><value>„{file}“ hat keine Zeichenkette „contentType“.</value></data>

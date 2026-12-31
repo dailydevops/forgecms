@@ -2,6 +2,7 @@
 
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Options;
+using NetEvolve.ForgeCMS.Abstractions.Plugins;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Routing;
 
@@ -60,7 +61,7 @@ internal sealed class DocumentRegistry
             var owner = definition.Plugin is null
                 ? string.Empty
                 : $" of the plugin '{LogText.Clean(definition.Plugin)}'";
-            if (DocumentAddresses.Validate(definition.Address) is { } reason)
+            if (ForgePluginRules.ValidateDocumentAddress(definition.Address) is { } reason)
             {
                 errors.Add($"The document address '{name}'{owner} is invalid: {reason}.");
             }
