@@ -153,18 +153,18 @@ internal sealed class E2ESite : IAsyncDisposable
             await _app.StartAsync(token).ConfigureAwait(false);
             Address = new Uri(_app.GetEndpoint(Resource, "http").ToString());
             Client.BaseAddress = Address;
-            await WaitUntilServingAsync(token).ConfigureAwait(false);
+            await WaitUntilServingAsync(Client, token).ConfigureAwait(false);
         }
     }
 
-    private async Task WaitUntilServingAsync(CancellationToken cancellationToken)
+    internal static async Task WaitUntilServingAsync(HttpClient client, CancellationToken cancellationToken)
     {
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                using var response = await Client
+                using var response = await client
                     .GetAsync(new Uri("/", UriKind.Relative), cancellationToken)
                     .ConfigureAwait(false);
                 if (response.StatusCode == HttpStatusCode.OK)
@@ -175,6 +175,11 @@ internal sealed class E2ESite : IAsyncDisposable
             catch (HttpRequestException)
             {
                 // not listening yet
+            }
+            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // The proxy accepted the request, but the site behind it did not listen within the client's timeout (a loaded
+                // machine). The caller's token carries the budget of the start and still ends the wait.
             }
 
             await Task.Delay(250, cancellationToken).ConfigureAwait(false);
