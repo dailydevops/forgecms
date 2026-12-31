@@ -567,18 +567,11 @@ else
             : html;
     }
 
-    private Task DebounceAsync(CancellationToken ct)
-    {
-        var registered = Services.GetService(typeof(TimeProvider)) as TimeProvider;
-        var time = registered ?? TimeProvider.System;
-        return Task.Delay(PreviewDebounce, time, ct);
-    }
-
     private async Task RefreshPreviewAsync(CancellationToken ct)
     {
         try
         {
-            await DebounceAsync(ct);
+            await PreviewDelay.DelayAsync(PreviewDebounce, Services.GetService(typeof(TimeProvider)) as TimeProvider, ct);
             _previewHtml = await RenderPreviewAsync(ct);
             await InvokeAsync(StateHasChanged);
         }
