@@ -94,15 +94,17 @@ internal sealed class QualityPage : IAsyncDisposable
     }
 
     /// <summary>
-    /// Returns the DOM once Blazor has stopped changing it: the document title is present and two reads
-    /// <paramref name="interval"/> apart are identical. Reading earlier races the Blazor state comment into
-    /// <c>&lt;head&gt;</c> before <c>&lt;title&gt;</c>.
+    /// Returns the DOM once Blazor has taken over the head: <c>readTitle</c> yields a non-empty title and two reads
+    /// <paramref name="interval"/> apart are identical. The admin shell prerenders two titles (its static one and the one of
+    /// <c>HeadOutlet</c>, behind a Blazor marker); the interactive circuit removes the static one only after it has connected. A
+    /// capture before that holds two <c>&lt;title&gt;</c> elements in <c>&lt;head&gt;</c> (validator: <c>title not allowed as child
+    /// of head</c>), and a slow runner can keep that state stable for longer than one interval, so stability alone is not enough.
     /// </summary>
     internal static async Task<string> SettledContentAsync(
         Func<Task<string>> readContent,
         Func<Task<string>> readTitle,
         TimeSpan interval,
-        int maxAttempts = 40,
+        int maxAttempts = 120,
         CancellationToken cancellationToken = default
     )
     {
@@ -128,7 +130,11 @@ internal sealed class QualityPage : IAsyncDisposable
     internal Task<string> SettledContentAsync(CancellationToken cancellationToken = default) =>
         SettledContentAsync(
             () => Page.ContentAsync(),
-            () => Page.TitleAsync(),
+            // Empty while the head holds anything but exactly one title (the prerendered state, see the static overload).
+            () =>
+                Page.EvaluateAsync<string>(
+                    "() => document.head.querySelectorAll('title').length === 1 ? document.title : ''"
+                ),
             TimeSpan.FromMilliseconds(250),
             cancellationToken: cancellationToken
         );
