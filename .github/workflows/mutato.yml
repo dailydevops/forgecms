@@ -31,13 +31,16 @@ jobs:
 
       - run: dotnet tool restore
 
-      - name: Enable automated report artifact upload
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN);
-            core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL);
-
       - name: Mutation test
         # No --since: the scheduled run is on main, so there is no diff to scope it to.
         run: dotnet tool run mutato --plain
+
+      - name: Upload the Mutato report
+        # A separate step, so the test code run by Mutato never sees the runner's runtime token.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mutato-report
+          path: .mutato/reports/
+          include-hidden-files: true # .mutato is a dot-directory
+          if-no-files-found: error
