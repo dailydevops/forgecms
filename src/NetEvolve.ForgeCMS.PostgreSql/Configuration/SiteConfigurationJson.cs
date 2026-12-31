@@ -67,7 +67,7 @@ internal static class SiteConfigurationJson
             Listed = c.Listed,
             PageSize = c.PageSize,
             Paging = c.PagingStyle,
-            PagingSegment = c.PagingSegment,
+            PagingSegment = c.PagingStyle == PagingStyle.Query ? null : c.PagingSegment,
         };
 
     private static ConsentDocument ToDocument(ConsentBannerConfiguration c) =>
@@ -90,33 +90,18 @@ internal static class SiteConfigurationJson
         var languages = (d.Languages ?? []).Select(l => new SiteLanguage(l.Code, l.Name)).ToList();
         if (d.Languages is { Count: 0 })
         {
-            throw new PostgreSqlSiteConfigurationException(
-                "'languages' must not be an empty list; leave it out for a site with one language."
-            );
+            throw new PostgreSqlSiteConfigurationException(SiteConfigurationRules.EmptyLanguageList);
         }
 
         // The rules the YAML loader applies on top of the constructors of the configuration types.
         if (d.MissingTranslation is not null && languages.Count < 2)
         {
-            throw new PostgreSqlSiteConfigurationException(
-                "'missingTranslation' has no effect without 'languages' with at least two entries."
-            );
+            throw new PostgreSqlSiteConfigurationException(SiteConfigurationRules.MissingTranslationWithoutLanguages);
         }
 
-        if (languages.Count > 1)
+        if (SiteConfigurationRules.ReservedLanguagePrefix(languages, language, reserved) is { } clash)
         {
-            foreach (var l in languages)
-            {
-                if (
-                    !string.Equals(l.Tag, language, StringComparison.OrdinalIgnoreCase)
-                    && reserved.IsReserved("/" + l.Prefix)
-                )
-                {
-                    throw new PostgreSqlSiteConfigurationException(
-                        $"The prefix '/{l.Prefix}' of the language '{l.Tag}' is a reserved path prefix of the host."
-                    );
-                }
-            }
+            throw new PostgreSqlSiteConfigurationException(clash.Reason);
         }
 
         var folders = new HashSet<string>(StringComparer.Ordinal);
@@ -126,7 +111,9 @@ internal static class SiteConfigurationJson
             var collection = FromDocument(c);
             if (!folders.Add(collection.Folder))
             {
-                throw new PostgreSqlSiteConfigurationException($"Duplicate collection folder '{collection.Folder}'.");
+                throw new PostgreSqlSiteConfigurationException(
+                    SiteConfigurationRules.DuplicateFolder(collection.Folder)
+                );
             }
 
             collections.Add(collection);
@@ -154,19 +141,21 @@ internal static class SiteConfigurationJson
     }
 
     private static CollectionDefinition FromDocument(CollectionDocument c) =>
-        new(
-            c.Name ?? throw new PostgreSqlSiteConfigurationException("A collection needs a 'name'."),
-            c.Folder ?? throw new PostgreSqlSiteConfigurationException("A collection needs a 'folder'."),
-            UrlPattern.TryCreate(c.UrlPattern, out var pattern)
-                ? pattern
-                : throw new PostgreSqlSiteConfigurationException($"'{c.UrlPattern}' is not a valid URL pattern."),
-            c.Sort,
-            c.DefaultSlot ?? throw new PostgreSqlSiteConfigurationException("A collection needs a 'defaultSlot'."),
-            c.Listed,
-            c.PageSize ?? CollectionDefinition.DefaultPageSize,
-            c.Paging,
-            c.PagingSegment ?? "page"
-        );
+        c is { Paging: PagingStyle.Query, PagingSegment: not null }
+            ? throw new PostgreSqlSiteConfigurationException(SiteConfigurationRules.PagingSegmentWithQuery)
+            : new(
+                c.Name ?? throw new PostgreSqlSiteConfigurationException("A collection needs a 'name'."),
+                c.Folder ?? throw new PostgreSqlSiteConfigurationException("A collection needs a 'folder'."),
+                UrlPattern.TryCreate(c.UrlPattern, out var pattern)
+                    ? pattern
+                    : throw new PostgreSqlSiteConfigurationException($"'{c.UrlPattern}' is not a valid URL pattern."),
+                c.Sort,
+                c.DefaultSlot ?? throw new PostgreSqlSiteConfigurationException("A collection needs a 'defaultSlot'."),
+                c.Listed,
+                c.PageSize ?? CollectionDefinition.DefaultPageSize,
+                c.Paging,
+                c.PagingSegment ?? "page"
+            );
 
     private static ConsentBannerConfiguration FromDocument(ConsentDocument c) =>
         new(
