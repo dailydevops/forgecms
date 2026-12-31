@@ -100,4 +100,13 @@
   <data name="InvalidTransition" xml:space="preserve"><value>Der Eintrag hat nicht mehr den Status, den diese Aktion braucht. Seite neu laden, um den aktuellen Status zu sehen.</value></data>
   <data name="Scheduled" xml:space="preserve"><value>Geplant</value></data>
   <data name="InsertAsset" xml:space="preserve"><value>Asset einfügen</value></data>
+  <data name="HistoryTitle" xml:space="preserve"><value>Verlauf</value></data>
+  <data name="HistoryEmpty" xml:space="preserve"><value>Keine früheren Versionen.</value></data>
+  <data name="HistoryUnknownAuthor" xml:space="preserve"><value>Unbekannter Autor</value></data>
+  <data name="HistoryView" xml:space="preserve"><value>Ansehen</value></data>
+  <data name="HistoryViewing" xml:space="preserve"><value>Version: {0}</value></data>
+  <data name="HistoryRestore" xml:space="preserve"><value>Diese Version wiederherstellen</value></data>
+  <data name="HistoryGone" xml:space="preserve"><value>Diese Version existiert nicht mehr.</value></data>
+  <data name="HistoryRestored" xml:space="preserve"><value>Version wiederhergestellt. Sie wurde als neue Version gespeichert.</value></data>
+  <data name="HistoryConflict" xml:space="preserve"><value>Der Eintrag wurde zwischenzeitlich geändert. Seite neu laden und erneut versuchen.</value></data>
 </root>

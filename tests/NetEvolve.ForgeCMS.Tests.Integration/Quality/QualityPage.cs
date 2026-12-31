@@ -69,13 +69,69 @@ internal sealed class QualityPage : IAsyncDisposable
     /// <summary>Loads the address and waits until the network is idle.</summary>
     internal async Task<IResponse> GoAsync(Uri address)
     {
-        var response = await Page.GotoAsync(
-                address.ToString(),
-                new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle }
+        var response = await RetryOnNetworkChangedAsync(() =>
+                Page.GotoAsync(address.ToString(), new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle })
             )
             .ConfigureAwait(false);
         return response ?? throw new InvalidOperationException($"No response for {address}.");
     }
+
+    /// <summary>
+    /// Runs the navigation and repeats it once, and only when Chromium reports <c>net::ERR_NETWORK_CHANGED</c>: the
+    /// runner's network interface changed during the load, which is an environment flake and not a page defect.
+    /// Every other error, and a second occurrence, propagates.
+    /// </summary>
+    internal static async Task<T> RetryOnNetworkChangedAsync<T>(Func<Task<T>> navigate)
+    {
+        try
+        {
+            return await navigate().ConfigureAwait(false);
+        }
+        catch (PlaywrightException ex) when (ex.Message.Contains("net::ERR_NETWORK_CHANGED", StringComparison.Ordinal))
+        {
+            return await navigate().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Returns the DOM once Blazor has stopped changing it: the document title is present and two reads
+    /// <paramref name="interval"/> apart are identical. Reading earlier races the Blazor state comment into
+    /// <c>&lt;head&gt;</c> before <c>&lt;title&gt;</c>.
+    /// </summary>
+    internal static async Task<string> SettledContentAsync(
+        Func<Task<string>> readContent,
+        Func<Task<string>> readTitle,
+        TimeSpan interval,
+        int maxAttempts = 40,
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var previous = string.Empty;
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            var title = await readTitle().ConfigureAwait(false);
+            var html = await readContent().ConfigureAwait(false);
+            if (title.Length > 0 && html == previous)
+            {
+                return html;
+            }
+
+            previous = html;
+            await Task.Delay(interval, cancellationToken).ConfigureAwait(false);
+        }
+
+        throw new TimeoutException("The page DOM did not settle.");
+    }
+
+    /// <summary>The DOM after Blazor has settled (see the static overload).</summary>
+    internal Task<string> SettledContentAsync(CancellationToken cancellationToken = default) =>
+        SettledContentAsync(
+            () => Page.ContentAsync(),
+            () => Page.TitleAsync(),
+            TimeSpan.FromMilliseconds(250),
+            cancellationToken: cancellationToken
+        );
 
     /// <summary>Every response of the loads so far, with its transferred bytes.</summary>
     internal async Task<IReadOnlyList<TransferredResource>> TransfersAsync() =>
