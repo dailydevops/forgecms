@@ -1,6 +1,8 @@
 ﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Plugins;
 
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
@@ -62,6 +64,35 @@ public class PluginHeadTests
         _ = await Assert.That(html).DoesNotContain("<script>").And.DoesNotContain("\"><");
         _ = await Assert.That(html).Contains("&lt;script&gt;alert(1)&lt;/script&gt;");
         _ = await Assert.That(html).Contains("&quot;&gt;");
+    }
+
+    [Test]
+    public async Task Render_WithScopeValidation_RendersFromAScope(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        // A host in Development validates scopes by default.
+        var builder = WebApplication.CreateBuilder(
+            new WebApplicationOptions { EnvironmentName = Environments.Development }
+        );
+        // The graph of a minimal host is incomplete; only scope validation matters here.
+        _ = builder.Host.UseDefaultServiceProvider(o =>
+        {
+            o.ValidateScopes = true;
+            o.ValidateOnBuild = false;
+        });
+        _ = builder.Services.AddRazorComponents();
+        _ = builder
+            .Services.AddForgeCms()
+            .UseTempAuditDirectory()
+            .AddForgeCmsPlugin<BetaPlugin>()
+            .AddForgeCmsPlugin<AlphaPlugin>();
+        await using var provider = builder.Build();
+
+        var html = await RenderAsync(provider.Services, null, ct);
+
+        _ = await Assert
+            .That(html)
+            .IsEqualTo("<meta name=\"order\" content=\"alpha\"><meta name=\"order\" content=\"beta\">");
     }
 
     [Test]
