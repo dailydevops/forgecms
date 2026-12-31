@@ -106,6 +106,10 @@ internal static class DiagnosticTexts
         R(ContentDiagnosticCodes.DocumentShadowed, "alias", "address", "target"),
         R(ContentDiagnosticCodes.DocumentShadowed, "overview", "address", "name"),
         R(ContentDiagnosticCodes.DocumentShadowed, "term", "address"),
+        R(ContentDiagnosticCodes.DocumentShadowed, "file.plugin", "address", "plugin", "file"),
+        R(ContentDiagnosticCodes.DocumentShadowed, "alias.plugin", "address", "plugin", "target"),
+        R(ContentDiagnosticCodes.DocumentShadowed, "overview.plugin", "address", "plugin", "name"),
+        R(ContentDiagnosticCodes.DocumentShadowed, "term.plugin", "address", "plugin"),
         R(ContentDiagnosticCodes.InvalidCompanion, "tooLarge", "file", "limit"),
         R(ContentDiagnosticCodes.InvalidCompanion, "unreadable", "file", "detail"),
         R(ContentDiagnosticCodes.InvalidCompanion, "noContentType", "file"),
@@ -201,6 +205,13 @@ internal static class DiagnosticTexts
     {
         var values = entry.Arguments.Values;
         _ = values.TryGetValue("kind", out var kind);
+
+        // A document of a plugin carries the argument "plugin"; the row of the same kind with the suffix ".plugin" names it.
+        if (kind is not null && values.ContainsKey("plugin") && ByCode.ContainsKey((entry.Code, kind + ".plugin")))
+        {
+            kind += ".plugin";
+        }
+
         if (!ByCode.TryGetValue((entry.Code, kind), out var row) && !ByCode.TryGetValue((entry.Code, null), out row))
         {
             return !CoreCodes.Contains(entry.Code) && plugins is not null ? plugins.Of(entry) : entry.Message;

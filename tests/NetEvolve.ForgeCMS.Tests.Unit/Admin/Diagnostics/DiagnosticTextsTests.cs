@@ -207,6 +207,44 @@ public partial class DiagnosticTextsTests
     }
 
     [Test]
+    [Arguments("en", "docs/a.md", "The document at '/x.xml' of the plugin 'geo' is hidden by the file 'docs/a.md'")]
+    [Arguments("de", "docs/a.md", "Das Dokument unter „/x.xml“ des Plugins „geo“ wird von der Datei „docs/a.md“")]
+    public async Task DocumentShadowed_WithAPlugin_ShowsThePluginName(
+        string language,
+        string file,
+        string expectedStart
+    )
+    {
+        using var culture = new Culture(language);
+
+        var text = DiagnosticTexts.Of(
+            Localizer(),
+            Entry(
+                ContentDiagnosticCodes.DocumentShadowed,
+                ("kind", "file"),
+                ("address", "/x.xml"),
+                ("plugin", "geo"),
+                ("file", file)
+            )
+        );
+
+        _ = await Assert.That(text).StartsWith(expectedStart);
+    }
+
+    [Test]
+    public async Task DocumentShadowed_WithoutAPlugin_KeepsTheTextWithoutAPluginName()
+    {
+        using var culture = new Culture("en");
+
+        var text = DiagnosticTexts.Of(
+            Localizer(),
+            Entry(ContentDiagnosticCodes.DocumentShadowed, ("kind", "term"), ("address", "/x.xml"))
+        );
+
+        _ = await Assert.That(text).DoesNotContain("plugin");
+    }
+
+    [Test]
     public async Task German_KnownEntry_IsBuiltFromCodeAndArguments()
     {
         using var culture = new Culture("de");

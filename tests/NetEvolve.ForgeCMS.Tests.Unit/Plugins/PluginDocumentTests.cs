@@ -157,23 +157,21 @@ public class PluginDocumentTests
     }
 
     [Test]
-    [Arguments("/sitemap.xml")]
-    [Arguments("/llms.txt")]
-    [Arguments("/a/b-c_d.1/e.xml")]
-    [Arguments("/")]
-    [Arguments("")]
-    [Arguments("x.xml")]
-    [Arguments("/a/.b.xml")]
-    [Arguments("/a//b.xml")]
-    [Arguments("/A.xml")]
-    [Arguments("/a.html")]
-    [Arguments("/a.xml/")]
-    public async Task AddressRules_AreTheSameAsTheCore(string address, CancellationToken ct)
+    [Arguments("/sitemap.xml", null)]
+    [Arguments("/llms.txt", null)]
+    [Arguments("/a/b-c_d.1/e.xml", null)]
+    [Arguments("/", "it must not end with '/'")]
+    [Arguments("", "it must start with '/' and be at most 200 characters long")]
+    [Arguments("x.xml", "it must start with '/' and be at most 200 characters long")]
+    [Arguments("/a/.b.xml", "every segment must consist of a-z, 0-9, '.', '_' and '-' and not start with '.'")]
+    [Arguments("/a//b.xml", "every segment must consist of a-z, 0-9, '.', '_' and '-' and not start with '.'")]
+    [Arguments("/A.xml", "every segment must consist of a-z, 0-9, '.', '_' and '-' and not start with '.'")]
+    [Arguments("/a.html", "the last segment must end with '.xml' or '.txt'")]
+    [Arguments("/a.xml/", "it must not end with '/'")]
+    public async Task AddressRules_AreCheckedByTheSingleHelper(string address, string? reason, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        _ = await Assert
-            .That(ForgePluginRules.ValidateDocumentAddress(address))
-            .IsEqualTo(DocumentAddresses.Validate(address));
+        _ = await Assert.That(ForgePluginRules.ValidateDocumentAddress(address)).IsEqualTo(reason);
     }
 
     [Test]

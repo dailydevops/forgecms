@@ -63,7 +63,7 @@ Entries of stored content are `Warning`. Only the draft check of the admin also 
 | `BrokenExternalLink` | The optional [external link check](#the-external-link-check) found that an external link of published content answers `404` or `410`. | None. |
 | `UnreachableExternalLink` | The external link check could not reach a link in two consecutive runs (network error, time-out, TLS failure, `5xx`, too many redirects, a redirect loop or a redirect from `https` to `http`). | None. |
 | `BlockedExternalLink` | The external link check never requests the link: user information, an IP address as host, a port other than 80 and 443, a host that resolves to a non-public address, or a redirect to such a target. The message names a fixed reason. | None. |
-| `DocumentShadowed` | Published content (a page, a page-local file, an alias, an overview, or a tag or category page or overview) lies at the address of a [document](documents.md) and hides it. `SourcePath` is the file (or the address); the message names the address. It is reported by the same pass as the link codes, after every index rebuild, replaced as a whole, so it disappears when the content does. | The content is served; the document is not. |
+| `DocumentShadowed` | Published content (a page, a page-local file, an alias, an overview, or a tag or category page or overview) lies at the address of a [document](documents.md) and hides it. `SourcePath` is the file (or the address); the message names the address. It is reported by the same pass as the link codes, after every index rebuild, replaced as a whole, so it disappears when the content does. The document of a [plugin](plugins.md) also carries the argument `plugin` (its name); the admin then uses the row of the same `kind` with the suffix `.plugin` (a text that names the plugin), which the core never sends as a `kind` itself. | The content is served; the document is not. |
 | `InvalidCompanion` | A `.meta.json` companion of an asset is too large, not valid JSON, or has no `contentType` string. The companion is named. | The companion is ignored; the type comes from the extension. The entry is replaced with every asset scan, so it disappears when the companion is fixed or deleted. |
 | `DisallowedMediaType` | A companion names a media type that is not on the allow-list. The companion is named. | The companion is ignored. The entry is replaced with every asset scan, so it disappears when the companion is fixed or deleted. |
 | `AuditWriteFailed` | An [audit](audit.md) entry could not be written (file system error). `SourcePath` is the month file. The entry's non-sensitive fields are in the application log as an error. The entry is replaced by the next successful write, so it disappears when writing works again. | The change itself succeeded; only the audit entry is missing. |
@@ -179,6 +179,10 @@ Every entry carries its English `Message` and, additionally, named **arguments**
 | `DocumentShadowed` | `alias` | `address`, `target` |
 | `DocumentShadowed` | `overview` | `address`, `name` |
 | `DocumentShadowed` | `term` | `address` |
+| `DocumentShadowed` | `file.plugin` | `address`, `plugin`, `file` |
+| `DocumentShadowed` | `alias.plugin` | `address`, `plugin`, `target` |
+| `DocumentShadowed` | `overview.plugin` | `address`, `plugin`, `name` |
+| `DocumentShadowed` | `term.plugin` | `address`, `plugin` |
 | `InvalidCompanion` | `tooLarge` | `file`, `limit` |
 | `InvalidCompanion` | `unreadable` | `file`, `detail` |
 | `InvalidCompanion` | `noContentType` | `file` |
