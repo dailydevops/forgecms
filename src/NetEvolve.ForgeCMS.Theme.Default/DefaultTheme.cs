@@ -1,10 +1,11 @@
 ﻿namespace NetEvolve.ForgeCMS.Theme.Standard;
 
+using NetEvolve.ForgeCMS.Abstractions.Placements;
 using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>The default ForgeCMS theme: plain CSS, light and dark mode, no third-party requests.</summary>
-public sealed class DefaultTheme : IForgeTheme
+public sealed class DefaultTheme : IForgeTheme, IPlacementProvider
 {
     /// <summary>The color modes this theme ships; the layout and toggle components follow this value.</summary>
     internal const ColorModes Modes = ColorModes.Both;
@@ -14,6 +15,15 @@ public sealed class DefaultTheme : IForgeTheme
 
     /// <inheritdoc />
     public ColorModes SupportedColorModes => Modes;
+
+    /// <summary>Gets the placements of the theme's image slots: post card, post hero (post layout) and author avatar (author box and page).</summary>
+    /// <returns>The placements.</returns>
+    public IEnumerable<Placement> GetPlacements()
+    {
+        yield return new Placement("author-avatar", new AspectRatio(1, 1), [64, 96, 128, 192]);
+        yield return new Placement("post-card", new AspectRatio(16, 9), [320, 480, 640, 960]);
+        yield return new Placement("post-hero", new AspectRatio(21, 9), [640, 960, 1280, 1920]);
+    }
 
     /// <inheritdoc />
     public void Configure(IForgeTemplateRegistry templates)

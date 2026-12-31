@@ -203,6 +203,14 @@ A theme is a class that implements `IForgeTheme` and registers one component per
 - Skip link, landmarks and a visible preview notice for drafts.
 - Component classes carry the prefix `forge-` (`forge-article`, `forge-card`, `forge-note`).
 
+### Image placements
+
+A placement describes where images are used: a name (lowercase letters, digits, hyphens), an aspect ratio (`width:height`, both positive) and the widths in pixels in which the image is delivered (at least one, ascending, unique). Invalid values throw an `ArgumentException`.
+
+A theme declares its placements by also implementing `IPlacementProvider` (`GetPlacements()`); `IForgeTheme` itself is unchanged. A site adds more with `AddPlacement(new Placement("banner", new AspectRatio(3, 1), [800, 1600]))` on the ForgeCMS builder. A site placement with the name of a theme placement replaces it and logs a warning once per name.
+
+`IPlacementCatalog` is the read-only result: `All` (ordered by name) and `TryGet(name, out placement)`. The default theme declares `author-avatar` (1:1), `post-card` (16:9) and `post-hero` (21:9).
+
 ### Reading aids in the default theme
 
 The default theme fills the five reading-aid slots; each aid renders only when its model is there and nothing at all when its list is empty. The texts follow the language of the page, like the rest of the theme (see [Texts and languages of the default theme](#texts-and-languages-of-the-default-theme)).
