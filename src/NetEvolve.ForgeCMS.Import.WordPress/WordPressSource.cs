@@ -1,6 +1,7 @@
 ﻿namespace NetEvolve.ForgeCMS.Import.WordPress;
 
 using System.IO.Compression;
+using NetEvolve.ForgeCMS.Abstractions.Import;
 
 /// <summary>
 /// The uploaded package: a bare WXR file, or a zip with the WXR file and an optional <c>uploads/</c> folder. Everything is read
@@ -66,12 +67,12 @@ internal sealed class WordPressSource : IAsyncDisposable
                     throw new InvalidDataException("The package is too large.");
                 }
 
-                if (entry.FullName[^1] == '/')
+                if (entry.FullName.EndsWith('/', StringComparison.Ordinal))
                 {
                     continue;
                 }
 
-                if (!IsSafeName(entry.FullName))
+                if (!ImportEntryName.IsSafe(entry.FullName))
                 {
                     unsafeEntries++;
                     continue;
@@ -161,14 +162,6 @@ internal sealed class WordPressSource : IAsyncDisposable
 
         await Xml.DisposeAsync().ConfigureAwait(false);
     }
-
-    private static bool IsSafeName(string name) =>
-        name.Length is > 0 and <= 400
-        && name[0] != '/'
-        && !name.Contains('\\', StringComparison.Ordinal)
-        && !name.Contains(':', StringComparison.Ordinal)
-        && !name.Any(char.IsControl)
-        && !name.Split('/').Any(s => s is ".." or "." or "");
 
     private static async ValueTask<MemoryStream> CopyAsync(Stream source, int limit, CancellationToken ct)
     {

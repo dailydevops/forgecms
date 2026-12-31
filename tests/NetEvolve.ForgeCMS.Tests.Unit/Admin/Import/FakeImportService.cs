@@ -18,6 +18,8 @@ internal sealed class FakeImportService : IImportService
 
     public Exception? Failure { get; set; }
 
+    public long MaxUploadBytes { get; set; } = IImportService.DefaultMaxUploadBytes;
+
     public ImportReport Report { get; set; } =
         new(
             true,

@@ -43,7 +43,7 @@ public sealed class WordPressImporterTests
         var importer = new WordPressImporter();
 
         _ = await Assert.That(importer.Id).IsEqualTo("wordpress");
-        _ = await Assert.That(importer.NameKey).IsNotEmpty();
+        _ = await Assert.That(importer.NameKey).IsEqualTo("Import.WordPress");
         _ = await Assert.That(importer.Extensions.ToArray()).IsEquivalentTo([".xml", ".zip"]);
     }
 

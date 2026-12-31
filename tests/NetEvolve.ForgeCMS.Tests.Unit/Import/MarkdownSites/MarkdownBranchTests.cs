@@ -297,6 +297,6 @@ public sealed class MarkdownBranchTests
         var importer = new MarkdownSiteImporter();
 
         _ = await Assert.ThrowsAsync<ArgumentNullException>(async () => await importer.ImportAsync(null!, null, ct));
-        _ = await Assert.That(importer.NameKey).IsNotEmpty();
+        _ = await Assert.That(importer.NameKey).IsEqualTo("Import.Markdown");
     }
 }

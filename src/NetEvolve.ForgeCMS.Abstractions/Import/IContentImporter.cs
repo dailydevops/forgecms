@@ -9,7 +9,7 @@ public interface IContentImporter
     /// <summary>Gets the stable identifier: lower-case letters, digits and hyphens, for example <c>jekyll-markdown</c>.</summary>
     string Id { get; }
 
-    /// <summary>Gets the resource key of the display name. The wizard looks it up and shows the key itself when no text is found.</summary>
+    /// <summary>Gets the resource key of the display name. The wizard looks it up in its own resources (the built-in importers) and shows the key itself when no text is found, so another importer returns a readable name.</summary>
     string NameKey { get; }
 
     /// <summary>Gets the file name extensions the importer accepts, each with the leading dot and lower-case, for example <c>.zip</c>.</summary>
