@@ -4,14 +4,17 @@ using System.Collections;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Reflection;
+using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Settings;
 
 // ponytail: binds flat settings types only (text, number, boolean, enumeration); nested objects and lists are ignored, add when a plugin needs them.
-internal sealed class SiteSettingsService(
+internal sealed partial class SiteSettingsService(
     IEnumerable<SiteSettingsRegistration> registrations,
     ISiteSettingsStore store,
-    ISiteConfigurationProvider configuration
+    IServiceProvider services,
+    ILogger<SiteSettingsService> logger,
+    ISiteConfigurationProvider? configuration = null
 ) : ISiteSettings
 {
     private sealed class NoValue;
@@ -36,6 +39,16 @@ internal sealed class SiteSettingsService(
     ];
 
     private int _version;
+    private int _missingProviderLogged;
+
+    /// <summary>Gets the host defaults of <paramref name="type"/> (the instance the host registered), or a new instance.</summary>
+    internal object DefaultsFor(Type type) => services.GetService(type) ?? Activator.CreateInstance(type)!;
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "No ISiteConfigurationProvider is registered, settings sections use the host defaults and the stored values only."
+    )]
+    private partial void LogNoConfigurationProvider();
 
     public IReadOnlyList<SiteSettingsRegistration> Sections { get; } = [.. registrations];
 
@@ -80,7 +93,7 @@ internal sealed class SiteSettingsService(
             ?? throw new InvalidOperationException($"{typeof(T).Name} is not registered with AddSiteSettings.");
         var raw = await LoadAsync(registration.Section, cancellationToken).ConfigureAwait(false);
         var errors = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var instance = Bind(registration.SettingsType, raw, errors);
+        var instance = Bind(registration.SettingsType, raw, errors, DefaultsFor(registration.SettingsType));
         if (errors.Count == 0)
         {
             Validate(instance, errors);
@@ -111,7 +124,7 @@ internal sealed class SiteSettingsService(
         }
 
         var raw = await LoadAsync(section, cancellationToken).ConfigureAwait(false);
-        var defaults = Activator.CreateInstance(registration.SettingsType)!;
+        var defaults = DefaultsFor(registration.SettingsType);
         var fields = new List<SettingsField>();
         foreach (var member in Members(registration.SettingsType))
         {
@@ -146,7 +159,7 @@ internal sealed class SiteSettingsService(
 
         var raw = await LoadAsync(section, cancellationToken).ConfigureAwait(false);
         // Start from what is stored (conversion problems of old values are not the input's fault), then apply the input.
-        var instance = Bind(registration.SettingsType, raw, []);
+        var instance = Bind(registration.SettingsType, raw, [], DefaultsFor(registration.SettingsType));
         var errors = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var written = new List<Member>();
         foreach (var member in Members(registration.SettingsType))
@@ -204,7 +217,7 @@ internal sealed class SiteSettingsService(
         ct.ThrowIfCancellationRequested();
         var stored = await store.ReadAsync(section, ct).ConfigureAwait(false);
         var result = new Dictionary<string, object?>(StringComparer.Ordinal);
-        switch (stored ?? (configuration.Current.Sections.TryGetValue(section, out var o) ? o : null))
+        switch (stored ?? ConfiguredSection(section))
         {
             case IReadOnlyDictionary<string, object?> typed:
                 foreach (var pair in typed)
@@ -226,6 +239,21 @@ internal sealed class SiteSettingsService(
         }
 
         return result;
+    }
+
+    private object? ConfiguredSection(string section)
+    {
+        if (configuration is null)
+        {
+            if (Interlocked.Exchange(ref _missingProviderLogged, 1) == 0)
+            {
+                LogNoConfigurationProvider();
+            }
+
+            return null;
+        }
+
+        return configuration.Current.Sections.TryGetValue(section, out var o) ? o : null;
     }
 
     private static string Normalize(string key) =>
