@@ -52,8 +52,9 @@ public sealed class PostgreSqlSchemaTests(PostgreSqlFixture postgres)
     private async Task ResetAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        // The migrations database is used by this class only; dropping the schema removes every table the scripts create.
         await using var command = postgres.Migrations.CreateCommand(
-            "DROP TABLE IF EXISTS content_item, schema_version"
+            "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
         );
         _ = await command.ExecuteNonQueryAsync(cancellationToken);
     }
