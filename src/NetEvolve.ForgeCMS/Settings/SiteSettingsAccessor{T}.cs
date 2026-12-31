@@ -6,7 +6,6 @@ using NetEvolve.ForgeCMS.Abstractions.Settings;
 // ponytail: per-instance cache of 5 seconds plus invalidation on save through this process; a store changed by another process shows up after the time to live.
 internal sealed partial class SiteSettingsAccessor<T>(
     SiteSettingsService service,
-    IServiceProvider services,
     ILogger<SiteSettingsAccessor<T>> logger,
     TimeProvider time
 ) : ISiteSettings<T>
@@ -28,7 +27,7 @@ internal sealed partial class SiteSettingsAccessor<T>(
             return cached.Value;
         }
 
-        var defaults = (services.GetService(typeof(T)) as T) ?? new T();
+        var defaults = (T)service.DefaultsFor(typeof(T));
         T value;
         try
         {
