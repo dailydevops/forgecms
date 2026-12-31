@@ -1,5 +1,5 @@
 # Mutation testing with Mutato (.mutato/config.json, .config/dotnet-tools.json).
-# Do not rename this file to mutation.yml: the template sync from
+# The file is deliberately not named mutation.yml: the template sync from
 # dailydevops/template-dotnet overwrites that path with a Stryker.NET workflow,
 # and this repository has no Stryker configuration.
 name: Run Mutato Mutation Testing
