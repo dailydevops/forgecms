@@ -85,11 +85,15 @@ _ = floci.WithStorage("storage");
 var krokiImageTag = "0.39.0";
 var krokiImageDigest = "sha256:e60f29057e7446c709c200671b324903ea042bad8c0603580e7b546d18062a3e";
 
-_ = builder
+var kroki = builder
     .AddContainer("kroki", "yuzutech/kroki")
     .WithImageTag(krokiImageTag)
     .WithImageSHA256(krokiImageDigest.Replace("sha256:", "", StringComparison.Ordinal))
     .WithHttpEndpoint(targetPort: 8000, name: "http");
+
+// The sample asks Kroki at http://kroki: this is the service discovery setting for that name (the container endpoint is proxied on the
+// host). No WaitFor: the sample serves without Kroki and shows the diagram source.
+_ = sample.WithEnvironment("services__kroki__http__0", kroki.GetEndpoint("http"));
 
 // ---- end of the Milestone 3 block ----
 

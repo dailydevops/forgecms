@@ -34,12 +34,18 @@ internal sealed class E2ESite : IAsyncDisposable
     private readonly SocketsHttpHandler _handler;
     private readonly string _environment;
     private readonly Action<string>? _seed;
+    private readonly IReadOnlyDictionary<string, string> _environmentVariables;
     private DistributedApplication? _app;
 
     /// <summary>Creates the site description. <paramref name="environment"/> is <c>Development</c> (a dev user is signed in) or <c>Production</c>.</summary>
-    internal E2ESite(string environment, Action<string>? seed = null)
+    internal E2ESite(
+        string environment,
+        Action<string>? seed = null,
+        IReadOnlyDictionary<string, string>? environmentVariables = null
+    )
     {
         _environment = environment;
+        _environmentVariables = environmentVariables ?? new Dictionary<string, string>();
         _seed = seed;
         _handler = new SocketsHttpHandler
         {
@@ -114,11 +120,15 @@ internal sealed class E2ESite : IAsyncDisposable
 
             // The AppHost declares no endpoint, so the sample would listen on a fixed default port. The test adds a
             // proxied endpoint with a free port and hands the target port to Kestrel. Later WithEnvironment calls win.
-            _ = builder
+            var sample = builder
                 .CreateResourceBuilder<DotnetProjectResource>(Resource)
                 .WithHttpEndpoint(env: "ASPNETCORE_HTTP_PORTS")
                 .WithEnvironment("ASPNETCORE_ENVIRONMENT", _environment)
                 .WithEnvironment("ForgeCms__ContentRoot", Root);
+            foreach (var (name, value) in _environmentVariables)
+            {
+                _ = sample.WithEnvironment(name, value);
+            }
 
             _app = await builder.BuildAsync(token).ConfigureAwait(false);
             await _app.StartAsync(token).ConfigureAwait(false);

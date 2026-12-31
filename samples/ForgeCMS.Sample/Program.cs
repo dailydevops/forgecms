@@ -10,6 +10,8 @@ using NetEvolve.ForgeCMS.Admin.Roles;
 using NetEvolve.ForgeCMS.Admin.Shell;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.Http;
+using NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki;
+using NetEvolve.ForgeCMS.Plugins.Diagrams.Mermaid;
 using NetEvolve.ForgeCMS.Plugins.Seo;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.SecurityHeaders;
@@ -29,6 +31,12 @@ if (argumentError is not null)
 
 var builder = WebApplication.CreateBuilder(hostArgs);
 builder.AddServiceDefaults();
+if (builder.Configuration.GetValue<bool>("Sample:StaticWebAssets"))
+{
+    // Opt-in for runs of the unpublished project outside Development (the end-to-end tests): serves /_content/ of the theme and the plugins.
+    _ = builder.WebHost.UseStaticWebAssets();
+}
+
 if (export is not null)
 {
     // Framework information lines (such as the physical paths of static files) do not belong in the export summary.
@@ -41,6 +49,16 @@ builder
     .Services.AddForgeCms(o => o.Audit.DataDirectory = Path.Combine(Path.GetTempPath(), "forgecms-sample-audit"))
     .AddFlatFileStore()
     .AddSeo()
+    .AddMermaid()
+    // The Markdig pipeline sends synchronously and HttpClient.Send skips service discovery, so the address the AppHost hands over
+    // (services__kroki__http__0) is used directly. Without it the default http://kroki cannot be resolved and the diagram source stays visible.
+    .AddKroki(o =>
+    {
+        if (builder.Configuration["services:kroki:http:0"] is { Length: > 0 } kroki)
+        {
+            o.BaseUrl = new Uri(kroki);
+        }
+    })
     .AddForgeCmsTheme<DefaultTheme>();
 
 // The request line of ASP.NET Core ("Request starting ... ?q=...") names the URL including the search text. This hides

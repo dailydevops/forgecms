@@ -227,4 +227,50 @@ public class KrokiDiagramTests
             .That(() => new ForgeCmsBuilder(new ServiceCollection()).AddKroki(o => o.MaxSvgBytes = 0))
             .Throws<ArgumentException>();
     }
+
+    [Test]
+    public async Task Svg_IdsAreNamespacedPerDiagram_SoSeveralDiagramsOnOnePageDoNotClash(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var (pipeline, kroki, _, provider) = Build();
+        using var owned = provider;
+        kroki.Respond = () =>
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><defs><linearGradient id=\"g\"/><path id=\"p\"/></defs>"
+                        + "<rect fill=\"url(#g)\"/><use xlink:href=\"#p\"/><use href=\"#other\"/></svg>"
+                ),
+            };
+        const string Markdown2 = Plantuml + "\n\n```plantuml\nBob -> Alice: Hi\n```";
+
+        var html = Markdown.ToHtml(Markdown2, pipeline);
+        var again = Markdown.ToHtml(Markdown2, pipeline);
+
+        var ids = System
+            .Text.RegularExpressions.Regex.Matches(html, "\\sid=\"([^\"]+)\"")
+            .Select(m => m.Groups[1].Value)
+            .ToList();
+        _ = await Assert.That(ids).Count().IsEqualTo(4);
+        _ = await Assert.That(ids.Distinct().Count()).IsEqualTo(4);
+        _ = await Assert
+            .That(html)
+            .DoesNotContain("id=\"g\"")
+            .And.DoesNotContain("url(#g)")
+            .And.DoesNotContain("\"#p\"");
+        // every reference points at an id of the same document; a reference to an id the SVG never defined is left alone.
+        _ = await Assert.That(html).Contains("href=\"#other\"");
+        foreach (var id in ids.Where(i => i[^1] == 'g'))
+        {
+            _ = await Assert.That(html).Contains($"url(#{id})");
+        }
+
+        foreach (var id in ids.Where(i => i[^1] == 'p'))
+        {
+            _ = await Assert.That(html).Contains($"href=\"#{id}\"");
+        }
+
+        // deterministic: the same content renders the same ids
+        _ = await Assert.That(again).IsEqualTo(html);
+    }
 }
