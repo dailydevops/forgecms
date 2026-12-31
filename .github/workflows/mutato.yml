@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0 # --since needs the base branch's history
+          fetch-depth: 0 # GitVersion derives the version from the history
           persist-credentials: false # keep the token out of git config, where tests could read it
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -39,4 +39,5 @@ jobs:
             core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL);
 
       - name: Mutation test
-        run: dotnet tool run mutato --since origin/main --plain
+        # No --since: the scheduled run is on main, so there is no diff to scope it to.
+        run: dotnet tool run mutato --plain
