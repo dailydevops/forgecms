@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.Tests.Integration.Audit;
@@ -41,6 +42,9 @@ internal sealed class FlatFileFixture : IDisposable
 
     /// <summary>The reserved prefixes the core would register after validating the host's options; <see langword="null"/> registers none.</summary>
     public ReservedPrefixSet? Reserved { get; set; }
+
+    /// <summary>Runs on the builder before the store is registered, for example to register content types.</summary>
+    public Action<IForgeCmsBuilder>? Configure { get; set; }
 
     public IEnumerable<string> Warnings => _logs.Entries.Where(e => e.Level == LogLevel.Warning).Select(e => e.Message);
 
@@ -97,6 +101,7 @@ internal sealed class FlatFileFixture : IDisposable
             _ = services.AddSingleton(Reserved);
         }
 
+        Configure?.Invoke(builder);
         _ = builder.AddFlatFileStore(o => o.ContentRoot = Root);
         return services.BuildServiceProvider();
     }

@@ -59,6 +59,7 @@
   <data name="RequiredNote" xml:space="preserve"><value>Felder mit der Kennzeichnung (erforderlich) müssen ausgefüllt werden.</value></data>
   <data name="SlugHint" xml:space="preserve"><value>Kleinbuchstaben, Ziffern und einzelne Bindestriche, zum Beispiel mein-erster-beitrag. Er wird zum Dateinamen.</value></data>
   <data name="PermalinkHint" xml:space="preserve"><value>Optional. Ein Pfad der Website, der mit einem Schrägstrich beginnt, zum Beispiel /ueber-uns. Keine Leerzeichen, Rückwärtsschrägstriche, Fragezeichen oder Rautenzeichen.</value></data>
+  <data name="TypeInvalid" xml:space="preserve"><value>Der Eintrag passt nicht zu seinem Inhaltstyp. Es wurde nichts gespeichert, Ihre Eingaben bleiben erhalten. Korrigieren Sie diese Felder und speichern Sie erneut:</value></data>
   <data name="PathExists" xml:space="preserve"><value>Ein Eintrag mit diesem Pfad existiert bereits.</value></data>
   <data name="DiscardText" xml:space="preserve"><value>Es gibt ungespeicherte Änderungen. Diese Seite verlassen und die Änderungen verwerfen?</value></data>
   <data name="Stay" xml:space="preserve"><value>Bleiben</value></data>

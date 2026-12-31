@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.ContentTypes;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Localization;
@@ -23,6 +24,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
     private readonly ILogger<FlatFileContentStore> _logger;
     private readonly IContentDiagnosticsSink? _sink;
     private readonly ReservedPrefixSet? _reserved;
+    private readonly ContentTypeRegistry? _contentTypes;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile ContentIndex _index = ContentIndex.Empty;
 
@@ -33,13 +35,15 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
     /// <param name="logger">The logger.</param>
     /// <param name="sink">The diagnostics sink, or <see langword="null"/> when none is registered; the store then only logs.</param>
     /// <param name="reserved">The reserved prefixes the core registers; <see langword="null"/> means only the fixed ones.</param>
+    /// <param name="contentTypes">The registered content types; an item that does not match the type of its collection is left out of the index. <see langword="null"/> checks nothing.</param>
     public FlatFileContentStore(
         PathGuard guard,
         ISiteConfigurationProvider configuration,
         IOptions<FlatFileOptions> options,
         ILogger<FlatFileContentStore> logger,
         IContentDiagnosticsSink? sink = null,
-        ReservedPrefixSet? reserved = null
+        ReservedPrefixSet? reserved = null,
+        ContentTypeRegistry? contentTypes = null
     )
     {
         ArgumentNullException.ThrowIfNull(guard);
@@ -53,6 +57,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         _logger = logger;
         _sink = sink;
         _reserved = reserved;
+        _contentTypes = contentTypes;
         _ = Rebuild();
     }
 
@@ -273,7 +278,14 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         _gate.Wait();
         try
         {
-            var next = ContentIndex.Build(_guard, _configuration.Current, _parallelism, _index, _reserved);
+            var next = ContentIndex.Build(
+                _guard,
+                _configuration.Current,
+                _parallelism,
+                _index,
+                _reserved,
+                _contentTypes
+            );
             _index = next;
             foreach (var d in next.Diagnostics)
             {
