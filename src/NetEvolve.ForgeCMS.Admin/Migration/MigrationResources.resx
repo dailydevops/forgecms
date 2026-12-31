@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NavMigration" xml:space="preserve"><value>Migration</value></data>
+  <data name="MigrationTitle" xml:space="preserve"><value>Migration</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
+  <data name="NoStores" xml:space="preserve"><value>No migration stores are registered. Register stores with AddMigrationStore or AddMigrationAssetStore to migrate content or assets.</value></data>
+  <data name="Intro" xml:space="preserve"><value>Copy content or assets from one store to another. A dry run comes first and changes nothing.</value></data>
+  <data name="KindLabel" xml:space="preserve"><value>What to migrate</value></data>
+  <data name="KindContent" xml:space="preserve"><value>Content</value></data>
+  <data name="KindAssets" xml:space="preserve"><value>Assets</value></data>
+  <data name="SourceLabel" xml:space="preserve"><value>Source store</value></data>
+  <data name="TargetLabel" xml:space="preserve"><value>Target store</value></data>
+  <data name="Choose" xml:space="preserve"><value>Choose a store</value></data>
+  <data name="CollectionsLabel" xml:space="preserve"><value>Collections</value></data>
+  <data name="CollectionsHint" xml:space="preserve"><value>Comma-separated. Leave empty to migrate all collections of the site configuration.</value></data>
+  <data name="NoOverwrite" xml:space="preserve"><value>Entries that differ in the target are only reported and never overwritten.</value></data>
+  <data name="DryRun" xml:space="preserve"><value>Run dry run</value></data>
+  <data name="ChooseBoth" xml:space="preserve"><value>Choose a source and a target store.</value></data>
+  <data name="SameStore" xml:space="preserve"><value>The source and the target store must be different.</value></data>
+  <data name="RunFailed" xml:space="preserve"><value>The migration failed. Check the logs of the host and try again.</value></data>
+  <data name="ProgressOf" xml:space="preserve"><value>Processed {0} of {1}: {2}</value></data>
+  <data name="ProgressOnly" xml:space="preserve"><value>Processed {0}: {1}</value></data>
+  <data name="AuditFailed" xml:space="preserve"><value>The migration ran, but the audit entry could not be written.</value></data>
+  <data name="ReportDryRun" xml:space="preserve"><value>Dry run report</value></data>
+  <data name="ReportDone" xml:space="preserve"><value>Migration finished</value></data>
+  <data name="DryRunNote" xml:space="preserve"><value>Dry run: nothing was changed.</value></data>
+  <data name="DoneNote" xml:space="preserve"><value>The migration was run for real.</value></data>
+  <data name="SourceCount" xml:space="preserve"><value>Entries in the source</value></data>
+  <data name="WouldCopy" xml:space="preserve"><value>Would be copied</value></data>
+  <data name="Copied" xml:space="preserve"><value>Copied</value></data>
+  <data name="Skipped" xml:space="preserve"><value>Skipped (already identical)</value></data>
+  <data name="TargetCount" xml:space="preserve"><value>Entries in the target</value></data>
+  <data name="Result" xml:space="preserve"><value>Result</value></data>
+  <data name="Verified" xml:space="preserve"><value>Verified: source and target match.</value></data>
+  <data name="NotVerified" xml:space="preserve"><value>Not verified: differences were found.</value></data>
+  <data name="Mismatches" xml:space="preserve"><value>Differences</value></data>
+  <data name="MismatchNote" xml:space="preserve"><value>These entries differ in the target and are not overwritten.</value></data>
+  <data name="MoreMismatches" xml:space="preserve"><value>and {0} more</value></data>
+  <data name="Confirm" xml:space="preserve"><value>I confirm that content or assets are copied from {0} to {1} now.</value></data>
+  <data name="Start" xml:space="preserve"><value>Start migration</value></data>
+</root>

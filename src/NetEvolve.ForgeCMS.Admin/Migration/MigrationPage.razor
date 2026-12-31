@@ -1,0 +1,308 @@
+﻿@page "/migration"
+@attribute [NetEvolve.ForgeCMS.Abstractions.Plugins.RequiresAdminRight(CmsRight.ManageSettings)]
+@using System.Globalization
+@implements IDisposable
+@inject IMigrationService Migration
+@inject IAuditStore Audit
+@inject ICurrentActorService Actors
+@inject ICmsAuthorizer Authorizer
+@inject TimeProvider Time
+@inject IServiceProvider Services
+@inject IStringLocalizer<MigrationResources> L
+
+@if (!_checked)
+{
+    return;
+}
+@if (!_allowed)
+{
+    @* The same answer as the router gives for an unknown address (see AdminRoutes); nothing else is revealed. *@
+    <AdminNotFound />
+    return;
+}
+<PageTitle>@L["PageTitle", L["MigrationTitle"]]</PageTitle>
+<h1 tabindex="-1">@L["MigrationTitle"]</h1>
+@if (_stores.Count == 0)
+{
+    <p id="migration-empty">@L["NoStores"]</p>
+    return;
+}
+<p>@L["Intro"]</p>
+<form @onsubmit="DryRunAsync">
+    <label for="migration-kind">@L["KindLabel"]</label>
+    <select id="migration-kind" disabled="@_running" value="@_kind.ToString()" @onchange="OnKindChanged">
+        <option value="@nameof(MigrationStoreKind.Content)">@L["KindContent"]</option>
+        <option value="@nameof(MigrationStoreKind.Assets)">@L["KindAssets"]</option>
+    </select>
+    <label for="migration-source">@L["SourceLabel"]</label>
+    <select id="migration-source" disabled="@_running" value="@_source" @onchange="e => Select(e, v => _source = v)">
+        <option value="">@L["Choose"]</option>
+        @foreach (var store in Current)
+        {
+            <option value="@store.Name">@Label(store)</option>
+        }
+    </select>
+    <label for="migration-target">@L["TargetLabel"]</label>
+    <select id="migration-target" disabled="@_running" value="@_target" @onchange="e => Select(e, v => _target = v)">
+        <option value="">@L["Choose"]</option>
+        @foreach (var store in Current)
+        {
+            <option value="@store.Name">@Label(store)</option>
+        }
+    </select>
+    @if (_kind == MigrationStoreKind.Content)
+    {
+        <label for="migration-collections">@L["CollectionsLabel"]</label>
+        <input id="migration-collections" type="text" autocomplete="off" disabled="@_running" value="@_collections" @onchange="e => Select(e, v => _collections = v)" />
+        <p>@L["CollectionsHint"]</p>
+    }
+    <p>@L["NoOverwrite"]</p>
+    <button type="submit" id="migration-dry-run" disabled="@_running">@L["DryRun"]</button>
+</form>
+@if (_error is not null)
+{
+    <p id="migration-error" role="alert">@L[_error]</p>
+}
+@if (_progress is { } progress)
+{
+    <p id="migration-progress" role="status">@(progress.Total is { } total ? L["ProgressOf", progress.Processed, total, progress.Path] : L["ProgressOnly", progress.Processed, progress.Path])</p>
+}
+@if (_auditFailed)
+{
+    <p id="migration-audit-error" role="alert">@L["AuditFailed"]</p>
+}
+@if (_report is { } report)
+{
+    <section id="migration-report" aria-labelledby="migration-report-title">
+        <h2 id="migration-report-title">@L[report.DryRun ? "ReportDryRun" : "ReportDone"]</h2>
+        <p>@L[report.DryRun ? "DryRunNote" : "DoneNote"]</p>
+        <dl>
+            <dt>@L["SourceCount"]</dt><dd>@report.SourceCount</dd>
+            <dt>@L[report.DryRun ? "WouldCopy" : "Copied"]</dt><dd>@report.Copied</dd>
+            <dt>@L["Skipped"]</dt><dd>@report.Skipped</dd>
+            <dt>@L["TargetCount"]</dt><dd>@report.TargetCount</dd>
+            <dt>@L["Result"]</dt><dd>@L[report.Verified ? "Verified" : "NotVerified"]</dd>
+        </dl>
+        @if (report.Mismatches.Count > 0)
+        {
+            <h3>@L["Mismatches"]</h3>
+            <p>@L["MismatchNote"]</p>
+            <ul>
+                @foreach (var mismatch in report.Mismatches.Take(MaxShownMismatches))
+                {
+                    <li>@mismatch</li>
+                }
+            </ul>
+            @if (report.Mismatches.Count > MaxShownMismatches)
+            {
+                <p>@L["MoreMismatches", report.Mismatches.Count - MaxShownMismatches]</p>
+            }
+        }
+    </section>
+}
+@if (_dryRun is not null && _report is { DryRun: true })
+{
+    <p>
+        <input id="migration-confirm" type="checkbox" disabled="@_running" checked="@_confirmed" @onchange="e => _confirmed = e.Value is true" />
+        <label for="migration-confirm">@L["Confirm", _source, _target]</label>
+    </p>
+    <button type="button" id="migration-start" disabled="@(!_confirmed || _running)" @onclick="RunAsync">@L["Start"]</button>
+}
+
+@code {
+    private const int MaxShownMismatches = 100;
+
+    private readonly CancellationTokenSource _cts = new();
+    private bool _checked;
+    private bool _allowed;
+    private bool _running;
+    private bool _confirmed;
+    private bool _auditFailed;
+    private string? _error;
+    private string _source = string.Empty;
+    private string _target = string.Empty;
+    private string _collections = string.Empty;
+    private MigrationStoreKind _kind = MigrationStoreKind.Content;
+    private IReadOnlyList<MigrationStoreDescriptor> _stores = [];
+    private MigrationReport? _report;
+    // The selection the last dry run was made for; a real run is offered only for exactly that selection.
+    private Selection? _dryRun;
+    private MigrationProgress? _progress;
+
+    private readonly record struct Selection(MigrationStoreKind Kind, string Source, string Target, string Collections);
+
+    private IEnumerable<MigrationStoreDescriptor> Current => _stores.Where(s => s.Kind == _kind);
+
+    private string Label(MigrationStoreDescriptor store) =>
+        string.IsNullOrWhiteSpace(store.Description) ? store.Name : $"{store.Name} ({store.Description})";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _allowed = await MigrationAccess.AllowedAsync(Actors, Authorizer, _cts.Token);
+        _checked = true;
+        if (!_allowed)
+        {
+            return;
+        }
+
+        _stores = Migration.GetStores();
+        if (_stores.All(s => s.Kind != MigrationStoreKind.Content))
+        {
+            _kind = MigrationStoreKind.Assets;
+        }
+
+        // The wizard pre-fills the collections of the site configuration; an empty list means all of them.
+        _collections = string.Join(", ", (Services.GetService(typeof(NetEvolve.ForgeCMS.Abstractions.Configuration.ISiteConfigurationProvider)) as NetEvolve.ForgeCMS.Abstractions.Configuration.ISiteConfigurationProvider)?.Current.Collections.Select(c => c.Name) ?? []);
+    }
+
+    private Selection Chosen => new(_kind, _source, _target, _collections.Trim());
+
+    // Every change of the selection discards the report; only a dry run of exactly this selection allows a real run.
+    private void Select(ChangeEventArgs e, Action<string> set)
+    {
+        set(e.Value?.ToString() ?? string.Empty);
+        Reset();
+    }
+
+    private void OnKindChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<MigrationStoreKind>(e.Value?.ToString(), false, out var kind) && Enum.IsDefined(kind))
+        {
+            _kind = kind;
+            (_source, _target) = (string.Empty, string.Empty);
+            Reset();
+        }
+    }
+
+    private void Reset() => (_report, _dryRun, _confirmed, _error, _auditFailed, _progress) = (null, null, false, null, false, null);
+
+    private Task DryRunAsync() => ExecuteAsync(dryRun: true);
+
+    private Task RunAsync() => ExecuteAsync(dryRun: false);
+
+    private async Task ExecuteAsync(bool dryRun)
+    {
+        if (_running)
+        {
+            return;
+        }
+
+        // The right is asked again before every run; a refusal replaces the page by the not-found answer.
+        _allowed = await MigrationAccess.AllowedAsync(Actors, Authorizer, _cts.Token);
+        if (!_allowed)
+        {
+            return;
+        }
+
+        var chosen = Chosen;
+        if (!dryRun && (_dryRun != chosen || !_confirmed))
+        {
+            return;
+        }
+
+        _error = null;
+        _auditFailed = false;
+        if (chosen.Source.Length == 0 || chosen.Target.Length == 0)
+        {
+            _error = "ChooseBoth";
+            return;
+        }
+
+        if (chosen.Source == chosen.Target)
+        {
+            _error = "SameStore";
+            return;
+        }
+
+        (_running, _report, _progress) = (true, null, null);
+        if (dryRun)
+        {
+            _dryRun = null;
+            _confirmed = false;
+        }
+
+        try
+        {
+            var options = new MigrationOptions { DryRun = dryRun, Progress = dryRun ? null : new Sink(this) };
+            _report = chosen.Kind == MigrationStoreKind.Content
+                ? await Migration.MigrateContentAsync(chosen.Source, chosen.Target, Collections(chosen.Collections), options, _cts.Token)
+                : await Migration.MigrateAssetsAsync(chosen.Source, chosen.Target, options, _cts.Token);
+            _progress = null;
+            if (dryRun)
+            {
+                _dryRun = chosen;
+            }
+            else
+            {
+                _confirmed = false;
+                _dryRun = null;
+                await AuditAsync(chosen, _report);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            // No detail: store exceptions can carry connection data.
+            (_error, _progress) = ("RunFailed", null);
+        }
+        finally
+        {
+            _running = false;
+        }
+    }
+
+    // Null means all collections of the source site configuration.
+    private static string[]? Collections(string text)
+    {
+        var names = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return names.Length == 0 ? null : names;
+    }
+
+    // One entry per real run; a failing audit store must not hide that the run happened.
+    private async Task AuditAsync(Selection chosen, MigrationReport report)
+    {
+        try
+        {
+            var actor = await Actors.GetActorAsync(_cts.Token);
+            var text = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{chosen.Source} -> {chosen.Target} ({(chosen.Kind == MigrationStoreKind.Content ? "content" : "assets")}: source {report.SourceCount}, copied {report.Copied}, skipped {report.Skipped}, target {report.TargetCount}, mismatches {report.Mismatches.Count})"
+            );
+            await Audit.AppendAsync(
+                new AuditEntry(
+                    Guid.NewGuid().ToString("N"),
+                    Time.GetUtcNow(),
+                    actor?.SubjectId,
+                    AuditSource.Admin,
+                    AuditAction.Migrated,
+                    AuditTargetType.Migration,
+                    text,
+                    null,
+                    null
+                ),
+                _cts.Token
+            );
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            _auditFailed = true;
+        }
+    }
+
+    // Reports synchronously on the caller's thread and re-renders on the component's context.
+    private sealed class Sink(MigrationPage page) : IProgress<MigrationProgress>
+    {
+        public void Report(MigrationProgress value) =>
+            _ = page.InvokeAsync(() =>
+            {
+                page._progress = value;
+                page.StateHasChanged();
+            });
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}
