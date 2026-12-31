@@ -71,7 +71,14 @@ internal sealed partial class RouteResolver(
                 var file = LogText.Clean(Describe(resolution));
                 if (documents.FirstShadow(path, file))
                 {
-                    LogShadowed(logger, LogText.Clean(path), file);
+                    if (document.Plugin is null)
+                    {
+                        LogShadowed(logger, LogText.Clean(path), file);
+                    }
+                    else
+                    {
+                        LogShadowedPlugin(logger, LogText.Clean(path), file, LogText.Clean(document.Plugin));
+                    }
                 }
             }
         }
@@ -359,6 +366,12 @@ internal sealed partial class RouteResolver(
         Message = "Content at '{Address}' ({File}) hides the document registered for this address; serving the content."
     )]
     private static partial void LogShadowed(ILogger logger, string address, string file);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Content at '{Address}' ({File}) hides the document of the plugin '{Plugin}' registered for this address; serving the content."
+    )]
+    private static partial void LogShadowedPlugin(ILogger logger, string address, string file, string plugin);
 
     [LoggerMessage(
         Level = LogLevel.Warning,
