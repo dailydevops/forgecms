@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
+using NetEvolve.ForgeCMS.Documents;
 using NetEvolve.ForgeCMS.Markdown.Directives;
 using NetEvolve.ForgeCMS.SecurityHeaders;
 
@@ -21,6 +22,9 @@ internal static class ForgeCmsPluginsServiceCollectionExtensions
         );
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IPostConfigureOptions<SecurityHeaderOptions>, PluginSourceApplier>()
+        );
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IPostConfigureOptions<DocumentOptions>, PluginDocumentApplier>()
         );
         services.TryAddSingleton<IHeadContributionRenderer, HeadContributionRenderer>();
         return services;
@@ -52,6 +56,30 @@ internal static class ForgeCmsPluginsServiceCollectionExtensions
                     {
                         // Reported by PluginConflictValidator, which stops the start.
                     }
+                }
+            }
+        }
+    }
+
+    // After the Configure calls of the core and the host, so the registry sees every document and reports a collision (plugins never replace).
+    private sealed class PluginDocumentApplier(IEnumerable<ForgePluginRegistration> plugins)
+        : IPostConfigureOptions<DocumentOptions>
+    {
+        public void PostConfigure(string? name, DocumentOptions options)
+        {
+            foreach (var plugin in ForgePluginSet.Ordered(plugins))
+            {
+                foreach (var document in plugin.Documents)
+                {
+                    options.Definitions.Add(
+                        new DocumentDefinition(
+                            document.Address,
+                            (DocumentContentType)(int)document.ContentType,
+                            document.Slot,
+                            document.CreateModel,
+                            plugin.Name
+                        )
+                    );
                 }
             }
         }

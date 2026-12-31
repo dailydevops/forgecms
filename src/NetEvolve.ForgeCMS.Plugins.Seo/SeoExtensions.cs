@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
+using NetEvolve.ForgeCMS.Abstractions.Settings;
 
 /// <summary>Registration of the SEO plugin.</summary>
 public static class SeoExtensions
@@ -39,6 +40,7 @@ public static class SeoExtensions
                 sp.GetService<NetEvolve.ForgeCMS.Abstractions.Configuration.ISiteConfigurationProvider>()
             ));
         });
+        _ = builder.AddSiteSettings<SeoOptions>("seo");
         current = options;
         try
         {
