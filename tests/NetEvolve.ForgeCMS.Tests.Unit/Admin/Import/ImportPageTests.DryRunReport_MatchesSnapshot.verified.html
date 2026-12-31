@@ -1,0 +1,16 @@
+﻿
+<h1 tabindex="-1">Import</h1><p>Import content from an uploaded file. A dry run comes first and changes nothing.</p>
+<ol id="import-steps" aria-label="Steps of the import"><li>1. Importer</li><li>2. Source</li><li>3. Options</li><li aria-current="step">4. Dry run and report</li></ol><section id="import-report" aria-labelledby="import-report-title"><h2 id="import-report-title">Dry run report</h2>
+        <p>Dry run: nothing was changed.</p>
+        <dl><dt>Items in the source</dt><dd>3</dd>
+            <dt>Would be created</dt><dd>1</dd>
+            <dt>Updated</dt><dd>0</dd>
+            <dt>Skipped</dt><dd>1</dd>
+            <dt>Failed</dt><dd>1</dd></dl>
+        <h3>Items</h3>
+        <table id="import-items"><caption>Items</caption>
+            <thead><tr><th scope="col">Path</th><th scope="col">Status</th></tr></thead>
+            <tbody><tr><td>docs/a.md</td><td>Created</td></tr><tr><td>docs/b.md</td><td>Skipped</td></tr><tr><td>bad.md</td><td>Failed</td></tr></tbody></table><h3>Problems</h3><ul id="import-problems"><li><strong>Warning</strong> docs/b.md: An item with this path exists and differs; it is not overwritten.</li><li><strong>Error</strong> bad.md: The front matter is not valid.</li><li><strong>Note</strong> &lt;script&gt;alert(1)&lt;/script&gt;</li></ul></section><p><input id="import-confirm" type="checkbox" blazor:onchange="8" />
+        <label for="import-confirm">I confirm that the content of site.zip is imported now.</label></p>
+    <button type="button" id="import-back-options" blazor:onclick="9">Back</button>
+    <button type="button" id="import-start" disabled blazor:onclick="10">Start import</button>

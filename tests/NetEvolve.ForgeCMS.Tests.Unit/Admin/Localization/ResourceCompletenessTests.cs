@@ -59,6 +59,7 @@ public partial class ResourceCompletenessTests
                 "AuditResources.resx",
                 "ContentResources.resx",
                 "DiagnosticsResources.resx",
+                "ImportResources.resx",
                 "MigrationResources.resx",
                 "SettingsResources.resx",
                 "TranslationResources.resx",

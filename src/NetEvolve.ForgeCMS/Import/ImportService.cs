@@ -1,0 +1,93 @@
+﻿namespace NetEvolve.ForgeCMS.Import;
+
+using System.Text.RegularExpressions;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Import;
+
+/// <summary>Runs the registered importers with a sink that never overwrites and, in a dry run, never writes.</summary>
+internal sealed partial class ImportService : IImportService
+{
+    internal const int MaxOptions = 20;
+    internal const int MaxKeyLength = 64;
+    internal const int MaxValueLength = 256;
+
+    private readonly IContentStore _store;
+    private readonly IReadOnlyList<IContentImporter> _importers;
+
+    public ImportService(IContentStore store, IEnumerable<IContentImporter> importers)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(importers);
+        _store = store;
+        _importers = [.. importers];
+        var duplicate = _importers.GroupBy(i => i.Id, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
+        if (duplicate is not null)
+        {
+            throw new InvalidOperationException($"The importer id '{duplicate.Key}' is registered more than once.");
+        }
+    }
+
+    public IReadOnlyList<IContentImporter> GetImporters() => _importers;
+
+    public async ValueTask<ImportReport> RunAsync(
+        string importerId,
+        Stream source,
+        string sourceName,
+        IReadOnlyDictionary<string, string>? options,
+        bool dryRun,
+        IProgress<ImportProgress>? progress,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(sourceName);
+        var importer = _importers.FirstOrDefault(i => string.Equals(i.Id, importerId, StringComparison.Ordinal))
+            ?? throw new ImportRejectedException(ImportRejectionReason.UnknownImporter);
+        var extension = Path.GetExtension(sourceName);
+        if (extension.Length == 0 || !importer.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        {
+            throw new ImportRejectedException(ImportRejectionReason.ExtensionNotAllowed);
+        }
+
+        options ??= new Dictionary<string, string>();
+        Validate(options);
+        IImportSink sink = dryRun ? new DryRunImportSink(_store, progress) : new StoreImportSink(_store, progress);
+        var request = new ImportRequest
+        {
+            Source = source,
+            SourceName = sourceName,
+            DryRun = dryRun,
+            Options = options,
+            Sink = sink,
+        };
+        _ = await importer.ImportAsync(request, progress, ct).ConfigureAwait(false);
+        // The sink is the record of truth: an importer cannot report an item it did not hand over, or hide one it did.
+        return sink.CreateReport();
+    }
+
+    private static void Validate(IReadOnlyDictionary<string, string> options)
+    {
+        if (options.Count > MaxOptions)
+        {
+            throw new ImportRejectedException(ImportRejectionReason.InvalidOptions);
+        }
+
+        foreach (var (key, value) in options)
+        {
+            if (
+                key.Length is 0 or > MaxKeyLength
+                || !KeyPattern().IsMatch(key)
+                || value is null
+                || value.Length > MaxValueLength
+                || value.Any(char.IsControl)
+            )
+            {
+                throw new ImportRejectedException(ImportRejectionReason.InvalidOptions);
+            }
+        }
+    }
+
+    [GeneratedRegex("^[A-Za-z0-9._-]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex KeyPattern();
+}
