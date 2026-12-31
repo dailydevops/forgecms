@@ -2,6 +2,7 @@
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
@@ -11,7 +12,7 @@ using NetEvolve.ForgeCMS.Abstractions.Templates;
 /// The markup of a contribution is what its component rendered, which encodes every value it writes.
 /// </summary>
 internal sealed partial class HeadContributionRenderer(
-    IServiceProvider services,
+    IServiceScopeFactory scopes,
     ILoggerFactory loggers,
     IEnumerable<ForgePluginRegistration> plugins
 ) : IHeadContributionRenderer
@@ -45,7 +46,10 @@ internal sealed partial class HeadContributionRenderer(
 
     private async Task<string> RenderOneAsync(Type contribution, HeadModel model)
     {
-        var renderer = new HtmlRenderer(services, loggers);
+        // Registered as a singleton: the renderer needs scoped services, which the root provider refuses when scopes are validated.
+        var scope = scopes.CreateAsyncScope();
+        await using var _ = scope.ConfigureAwait(false);
+        var renderer = new HtmlRenderer(scope.ServiceProvider, loggers);
         await using (renderer.ConfigureAwait(false))
         {
             var parameters = ParameterView.FromDictionary(
