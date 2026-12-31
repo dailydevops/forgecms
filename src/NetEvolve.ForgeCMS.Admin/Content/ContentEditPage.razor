@@ -1,5 +1,6 @@
 ﻿@page "/content/{Collection}/new"
 @page "/content/{Collection}/edit/{*Path}"
+@using NetEvolve.ForgeCMS.Abstractions.ContentTypes
 @implements IDisposable
 @inject IContentStore Store
 @inject IMediator Mediator
@@ -60,6 +61,18 @@ else
     @if (_error is not null)
     {
         <p role="alert">@L[_error]</p>
+    }
+    @if (_typeErrors is not null)
+    {
+        <div data-content-type-errors role="alert">
+            <p>@L["TypeInvalid"]</p>
+            <ul>
+                @foreach (var e in _typeErrors)
+                {
+                    <li>@(e.Field.Length == 0 ? e.Message : $"{e.Field}: {e.Message}")</li>
+                }
+            </ul>
+        </div>
     }
     @if (_status is not null)
     {
@@ -170,6 +183,7 @@ else
     private (string, string, DateTime?, bool, string, string, DateTime?) _snapshot;
     private string? _error;
     private string? _errorField;
+    private IReadOnlyList<ContentFieldError>? _typeErrors;
     private ElementReference _titleInput;
     private ElementReference _slugInput;
     private string? _status;
@@ -631,6 +645,7 @@ else
         }
 
         _error = _errorField = _status = null;
+        _typeErrors = null;
         _checkFailed = false;
         _blocked = null;
         if (string.IsNullOrWhiteSpace(_title))
@@ -667,6 +682,10 @@ else
         catch (PermissionDeniedException)
         {
             await RefusedAsync();
+        }
+        catch (ContentValidationException ex)
+        {
+            _typeErrors = ex.Errors;
         }
     }
 

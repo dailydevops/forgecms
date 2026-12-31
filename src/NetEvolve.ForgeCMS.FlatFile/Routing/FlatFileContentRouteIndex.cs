@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.ContentTypes;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
@@ -33,6 +34,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
     private readonly FlatFileContentStore? _store;
     private readonly IContentDiagnosticsSink? _sink;
     private readonly ReservedPrefixSet? _reserved;
+    private readonly ContentTypeRegistry? _contentTypes;
     private readonly FlatFileMeters? _meters;
     private readonly FlatFileActivities? _activities;
     private IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> _parsed =
@@ -67,7 +69,8 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         IContentDiagnosticsSink? sink = null,
         ReservedPrefixSet? reserved = null,
         FlatFileMeters? meters = null,
-        FlatFileActivities? activities = null
+        FlatFileActivities? activities = null,
+        ContentTypeRegistry? contentTypes = null
     )
     {
         ArgumentNullException.ThrowIfNull(guard);
@@ -84,6 +87,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
         _reserved = reserved;
         _meters = meters;
         _activities = activities;
+        _contentTypes = contentTypes;
         _ = Rebuild();
         _announced = _table.Scheduled;
     }
@@ -900,7 +904,15 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
             StringComparer.Ordinal
         );
         _ = Parallel.ForEach(pages, new ParallelOptions { MaxDegreeOfParallelism = _parallelism }, page =>
-            ContentIndex.Read(_guard, page.Real, parsed, ignored, _store?.Index.Parsed ?? _parsed)
+            ContentIndex.Read(
+                _guard,
+                page.Real,
+                parsed,
+                ignored,
+                _store?.Index.Parsed ?? _parsed,
+                _contentTypes,
+                collection.Name
+            )
         );
 
         foreach (var (path, (document, version)) in parsed)
