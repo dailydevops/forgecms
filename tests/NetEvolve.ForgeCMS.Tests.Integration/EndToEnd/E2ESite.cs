@@ -20,14 +20,14 @@ internal sealed class E2ESite : IAsyncDisposable
 {
     private const string Resource = "sample";
 
-    // The sample is built on start; two builds of the same project at once corrupt each other, so starts are serialized.
+    // Each start launches a whole AppHost with its containers, which starves a 2-core runner, so starts are serialized.
     private static readonly SemaphoreSlim StartGate = new(1, 1);
 
-    // Per-test budget for a start once the sample is built and the images are pulled (an incremental build and a process start).
+    // Per-test budget for a start once the images are pulled (containers and a process start).
     private static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(3);
 
-    // Budget of the one-time cold start (AppHost and sample build, three image pulls, first HTTP 200). Kept generous because the
-    // runner is a loaded 2-core machine (build measured at 2m16s on #492); a real hang still fails here, once, with a clear message.
+    // Budget of the one-time cold start (three image pulls, first HTTP 200). Kept generous because the runner is a loaded 2-core
+    // machine; a real hang still fails here, once, with a clear message.
     private static readonly ColdStart WarmUp = new(TimeSpan.FromMinutes(12));
 
     private readonly ConcurrentQueue<string> _logLines = new();
@@ -95,7 +95,7 @@ internal sealed class E2ESite : IAsyncDisposable
         }
     }
 
-    // Runs under the start gate held by the caller: starts a throwaway site so the builds and image pulls happen once.
+    // Runs under the start gate held by the caller: starts a throwaway site so the image pulls happen once.
     private static async Task WarmUpAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -105,6 +105,24 @@ internal sealed class E2ESite : IAsyncDisposable
             SiteContent.WriteDefault(site.Root);
             await site.StartCoreAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Turns the AppHost's own build of the sample into a no-op (<c>dotnet --version</c>). The test project references the
+    /// sample and the AppHost, so both are built before the tests run; building them again rewrites <c>bin</c> and <c>obj</c>
+    /// of the checkout in the middle of the test run, where that build failed on locked files (issue #600). The resource
+    /// stays because the start of the sample waits for it to succeed.
+    /// </summary>
+    internal static void UseBuiltSample(IDistributedApplicationTestingBuilder builder)
+    {
+        var build = builder.Resources.OfType<ExecutableResource>().Single(r => r.Name == "__dotnet-project-build");
+        _ = builder
+            .CreateResourceBuilder(build)
+            .WithArgs(context =>
+            {
+                context.Args.Clear();
+                context.Args.Add("--version");
+            });
     }
 
     private async Task StartCoreAsync(CancellationToken token)
@@ -117,6 +135,7 @@ internal sealed class E2ESite : IAsyncDisposable
                 .ConfigureAwait(false);
 
             _ = builder.Services.AddLogging(l => l.AddProvider(new LineCapture(_logLines)));
+            UseBuiltSample(builder);
 
             // The AppHost declares no endpoint, so the sample would listen on a fixed default port. The test adds a
             // proxied endpoint with a free port and hands the target port to Kestrel. Later WithEnvironment calls win.
@@ -134,18 +153,18 @@ internal sealed class E2ESite : IAsyncDisposable
             await _app.StartAsync(token).ConfigureAwait(false);
             Address = new Uri(_app.GetEndpoint(Resource, "http").ToString());
             Client.BaseAddress = Address;
-            await WaitUntilServingAsync(token).ConfigureAwait(false);
+            await WaitUntilServingAsync(Client, token).ConfigureAwait(false);
         }
     }
 
-    private async Task WaitUntilServingAsync(CancellationToken cancellationToken)
+    internal static async Task WaitUntilServingAsync(HttpClient client, CancellationToken cancellationToken)
     {
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                using var response = await Client
+                using var response = await client
                     .GetAsync(new Uri("/", UriKind.Relative), cancellationToken)
                     .ConfigureAwait(false);
                 if (response.StatusCode == HttpStatusCode.OK)
@@ -156,6 +175,11 @@ internal sealed class E2ESite : IAsyncDisposable
             catch (HttpRequestException)
             {
                 // not listening yet
+            }
+            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // The proxy accepted the request, but the site behind it did not listen within the client's timeout (a loaded
+                // machine). The caller's token carries the budget of the start and still ends the wait.
             }
 
             await Task.Delay(250, cancellationToken).ConfigureAwait(false);
