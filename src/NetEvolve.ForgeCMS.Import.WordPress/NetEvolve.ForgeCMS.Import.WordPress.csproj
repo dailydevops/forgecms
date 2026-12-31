@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <InternalsVisibleTo Include="NetEvolve.ForgeCMS.Tests.Unit" />
+    <PackageReference Include="ReverseMarkdown" />
     <ProjectReference Include="..\NetEvolve.ForgeCMS.Abstractions\NetEvolve.ForgeCMS.Abstractions.csproj" />
   </ItemGroup>
 </Project>
