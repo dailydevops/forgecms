@@ -24,5 +24,7 @@
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Translation.DeepL\NetEvolve.ForgeCMS.Translation.DeepL.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Translation.Azure\NetEvolve.ForgeCMS.Translation.Azure.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Translation.AI\NetEvolve.ForgeCMS.Translation.AI.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Import.Markdown\NetEvolve.ForgeCMS.Import.Markdown.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Import.WordPress\NetEvolve.ForgeCMS.Import.WordPress.csproj" />
   </ItemGroup>
 </Project>
