@@ -4,6 +4,7 @@ using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Admin.Content;
 
@@ -513,6 +514,8 @@ public class ContentEditPageTests
     public async Task Preview_IsDebounced()
     {
         using var host = new ContentTestHost();
+        var time = new FakeTimeProvider();
+        _ = host.Context.Services.AddSingleton<TimeProvider>(time);
         _ = await host.SeedAsync("a", "Alpha", body: "old");
         var cut = host.Context.Render<ContentEditPage>(p =>
             p.Add(c => c.Collection, "blog")
@@ -521,8 +524,13 @@ public class ContentEditPageTests
         );
 
         await cut.Find("#body").InputAsync(Value("first"));
+        time.Advance(TimeSpan.FromMilliseconds(100));
         await cut.Find("#body").InputAsync(Value("second"));
+        // 200 ms after the first change, 100 ms after the last: the first timer was superseded, the second is not due.
+        time.Advance(TimeSpan.FromMilliseconds(100));
         _ = await Assert.That(cut.Find("iframe").GetAttribute("srcdoc")).IsEqualTo("old");
+
+        time.Advance(TimeSpan.FromMilliseconds(50));
 
         await cut.WaitForStateAsync(
             () => cut.Find("iframe").GetAttribute("srcdoc") == "second",
