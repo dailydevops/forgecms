@@ -16,6 +16,10 @@
     <Project Path="src/NetEvolve.ForgeCMS.Plugins.Diagrams.Mermaid/NetEvolve.ForgeCMS.Plugins.Diagrams.Mermaid.csproj" />
     <Project Path="src/NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki/NetEvolve.ForgeCMS.Plugins.Diagrams.Kroki.csproj" />
     <Project Path="src/NetEvolve.ForgeCMS.Templates/NetEvolve.ForgeCMS.Templates.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Assets.Processing/NetEvolve.ForgeCMS.Assets.Processing.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Translation.DeepL/NetEvolve.ForgeCMS.Translation.DeepL.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Translation.Azure/NetEvolve.ForgeCMS.Translation.Azure.csproj" />
+    <Project Path="src/NetEvolve.ForgeCMS.Translation.AI/NetEvolve.ForgeCMS.Translation.AI.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/ForgeCMS.Sample/ForgeCMS.Sample.csproj" />
