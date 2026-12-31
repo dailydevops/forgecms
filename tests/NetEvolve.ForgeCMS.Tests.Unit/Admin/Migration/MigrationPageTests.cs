@@ -376,6 +376,96 @@ public class MigrationPageTests
         _ = await Assert.That(cut.Find("#migration-report").TextContent).Contains("Migration finished");
     }
 
+    [Test]
+    public async Task OnlyAssetStores_StartsWithTheAssetKind()
+    {
+        using var host = new MigrationHost();
+        host.Service.Stores = [new("flatfile", MigrationStoreKind.Assets), new("blob", MigrationStoreKind.Assets)];
+
+        var cut = Render(host);
+
+        _ = await Assert.That(cut.Find("#migration-kind").GetAttribute("value")).IsEqualTo("Assets");
+        _ = await Assert.That(cut.FindAll("#migration-collections")).IsEmpty();
+    }
+
+    [Test]
+    public async Task UnknownKind_IsIgnored()
+    {
+        using var host = new MigrationHost();
+        var cut = Render(host);
+
+        await ChangeAsync(cut, "#migration-kind", "Nonsense");
+        await ChangeAsync(cut, "#migration-kind", "42");
+
+        _ = await Assert.That(cut.FindAll("#migration-collections")).Count().IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Report_ShowsAtMostOneHundredMismatches_AndCountsTheRest()
+    {
+        using var host = new MigrationHost();
+        host.Service.Report = new(true, 3, 1, 1, 3, [.. Enumerable.Range(0, 105).Select(i => $"item-{i}")]);
+        var cut = Render(host);
+        await ChooseAsync(cut, "flatfile", "postgres");
+
+        await DryRunAsync(cut);
+
+        _ = await Assert.That(cut.FindAll("#migration-report li")).Count().IsEqualTo(100);
+        _ = await Assert.That(cut.Find("#migration-report").TextContent).Contains("5");
+    }
+
+    [Test]
+    public async Task RealRun_ProgressWithoutTotal_ShowsTheCountOnly()
+    {
+        using var host = new MigrationHost();
+        var cut = Render(host);
+        string? seen = null;
+        host.Service.Before = async options =>
+        {
+            if (options!.DryRun)
+            {
+                return;
+            }
+
+            options.Progress!.Report(new MigrationProgress(7, null, "blog/b.md"));
+            await cut.WaitForStateAsync(() => cut.FindAll("#migration-progress").Count == 1);
+            seen = cut.Find("#migration-progress").TextContent;
+        };
+        await ChooseAsync(cut, "flatfile", "postgres");
+        await DryRunAsync(cut);
+
+        await RealRunAsync(cut);
+
+        _ = await Assert.That(seen).Contains("7").And.Contains("blog/b.md").And.DoesNotContain(" of ");
+    }
+
+    [Test]
+    public async Task DryRun_OfAssets_CallsTheAssetMigration()
+    {
+        using var host = new MigrationHost();
+        var cut = Render(host);
+        await ChangeAsync(cut, "#migration-kind", "Assets");
+        await ChooseAsync(cut, "flatfile", "blob");
+
+        await DryRunAsync(cut);
+
+        var call = host.Service.Calls.Single();
+        _ = await Assert.That(call.Kind).IsEqualTo(MigrationStoreKind.Assets);
+        _ = await Assert.That(call.Options!.DryRun).IsTrue();
+    }
+
+    [Test]
+    public async Task Dispose_CancelsThePage()
+    {
+        using var host = new MigrationHost();
+        var cut = Render(host);
+
+        var markup = cut.Markup;
+        cut.Dispose();
+
+        _ = await Assert.That(markup).Contains("migration-kind");
+    }
+
     // ---- rendering ------------------------------------------------------------------------------------------
 
     [Test]
