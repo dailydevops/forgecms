@@ -67,27 +67,10 @@ internal sealed class FileLanguages
             : null;
 
     /// <summary>Finds the collection a path belongs to (the longest folder wins), also through a language folder.</summary>
-    public CollectionDefinition? CollectionOf(IReadOnlyList<CollectionDefinition> collections, string path)
-    {
-        var found = Match(collections, path);
-        if (
-            found is null
-            && Active
-            && path.IndexOf('/', StringComparison.Ordinal) is var slash and > 0
-            && ByMarker(path[..slash]) is not null
-        )
-        {
-            found = Match(collections, path[(slash + 1)..]);
-        }
-
-        return found;
-    }
-
-    private static CollectionDefinition? Match(IReadOnlyList<CollectionDefinition> collections, string path) =>
-        collections
-            .Where(c => path.StartsWith(c.Folder + "/", StringComparison.Ordinal))
-            .OrderByDescending(c => c.Folder.Length)
-            .FirstOrDefault();
+    public CollectionDefinition? CollectionOf(IReadOnlyList<CollectionDefinition> collections, string path) =>
+        _configuration is null
+            ? SiteLanguageDerivation.Match(collections, path)
+            : SiteLanguageDerivation.CollectionOf(_configuration, collections, path);
 
     /// <summary>
     /// Classifies a file below a collection folder (also through a language folder). Nothing is reported.
@@ -102,27 +85,6 @@ internal sealed class FileLanguages
     public string NeutralOf(IReadOnlyList<CollectionDefinition> collections, string path) =>
         Active && CollectionOf(collections, path) is { } collection ? Classify(collection, path, null).Neutral : path;
 
-    // The language folder above the collection folder, if the path has one, and the path without it.
-    private (SiteLanguage? Folder, string Neutral) SplitFolder(CollectionDefinition collection, string path)
-    {
-        if (path.StartsWith(collection.Folder + "/", StringComparison.Ordinal))
-        {
-            return (null, path);
-        }
-
-        var slash = path.IndexOf('/', StringComparison.Ordinal);
-        if (slash > 0 && ByMarker(path[..slash]) is { } language)
-        {
-            var rest = path[(slash + 1)..];
-            if (rest.StartsWith(collection.Folder + "/", StringComparison.Ordinal))
-            {
-                return (language, rest);
-            }
-        }
-
-        return (null, path);
-    }
-
     private (SiteLanguage? Language, string Neutral, bool Ignored) Classify(
         CollectionDefinition collection,
         string path,
@@ -134,61 +96,40 @@ internal sealed class FileLanguages
             return (null, path, false);
         }
 
-        var (folder, neutral) = SplitFolder(collection, path);
-
-        SiteLanguage? suffix = null;
-        if (neutral.EndsWith(".md", StringComparison.Ordinal))
+        var location = SiteLanguageDerivation.Locate(_configuration!, collection, path);
+        if (location.UnknownSuffix is { } marker && report is not null)
         {
-            var name = neutral[(neutral.LastIndexOf('/', StringComparison.Ordinal) + 1)..^3];
-            var dot = name.LastIndexOf('.', StringComparison.Ordinal);
-            if (dot > 0)
-            {
-                var marker = name[(dot + 1)..];
-                suffix = ByMarker(marker);
-                if (suffix is not null)
+            report.Add(
+                new(
+                    ContentDiagnosticCodes.UnknownLanguage,
+                    $"'{path}' ends with '.{marker}', which looks like a language but is not configured; the suffix stays part of the name.",
+                    path
+                )
                 {
-                    neutral = neutral[..^(3 + marker.Length + 1)] + ".md";
+                    Arguments = ContentDiagnosticArguments.Of(("kind", "suffix"), ("file", path), ("marker", marker)),
                 }
-                else if (report is not null && SiteLanguage.IsValidTag(marker))
-                {
-                    report.Add(
-                        new(
-                            ContentDiagnosticCodes.UnknownLanguage,
-                            $"'{path}' ends with '.{marker}', which looks like a language but is not configured; the suffix stays part of the name.",
-                            path
-                        )
-                        {
-                            Arguments = ContentDiagnosticArguments.Of(
-                                ("kind", "suffix"),
-                                ("file", path),
-                                ("marker", marker)
-                            ),
-                        }
-                    );
-                }
-            }
+            );
         }
 
-        if (suffix is not null && folder is not null && suffix != folder)
+        if (location.Ignored)
         {
             report?.Add(
                 new(
                     ContentDiagnosticCodes.ConflictingLanguage,
-                    $"'{path}' has the language suffix '{suffix.Prefix}' and lies in the language folder '{folder.Prefix}'; it is ignored.",
+                    $"'{path}' has the language suffix '{location.Suffix!.Prefix}' and lies in the language folder '{location.Folder!.Prefix}'; it is ignored.",
                     path
                 )
                 {
                     Arguments = ContentDiagnosticArguments.Of(
                         ("file", path),
-                        ("suffix", suffix.Prefix),
-                        ("folder", folder.Prefix)
+                        ("suffix", location.Suffix.Prefix),
+                        ("folder", location.Folder.Prefix)
                     ),
                 }
             );
-            return (null, neutral, true);
         }
 
-        return (suffix ?? folder ?? Default, neutral, false);
+        return (location.Language, location.Neutral, location.Ignored);
     }
 
     /// <summary>

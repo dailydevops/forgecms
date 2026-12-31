@@ -176,7 +176,7 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
 
         return item with
         {
-            Language = LanguageOf(_configuration?.Current, item.Path.Value),
+            Language = SiteLanguageDerivation.LanguageOf(_configuration?.Current, item.Path.Value),
             Version = new ContentVersion(version),
         };
     }
@@ -366,64 +366,9 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
             OwnerId = reader.IsDBNull(7) ? null : reader.GetString(7),
             Metadata = ReadMetadata(reader.GetString(8)),
             Body = reader.GetString(9),
-            Language = LanguageOf(configuration?.Current, reader.GetString(2)),
+            Language = SiteLanguageDerivation.LanguageOf(configuration?.Current, reader.GetString(2)),
             Version = new ContentVersion(reader.GetString(10)),
         };
-
-    // The same rules as the file system store (FileLanguages.Locate): a language folder above the collection folder or a
-    // language suffix before ".md" names the language, otherwise it is the default language. Only a site with several
-    // languages has item languages; a path outside every collection or with conflicting folder and suffix has none.
-    internal static string? LanguageOf(SiteConfiguration? configuration, string path)
-    {
-        if (configuration is not { IsMultilingual: true })
-        {
-            return null;
-        }
-
-        SiteLanguage? ByMarker(string marker) =>
-            configuration.Languages.FirstOrDefault(l =>
-                string.Equals(l.Prefix, marker, StringComparison.OrdinalIgnoreCase)
-            );
-        CollectionDefinition? Match(string p) =>
-            configuration
-                .Collections.Where(c => p.StartsWith(c.Folder + "/", StringComparison.Ordinal))
-                .OrderByDescending(c => c.Folder.Length)
-                .FirstOrDefault();
-
-        SiteLanguage? folder = null;
-        var neutral = path;
-        var collection = Match(path);
-        if (
-            collection is null
-            && path.IndexOf('/', StringComparison.Ordinal) is var slash and > 0
-            && ByMarker(path[..slash]) is { } found
-        )
-        {
-            collection = Match(path[(slash + 1)..]);
-            if (collection is not null)
-            {
-                folder = found;
-                neutral = path[(slash + 1)..];
-            }
-        }
-
-        if (collection is null)
-        {
-            return null;
-        }
-
-        SiteLanguage? suffix = null;
-        if (neutral.EndsWith(".md", StringComparison.Ordinal))
-        {
-            var name = neutral[(neutral.LastIndexOf('/', StringComparison.Ordinal) + 1)..^3];
-            var dot = name.LastIndexOf('.', StringComparison.Ordinal);
-            suffix = dot > 0 ? ByMarker(name[(dot + 1)..]) : null;
-        }
-
-        return suffix is not null && folder is not null && suffix != folder
-            ? null
-            : (suffix ?? folder ?? configuration.FindLanguage(configuration.Language))?.Tag;
-    }
 
     private static Dictionary<string, object?> ReadMetadata(string json)
     {
