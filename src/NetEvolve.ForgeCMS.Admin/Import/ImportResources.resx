@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NavImport" xml:space="preserve"><value>Import</value></data>
+  <data name="ImportTitle" xml:space="preserve"><value>Import</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
+  <data name="NoImporters" xml:space="preserve"><value>No importers are registered. Register an importer with AddImporter to import content.</value></data>
+  <data name="Intro" xml:space="preserve"><value>Import content from an uploaded file. A dry run comes first and changes nothing.</value></data>
+  <data name="Steps" xml:space="preserve"><value>Steps of the import</value></data>
+  <data name="StepImporter" xml:space="preserve"><value>1. Importer</value></data>
+  <data name="StepSource" xml:space="preserve"><value>2. Source</value></data>
+  <data name="StepOptions" xml:space="preserve"><value>3. Options</value></data>
+  <data name="StepReport" xml:space="preserve"><value>4. Dry run and report</value></data>
+  <data name="ChooseImporter" xml:space="preserve"><value>Choose an importer.</value></data>
+  <data name="ChooseFile" xml:space="preserve"><value>Choose a file.</value></data>
+  <data name="ImporterLabel" xml:space="preserve"><value>Importer</value></data>
+  <data name="Choose" xml:space="preserve"><value>Choose an importer</value></data>
+  <data name="Next" xml:space="preserve"><value>Next</value></data>
+  <data name="Back" xml:space="preserve"><value>Back</value></data>
+  <data name="FileLabel" xml:space="preserve"><value>Source file</value></data>
+  <data name="FileHint" xml:space="preserve"><value>Allowed file types: {0}. Largest file: {1} MiB.</value></data>
+  <data name="FileChosen" xml:space="preserve"><value>Chosen file: {0}</value></data>
+  <data name="OneFileOnly" xml:space="preserve"><value>Choose exactly one file.</value></data>
+  <data name="ExtensionNotAllowed" xml:space="preserve"><value>This file type is not accepted by the importer.</value></data>
+  <data name="FileTooLarge" xml:space="preserve"><value>The file is too large or could not be read.</value></data>
+  <data name="OptionsLabel" xml:space="preserve"><value>Options</value></data>
+  <data name="OptionsHint" xml:space="preserve"><value>One option per line as key=value, for example collection=blog. Leave empty for the defaults of the importer.</value></data>
+  <data name="NoOverwrite" xml:space="preserve"><value>Existing items are never overwritten; those that differ are skipped and reported.</value></data>
+  <data name="DryRun" xml:space="preserve"><value>Run dry run</value></data>
+  <data name="Progress" xml:space="preserve"><value>Processed {0}: {1}</value></data>
+  <data name="AuditFailed" xml:space="preserve"><value>The import ran, but the audit entry could not be written.</value></data>
+  <data name="ReportDryRun" xml:space="preserve"><value>Dry run report</value></data>
+  <data name="ReportDone" xml:space="preserve"><value>Import finished</value></data>
+  <data name="DryRunNote" xml:space="preserve"><value>Dry run: nothing was changed.</value></data>
+  <data name="DoneNote" xml:space="preserve"><value>The import was run for real.</value></data>
+  <data name="ItemCount" xml:space="preserve"><value>Items in the source</value></data>
+  <data name="WouldCreate" xml:space="preserve"><value>Would be created</value></data>
+  <data name="Created" xml:space="preserve"><value>Created</value></data>
+  <data name="Updated" xml:space="preserve"><value>Updated</value></data>
+  <data name="Skipped" xml:space="preserve"><value>Skipped</value></data>
+  <data name="Failed" xml:space="preserve"><value>Failed</value></data>
+  <data name="Items" xml:space="preserve"><value>Items</value></data>
+  <data name="Path" xml:space="preserve"><value>Path</value></data>
+  <data name="Status" xml:space="preserve"><value>Status</value></data>
+  <data name="StatusCreated" xml:space="preserve"><value>Created</value></data>
+  <data name="StatusUpdated" xml:space="preserve"><value>Updated</value></data>
+  <data name="StatusSkipped" xml:space="preserve"><value>Skipped</value></data>
+  <data name="StatusFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="MoreItems" xml:space="preserve"><value>and {0} more items</value></data>
+  <data name="Problems" xml:space="preserve"><value>Problems</value></data>
+  <data name="NoProblems" xml:space="preserve"><value>No problems found.</value></data>
+  <data name="SeverityInfo" xml:space="preserve"><value>Note</value></data>
+  <data name="SeverityWarning" xml:space="preserve"><value>Warning</value></data>
+  <data name="SeverityError" xml:space="preserve"><value>Error</value></data>
+  <data name="MoreProblems" xml:space="preserve"><value>and {0} more problems</value></data>
+  <data name="Confirm" xml:space="preserve"><value>I confirm that the content of {0} is imported now.</value></data>
+  <data name="Start" xml:space="preserve"><value>Start import</value></data>
+  <data name="InvalidOptions" xml:space="preserve"><value>The options are not valid. Use one key=value per line.</value></data>
+  <data name="RejectedUnknownImporter" xml:space="preserve"><value>The importer is not known.</value></data>
+  <data name="RejectedExtensionNotAllowed" xml:space="preserve"><value>This file type is not accepted by the importer.</value></data>
+  <data name="RejectedInvalidOptions" xml:space="preserve"><value>The options are not valid. Use one key=value per line.</value></data>
+  <data name="RunFailed" xml:space="preserve"><value>The import failed. Check the logs of the host and try again.</value></data>
+</root>

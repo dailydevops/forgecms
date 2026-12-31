@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NavImport" xml:space="preserve"><value>Import</value></data>
+  <data name="ImportTitle" xml:space="preserve"><value>Import</value></data>
+  <data name="PageTitle" xml:space="preserve"><value>{0} - ForgeCMS Admin</value></data>
+  <data name="NoImporters" xml:space="preserve"><value>Es ist kein Importer registriert. Registrieren Sie einen Importer mit AddImporter, um Inhalte zu importieren.</value></data>
+  <data name="Intro" xml:space="preserve"><value>Importieren Sie Inhalte aus einer hochgeladenen Datei. Zuerst folgt ein Probelauf, der nichts ändert.</value></data>
+  <data name="Steps" xml:space="preserve"><value>Schritte des Imports</value></data>
+  <data name="StepImporter" xml:space="preserve"><value>1. Importer</value></data>
+  <data name="StepSource" xml:space="preserve"><value>2. Quelle</value></data>
+  <data name="StepOptions" xml:space="preserve"><value>3. Optionen</value></data>
+  <data name="StepReport" xml:space="preserve"><value>4. Probelauf und Bericht</value></data>
+  <data name="ChooseImporter" xml:space="preserve"><value>Wählen Sie einen Importer.</value></data>
+  <data name="ChooseFile" xml:space="preserve"><value>Wählen Sie eine Datei.</value></data>
+  <data name="ImporterLabel" xml:space="preserve"><value>Importer</value></data>
+  <data name="Choose" xml:space="preserve"><value>Importer wählen</value></data>
+  <data name="Next" xml:space="preserve"><value>Weiter</value></data>
+  <data name="Back" xml:space="preserve"><value>Zurück</value></data>
+  <data name="FileLabel" xml:space="preserve"><value>Quelldatei</value></data>
+  <data name="FileHint" xml:space="preserve"><value>Erlaubte Dateitypen: {0}. Größte Datei: {1} MiB.</value></data>
+  <data name="FileChosen" xml:space="preserve"><value>Gewählte Datei: {0}</value></data>
+  <data name="OneFileOnly" xml:space="preserve"><value>Wählen Sie genau eine Datei.</value></data>
+  <data name="ExtensionNotAllowed" xml:space="preserve"><value>Dieser Dateityp wird vom Importer nicht akzeptiert.</value></data>
+  <data name="FileTooLarge" xml:space="preserve"><value>Die Datei ist zu groß oder konnte nicht gelesen werden.</value></data>
+  <data name="OptionsLabel" xml:space="preserve"><value>Optionen</value></data>
+  <data name="OptionsHint" xml:space="preserve"><value>Eine Option pro Zeile als Schlüssel=Wert, zum Beispiel collection=blog. Leer lassen für die Standardwerte des Importers.</value></data>
+  <data name="NoOverwrite" xml:space="preserve"><value>Vorhandene Einträge werden nie überschrieben; abweichende werden übersprungen und gemeldet.</value></data>
+  <data name="DryRun" xml:space="preserve"><value>Probelauf starten</value></data>
+  <data name="Progress" xml:space="preserve"><value>Verarbeitet {0}: {1}</value></data>
+  <data name="AuditFailed" xml:space="preserve"><value>Der Import wurde ausgeführt, aber der Audit-Eintrag konnte nicht geschrieben werden.</value></data>
+  <data name="ReportDryRun" xml:space="preserve"><value>Bericht des Probelaufs</value></data>
+  <data name="ReportDone" xml:space="preserve"><value>Import abgeschlossen</value></data>
+  <data name="DryRunNote" xml:space="preserve"><value>Probelauf: Es wurde nichts geändert.</value></data>
+  <data name="DoneNote" xml:space="preserve"><value>Der Import wurde tatsächlich ausgeführt.</value></data>
+  <data name="ItemCount" xml:space="preserve"><value>Einträge in der Quelle</value></data>
+  <data name="WouldCreate" xml:space="preserve"><value>Würden angelegt</value></data>
+  <data name="Created" xml:space="preserve"><value>Angelegt</value></data>
+  <data name="Updated" xml:space="preserve"><value>Aktualisiert</value></data>
+  <data name="Skipped" xml:space="preserve"><value>Übersprungen</value></data>
+  <data name="Failed" xml:space="preserve"><value>Fehlgeschlagen</value></data>
+  <data name="Items" xml:space="preserve"><value>Einträge</value></data>
+  <data name="Path" xml:space="preserve"><value>Pfad</value></data>
+  <data name="Status" xml:space="preserve"><value>Status</value></data>
+  <data name="StatusCreated" xml:space="preserve"><value>Angelegt</value></data>
+  <data name="StatusUpdated" xml:space="preserve"><value>Aktualisiert</value></data>
+  <data name="StatusSkipped" xml:space="preserve"><value>Übersprungen</value></data>
+  <data name="StatusFailed" xml:space="preserve"><value>Fehlgeschlagen</value></data>
+  <data name="MoreItems" xml:space="preserve"><value>und {0} weitere Einträge</value></data>
+  <data name="Problems" xml:space="preserve"><value>Probleme</value></data>
+  <data name="NoProblems" xml:space="preserve"><value>Keine Probleme gefunden.</value></data>
+  <data name="SeverityInfo" xml:space="preserve"><value>Hinweis</value></data>
+  <data name="SeverityWarning" xml:space="preserve"><value>Warnung</value></data>
+  <data name="SeverityError" xml:space="preserve"><value>Fehler</value></data>
+  <data name="MoreProblems" xml:space="preserve"><value>und {0} weitere Probleme</value></data>
+  <data name="Confirm" xml:space="preserve"><value>Ich bestätige, dass der Inhalt von {0} jetzt importiert wird.</value></data>
+  <data name="Start" xml:space="preserve"><value>Import starten</value></data>
+  <data name="InvalidOptions" xml:space="preserve"><value>Die Optionen sind ungültig. Verwenden Sie pro Zeile einen Eintrag Schlüssel=Wert.</value></data>
+  <data name="RejectedUnknownImporter" xml:space="preserve"><value>Der Importer ist nicht bekannt.</value></data>
+  <data name="RejectedExtensionNotAllowed" xml:space="preserve"><value>Dieser Dateityp wird vom Importer nicht akzeptiert.</value></data>
+  <data name="RejectedInvalidOptions" xml:space="preserve"><value>Die Optionen sind ungültig. Verwenden Sie pro Zeile einen Eintrag Schlüssel=Wert.</value></data>
+  <data name="RunFailed" xml:space="preserve"><value>Der Import ist fehlgeschlagen. Prüfen Sie die Protokolle des Hosts und versuchen Sie es erneut.</value></data>
+</root>

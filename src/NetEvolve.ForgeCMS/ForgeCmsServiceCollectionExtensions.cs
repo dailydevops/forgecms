@@ -17,6 +17,7 @@ using NetEvolve.ForgeCMS.Forms;
 using NetEvolve.ForgeCMS.Hosting;
 using NetEvolve.ForgeCMS.HotReload;
 using NetEvolve.ForgeCMS.Http;
+using NetEvolve.ForgeCMS.Import;
 using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Markdown;
 using NetEvolve.ForgeCMS.Messaging;
@@ -97,7 +98,8 @@ public static class ForgeCmsServiceCollectionExtensions
             .AddForgePlacements()
             .AddForgeVariants()
             .AddForgeForms()
-            .AddForgeMigration();
+            .AddForgeMigration()
+            .AddForgeImport();
 
         return new ForgeCmsBuilder(services);
     }

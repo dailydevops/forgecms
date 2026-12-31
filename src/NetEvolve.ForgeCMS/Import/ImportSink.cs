@@ -1,0 +1,120 @@
+﻿namespace NetEvolve.ForgeCMS.Import;
+
+using System.Globalization;
+using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Import;
+
+/// <summary>
+/// The sink of the import service. It looks every item up in the store (read only), never overwrites an existing one and
+/// records one <see cref="ImportItem"/> per path. A subclass decides whether a new item is written.
+/// </summary>
+internal abstract class ImportSink : IImportSink
+{
+    private readonly IProgress<ImportProgress>? _progress;
+    private readonly List<ImportItem> _items = [];
+    private readonly List<ImportProblem> _problems = [];
+    private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+
+    protected ImportSink(IContentStore store, IProgress<ImportProgress>? progress)
+    {
+        Store = store;
+        _progress = progress;
+    }
+
+    protected IContentStore Store { get; }
+
+    protected abstract bool DryRun { get; }
+
+    /// <summary>Writes a new item. Called only for a path that does not exist; the dry-run sink does not override it.</summary>
+    protected virtual ValueTask SaveAsync(ContentItem item, CancellationToken ct) => ValueTask.CompletedTask;
+
+    public async ValueTask<ImportItem> WriteAsync(ContentItem item, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ct.ThrowIfCancellationRequested();
+        var path = item.Path.Value;
+        ImportItem result;
+        if (!_seen.Add(path))
+        {
+            result = Skip(path, "The source contains this path more than once; the first item is used.");
+        }
+        else
+        {
+            try
+            {
+                var existing = await Store.GetAsync(item.Path, ct).ConfigureAwait(false);
+                if (existing is not null)
+                {
+                    result = Same(existing, item)
+                        ? Record(path, ImportItemStatus.Skipped)
+                        : Skip(path, "An item with this path exists and differs; it is not overwritten.");
+                }
+                else
+                {
+                    await SaveAsync(item, ct).ConfigureAwait(false);
+                    result = Record(path, ImportItemStatus.Created);
+                }
+            }
+            catch (ContentConflictException)
+            {
+                result = Skip(path, "An item with this path was created meanwhile; it is not overwritten.");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                // No detail: store exceptions can carry connection data.
+                result = Record(path, ImportItemStatus.Failed);
+                _problems.Add(new(ImportProblemSeverity.Error, "The item could not be written.", path));
+            }
+        }
+
+        _progress?.Report(new ImportProgress(_items.Count, path));
+        return result;
+    }
+
+    public void Fail(string path, string message)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(message);
+        _ = Record(path, ImportItemStatus.Failed);
+        _problems.Add(new(ImportProblemSeverity.Error, message, path));
+        _progress?.Report(new ImportProgress(_items.Count, path));
+    }
+
+    public void AddProblem(ImportProblem problem)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+        _problems.Add(problem);
+    }
+
+    public ImportReport CreateReport() => new(DryRun, [.. _items], [.. _problems]);
+
+    private ImportItem Record(string path, ImportItemStatus status)
+    {
+        var item = new ImportItem(path, status);
+        _items.Add(item);
+        return item;
+    }
+
+    private ImportItem Skip(string path, string message)
+    {
+        _problems.Add(new(ImportProblemSeverity.Warning, message, path));
+        return Record(path, ImportItemStatus.Skipped);
+    }
+
+    // Identical means the same collection, title, body, flags, date, order and metadata; ids, versions and owners are store business.
+    private static bool Same(ContentItem a, ContentItem b) =>
+        a.Collection == b.Collection
+        && a.Title == b.Title
+        && a.Body == b.Body
+        && a.Draft == b.Draft
+        && a.Date == b.Date
+        && a.Order == b.Order
+        && Metadata(a) == Metadata(b);
+
+    private static string Metadata(ContentItem item) =>
+        string.Join(
+            '\n',
+            item.Metadata.OrderBy(p => p.Key, StringComparer.Ordinal)
+                .Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Key}={p.Value}"))
+        );
+}

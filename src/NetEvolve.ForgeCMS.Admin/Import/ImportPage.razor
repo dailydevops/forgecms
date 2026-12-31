@@ -1,0 +1,402 @@
+﻿@page "/import"
+@attribute [NetEvolve.ForgeCMS.Abstractions.Plugins.RequiresAdminRight(CmsRight.ManageSettings)]
+@using System.Globalization
+@implements IDisposable
+@inject IImportService Import
+@inject IAuditStore Audit
+@inject ICurrentActorService Actors
+@inject ICmsAuthorizer Authorizer
+@inject TimeProvider Time
+@inject IStringLocalizer<ImportResources> L
+
+@if (!_checked)
+{
+    return;
+}
+@if (!_allowed)
+{
+    @* The same answer as the router gives for an unknown address (see AdminRoutes); nothing else is revealed. *@
+    <AdminNotFound />
+    return;
+}
+<PageTitle>@L["PageTitle", L["ImportTitle"]]</PageTitle>
+<h1 tabindex="-1">@L["ImportTitle"]</h1>
+@if (_importers.Count == 0)
+{
+    <p id="import-empty">@L["NoImporters"]</p>
+    return;
+}
+<p>@L["Intro"]</p>
+<ol id="import-steps" aria-label="@L["Steps"]">
+    @for (var i = 0; i < StepKeys.Length; i++)
+    {
+        <li aria-current="@(_step == i + 1 ? "step" : null)">@L[StepKeys[i]]</li>
+    }
+</ol>
+@if (_error is not null)
+{
+    <p id="import-error" role="alert">@L[_error]</p>
+}
+@if (_step == 1)
+{
+    <form @onsubmit="ToSource">
+        <label for="import-importer">@L["ImporterLabel"]</label>
+        <select id="import-importer" disabled="@_running" value="@_importerId" @onchange="OnImporterChanged">
+            <option value="">@L["Choose"]</option>
+            @foreach (var importer in _importers)
+            {
+                <option value="@importer.Id">@L[importer.NameKey]</option>
+            }
+        </select>
+        <button type="submit" id="import-next-source">@L["Next"]</button>
+    </form>
+}
+@if (_step == 2)
+{
+    <form @onsubmit="ToOptions">
+        <label for="import-file">@L["FileLabel"]</label>
+        <InputFile id="import-file" OnChange="OnFile" disabled="@_running" accept="@Accept" />
+        <p>@L["FileHint", Accept, MaxUploadBytes / (1024 * 1024)]</p>
+        @if (_bytes is not null)
+        {
+            <p id="import-file-name">@L["FileChosen", _fileName]</p>
+        }
+        <button type="button" id="import-back-importer" @onclick="@(() => GoTo(1))">@L["Back"]</button>
+        <button type="submit" id="import-next-options">@L["Next"]</button>
+    </form>
+}
+@if (_step == 3)
+{
+    <form @onsubmit="DryRunAsync">
+        <label for="import-options">@L["OptionsLabel"]</label>
+        <textarea id="import-options" rows="4" disabled="@_running" value="@_optionsText" @onchange="e => Select(e)"></textarea>
+        <p>@L["OptionsHint"]</p>
+        <p>@L["NoOverwrite"]</p>
+        <button type="button" id="import-back-source" disabled="@_running" @onclick="@(() => GoTo(2))">@L["Back"]</button>
+        <button type="submit" id="import-dry-run" disabled="@_running">@L["DryRun"]</button>
+    </form>
+}
+@if (_progress is { } progress)
+{
+    <p id="import-progress" role="status">@L["Progress", progress.Processed, progress.Path]</p>
+}
+@if (_auditFailed)
+{
+    <p id="import-audit-error" role="alert">@L["AuditFailed"]</p>
+}
+@if (_report is { } report)
+{
+    <section id="import-report" aria-labelledby="import-report-title">
+        <h2 id="import-report-title">@L[report.DryRun ? "ReportDryRun" : "ReportDone"]</h2>
+        <p>@L[report.DryRun ? "DryRunNote" : "DoneNote"]</p>
+        <dl>
+            <dt>@L["ItemCount"]</dt><dd>@report.Items.Count</dd>
+            <dt>@L[report.DryRun ? "WouldCreate" : "Created"]</dt><dd>@report.Created</dd>
+            <dt>@L["Updated"]</dt><dd>@report.Updated</dd>
+            <dt>@L["Skipped"]</dt><dd>@report.Skipped</dd>
+            <dt>@L["Failed"]</dt><dd>@report.Failed</dd>
+        </dl>
+        <h3>@L["Items"]</h3>
+        <table id="import-items">
+            <caption>@L["Items"]</caption>
+            <thead><tr><th scope="col">@L["Path"]</th><th scope="col">@L["Status"]</th></tr></thead>
+            <tbody>
+                @foreach (var item in report.Items.Take(MaxShownItems))
+                {
+                    <tr><td>@item.Path</td><td>@L[$"Status{item.Status}"]</td></tr>
+                }
+            </tbody>
+        </table>
+        @if (report.Items.Count > MaxShownItems)
+        {
+            <p>@L["MoreItems", report.Items.Count - MaxShownItems]</p>
+        }
+        <h3>@L["Problems"]</h3>
+        @if (report.Problems.Count == 0)
+        {
+            <p>@L["NoProblems"]</p>
+        }
+        else
+        {
+            <ul id="import-problems">
+                @foreach (var problem in report.Problems.Take(MaxShownProblems))
+                {
+                    <li><strong>@L[$"Severity{problem.Severity}"]</strong>@(problem.Path is null ? null : $" {problem.Path}:") @problem.Message</li>
+                }
+            </ul>
+            @if (report.Problems.Count > MaxShownProblems)
+            {
+                <p>@L["MoreProblems", report.Problems.Count - MaxShownProblems]</p>
+            }
+        }
+    </section>
+}
+@if (_step == 4 && _report is { DryRun: true })
+{
+    <p>
+        <input id="import-confirm" type="checkbox" disabled="@_running" checked="@_confirmed" @onchange="e => _confirmed = e.Value is true" />
+        <label for="import-confirm">@L["Confirm", _fileName]</label>
+    </p>
+    <button type="button" id="import-back-options" disabled="@_running" @onclick="@(() => GoTo(3))">@L["Back"]</button>
+    <button type="button" id="import-start" disabled="@(!_confirmed || _running)" @onclick="RunAsync">@L["Start"]</button>
+}
+
+@code {
+    // ponytail: the whole upload is held in memory (one per circuit); stream to a temp store if archives outgrow this.
+    internal const long MaxUploadBytes = 20 * 1024 * 1024;
+    private const int MaxShownItems = 500;
+    private const int MaxShownProblems = 200;
+    private static readonly string[] StepKeys = ["StepImporter", "StepSource", "StepOptions", "StepReport"];
+
+    private readonly CancellationTokenSource _cts = new();
+    private bool _checked;
+    private bool _allowed;
+    private bool _running;
+    private bool _confirmed;
+    private bool _auditFailed;
+    private int _step = 1;
+    private string? _error;
+    private string _importerId = string.Empty;
+    private string _optionsText = string.Empty;
+    private string _fileName = string.Empty;
+    private byte[]? _bytes;
+    private IReadOnlyList<IContentImporter> _importers = [];
+    private ImportReport? _report;
+    private ImportProgress? _progress;
+
+    private IContentImporter? Importer => _importers.FirstOrDefault(i => string.Equals(i.Id, _importerId, StringComparison.Ordinal));
+
+    private string Accept => string.Join(',', Importer?.Extensions ?? []);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _allowed = await ImportAccess.AllowedAsync(Actors, Authorizer, _cts.Token);
+        _checked = true;
+        if (_allowed)
+        {
+            _importers = Import.GetImporters();
+        }
+    }
+
+    private void GoTo(int step)
+    {
+        if (_running)
+        {
+            return;
+        }
+
+        _step = step;
+        Reset();
+    }
+
+    private void Reset() => (_report, _confirmed, _error, _auditFailed, _progress) = (null, false, null, false, null);
+
+    private void OnImporterChanged(ChangeEventArgs e)
+    {
+        _importerId = e.Value?.ToString() ?? string.Empty;
+        (_bytes, _fileName) = (null, string.Empty);
+        Reset();
+    }
+
+    private void Select(ChangeEventArgs e)
+    {
+        _optionsText = e.Value?.ToString() ?? string.Empty;
+        Reset();
+    }
+
+    private void ToSource()
+    {
+        if (Importer is null)
+        {
+            _error = "ChooseImporter";
+            return;
+        }
+
+        GoTo(2);
+    }
+
+    private void ToOptions()
+    {
+        if (_bytes is null)
+        {
+            _error = "ChooseFile";
+            return;
+        }
+
+        GoTo(3);
+    }
+
+    // The file is untrusted: exactly one, an allowed extension and at most MaxUploadBytes, checked here on the server. Its name is kept for display only.
+    private async Task OnFile(InputFileChangeEventArgs e)
+    {
+        (_bytes, _fileName) = (null, string.Empty);
+        Reset();
+        if (Importer is not { } importer || e.FileCount != 1)
+        {
+            _error = "OneFileOnly";
+            return;
+        }
+
+        var file = e.File;
+        var extension = Path.GetExtension(file.Name);
+        if (!importer.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        {
+            _error = "ExtensionNotAllowed";
+            return;
+        }
+
+        if (file.Size > MaxUploadBytes)
+        {
+            _error = "FileTooLarge";
+            return;
+        }
+
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxUploadBytes, _cts.Token);
+            using var copy = new MemoryStream();
+            await stream.CopyToAsync(copy, _cts.Token);
+            _bytes = copy.ToArray();
+            _fileName = file.Name;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            _error = "FileTooLarge";
+        }
+    }
+
+    // Parses "key=value" lines; the service validates keys and values again.
+    private bool TryParseOptions(out Dictionary<string, string> options)
+    {
+        options = new(StringComparer.Ordinal);
+        foreach (var line in _optionsText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var at = line.IndexOf('=', StringComparison.Ordinal);
+            if (at <= 0 || !options.TryAdd(line[..at].Trim(), line[(at + 1)..].Trim()))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private async Task DryRunAsync()
+    {
+        await ExecuteAsync(dryRun: true);
+        if (_report is not null)
+        {
+            _step = 4;
+        }
+    }
+
+    private Task RunAsync() => ExecuteAsync(dryRun: false);
+
+    private async Task ExecuteAsync(bool dryRun)
+    {
+        if (_running)
+        {
+            return;
+        }
+
+        // The right is asked again before every run; a refusal replaces the page by the not-found answer.
+        _allowed = await ImportAccess.AllowedAsync(Actors, Authorizer, _cts.Token);
+        if (!_allowed)
+        {
+            return;
+        }
+
+        // A real run is offered only after a dry run of the same selection and a confirmation.
+        if (Importer is not { } importer || _bytes is null || (!dryRun && (_report is not { DryRun: true } || !_confirmed)))
+        {
+            return;
+        }
+
+        if (!TryParseOptions(out var options))
+        {
+            _error = "InvalidOptions";
+            return;
+        }
+
+        (_running, _error, _auditFailed, _progress) = (true, null, false, null);
+        if (dryRun)
+        {
+            (_report, _confirmed) = (null, false);
+        }
+
+        try
+        {
+            await using var source = new MemoryStream(_bytes, writable: false);
+            _report = await Import.RunAsync(importer.Id, source, _fileName, options, dryRun, new Sink(this), _cts.Token);
+            _progress = null;
+            if (!dryRun)
+            {
+                _confirmed = false;
+                await AuditAsync(importer, _report);
+            }
+        }
+        catch (ImportRejectedException ex)
+        {
+            (_error, _progress) = ($"Rejected{ex.Reason}", null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            // No detail: importer and store exceptions can carry paths or connection data.
+            (_error, _progress) = ("RunFailed", null);
+        }
+        finally
+        {
+            _running = false;
+        }
+    }
+
+    // One entry per real run, using the existing migration action and target type: an import is a copy of foreign content into the stores.
+    // The text holds the importer id and counts only; the client file name is not written. A failing audit store must not hide that the run happened.
+    private async Task AuditAsync(IContentImporter importer, ImportReport report)
+    {
+        try
+        {
+            var actor = await Actors.GetActorAsync(_cts.Token);
+            var text = string.Create(
+                CultureInfo.InvariantCulture,
+                $"import {importer.Id} (items {report.Items.Count}, created {report.Created}, skipped {report.Skipped}, failed {report.Failed}, problems {report.Problems.Count})"
+            );
+            await Audit.AppendAsync(
+                new AuditEntry(
+                    Guid.NewGuid().ToString("N"),
+                    Time.GetUtcNow(),
+                    actor?.SubjectId,
+                    AuditSource.Admin,
+                    AuditAction.Migrated,
+                    AuditTargetType.Migration,
+                    text,
+                    null,
+                    null
+                ),
+                _cts.Token
+            );
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            _auditFailed = true;
+        }
+    }
+
+    // Reports synchronously on the caller's thread and re-renders on the component's context.
+    private sealed class Sink(ImportPage page) : IProgress<ImportProgress>
+    {
+        public void Report(ImportProgress value) =>
+            _ = page.InvokeAsync(() =>
+            {
+                page._progress = value;
+                page.StateHasChanged();
+            });
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}
