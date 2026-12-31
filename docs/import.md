@@ -36,3 +36,21 @@ builder.AddImporter<MyImporter>();
 An importer needs no dry-run branch. It must never use `request.SourceName` or a name inside the source as a file system path.
 
 Without a registered importer the wizard shows an empty state.
+
+## Assets
+
+`IImportSink.WriteAssetAsync` hands a file to the framework (`ImportAsset`: asset path, content, media type). The sink writes it through `IAssetStore`, never overwrites an existing asset (the item is `Skipped` with a warning) and, in a dry run, only records it. Without a registered `IAssetStore` the file is skipped with a warning. The path is the name of the item in the report.
+
+## WordPress (`wordpress`)
+
+Importer `wordpress` (package `NetEvolve.ForgeCMS.Import.WordPress`) reads a WordPress export (WXR). Upload a `.xml` file, or a `.zip` with the XML file and an optional `uploads/` (or `wp-content/uploads/`) folder.
+
+- Safe XML: DTDs are prohibited, no resolver is set, entity expansion is capped at 1024 characters, the document at 64 million characters and the nesting at 32 levels. A malicious entity (billion laughs, external entity) or malformed XML is rejected: the report holds one error and no items.
+- Package limits: 64 MiB source, 5000 entries, 32 MiB XML, 25 MiB per file, 128 MiB in total. The package is read in memory only; entries with an unsafe name (`..`, absolute, backslash) are ignored with a warning.
+- Posts go to `posts/<slug>.md`, pages to `pages/<slug>.md`. The slug comes from `wp:post_name` (title or post id as fallback), reduced to `a-z`, `0-9` and `-`; a slug with `/`, `\` or `..` fails the item. Other post types are not imported (one note per type).
+- `publish` is published; `draft`, `pending`, `private` and `future` become drafts with a warning; `trash`, `auto-draft` and `inherit` are not imported.
+- Categories and tags become the front matter lists `categories` and `tags`. The author display name (from `wp:author`, never an email) becomes `author`. The date is `wp:post_date_gmt`, then `wp:post_date`, then `pubDate`.
+- HTML becomes Markdown. `script`, `iframe`, `style`, `object`, `embed`, `form` and every unknown tag are dropped with their content (one warning per tag name and item); links keep only `http`, `https`, `mailto`, `tel` and relative targets. Image addresses in the text are not rewritten.
+- Attachments become assets `uploads/<path below wp-content/uploads>`, only for `.jpg`, `.jpeg`, `.png`, `.gif`, `.webp`, `.avif`, `.pdf`, `.mp3`, `.mp4` and `.txt`, and only when the file is inside the uploaded zip. The importer never downloads anything; otherwise the report says `Media not included: <url>`.
+
+Register it with `builder.AddImporter<WordPressImporter>();`.
