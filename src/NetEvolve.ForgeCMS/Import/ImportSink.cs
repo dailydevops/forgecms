@@ -1,6 +1,7 @@
 ﻿namespace NetEvolve.ForgeCMS.Import;
 
 using System.Globalization;
+using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Import;
 
@@ -15,9 +16,13 @@ internal abstract class ImportSink : IImportSink
     private readonly List<ImportProblem> _problems = [];
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
 
-    protected ImportSink(IContentStore store, IProgress<ImportProgress>? progress)
+    private readonly IAssetStore? _assets;
+    private readonly HashSet<string> _seenAssets = new(StringComparer.Ordinal);
+
+    protected ImportSink(IContentStore store, IAssetStore? assets, IProgress<ImportProgress>? progress)
     {
         Store = store;
+        _assets = assets;
         _progress = progress;
     }
 
@@ -69,6 +74,55 @@ internal abstract class ImportSink : IImportSink
 
         _progress?.Report(new ImportProgress(_items.Count, path));
         return result;
+    }
+
+    /// <summary>Writes a new asset. Called only for a path that does not exist; the dry-run sink does not override it.</summary>
+    protected virtual ValueTask SaveAssetAsync(IAssetStore assets, ImportAsset asset, CancellationToken ct) =>
+        ValueTask.CompletedTask;
+
+    public async ValueTask<ImportItem> WriteAssetAsync(ImportAsset asset, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        ct.ThrowIfCancellationRequested();
+        var path = asset.Path.Value;
+        ImportItem result;
+        if (_assets is null)
+        {
+            result = Skip(path, "No asset store is configured; the file is not imported.");
+        }
+        else if (!_seenAssets.Add(path))
+        {
+            result = Skip(path, "The source contains this file more than once; the first one is used.");
+        }
+        else
+        {
+            try
+            {
+                result = await _assets.GetAsync(asset.Path, ct).ConfigureAwait(false) is not null
+                    ? Skip(path, "An asset with this path exists; it is not overwritten.")
+                    : await CreateAssetAsync(_assets, asset, ct).ConfigureAwait(false);
+            }
+            catch (AssetConflictException)
+            {
+                result = Skip(path, "An asset with this path was created meanwhile; it is not overwritten.");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                // No detail: store exceptions can carry connection data.
+                result = Record(path, ImportItemStatus.Failed);
+                _problems.Add(new(ImportProblemSeverity.Error, "The file could not be written.", path));
+            }
+        }
+
+        _progress?.Report(new ImportProgress(_items.Count, path));
+        return result;
+    }
+
+    private async ValueTask<ImportItem> CreateAssetAsync(IAssetStore assets, ImportAsset asset, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await SaveAssetAsync(assets, asset, ct).ConfigureAwait(false);
+        return Record(asset.Path.Value, ImportItemStatus.Created);
     }
 
     public void Fail(string path, string message)

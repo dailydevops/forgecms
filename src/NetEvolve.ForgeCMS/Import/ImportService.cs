@@ -1,6 +1,7 @@
 ﻿namespace NetEvolve.ForgeCMS.Import;
 
 using System.Text.RegularExpressions;
+using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Import;
 
@@ -12,13 +13,15 @@ internal sealed partial class ImportService : IImportService
     internal const int MaxValueLength = 256;
 
     private readonly IContentStore _store;
+    private readonly IAssetStore? _assets;
     private readonly IReadOnlyList<IContentImporter> _importers;
 
-    public ImportService(IContentStore store, IEnumerable<IContentImporter> importers)
+    public ImportService(IContentStore store, IEnumerable<IContentImporter> importers, IAssetStore? assets = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(importers);
         _store = store;
+        _assets = assets;
         _importers = [.. importers];
         var duplicate = _importers.GroupBy(i => i.Id, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
         if (duplicate is not null)
@@ -52,7 +55,9 @@ internal sealed partial class ImportService : IImportService
 
         options ??= new Dictionary<string, string>();
         Validate(options);
-        IImportSink sink = dryRun ? new DryRunImportSink(_store, progress) : new StoreImportSink(_store, progress);
+        IImportSink sink = dryRun
+            ? new DryRunImportSink(_store, _assets, progress)
+            : new StoreImportSink(_store, _assets, progress);
         var request = new ImportRequest
         {
             Source = source,
