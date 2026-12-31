@@ -16,15 +16,11 @@ internal static partial class HtmlToMarkdown
     {
         var config = new Config
         {
-            UnknownTags = Config.UnknownTagsOption.Drop,
             GithubFlavored = true,
-            RemoveComments = true,
-            SmartHrefHandling = true,
+            Tags = { Unknown = Config.UnknownTagsOption.Drop },
+            Formatting = { RemoveComments = true },
+            Links = { SmartHref = true, WhitelistedSchemes = { "http", "https", "mailto", "tel", string.Empty } },
         };
-        foreach (var scheme in new[] { "http", "https", "mailto", "tel", string.Empty })
-        {
-            _ = config.WhitelistUriSchemes.Add(scheme);
-        }
 
         return new Converter(config);
     }
