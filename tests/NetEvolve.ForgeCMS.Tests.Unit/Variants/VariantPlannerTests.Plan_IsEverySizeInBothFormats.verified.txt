@@ -1,0 +1,6 @@
+﻿media/_variants/photo.jpg/hero-320.webp
+media/_variants/photo.jpg/hero-320.avif
+media/_variants/photo.jpg/hero-640.webp
+media/_variants/photo.jpg/hero-640.avif
+media/_variants/photo.jpg/card-100.webp
+media/_variants/photo.jpg/card-100.avif

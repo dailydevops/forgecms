@@ -39,6 +39,7 @@ using NetEvolve.ForgeCMS.Telemetry;
 using NetEvolve.ForgeCMS.Templates;
 using NetEvolve.ForgeCMS.Theming;
 using NetEvolve.ForgeCMS.Uploads;
+using NetEvolve.ForgeCMS.Variants;
 
 /// <summary>Composition root of the ForgeCMS core.</summary>
 public static class ForgeCmsServiceCollectionExtensions
@@ -94,6 +95,7 @@ public static class ForgeCmsServiceCollectionExtensions
             .AddForgeExternalLinks()
             .AddForgeSettings()
             .AddForgePlacements()
+            .AddForgeVariants()
             .AddForgeForms()
             .AddForgeMigration();
 
