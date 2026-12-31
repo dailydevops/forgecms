@@ -6,6 +6,7 @@ using System.Text;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.ContentTypes;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Localization;
@@ -121,7 +122,8 @@ internal sealed class ContentIndex
         SiteConfiguration configuration,
         int maxDegreeOfParallelism,
         ContentIndex? previous = null,
-        ReservedPrefixSet? reserved = null
+        ReservedPrefixSet? reserved = null,
+        ContentTypeRegistry? contentTypes = null
     )
     {
         var kept = new Dictionary<string, (FrontMatterDocument Document, string Version)>(StringComparer.Ordinal);
@@ -171,7 +173,9 @@ internal sealed class ContentIndex
             var parsed = new ConcurrentDictionary<string, (FrontMatterDocument Document, string Version)>(
                 StringComparer.Ordinal
             );
-            _ = Parallel.ForEach(files, options, path => Read(guard, path, parsed, diagnostics, previous?.Parsed));
+            _ = Parallel.ForEach(files, options, path =>
+                Read(guard, path, parsed, diagnostics, previous?.Parsed, contentTypes, collection.Name)
+            );
 
             var titles = DefaultTitles(collection, pages, parsed, diagnostics, reserved);
             var languageOf = pages.ToDictionary(p => p.Real, p => p.Language?.Tag, StringComparer.Ordinal);
@@ -305,7 +309,9 @@ internal sealed class ContentIndex
         string path,
         ConcurrentDictionary<string, (FrontMatterDocument, string)> parsed,
         ConcurrentBag<ContentDiagnostic> diagnostics,
-        IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)>? previous = null
+        IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)>? previous = null,
+        ContentTypeRegistry? contentTypes = null,
+        string? collection = null
     )
     {
         byte[] bytes;
@@ -336,7 +342,30 @@ internal sealed class ContentIndex
         try
         {
             var document = FrontMatterReader.Read(Encoding.UTF8.GetString(bytes));
-            parsed[path] = (document, VersionOf(bytes));
+            var version = VersionOf(bytes);
+            // An item that does not match the content type of its collection is left out, like invalid front matter.
+            if (
+                contentTypes is not null
+                && collection is not null
+                && contentTypes.Validate(ToItem(path, collection, document, version, false, null))
+                    is { Count: > 0 } errors
+            )
+            {
+                var detail = string.Join("; ", errors.Select(e => $"{e.Field}: {e.Message}"));
+                diagnostics.Add(
+                    new(
+                        ContentDiagnostic.InvalidFrontMatter,
+                        $"'{path}' is skipped: the front matter does not match its content type ({detail})",
+                        path
+                    )
+                    {
+                        Arguments = ContentDiagnosticArguments.Of(("file", path), ("detail", detail)),
+                    }
+                );
+                return;
+            }
+
+            parsed[path] = (document, version);
             if (HasInvalidOwner(document))
             {
                 diagnostics.Add(

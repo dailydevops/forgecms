@@ -59,6 +59,7 @@
   <data name="RequiredNote" xml:space="preserve"><value>Fields marked (required) must be filled in.</value></data>
   <data name="SlugHint" xml:space="preserve"><value>Lowercase letters, digits and single hyphens, for example my-first-post. It becomes the file name.</value></data>
   <data name="PermalinkHint" xml:space="preserve"><value>Optional. A site path that starts with a slash, for example /about. No spaces, backslash, question mark or hash.</value></data>
+  <data name="TypeInvalid" xml:space="preserve"><value>The item does not match its content type. Nothing was saved and your input is kept. Fix these fields and save again:</value></data>
   <data name="PathExists" xml:space="preserve"><value>An item with this path already exists.</value></data>
   <data name="DiscardText" xml:space="preserve"><value>There are unsaved changes. Leave this page and discard them?</value></data>
   <data name="Stay" xml:space="preserve"><value>Stay</value></data>
