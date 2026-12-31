@@ -47,9 +47,12 @@ public class RuntimeMeterCollectorGuardTests
         var duration = hosting.CreateHistogram<double>("http.server.request.duration", "s");
         var logger = new RecordingLogger();
         var failNow = true;
+        // Publishing is process-wide: a parallel test's new instrument would run the hook on its own thread and
+        // could take the one log entry before this thread asserts it. Only this test's thread fails.
+        var testThread = Environment.CurrentManagedThreadId;
         using var collector = new RuntimeMeterCollector(runtime.Name, hosting.Name, logger, kind =>
         {
-            if (failNow && kind == failing)
+            if (failNow && kind == failing && Environment.CurrentManagedThreadId == testThread)
             {
                 Boom();
             }
