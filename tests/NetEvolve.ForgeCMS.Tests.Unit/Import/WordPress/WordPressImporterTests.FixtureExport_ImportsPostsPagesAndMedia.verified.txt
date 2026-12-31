@@ -1,0 +1,31 @@
+﻿{
+  Collection: posts,
+  Title: Hello World,
+  Date: DateTimeOffset_1,
+  Draft: false,
+  Metadata: {
+    author: Jane Doe,
+    categories: [
+      News
+    ],
+    tags: [
+      dotnet
+    ]
+  },
+  Body:
+First paragraph with **bold** and a [link](https://example.invalid/a).
+
+## Heading
+
+- One
+- Two
+
+bad link ![A photo](https://example.invalid/wp-content/uploads/2024/05/photo.png),
+  Problems: [
+    Warning: The tag <iframe> was dropped from the content. [posts/hello-world.md],
+    Warning: The tag <script> was dropped from the content. [posts/hello-world.md],
+    Warning: The item is not published (status 'draft'); it is imported as a draft. [posts/work-in-progress.md],
+    Info: Items of the type 'nav_menu_item' are not imported. [],
+    Info: Media not included: https://example.invalid/wp-content/uploads/2024/05/missing.png []
+  ]
+}
