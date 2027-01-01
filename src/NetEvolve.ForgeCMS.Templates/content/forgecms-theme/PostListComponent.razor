@@ -1,6 +1,7 @@
 ﻿@inherits PostList
 <section>
     <h1>@Model.Title</h1>
+    @Model.Intro
     @foreach (var post in Model.Posts)
     {
         <ForgeTemplate Slot="typeof(PostCard)" Model="post" />
