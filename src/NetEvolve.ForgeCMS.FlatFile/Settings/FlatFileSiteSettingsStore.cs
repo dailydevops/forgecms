@@ -14,7 +14,7 @@ using YamlDotNet.Serialization;
 /// <summary>
 /// Stores settings sections as top-level keys of <c>forgecms.yaml</c>. A write replaces only the text of the section's
 /// own entry: comments outside the section, other sections and their order stay as they are. Comments inside the
-/// replaced section are lost. The file is replaced atomically, only inside the content root; the new text is parsed
+/// replaced section are lost, later YAML documents are kept. The file is replaced atomically, only inside the content root; the new text is parsed
 /// before it is written. The core sections (<c>site</c>, <c>collections</c>, <c>publishing</c>, <c>consent</c>) are not writable.
 /// </summary>
 public sealed partial class FlatFileSiteSettingsStore : ISiteSettingsStore, IDisposable
@@ -160,12 +160,28 @@ public sealed partial class FlatFileSiteSettingsStore : ISiteSettingsStore, IDis
                 c!.Value.Key is YamlScalarNode { Value: var k } && string.Equals(k, section, StringComparison.Ordinal)
             );
 
-    // The end mark of a block value is not reliable. The entry ends where the next top-level entry begins, minus the blank
-    // and comment lines not indented deeper than the top-level keys in front of it: those belong to the next entry.
+    // Only valid for text that Parse accepted. The mark is where the '---' or '...' after the first document starts.
+    private static int EndOfFirstDocument(string text)
+    {
+        var parser = new Parser(new StringReader(text));
+        while (parser.MoveNext())
+        {
+            if (parser.Current is DocumentEnd end)
+            {
+                return (int)end.Start.Index;
+            }
+        }
+
+        return text.Length;
+    }
+
+    // The end mark of a block value is not reliable. The entry ends where the next top-level entry begins (for the last one,
+    // where the first document ends), minus the blank and comment lines not indented deeper than the top-level keys in front
+    // of it: those belong to what follows.
     private static int EndOf(string text, YamlMappingNode root, YamlNode key, int indent)
     {
         var next = root.Children.Keys.FirstOrDefault(k => k.Start.Index > key.Start.Index);
-        var head = text.AsSpan(0, next is null ? text.Length : (int)next.Start.Index).TrimEnd();
+        var head = text.AsSpan(0, next is null ? EndOfFirstDocument(text) : (int)next.Start.Index).TrimEnd();
         while (true)
         {
             var lineStart = head.LastIndexOf('\n') + 1;
