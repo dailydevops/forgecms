@@ -14,7 +14,8 @@ using YamlDotNet.Serialization;
 /// <summary>
 /// Stores settings sections as top-level keys of <c>forgecms.yaml</c>. A write replaces only the text of the section's
 /// own entry: comments outside the section, other sections and their order stay as they are. Comments inside the
-/// replaced section are lost, later YAML documents are kept. The file is replaced atomically, only inside the content root; the new text is parsed
+/// replaced section are lost, later YAML documents are kept. The file is replaced atomically, only inside the content
+/// root; the new text is parsed
 /// before it is written. The core sections (<c>site</c>, <c>collections</c>, <c>publishing</c>, <c>consent</c>) are not writable.
 /// </summary>
 public sealed partial class FlatFileSiteSettingsStore : ISiteSettingsStore, IDisposable
