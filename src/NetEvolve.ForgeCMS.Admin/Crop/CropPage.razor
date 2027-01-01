@@ -129,7 +129,7 @@
         Reset();
     }
 
-    // The saved crop when it still fits the image and the ratio, the largest centered crop otherwise.
+    // The saved crop when it still fits the image and the ratio, otherwise what variant generation cuts now.
     private void Reset()
     {
         if (_current is null)
@@ -139,9 +139,7 @@
 
         _invalidField = false;
         var ratio = _current.AspectRatio;
-        _box = _saved.TryGetValue(_current.Name, out var saved) && CropMath.Validate(saved, _width, _height, ratio) is null
-            ? saved
-            : CropMath.Fit(_width, _height, ratio);
+        _box = CropMath.Start(_width, _height, ratio, _saved.GetValueOrDefault(_current.Name));
     }
 
     // A typed value is taken as it is and checked when saving; width and height keep the ratio of the placement.

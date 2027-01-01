@@ -6,6 +6,7 @@ using System.Text;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Placements;
 using NetEvolve.ForgeCMS.Abstractions.Processing;
+using NetEvolve.ForgeCMS.Abstractions.Variants;
 
 /// <summary>The pure decisions of variant generation: which variants exist, which area they are cut from, when to regenerate.</summary>
 internal static class VariantPlanner
@@ -52,22 +53,13 @@ internal static class VariantPlanner
         ImageCrop? region
     )
     {
-        var (rx, ry, rw, rh) =
-            region is { Width: > 0, Height: > 0, X: >= 0, Y: >= 0 }
-            && (long)region.X + region.Width <= imageWidth
-            && (long)region.Y + region.Height <= imageHeight
-                ? (region.X, region.Y, region.Width, region.Height)
-                : (0, 0, imageWidth, imageHeight);
-
-        // Compare by cross-multiplication to stay exact: rw / rh versus ratio.Width / ratio.Height.
-        if ((long)rw * ratio.Height > (long)rh * ratio.Width)
-        {
-            var w = Math.Max(1, (int)Math.Round((double)rh * ratio.Width / ratio.Height));
-            return (rx + ((rw - w) / 2), ry, w, rh);
-        }
-
-        var h = Math.Max(1, (int)Math.Round((double)rw * ratio.Height / ratio.Width));
-        return (rx, ry + ((rh - h) / 2), rw, h);
+        var section = CropSection.Of(
+            imageWidth,
+            imageHeight,
+            ratio,
+            region is null ? null : new CropRect(region.X, region.Y, region.Width, region.Height)
+        );
+        return (section.X, section.Y, section.Width, section.Height);
     }
 
     /// <summary>Hashes the placements (names, ratios, sizes) with the scheme version; equal for equal definitions.</summary>

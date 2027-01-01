@@ -10,28 +10,70 @@ public class CropMathTests
     private static readonly AspectRatio Square = new(1, 1);
 
     [Test]
-    public async Task Fit_IsTheLargestCenteredCropOfTheRatio(CancellationToken cancellationToken)
+    public async Task Start_WithoutASavedCrop_IsTheCenteredSectionOfTheImage(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var wide = CropMath.Fit(1000, 1000, Wide);
-        var tall = CropMath.Fit(300, 1000, Square);
+        var wide = CropMath.Start(1600, 1600, Wide, null);
+        var tall = CropMath.Start(300, 1000, Square, null);
 
         using (Assert.Multiple())
         {
-            _ = await Assert.That(wide).IsEqualTo(new CropRect(0, 218, 1000, 563));
+            _ = await Assert.That(wide).IsEqualTo(new CropRect(0, 350, 1600, 900));
             _ = await Assert.That(tall).IsEqualTo(new CropRect(0, 350, 300, 300));
         }
     }
 
+    // What is saved unchanged is cut again by generation: the result must be the area generation cuts today.
     [Test]
-    public async Task Fit_KeepsTheRatioForAnyImage(CancellationToken cancellationToken)
+    [Arguments(16, 9)]
+    [Arguments(9, 16)]
+    [Arguments(1, 1)]
+    [Arguments(3, 2)]
+    [Arguments(2, 3)]
+    [Arguments(3, 4)]
+    [Arguments(1, 3)]
+    [Arguments(1, 4)]
+    [Arguments(7, 1)]
+    public async Task Start_SavedUnchanged_KeepsTheGeneratedSection(
+        int ratioWidth,
+        int ratioHeight,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var ratio = new AspectRatio(ratioWidth, ratioHeight);
+        var problems = new List<string>();
+        const int ImageWidth = 260;
+        const int ImageHeight = 250;
+        var regions =
+            from width in Enumerable.Range(1, 200)
+            from height in Enumerable.Range(1, 200)
+            select new CropRect(7, 11, width, height);
+        foreach (var saved in regions.Append(null))
+        {
+            var delivered = CropSection.Of(ImageWidth, ImageHeight, ratio, saved);
+            var start = CropMath.Start(ImageWidth, ImageHeight, ratio, saved);
+            var kept = CropSection.Of(ImageWidth, ImageHeight, ratio, start);
+            var error = CropMath.Validate(start, ImageWidth, ImageHeight, ratio);
+            var smallest = CropMath.SmallestWidth(ImageWidth, ImageHeight, ratio);
+            if (kept != delivered || error != (start.Width < smallest ? CropMath.TooSmall : null))
+            {
+                problems.Add($"{saved}: starts {start}, cut {kept} instead of {delivered}, {error}");
+            }
+        }
+
+        _ = await Assert.That(problems.Take(5)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Start_KeepsTheRatioForAnyImage(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var problems = new List<string>();
         foreach (var (w, h) in new[] { (1001, 777), (50, 4000), (4000, 50), (17, 17), (3, 3) })
         {
-            var crop = CropMath.Fit(w, h, Wide);
+            var crop = CropMath.Start(w, h, Wide, null);
             if (CropMath.Validate(crop, w, h, Wide) is { } error)
             {
                 problems.Add($"{w}x{h}: {error}");
@@ -105,7 +147,7 @@ public class CropMathTests
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var crop = CropMath.Fit(8, 8, Square);
+        var crop = CropMath.Start(8, 8, Square, null);
         var shrunk = CropMath.WithWidth(crop, 1, 8, 8, Square);
 
         using (Assert.Multiple())

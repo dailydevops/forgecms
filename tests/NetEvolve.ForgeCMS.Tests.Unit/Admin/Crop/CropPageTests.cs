@@ -123,6 +123,49 @@ public class CropPageTests
     }
 
     [Test]
+    [Arguments(400, 300, 100, 50, 200, 100, "150", "50", "100", "100")]
+    // 16 pixels less than the ratio: the section is 100x100, not the largest section of the image.
+    [Arguments(400, 300, 0, 0, 116, 100, "8", "0", "100", "100")]
+    public async Task ALegacyCropOfAnotherRatio_StartsWithTheGeneratedSection_AndSavesIt(
+        int width,
+        int height,
+        int x,
+        int y,
+        int cropWidth,
+        int cropHeight,
+        string startX,
+        string startY,
+        string startWidth,
+        string startHeight,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var host = new CropHost(width: width, height: height);
+        host.Crops.Existing["card"] = new CropRect(x, y, cropWidth, cropHeight);
+
+        var cut = await OpenAsync(host, "card");
+        var start = Fields(cut);
+        await KeyAsync(cut, "Enter");
+
+        var expected = new Box(startX, startY, startWidth, startHeight);
+        using (Assert.Multiple())
+        {
+            _ = await Assert.That(start).IsEqualTo(expected);
+            _ = await Assert
+                .That(host.Crops.Saved.Single().Crop)
+                .IsEqualTo(
+                    new CropRect(
+                        int.Parse(startX, CultureInfo.InvariantCulture),
+                        int.Parse(startY, CultureInfo.InvariantCulture),
+                        int.Parse(startWidth, CultureInfo.InvariantCulture),
+                        int.Parse(startHeight, CultureInfo.InvariantCulture)
+                    )
+                );
+        }
+    }
+
+    [Test]
     public async Task Arrows_MoveTheCrop_AndStopAtTheEdges(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

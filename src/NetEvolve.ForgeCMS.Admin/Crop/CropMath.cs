@@ -46,9 +46,26 @@ internal static class CropMath
     internal static int SmallestWidth(int imageWidth, int imageHeight, AspectRatio ratio) =>
         Math.Min(MinWidth, MaxWidth(imageWidth, imageHeight, ratio));
 
-    /// <summary>The largest crop of the ratio, centered in the image.</summary>
-    internal static CropRect Fit(int imageWidth, int imageHeight, AspectRatio ratio) =>
-        WithWidth(new CropRect(0, 0, imageWidth, imageHeight), imageWidth, imageWidth, imageHeight, ratio);
+    /// <summary>
+    /// The crop the editor starts with: the saved crop when it is valid for the placement, otherwise the section variant generation
+    /// cuts from it (from the whole image without a saved crop). Saving it unchanged leaves the variants as they are.
+    /// </summary>
+    internal static CropRect Start(int imageWidth, int imageHeight, AspectRatio ratio, CropRect? saved)
+    {
+        if (saved is not null && Validate(saved, imageWidth, imageHeight, ratio) is null)
+        {
+            return saved;
+        }
+
+        var section = CropSection.Of(imageWidth, imageHeight, ratio, saved);
+
+        // Generation cuts the section of what is saved, and rounding can make the section of a section one pixel smaller. The
+        // dimension that was rounded down gets that pixel back (it fits: it was rounded down from a value inside the region).
+        var again = CropSection.Of(imageWidth, imageHeight, ratio, section);
+        return again.Width != section.Width ? section with { Height = section.Height + 1 }
+            : again.Height != section.Height ? section with { Width = section.Width + 1 }
+            : section;
+    }
 
     /// <summary>
     /// Gives the crop another width (kept between the smallest and the largest), the height that belongs to it, and keeps its center
@@ -97,8 +114,12 @@ internal static class CropMath
             return TooSmall;
         }
 
-        // A pixel grid cannot hold every ratio exactly; one pixel of rounding is fine.
-        return Math.Abs(crop.Height - HeightFor(crop.Width, ratio)) > 1 ? WrongRatio : null;
+        // A pixel grid cannot hold every ratio exactly; one pixel of rounding in either dimension is fine.
+        return
+            Math.Abs(crop.Height - HeightFor(crop.Width, ratio)) > 1
+            && Math.Abs(crop.Width - WidthFor(crop.Height, ratio)) > 1
+            ? WrongRatio
+            : null;
     }
 
     private static CropRect Place(int x, int y, int width, int height, int imageWidth, int imageHeight) =>
