@@ -3,7 +3,7 @@
 The site is described by one file, `forgecms.yaml`, at the top level of the content root. The flat-file store reads it when the application starts.
 
 - A missing, unreadable or invalid file stops the start with a `SiteConfigurationException` that names the file, the line and the column.
-- While the application runs, the file is watched. A valid change is applied. An invalid change is logged (`Invalid site configuration, keeping the last valid one`) and the last valid configuration stays in use.
+- While the application runs, the file is watched. A valid change is applied. An invalid change is logged (`Invalid site configuration, keeping the last valid one`) and the last valid configuration stays in use. While the file cannot be read or has a YAML syntax error, plugins and enrichers that read settings sections through `ISiteSettings<T>` get the sections of that configuration; `ISiteSettings.GetAsync<T>` and saving in the admin fail until the file is fixed.
 - Only this file can stop the start because of its content. Broken Markdown files never do; see [Content](content.md#broken-files).
 
 The content root itself comes from `ForgeCms:ContentRoot`; see [Host API and options](host-api.md#flatfileoptions). A content root that does not exist or is not readable also stops the start (`OptionsValidationException`).
