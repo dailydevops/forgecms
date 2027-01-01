@@ -14,6 +14,7 @@ dotnet run -c Release --project benchmarks/NetEvolve.ForgeCMS.Benchmarks -- --fi
 | --- | --- | --- |
 | `Rendering/PageRenderingBenchmarks` | `PostCacheMiss`, `PostSharedTagCacheMiss`, `PostCacheHit`, `ListCacheMiss`, `ListCacheHit` | A post with a 10 KB body and the list page (10 of 25 posts), each with the page cache off (miss) and warm (hit); `PostSharedTagCacheMiss` renders a post (cache off) in a site of 150 posts that all share one tag. Black box: an in-process site (flat-file store, default theme) on a test server, requested over HTTP. |
 | `Store/ContentStoreBenchmarks` | `ReadSingle`, `QueryPage`, `TagFilter`, `IndexColdBuild` | The flat-file store with 100 and 1,000 generated items: one read, page 2 of the collection (10 per page, newest first), the tag filter and the cold build of the index. |
+| `Search/SearchSnippetBenchmarks`, `Search/PostgreSqlSnippetBenchmarks`, `Search/SearchIndexBuildBenchmarks` | `Page`, `Snippet`, `ReplaceAll` | A result page of the in-memory index (50 matching documents), one snippet of the PostgreSQL index (no database) and a full rebuild of the in-memory index; bodies up to 256 KB with the match at the start, at the end or in the title only. Run with `--filter '*.Benchmarks.Search.*'`. No budgets. |
 | `Markdown/MarkdownRendererBenchmarks`, `FlatFile/FrontMatterReaderBenchmarks` | see the classes | Existing; the latter has a budget in `FlatFile/budgets.json`. |
 
 - The content is generated at run time into a temporary folder and deleted afterwards; nothing is stored in the repository.
