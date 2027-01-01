@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Audit;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.PostgreSql.Notifications;
@@ -91,7 +92,47 @@ public sealed class PostgreSqlCacheListenerTests(PostgreSqlFixture postgres)
         }
 
         _ = await Assert.That(await host.WaitAsync(() => !host.Recorder.Sites.IsEmpty, ct)).IsTrue();
+        await NotifyAsync(
+            new CacheNotification(
+                Guid.NewGuid(),
+                "a",
+                AssetId.New().ToString(),
+                "img/marker.png",
+                ChangeKind.Updated,
+                "v1"
+            ).ToJson(),
+            ct
+        );
+        _ = await Assert.That(await host.WaitAsync(() => !host.Recorder.Assets.IsEmpty, ct)).IsTrue();
+        _ = await Assert.That(host.Audit.Entries).IsEmpty();
     }
+
+    [Test]
+    public async Task Change_IsAuditedOnlyOnTheInstanceThatMadeIt(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var origin = await Host.StartAsync(postgres.Content, ct);
+        await using var other = await Host.StartAsync(postgres.Content, ct);
+
+        await origin.PublishAsync(Change("docs/audited.md"), ct);
+        // The listener handles one notification after the other: once the second arrived, the first one is done.
+        await origin.PublishAsync(Change("docs/marker.md"), ct);
+
+        _ = await Assert
+            .That(await other.WaitAsync(() => other.Recorder.Contents.Any(c => c.Path.Value == "docs/marker.md"), ct))
+            .IsTrue();
+        _ = await Assert.That(other.Audit.Entries).IsEmpty();
+        _ = await Assert.That(origin.Audit.Entries.Count(e => e.Target == "docs/audited.md")).IsEqualTo(1);
+    }
+
+    private static ContentChanged Change(string path) =>
+        new()
+        {
+            ContentId = ContentId.New(),
+            Path = new ContentPath(path),
+            Kind = ChangeKind.Updated,
+            Version = new ContentVersion("v1"),
+        };
 
     private async Task NotifyAsync(string payload, CancellationToken ct)
     {
@@ -117,6 +158,15 @@ public sealed class PostgreSqlCacheListenerTests(PostgreSqlFixture postgres)
 
         public Recorder Recorder { get; }
 
+        public AuditSink Audit => (AuditSink)Provider.GetRequiredService<IAuditStore>();
+
+        public async Task PublishAsync(ContentChanged message, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            await using var scope = Provider.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IMediator>().PublishAsync(message, ct);
+        }
+
         public static async Task<Host> StartAsync(NpgsqlDataSource dataSource, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
@@ -125,6 +175,7 @@ public sealed class PostgreSqlCacheListenerTests(PostgreSqlFixture postgres)
             _ = services
                 .AddLogging(b => b.SetMinimumLevel(LogLevel.Warning))
                 .AddSingleton(dataSource)
+                .AddSingleton<IAuditStore>(new AuditSink())
                 .AddSingleton<IEventHandler<ContentChanged>>(recorder)
                 .AddSingleton<IEventHandler<AssetChanged>>(recorder)
                 .AddSingleton<IEventHandler<SiteConfigurationChanged>>(recorder)
@@ -158,6 +209,21 @@ public sealed class PostgreSqlCacheListenerTests(PostgreSqlFixture postgres)
             await _listener.StopAsync(CancellationToken.None);
             await Provider.DisposeAsync();
         }
+    }
+
+    private sealed class AuditSink : IAuditStore
+    {
+        public ConcurrentQueue<AuditEntry> Entries { get; } = new();
+
+        public ValueTask AppendAsync(AuditEntry entry, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Entries.Enqueue(entry);
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask<AuditPage> ReadAsync(AuditQuery query, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class Recorder

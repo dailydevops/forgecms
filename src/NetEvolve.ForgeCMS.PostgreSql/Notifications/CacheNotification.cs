@@ -54,6 +54,7 @@ internal sealed record CacheNotification(
                     Path = new ContentPath(Path),
                     Kind = Kind,
                     Version = Version is null ? null : new ContentVersion(Version),
+                    IsReplayed = true,
                 },
                 "a" => new AssetChanged
                 {
@@ -62,6 +63,7 @@ internal sealed record CacheNotification(
                     Path = new AssetPath(Path),
                     Kind = Kind,
                     Version = Version is null ? null : new AssetVersion(Version),
+                    IsReplayed = true,
                 },
                 _ => null,
             };

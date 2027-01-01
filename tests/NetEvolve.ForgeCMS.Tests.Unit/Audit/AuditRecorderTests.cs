@@ -231,6 +231,35 @@ public sealed class AuditRecorderTests : IDisposable
     }
 
     [Test]
+    public async Task ReplayedEvents_RecordNothing()
+    {
+        var store = Build();
+
+        await PublishAsync(
+            new ContentChanged
+            {
+                ContentId = ContentId.New(),
+                Path = new ContentPath("docs/x.md"),
+                Kind = ChangeKind.Updated,
+                Version = new ContentVersion("v9"),
+                IsReplayed = true,
+            }
+        );
+        await PublishAsync(
+            new AssetChanged
+            {
+                AssetId = AssetId.New(),
+                Path = new AssetPath("media/x.png"),
+                Kind = ChangeKind.Deleted,
+                IsReplayed = true,
+            }
+        );
+        await PublishAsync(new SiteConfigurationChanged { Kind = ChangeKind.Updated, IsReplayed = true });
+
+        _ = await Assert.That((await AllAsync(store)).Count).IsEqualTo(0);
+    }
+
+    [Test]
     [Arguments("a\nb")]
     [Arguments("a\r\nb")]
     [Arguments("a b")]

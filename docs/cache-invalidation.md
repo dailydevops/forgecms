@@ -15,7 +15,7 @@ The call is idempotent. It needs an `NpgsqlDataSource` and the ForgeCMS core in 
 
 ## Behavior
 
-- Channel: `forgecms_cache`. Events sent: content, asset and site configuration changes. Each instance ignores its own notifications and replays the others' as the local event.
+- Channel: `forgecms_cache`. Events sent: content, asset and site configuration changes. Each instance ignores its own notifications and replays the others' as the local event. A replayed event has `IsReplayed` set, also the one that clears the cache after a reconnect, so each change is written to the [audit log](audit.md) only by the instance that made it. A handler of your own that records changes must skip such events.
 - The notification is sent after the write succeeded. If sending fails, it is logged and the write is not failed.
 - A change that publishes no event sends no notification.
 - The listener is a hosted service with one dedicated connection. After a lost connection it reconnects with a growing delay; notifications sent meanwhile are lost, so a reconnect clears the whole site cache.

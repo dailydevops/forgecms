@@ -24,6 +24,13 @@ public sealed record AssetChanged : IEvent
     /// </summary>
     public string? SubjectId { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether this event repeats a change that another instance made and already recorded,
+    /// or only clears caches after notifications may have been lost. Handlers react as for any change, but must not
+    /// record it, for example in the audit log.
+    /// </summary>
+    public bool IsReplayed { get; init; }
+
     /// <inheritdoc/>
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
 
