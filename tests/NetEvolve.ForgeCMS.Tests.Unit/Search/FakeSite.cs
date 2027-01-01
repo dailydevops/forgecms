@@ -89,7 +89,7 @@ public class FakeSite : DispatchProxy
 
             _view = new View(
                 ordered
-                    .Where(i => !i.Draft && !i.Hidden)
+                    .Where(i => !i.Draft && !i.Hidden && byAddress[i.Address] == i) // a lost claim is not listed
                     .GroupBy(i => i.Collection)
                     .ToDictionary(g => g.Key, g => g.Select(i => new ContentPath(i.Path)).ToList()),
                 byAddress
