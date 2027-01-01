@@ -9,6 +9,15 @@ IAssetStore store = new AzureBlobAssetStore(containerClient, dataSource);
 
 The host owns the credentials: it builds the `BlobContainerClient` and the `NpgsqlDataSource` from its configuration.
 
+## Blob lifetime
+
+Every save writes a new blob. The replaced or deleted blob is removed after the metadata change is committed:
+
+- Removal is best effort. A failure is logged as a warning and does not fail the save or delete; the unreferenced blob stays
+  behind and can be removed by hand.
+- Removal is immediate. A download of the previous version that is still running, or an `AssetHandle` obtained before the
+  change, can fail; read the asset again.
+
 ## Registration
 
 ```csharp
