@@ -274,7 +274,7 @@ builder.Services.AddForgeCms(o =>
 | `RequestTimeout` | 10 s | 1 to 60 s | Limit of one hop (the `HEAD` and the fallback `GET` to one address). A whole link has 20 s, connecting and name resolution 5 s. |
 | `MaxConcurrency` | 4 | 1 to 16 | Links checked at the same time. |
 | `MinHostInterval` | 1 s | 0.25 to 60 s | Minimum time between two requests to one host. |
-| `MaxLinksPerRun` | 1000 | 1 to 10,000 | Distinct links looked at per run, least recently checked first; due links beyond the 50 of their host do not count. |
+| `MaxLinksPerRun` | 1000 | 1 to 10,000 | Distinct links checked per run, least recently checked first; cached links and links beyond the 50 of their host do not count. |
 | `SuccessCacheDuration` | 24 h | 1 min to 30 d | A working link is not requested again for this long. |
 | `FailureCacheDuration` | 1 h | 1 min to 30 d | A failed link is not requested again for this long. |
 
