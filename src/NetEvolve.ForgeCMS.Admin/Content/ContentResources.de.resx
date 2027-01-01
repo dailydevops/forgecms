@@ -54,6 +54,7 @@
   <data name="Cancel" xml:space="preserve"><value>Abbrechen</value></data>
   <data name="Preview" xml:space="preserve"><value>Vorschau</value></data>
   <data name="TitleRequired" xml:space="preserve"><value>Der Titel ist erforderlich.</value></data>
+  <data name="BodyTooLarge" xml:space="preserve"><value>Der Text ist länger als 1.000.000 Zeichen und kann nicht gespeichert werden. Kürzen Sie ihn oder verteilen Sie ihn auf mehrere Inhalte.</value></data>
   <data name="SlugInvalid" xml:space="preserve"><value>Der Slug darf nur Kleinbuchstaben, Ziffern und einzelne Bindestriche enthalten.</value></data>
   <data name="Required" xml:space="preserve"><value>(erforderlich)</value></data>
   <data name="RequiredNote" xml:space="preserve"><value>Felder mit der Kennzeichnung (erforderlich) müssen ausgefüllt werden.</value></data>

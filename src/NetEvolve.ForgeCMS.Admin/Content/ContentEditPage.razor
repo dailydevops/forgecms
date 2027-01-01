@@ -138,7 +138,7 @@ else
             <input id="date" type="datetime-local" disabled="@_readOnly" value="@_date?.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture)" @onchange="OnDate" />
         </div>@RoleFields<div @key="_bodyVersion">
             <label id="body-label" for="body">@L["Body"]</label>@PickerButton
-            <div data-forge-editor="body">
+            <div data-forge-editor="body" @onforgebody="OnBodyPart">
                 <div role="toolbar" aria-label="@L["EditorToolbar"]">
                     @foreach (var (command, text) in EditorCommands)
                     {
@@ -428,7 +428,7 @@ else
         StateHasChanged();
     }
 
-    private bool IsDirty => Current != _snapshot;
+    private bool IsDirty => _bodyTooLarge || Current != _snapshot;
 
     protected override void OnInitialized()
     {
@@ -487,6 +487,8 @@ else
     private void Populate(ContentItem? item)
     {
         _loaded = item;
+        _bodyParts = null;
+        _bodyTooLarge = false;
         _bodyVersion++;
         _title = item?.Title ?? string.Empty;
         _slug = string.Empty;
@@ -526,9 +528,55 @@ else
 
     private void OnPermalink(ChangeEventArgs e) => _permalink = e.Value?.ToString() ?? string.Empty;
 
-    private void OnBody(ChangeEventArgs e)
+    // The largest body the editor accepts, in characters: far above any article, and it bounds what one circuit can make the server buffer.
+    private const int MaxBodyLength = 1_000_000;
+    private System.Text.StringBuilder? _bodyParts;
+
+    // The editor holds more than MaxBodyLength, so _body is stale: saving is refused until a complete body arrives.
+    private bool _bodyTooLarge;
+
+    private void OnBody(ChangeEventArgs e) => SetBody(e.Value?.ToString() ?? string.Empty);
+
+    // A body too large for one circuit message arrives as ordered parts (body.js).
+    private void OnBodyPart(BodyPartEventArgs e)
     {
-        _body = e.Value?.ToString() ?? string.Empty;
+        if (e.First)
+        {
+            _bodyParts = new System.Text.StringBuilder();
+        }
+
+        if (_bodyParts is null || _readOnly)
+        {
+            return;
+        }
+
+        var text = e.Text ?? string.Empty;
+        if (_bodyParts.Length + text.Length > MaxBodyLength)
+        {
+            _bodyParts = null;
+            _bodyTooLarge = true;
+            _error = "BodyTooLarge";
+            _errorField = "body";
+            return;
+        }
+
+        _ = _bodyParts.Append(text);
+        if (e.Last)
+        {
+            SetBody(_bodyParts.ToString());
+        }
+    }
+
+    private void SetBody(string body)
+    {
+        _body = body;
+        _bodyParts = null;
+        _bodyTooLarge = false;
+        if (_errorField == "body")
+        {
+            _error = _errorField = null;
+        }
+
         SchedulePreview();
     }
 
@@ -648,6 +696,13 @@ else
         _typeErrors = null;
         _checkFailed = false;
         _blocked = null;
+        if (_bodyTooLarge)
+        {
+            _error = "BodyTooLarge";
+            _errorField = "body";
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(_title))
         {
             Fail("TitleRequired", "title");
