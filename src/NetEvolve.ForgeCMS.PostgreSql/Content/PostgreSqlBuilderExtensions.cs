@@ -39,7 +39,8 @@ public static class PostgreSqlBuilderExtensions
 
     /// <summary>
     /// Registers <see cref="PostgreSqlContentStore"/> as a singleton (owned by the container) and as
-    /// <see cref="IContentStore"/>. It needs a registered <see cref="NpgsqlDataSource"/>; the site configuration is used
+    /// <see cref="IContentStore"/> and <see cref="IContentRevisionStore"/> (neither when another content store is
+    /// already registered). It needs a registered <see cref="NpgsqlDataSource"/>; the site configuration is used
     /// when an <see cref="ISiteConfigurationProvider"/> is registered. The store is also registered for migration under
     /// <see cref="MigrationStoreName"/>; the factory resolves the singleton, so the container disposes what it created.
     /// The database is not migrated here: call <see cref="Schema.PostgreSqlSchema.MigrateAsync"/> at startup.
@@ -66,7 +67,13 @@ public static class PostgreSqlBuilderExtensions
             sp.GetRequiredService<IOptions<PostgreSqlContentOptions>>().Value,
             sp.GetService<ISiteConfigurationProvider>()
         ));
-        services.TryAddSingleton<IContentStore>(sp => sp.GetRequiredService<PostgreSqlContentStore>());
+        // Only beside our own content store: the history of a store that is a mere migration target must not show.
+        if (!services.Any(d => d.ServiceType == typeof(IContentStore)))
+        {
+            _ = services.AddSingleton<IContentStore>(sp => sp.GetRequiredService<PostgreSqlContentStore>());
+            services.TryAddSingleton<IContentRevisionStore>(sp => sp.GetRequiredService<PostgreSqlContentStore>());
+        }
+
         if (!HasMigrationStore(services))
         {
             _ = builder.AddMigrationStore(

@@ -1,11 +1,17 @@
 ﻿namespace NetEvolve.ForgeCMS.Tests.Integration.PostgreSql;
 
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
+using NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.FlatFile.Configuration;
 using NetEvolve.ForgeCMS.PostgreSql.Configuration;
 using NetEvolve.ForgeCMS.PostgreSql.Content;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
+using NetEvolve.ForgeCMS.Theme.Standard;
+using NetEvolve.ForgeCMS.Theming;
 using Npgsql;
 
 /// <summary>The PostgreSQL site configuration provider and the item languages derived from it.</summary>
@@ -14,6 +20,29 @@ using Npgsql;
 [ClassDataSource<PostgreSqlFixture>(Shared = SharedType.PerTestSession)]
 public sealed class PostgreSqlSiteConfigurationTests(PostgreSqlFixture postgres)
 {
+    [Test]
+    public async Task AddPostgreSqlSiteConfiguration_LoadsTheRowWhenTheHostStarts(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await Provider().SaveAsync(Full("Loaded at start"), cancellationToken);
+        var builder = Host.CreateApplicationBuilder();
+        _ = builder.Services.AddSingleton(postgres.Content);
+        _ = builder
+            .Services.AddForgeCms()
+            .UseTempAuditDirectory()
+            .AddPostgreSqlContentStore()
+            .AddPostgreSqlSiteConfiguration()
+            .AddForgeCmsTheme<DefaultTheme>();
+        using var host = builder.Build();
+
+        await host.StartAsync(cancellationToken);
+
+        _ = await Assert
+            .That(host.Services.GetRequiredService<ISiteConfigurationProvider>().Current.Title)
+            .IsEqualTo("Loaded at start");
+        await host.StopAsync(cancellationToken);
+    }
+
     [Test]
     public async Task RoundTrip_OfAFullConfiguration_KeepsEveryValue(CancellationToken cancellationToken)
     {

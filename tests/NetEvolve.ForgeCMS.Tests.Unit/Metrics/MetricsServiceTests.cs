@@ -345,6 +345,27 @@ public sealed class MetricsServiceTests : IDisposable
     }
 
     [Test]
+    public async Task AddForgeMetrics_WithAStoreOfTheHost_IsPersistent(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var provider = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IMetricsStore>(new HostStore())
+            .AddForgeMetrics()
+            .BuildServiceProvider();
+
+        _ = await Assert.That(provider.GetRequiredService<MetricsStorageState>().IsPersistent).IsTrue();
+    }
+
+    private sealed class HostStore : IMetricsStore
+    {
+        public ValueTask AddAsync(MetricsBatch batch, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+        public ValueTask<MetricsReport> ReadAsync(MetricsQuery query, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+
+    [Test]
     public async Task Service_IsSynchronouslyDisposable_SoAContainerCanBeDisposedWithDispose(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

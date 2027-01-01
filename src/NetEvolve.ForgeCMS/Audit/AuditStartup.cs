@@ -10,8 +10,9 @@ using NetEvolve.ForgeCMS.Abstractions.Audit;
 using NetEvolve.ForgeCMS.Export;
 
 /// <summary>
-/// Validates the audit directory at start and prepares the file store. A missing or forbidden directory stops the host:
-/// the audit log is mandatory and must never end up where the site serves or exports it.
+/// Validates the audit directory at start and prepares the file store. A missing directory of the file store, or a forbidden
+/// directory, stops the host: the audit log is mandatory and must never end up where the site serves or exports it. A store
+/// of the host writes no files here and needs no directory.
 /// </summary>
 internal sealed partial class AuditStartup(
     IOptions<ForgeCmsOptions> options,
@@ -23,7 +24,7 @@ internal sealed partial class AuditStartup(
     {
         cancellationToken.ThrowIfCancellationRequested();
         var audit = options.Value.Audit;
-        if (string.IsNullOrWhiteSpace(audit.DataDirectory))
+        if (store is FileAuditStore && string.IsNullOrWhiteSpace(audit.DataDirectory))
         {
             throw new InvalidOperationException(
                 "The audit log needs a data directory: set ForgeCmsOptions.Audit.DataDirectory to a directory outside the content root and the web root."
@@ -37,21 +38,11 @@ internal sealed partial class AuditStartup(
             );
         }
 
-        var environment = provider.GetRequiredService<IHostEnvironment>();
-        var full = OutputDirectoryGuard.Validate(
-            audit.DataDirectory,
-            "audit directory",
-            "The audit log",
-            provider.GetRequiredService<IConfiguration>(),
-            environment,
-            provider,
-            nameof(AuditOptions.DataDirectory),
-            Guarded(environment),
-            isAuditDirectory: true
-        );
+        // Without a directory there is nothing to check: only a store other than the file store gets here.
+        var full = string.IsNullOrWhiteSpace(audit.DataDirectory) ? null : Validate(audit.DataDirectory);
         if (store is FileAuditStore file)
         {
-            file.Initialize(full);
+            file.Initialize(full!);
         }
         else if (
             audit.RetentionMonths is not null
@@ -66,6 +57,22 @@ internal sealed partial class AuditStartup(
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    private string Validate(string directory)
+    {
+        var environment = provider.GetRequiredService<IHostEnvironment>();
+        return OutputDirectoryGuard.Validate(
+            directory,
+            "audit directory",
+            "The audit log",
+            provider.GetRequiredService<IConfiguration>(),
+            environment,
+            provider,
+            nameof(AuditOptions.DataDirectory),
+            Guarded(environment),
+            isAuditDirectory: true
+        );
+    }
 
     [LoggerMessage(
         Level = LogLevel.Warning,

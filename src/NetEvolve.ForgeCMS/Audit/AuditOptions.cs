@@ -7,10 +7,10 @@ public sealed class AuditOptions
     public const int MaxRetentionMonths = 1200;
 
     /// <summary>
-    /// Gets or sets the directory the audit file store writes to. It is mandatory: the start fails when it is empty. It
-    /// must not be, contain or lie inside the content root, the web root, the application directory, the static on demand
-    /// directory or a directory of a store, and must not be or be reached through a symbolic link. It is reachable through
-    /// no address. The default is <see langword="null"/>.
+    /// Gets or sets the directory the audit file store writes to. The file store needs it: with that store the start fails
+    /// when it is empty. It must not be, contain or lie inside the content root, the web root, the application directory,
+    /// the static on demand directory or a directory of a store, and must not be or be reached through a symbolic link. It
+    /// is reachable through no address. The default is <see langword="null"/>.
     /// </summary>
     public string? DataDirectory { get; set; }
 

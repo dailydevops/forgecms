@@ -33,7 +33,7 @@ internal static class ForgeCmsMetricsServiceCollectionExtensions
         services.TryAddSingleton<PageViewRecorder>();
         // The state for the dashboard: whether counters survive a restart.
         services.TryAddSingleton(provider => new MetricsStorageState(
-            provider.GetRequiredService<IMetricsStore>() is FileMetricsStore
+            provider.GetRequiredService<IMetricsStore>() is not InMemoryMetricsStore
         ));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, MetricsService>());
         return services;
