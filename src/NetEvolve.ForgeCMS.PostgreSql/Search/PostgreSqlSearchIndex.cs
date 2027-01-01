@@ -245,14 +245,16 @@ public sealed class PostgreSqlSearchIndex : ISearchIndex
         return char.IsHighSurrogate(text[max - 1]) ? text[..(max - 1)] : text[..max];
     }
 
-    /// <summary>Splits text into runs of letters, digits and the combining marks that follow them (original positions).</summary>
-    private static List<(int Start, int Length)> Runs(string text)
+    /// <summary>
+    /// Splits text from <paramref name="index"/> on into runs of letters, digits and the combining marks that follow them
+    /// (original positions), one at a time.
+    /// </summary>
+    private static IEnumerable<(int Start, int Length)> Runs(string text, int index = 0)
     {
-        var runs = new List<(int, int)>();
         var start = -1;
-        var index = 0;
-        foreach (var rune in text.EnumerateRunes())
+        while (index < text.Length)
         {
+            _ = Rune.DecodeFromUtf16(text.AsSpan(index), out var rune, out var consumed);
             var category = Rune.GetUnicodeCategory(rune);
             var inside =
                 Rune.IsLetterOrDigit(rune)
@@ -269,19 +271,17 @@ public sealed class PostgreSqlSearchIndex : ISearchIndex
             }
             else if (!inside && start >= 0)
             {
-                runs.Add((start, index - start));
+                yield return (start, index - start);
                 start = -1;
             }
 
-            index += rune.Utf16SequenceLength;
+            index += consumed;
         }
 
         if (start >= 0)
         {
-            runs.Add((start, index - start));
+            yield return (start, index - start);
         }
-
-        return runs;
     }
 
     // The normalized words of a run: Unicode form KC, upper-case, split like a query.
@@ -294,20 +294,46 @@ public sealed class PostgreSqlSearchIndex : ISearchIndex
     private static IEnumerable<string> Words(string text) =>
         Runs(text).SelectMany(r => RunWords(text.Substring(r.Start, r.Length)));
 
-    private static List<SearchSnippetPart> Snippet(string body, IReadOnlyList<string> terms)
+    // An ASCII run is its own single word (normalization only upper-cases it), so it is compared without a copy.
+    private static bool IsMatch(string body, int start, int length, IReadOnlyList<string> terms)
     {
-        var matches = Runs(body)
-            .Where(r =>
-                RunWords(body.Substring(r.Start, r.Length))
-                    .Any(w => terms.Any(t => w.StartsWith(t, StringComparison.Ordinal)))
-            )
-            .ToList();
-        if (matches.Count == 0)
+        var run = body.AsSpan(start, length);
+        if (!Ascii.IsValid(run))
+        {
+            return IsNormalizedMatch(run.ToString(), terms);
+        }
+
+        for (var i = 0; i < terms.Count; i++)
+        {
+            if (run.StartsWith(terms[i], StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Separate, so the closure over the terms is not allocated for ASCII runs.
+    private static bool IsNormalizedMatch(string run, IReadOnlyList<string> terms) =>
+        RunWords(run).Any(w => terms.Any(t => w.StartsWith(t, StringComparison.Ordinal)));
+
+    // Reads the body up to the end of the window only.
+    internal static List<SearchSnippetPart> Snippet(string body, IReadOnlyList<string> terms)
+    {
+        using var runs = Runs(body).GetEnumerator();
+        var found = false;
+        while (!found && runs.MoveNext())
+        {
+            found = IsMatch(body, runs.Current.Start, runs.Current.Length, terms);
+        }
+
+        if (!found)
         {
             return [];
         }
 
-        var start = Math.Max(0, matches[0].Start - SnippetLead);
+        var start = Math.Max(0, runs.Current.Start - SnippetLead);
         if (start > 0 && char.IsLowSurrogate(body[start]))
         {
             start++;
@@ -321,14 +347,21 @@ public sealed class PostgreSqlSearchIndex : ISearchIndex
 
         var parts = new List<SearchSnippetPart>();
         var position = start;
-        foreach (var (matchStart, length) in matches)
+        do
         {
-            var from = Math.Max(matchStart, start);
-            var to = Math.Min(matchStart + length, end);
-            if (to <= from)
+            var (matchStart, length) = runs.Current;
+            if (matchStart >= end)
+            {
+                break;
+            }
+
+            if (!IsMatch(body, matchStart, length, terms))
             {
                 continue;
             }
+
+            var from = Math.Max(matchStart, start);
+            var to = Math.Min(matchStart + length, end);
 
             if (from > position)
             {
@@ -337,7 +370,7 @@ public sealed class PostgreSqlSearchIndex : ISearchIndex
 
             parts.Add(new SearchSnippetPart(body[from..to], true));
             position = to;
-        }
+        } while (runs.MoveNext());
 
         if (position < end)
         {

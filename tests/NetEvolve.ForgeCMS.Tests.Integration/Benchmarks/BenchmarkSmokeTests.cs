@@ -6,7 +6,9 @@ using System.Net;
 using Benchmarks::NetEvolve.ForgeCMS.Benchmarks.Assets;
 using Benchmarks::NetEvolve.ForgeCMS.Benchmarks.Caching;
 using Benchmarks::NetEvolve.ForgeCMS.Benchmarks.Rendering;
+using Benchmarks::NetEvolve.ForgeCMS.Benchmarks.Search;
 using Benchmarks::NetEvolve.ForgeCMS.Benchmarks.Store;
+using NetEvolve.ForgeCMS.Abstractions.Search;
 
 /// <summary>Runs every new benchmark method once, so a crash shows up in the test run and not first in CI.</summary>
 public class BenchmarkSmokeTests
@@ -89,5 +91,52 @@ public class BenchmarkSmokeTests
         {
             benchmarks.Cleanup();
         }
+    }
+
+    [Test]
+    public async Task SearchSnippetBenchmarks_EveryMatchPosition_ReturnsTheExpectedSnippets(
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var match in Enum.GetValues<MatchPosition>())
+        {
+            var memory = new SearchSnippetBenchmarks
+            {
+                BodyChars = 1024,
+                PageSize = 10,
+                Match = match,
+            };
+            memory.Setup();
+            var postgres = new PostgreSqlSnippetBenchmarks { BodyChars = 1024, Match = match };
+            postgres.Setup();
+
+            var page = memory.Page();
+            var snippet = postgres.Snippet();
+
+            var marked = match != MatchPosition.TitleOnly;
+            _ = await Assert.That(page.TotalCount).IsEqualTo(50);
+            _ = await Assert.That(page.Hits.Count).IsEqualTo(10);
+            _ = await Assert.That(page.Hits.All(h => h.Snippet.Any(p => p.IsMatch) == marked)).IsTrue();
+            _ = await Assert.That(snippet.Any(p => p.IsMatch)).IsEqualTo(marked);
+        }
+    }
+
+    [Test]
+    public async Task SearchIndexBenchmarks_BuildAndBroadQuery_RunOnce(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var build = new SearchIndexBuildBenchmarks();
+        build.Setup();
+        var candidates = new SearchCandidatesBenchmarks { Query = "alpha beta gamma" };
+        candidates.Setup();
+        _ = SearchQuery.TryCreate("w4999", 1, 10, out var query, out _);
+
+        var built = await build.ReplaceAll().SearchAsync(query!, cancellationToken);
+        var page = candidates.Page();
+
+        _ = await Assert.That(built.TotalCount).IsEqualTo(50);
+        _ = await Assert.That(page.TotalCount).IsEqualTo(SearchLimits.MaxCandidates);
+        _ = await Assert.That(page.Hits.Count).IsEqualTo(10);
     }
 }

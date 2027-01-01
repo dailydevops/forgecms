@@ -37,7 +37,7 @@ internal sealed class InvertedSearchIndex : ISearchIndex
         ArgumentNullException.ThrowIfNull(query);
         cancellationToken.ThrowIfCancellationRequested();
 
-        List<(Doc Doc, int Score)> candidates;
+        List<(Doc Doc, int Score, int BodyStart)> candidates;
         SearchIndexState state;
         lock (_gate)
         {
@@ -52,7 +52,12 @@ internal sealed class InvertedSearchIndex : ISearchIndex
             .ThenBy(c => c.Doc.Path.Value, StringComparer.Ordinal)
             .Skip((query.Page - 1) * query.PageSize)
             .Take(query.PageSize)
-            .Select(c => new SearchHit(c.Doc.Path, c.Doc.Title, Snippet(c.Doc.Body, query.Terms), c.Doc.Date))
+            .Select(c => new SearchHit(
+                c.Doc.Path,
+                c.Doc.Title,
+                Snippet(c.Doc.Body, c.BodyStart, query.Terms),
+                c.Doc.Date
+            ))
             .ToList();
 
         return ValueTask.FromResult(new SearchResult(hits, candidates.Count, state));
@@ -119,14 +124,16 @@ internal sealed class InvertedSearchIndex : ISearchIndex
         return char.IsHighSurrogate(text[max - 1]) ? text[..(max - 1)] : text[..max];
     }
 
-    /// <summary>Splits text into runs of letters, digits and the combining marks that follow them (original positions).</summary>
-    private static List<(int Start, int Length)> Runs(string text)
+    /// <summary>
+    /// Splits text from <paramref name="index"/> on into runs of letters, digits and the combining marks that follow them
+    /// (original positions), one at a time.
+    /// </summary>
+    private static IEnumerable<(int Start, int Length)> Runs(string text, int index = 0)
     {
-        var runs = new List<(int, int)>();
         var start = -1;
-        var index = 0;
-        foreach (var rune in text.EnumerateRunes())
+        while (index < text.Length)
         {
+            _ = Rune.DecodeFromUtf16(text.AsSpan(index), out var rune, out var consumed);
             var category = Rune.GetUnicodeCategory(rune);
             var inside =
                 Rune.IsLetterOrDigit(rune)
@@ -143,19 +150,17 @@ internal sealed class InvertedSearchIndex : ISearchIndex
             }
             else if (!inside && start >= 0)
             {
-                runs.Add((start, index - start));
+                yield return (start, index - start);
                 start = -1;
             }
 
-            index += rune.Utf16SequenceLength;
+            index += consumed;
         }
 
         if (start >= 0)
         {
-            runs.Add((start, index - start));
+            yield return (start, index - start);
         }
-
-        return runs;
     }
 
     // The normalized words of a run: Unicode form KC, upper-case, split like a query.
@@ -165,23 +170,15 @@ internal sealed class InvertedSearchIndex : ISearchIndex
         return Runs(normalized).Select(r => normalized.Substring(r.Start, r.Length));
     }
 
-    private static IEnumerable<string> Words(string text) =>
-        Runs(text).SelectMany(r => RunWords(text.Substring(r.Start, r.Length)));
-
-    private static List<SearchSnippetPart> Snippet(string body, IReadOnlyList<string> terms)
+    // firstMatch is the position of the first matching word, known from the index, so only the window is read.
+    private static List<SearchSnippetPart> Snippet(string body, int firstMatch, IReadOnlyList<string> terms)
     {
-        var matches = Runs(body)
-            .Where(r =>
-                RunWords(body.Substring(r.Start, r.Length))
-                    .Any(w => terms.Any(t => w.StartsWith(t, StringComparison.Ordinal)))
-            )
-            .ToList();
-        if (matches.Count == 0)
+        if (firstMatch == Occurrence.NotInBody)
         {
             return [];
         }
 
-        var start = Math.Max(0, matches[0].Start - SnippetLead);
+        var start = Math.Max(0, firstMatch - SnippetLead);
         if (start > 0 && char.IsLowSurrogate(body[start]))
         {
             start++;
@@ -195,15 +192,23 @@ internal sealed class InvertedSearchIndex : ISearchIndex
 
         var parts = new List<SearchSnippetPart>();
         var position = start;
-        foreach (var (matchStart, length) in matches)
+        foreach (var (matchStart, length) in Runs(body, firstMatch))
         {
-            var from = Math.Max(matchStart, start);
-            var to = Math.Min(matchStart + length, end);
-            if (to <= from)
+            if (matchStart >= end)
+            {
+                break;
+            }
+
+            if (
+                !RunWords(body.Substring(matchStart, length))
+                    .Any(w => terms.Any(t => w.StartsWith(t, StringComparison.Ordinal)))
+            )
             {
                 continue;
             }
 
+            var from = Math.Max(matchStart, start);
+            var to = Math.Min(matchStart + length, end);
             if (from > position)
             {
                 parts.Add(new SearchSnippetPart(body[position..from], false));
@@ -221,6 +226,16 @@ internal sealed class InvertedSearchIndex : ISearchIndex
         return parts;
     }
 
+    // The fields a word occurs in, and where the first body word containing it starts.
+    private readonly record struct Occurrence(Fields Fields, int BodyStart)
+    {
+        internal const int NotInBody = int.MaxValue;
+
+        internal static Occurrence None => new(Fields.None, NotInBody);
+
+        internal Occurrence Merge(Occurrence other) => new(Fields | other.Fields, Math.Min(BodyStart, other.BodyStart));
+    }
+
     private sealed class Doc
     {
         internal Doc(SearchDocument document)
@@ -229,12 +244,16 @@ internal sealed class InvertedSearchIndex : ISearchIndex
             Date = document.Date;
             Title = Cut(document.Title, SearchLimits.MaxTitleLength);
             Body = Cut(document.Body, SearchLimits.MaxBodyLength);
-            var words = new Dictionary<string, Fields>(StringComparer.Ordinal);
+            var words = new Dictionary<string, Occurrence>(StringComparer.Ordinal);
             void Add(string text, Fields field)
             {
-                foreach (var word in Words(text))
+                foreach (var (start, length) in Runs(text))
                 {
-                    words[word] = words.GetValueOrDefault(word) | field;
+                    var found = new Occurrence(field, field == Fields.Body ? start : Occurrence.NotInBody);
+                    foreach (var word in RunWords(text.Substring(start, length)))
+                    {
+                        words[word] = words.GetValueOrDefault(word, Occurrence.None).Merge(found);
+                    }
                 }
             }
 
@@ -256,7 +275,7 @@ internal sealed class InvertedSearchIndex : ISearchIndex
 
         internal DateTimeOffset? Date { get; }
 
-        internal Dictionary<string, Fields> WordFields { get; }
+        internal Dictionary<string, Occurrence> WordFields { get; }
     }
 
     // Documents by path, words in order, and for every word the documents and fields it occurs in.
@@ -264,7 +283,7 @@ internal sealed class InvertedSearchIndex : ISearchIndex
     {
         private readonly Dictionary<string, Doc> _docs = new(StringComparer.Ordinal);
         private readonly SortedSet<string> _words = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, Dictionary<string, Fields>> _postings = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, Dictionary<string, Occurrence>> _postings = new(StringComparer.Ordinal);
 
         // False when the path is new and the index is full: the document is ignored.
         internal bool Add(Doc doc)
@@ -284,7 +303,7 @@ internal sealed class InvertedSearchIndex : ISearchIndex
             {
                 if (!_postings.TryGetValue(word, out var posting))
                 {
-                    posting = new Dictionary<string, Fields>(StringComparer.Ordinal);
+                    posting = new Dictionary<string, Occurrence>(StringComparer.Ordinal);
                     _postings[word] = posting;
                     _ = _words.Add(word);
                 }
@@ -314,13 +333,27 @@ internal sealed class InvertedSearchIndex : ISearchIndex
             }
         }
 
-        // Documents that match every term, with their score, the first MaxCandidates in ordinal path order.
-        internal List<(Doc Doc, int Score)> Match(IReadOnlyList<string> terms)
+        private (Doc Doc, int Score, int BodyStart) Candidate(string path, List<Dictionary<string, Occurrence>> perTerm)
         {
-            var perTerm = new List<Dictionary<string, Fields>>(terms.Count);
+            var score = 0;
+            var bodyStart = Occurrence.NotInBody;
+            foreach (var found in perTerm)
+            {
+                var occurrence = found[path];
+                score += Weight(occurrence.Fields);
+                bodyStart = Math.Min(bodyStart, occurrence.BodyStart);
+            }
+
+            return (_docs[path], score, bodyStart);
+        }
+
+        // Documents that match every term, with their score, the first MaxCandidates in ordinal path order.
+        internal List<(Doc Doc, int Score, int BodyStart)> Match(IReadOnlyList<string> terms)
+        {
+            var perTerm = new List<Dictionary<string, Occurrence>>(terms.Count);
             foreach (var term in terms)
             {
-                var fields = new Dictionary<string, Fields>(StringComparer.Ordinal);
+                var fields = new Dictionary<string, Occurrence>(StringComparer.Ordinal);
                 // \uFFFF is no letter or digit, so no word is greater than the prefix plus this character.
                 foreach (var word in _words.GetViewBetween(term, term + '\uFFFF'))
                 {
@@ -331,7 +364,7 @@ internal sealed class InvertedSearchIndex : ISearchIndex
 
                     foreach (var (path, found) in _postings[word])
                     {
-                        fields[path] = fields.GetValueOrDefault(path) | found;
+                        fields[path] = fields.GetValueOrDefault(path, Occurrence.None).Merge(found);
                     }
                 }
 
@@ -347,7 +380,7 @@ internal sealed class InvertedSearchIndex : ISearchIndex
                 .Keys.Where(p => perTerm.All(f => f.ContainsKey(p)))
                 .Order(StringComparer.Ordinal)
                 .Take(SearchLimits.MaxCandidates);
-            return [.. paths.Select(p => (_docs[p], perTerm.Sum(f => Weight(f[p]))))];
+            return [.. paths.Select(p => Candidate(p, perTerm))];
         }
     }
 }
