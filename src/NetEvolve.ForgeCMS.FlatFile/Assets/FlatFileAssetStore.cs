@@ -13,6 +13,7 @@ using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.FlatFile.Localization;
 using NetEvolve.ForgeCMS.FlatFile.Lookup;
+using NetEvolve.ForgeCMS.FlatFile.Watching;
 
 /// <summary>
 /// Stores assets as files below the content root. Writes and deletes are only possible below <c>media/</c>;
@@ -26,6 +27,14 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
     private const string MediaFolder = "media";
     private const string MediaPrefix = MediaFolder + "/";
     private const int MaxCompanionBytes = 4096;
+
+    // On file systems that ignore case, request paths can name one file in many ways; this bounds the cache.
+    private const int MaxCachedVersions = 10_000;
+
+    // A younger file is hashed every time: a second write within one timestamp tick would not change its state.
+    private static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(2);
+
+    private readonly ConcurrentDictionary<string, AssetFileState> _versions = new(StringComparer.Ordinal);
 
     private readonly PathGuard _guard;
     private readonly ISiteConfigurationProvider _configuration;
@@ -98,6 +107,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         var file = new FileInfo(full);
         if (!file.Exists)
         {
+            _ = _versions.TryRemove(relative, out _);
             return null;
         }
 
@@ -195,6 +205,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            _ = _versions.TryRemove(relative, out _);
             if (!File.Exists(full))
             {
                 if (expectedVersion is not null)
@@ -260,6 +271,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            _ = _versions.TryRemove(path.Value, out _);
             if (!File.Exists(full))
             {
                 throw new AssetNotFoundException(path);
@@ -481,10 +493,48 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
         return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false));
     }
 
+    // The version of Get and List: the hash is reused while size and modification time stay the same (the rule of the
+    // watcher), so only a new or changed file is read. Save and Delete always compare the bytes.
+    // ponytail: a same-size change that keeps the modification time (set back on purpose, "cp -p") is not seen until
+    // a restart or a save or delete of the path; .NET exposes no change time or inode to tell it apart.
+    private async ValueTask<string> CachedVersionAsync(string relative, FileInfo file, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var state = new AssetFileState(file.Length, file.LastWriteTimeUtc.Ticks, string.Empty);
+        if (
+            _versions.TryGetValue(relative, out var known)
+            && known.Length == state.Length
+            && known.ModifiedTicks == state.ModifiedTicks
+        )
+        {
+            return known.Hash;
+        }
+
+        var settled = DateTime.UtcNow - file.LastWriteTimeUtc >= SettleTime;
+        var hash = await VersionOfFileAsync(file.FullName, ct).ConfigureAwait(false);
+        var after = new FileInfo(file.FullName);
+        if (
+            settled
+            && after.Exists
+            && after.Length == state.Length
+            && after.LastWriteTimeUtc.Ticks == state.ModifiedTicks
+        )
+        {
+            if (_versions.Count >= MaxCachedVersions)
+            {
+                _versions.Clear();
+            }
+
+            _versions[relative] = state with { Hash = hash };
+        }
+
+        return hash;
+    }
+
     private ValueTask<AssetInfo> InfoAsync(string relative, FileInfo file, bool media, CancellationToken ct) =>
         BuildInfoAsync(relative, file, TypeOf(relative, file.FullName, media), ct);
 
-    private static async ValueTask<AssetInfo> BuildInfoAsync(
+    private async ValueTask<AssetInfo> BuildInfoAsync(
         string relative,
         FileInfo file,
         string type,
@@ -497,7 +547,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
             Path = new AssetPath(relative),
             ContentType = type,
             Length = file.Length,
-            Version = new AssetVersion(await VersionOfFileAsync(file.FullName, ct).ConfigureAwait(false)),
+            Version = new AssetVersion(await CachedVersionAsync(relative, file, ct).ConfigureAwait(false)),
             LastModified = new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero),
         };
 
