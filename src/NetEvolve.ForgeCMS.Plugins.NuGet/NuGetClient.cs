@@ -79,7 +79,8 @@ internal sealed class NuGetClient(HttpClient http, TimeProvider time)
         {
             return NuGetFetchResult.Failed("The request timed out.");
         }
-        catch (HttpRequestException)
+        // A connection that drops while the body is read throws HttpIOException, an IOException.
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
             return NuGetFetchResult.Failed("The request failed.");
         }

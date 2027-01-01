@@ -173,4 +173,16 @@ public class GitHubClientTests
 
         _ = await Assert.That(handler.AllowAutoRedirect).IsFalse();
     }
+
+    [Test]
+    public async Task Fetch_ConnectionDroppedDuringTheBody_IsANetworkFailure(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var handler = new FakeHandler((_, _) => Task.FromResult(DroppedBody.Response()));
+
+        var result = await Client(handler).FetchAsync("a/b", cancellationToken);
+
+        _ = await Assert.That(result.Figures).IsNull();
+        _ = await Assert.That(result.Reason).IsEqualTo("network");
+    }
 }

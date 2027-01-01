@@ -222,4 +222,40 @@ public sealed class NuGetFetcherTests : IAsyncDisposable
 
         _ = await Assert.That(_calls).IsEqualTo(0);
     }
+
+    [Test]
+    public async Task UnexpectedFetchError_FetchesTheRestAndRetries(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _answers.Add(() => throw new InvalidOperationException("synthetic"));
+        _answers.Add(() => Ok());
+
+        await StartAsync(ct, "Broken.Package", "Synthetic.Package");
+        await _clock.WaitForTimersAsync(1, ct);
+        await StepAsync(NuGetFetcher.InitialDelay, 2, ct);
+        _ = await Assert.That(_calls).IsEqualTo(2);
+        _ = await Assert.That(_snapshot.Get("Synthetic.Package")).IsNotNull();
+        await StepAsync(TimeSpan.FromMinutes(1), 3, ct);
+
+        _ = await Assert.That(_calls).IsEqualTo(3);
+        _ = await Assert.That(_fetcher!.ExecuteTask!.IsCompleted).IsFalse();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task InvalidationFails_TheNextRoundStillRuns(bool cancelled, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _answers.Add(() => Ok());
+        _invalidator.Failure = cancelled ? new OperationCanceledException() : new InvalidOperationException();
+
+        await StartAsync(ct, "Synthetic.Package");
+        await _clock.WaitForTimersAsync(1, ct);
+        await StepAsync(NuGetFetcher.InitialDelay, 2, ct);
+        await StepAsync(NuGetFetcher.Interval, 3, ct);
+
+        _ = await Assert.That(_calls).IsEqualTo(2);
+        _ = await Assert.That(_fetcher!.ExecuteTask!.IsCompleted).IsFalse();
+    }
 }

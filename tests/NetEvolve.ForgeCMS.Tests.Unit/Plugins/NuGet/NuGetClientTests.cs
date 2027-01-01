@@ -189,4 +189,16 @@ public class NuGetClientTests
             .That(async () => await FetchAsync(handler, "A", cts.Token))
             .Throws<OperationCanceledException>();
     }
+
+    [Test]
+    public async Task Fetch_ConnectionDroppedDuringTheBody_IsAFailure(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var handler = new FakeNuGetHandler((_, _) => Task.FromResult(DroppedBody.Response()));
+
+        var result = await FetchAsync(handler, "Synthetic.Package", ct);
+
+        _ = await Assert.That(result.Figures).IsNull();
+        _ = await Assert.That(result.Failure).Contains("failed");
+    }
 }
