@@ -54,7 +54,7 @@
   <ItemGroup Label="Milestone 3 - runtime and hosting">
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
     <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.2" />
-    <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Floci" Version="17.0.0" />
+    <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Floci" Version="17.0.2" />
     <PackageVersion Include="Npgsql" Version="11.0.0" />
   </ItemGroup>
   <ItemGroup Label="Milestone 4 - runtime">
