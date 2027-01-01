@@ -5,6 +5,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 /// <summary>
 /// Thread-safe in-memory <see cref="IContentStore"/> for tests. Versions are random GUID tokens.
 /// Sorting follows the <see cref="IContentStore"/> contract rules (ties by path, missing values last, case-insensitive titles).
+/// Query results carry an empty <see cref="ContentItem.Body"/>, the strictest behavior the contract allows.
 /// </summary>
 public sealed class InMemoryContentStore : IContentStore
 {
@@ -62,7 +63,11 @@ public sealed class InMemoryContentStore : IContentStore
         }
 
         var sorted = Sort(matches, query.Sort);
-        var items = sorted.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToList();
+        var items = sorted
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(i => i with { Body = string.Empty })
+            .ToList();
         return ValueTask.FromResult(new PagedResult<ContentItem>(items, matches.Count, query.Page, query.PageSize));
     }
 

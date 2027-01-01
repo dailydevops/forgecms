@@ -65,6 +65,19 @@ public abstract class ContentStoreContractTests
         _ = await Assert.That(loaded.Version).IsEqualTo(saved.Version);
     }
 
+    // A store may leave out the body in query results (see IContentStore), but must not return a different one.
+    [Test]
+    public async Task Query_BodyIsEmptyOrComplete_GetReturnsBody()
+    {
+        var store = CreateStore();
+        var saved = await store.SaveAsync(Item(Docs, "a.md", "A", order: 1, body: "text"), null, default);
+
+        var listed = (await store.QueryAsync(new ContentQuery(Docs, 10), default)).Items.Single();
+
+        _ = await Assert.That(listed.Body is "" or "text").IsTrue();
+        _ = await Assert.That((await store.GetAsync(saved.Path, default))!.Body).IsEqualTo("text");
+    }
+
     [Test]
     public async Task Query_ReturnsOnlyRequestedCollection()
     {

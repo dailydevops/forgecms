@@ -7,6 +7,7 @@
 /// <item><description>Sort ties: items with an equal sort value are ordered by <see cref="ContentItem.Path"/>, ordinal ascending, in both sort directions.</description></item>
 /// <item><description>Missing sort value: items whose sort field (<c>Order</c> or <c>Date</c>) is <see langword="null"/> come last in ascending and descending order, ordered among themselves by path, ordinal ascending.</description></item>
 /// <item><description>Title sort: titles are compared ordinally, ignoring case (<see cref="StringComparison.OrdinalIgnoreCase"/>).</description></item>
+/// <item><description>Body in query results: <see cref="QueryAsync"/> may return items with an empty <see cref="ContentItem.Body"/>, or with the complete body; never with a partial or different one. An empty body in a query result therefore does not mean that the item has no body. A caller that reads the body, or that saves, copies, hashes or compares the whole item, must read it with <see cref="GetAsync"/> first; <see cref="GetAsync"/> always returns the complete body.</description></item>
 /// <item><description>Page beyond the end: <see cref="QueryAsync"/> returns empty <c>Items</c> with the real <c>TotalCount</c> and the requested <c>Page</c> and <c>PageSize</c>.</description></item>
 /// <item><description>Save without expected version: <see cref="SaveAsync"/> with a <see langword="null"/> <c>expectedVersion</c> on an existing path throws <see cref="ContentConflictException"/>.</description></item>
 /// <item><description><see cref="ContentItem.Version"/> on save: <c>item.Version</c> and <c>expectedVersion</c> must be equal (both <see langword="null"/> for a new item); otherwise <see cref="SaveAsync"/> throws <see cref="ArgumentException"/>. This check comes before the existence and conflict checks.</description></item>
@@ -24,7 +25,7 @@ public interface IContentStore
     /// <summary>Queries items.</summary>
     /// <param name="query">The query.</param>
     /// <param name="ct">The cancellation token.</param>
-    /// <returns>One page of items.</returns>
+    /// <returns>One page of items. Their <see cref="ContentItem.Body"/> may be empty; read the item with <see cref="GetAsync"/> to get it.</returns>
     ValueTask<PagedResult<ContentItem>> QueryAsync(ContentQuery query, CancellationToken ct);
 
     /// <summary>Saves an item.</summary>
