@@ -19,7 +19,7 @@ public static class AssetMigrator
     /// <param name="dryRun">When <see langword="true"/>, nothing is written; the report states what would happen.</param>
     /// <param name="ct">The cancellation token; it is checked before every asset.</param>
     /// <param name="progress">Receives one report per source asset, in order, or <see langword="null"/> for none.</param>
-    /// <returns>The report.</returns>
+    /// <returns>The report. An asset that cannot be copied is listed and the copy continues.</returns>
     public static async ValueTask<MigrationReport> CopyAsync(
         IAssetStore source,
         IAssetStore target,
@@ -34,7 +34,8 @@ public static class AssetMigrator
 
         int sourceCount = 0,
             copied = 0,
-            skipped = 0;
+            skipped = 0,
+            failed = 0;
         var mismatches = new List<string>();
 
         for (var page = 1; ; page++)
@@ -45,50 +46,62 @@ public static class AssetMigrator
                 ct.ThrowIfCancellationRequested();
                 sourceCount++;
                 progress?.Report(new MigrationProgress(sourceCount, result.TotalCount, info.Path.Value));
-                var from = await source.GetAsync(info.Path, ct).ConfigureAwait(false);
-                if (from is null)
+                try
                 {
-                    mismatches.Add(info.Path.Value);
-                    continue;
-                }
-
-                var existing = await target.GetAsync(info.Path, ct).ConfigureAwait(false);
-                if (existing is not null)
-                {
-                    if (
-                        await HashAsync(existing, ct).ConfigureAwait(false)
-                        == await HashAsync(from, ct).ConfigureAwait(false)
-                    )
+                    var from = await source.GetAsync(info.Path, ct).ConfigureAwait(false);
+                    if (from is null)
                     {
-                        skipped++;
+                        mismatches.Add(info.Path.Value);
+                        continue;
                     }
-                    else
+
+                    var existing = await target.GetAsync(info.Path, ct).ConfigureAwait(false);
+                    if (existing is not null)
+                    {
+                        if (
+                            await HashAsync(existing, ct).ConfigureAwait(false)
+                            == await HashAsync(from, ct).ConfigureAwait(false)
+                        )
+                        {
+                            skipped++;
+                        }
+                        else
+                        {
+                            mismatches.Add(info.Path.Value);
+                        }
+
+                        continue;
+                    }
+
+                    if (dryRun)
+                    {
+                        copied++;
+                        continue;
+                    }
+
+                    var content = await from.OpenReadAsync(ct).ConfigureAwait(false);
+                    await using (content.ConfigureAwait(false))
+                    {
+                        _ = await target
+                            .SaveAsync(info.Path, content, info.ContentType, null, ct)
+                            .ConfigureAwait(false);
+                    }
+
+                    copied++;
+                    var written = await target.GetAsync(info.Path, ct).ConfigureAwait(false);
+                    if (
+                        written is null
+                        || await HashAsync(written, ct).ConfigureAwait(false)
+                            != await HashAsync(from, ct).ConfigureAwait(false)
+                    )
                     {
                         mismatches.Add(info.Path.Value);
                     }
-
-                    continue;
                 }
-
-                copied++;
-                if (dryRun)
+                catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
                 {
-                    continue;
-                }
-
-                var content = await from.OpenReadAsync(ct).ConfigureAwait(false);
-                await using (content.ConfigureAwait(false))
-                {
-                    _ = await target.SaveAsync(info.Path, content, info.ContentType, null, ct).ConfigureAwait(false);
-                }
-
-                var written = await target.GetAsync(info.Path, ct).ConfigureAwait(false);
-                if (
-                    written is null
-                    || await HashAsync(written, ct).ConfigureAwait(false)
-                        != await HashAsync(from, ct).ConfigureAwait(false)
-                )
-                {
+                    // The path only: store exceptions can carry connection data.
+                    failed++;
                     mismatches.Add(info.Path.Value);
                 }
             }
@@ -100,7 +113,8 @@ public static class AssetMigrator
         }
 
         var targetCount = (await target.ListAsync(new AssetQuery(1), ct).ConfigureAwait(false)).TotalCount;
-        if (!dryRun && targetCount < sourceCount)
+        // The failed assets are listed already.
+        if (!dryRun && targetCount < sourceCount - failed)
         {
             mismatches.Add("(count)");
         }

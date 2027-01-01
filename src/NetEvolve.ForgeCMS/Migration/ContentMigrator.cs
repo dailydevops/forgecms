@@ -25,14 +25,25 @@ public static class ContentMigrator
     /// <param name="dryRun">When <see langword="true"/>, nothing is written; the report states what would happen.</param>
     /// <param name="ct">The cancellation token; it is checked before every item.</param>
     /// <param name="progress">Receives one report per source item, in order, or <see langword="null"/> for none.</param>
-    /// <returns>The report.</returns>
-    public static async ValueTask<MigrationReport> CopyAsync(
+    /// <returns>The report. An item that cannot be copied is listed and the copy continues.</returns>
+    public static ValueTask<MigrationReport> CopyAsync(
         IContentStore source,
         IContentStore target,
         IReadOnlyCollection<string> collections,
         bool dryRun,
         CancellationToken ct,
         IProgress<MigrationProgress>? progress = null
+    ) => CopyAsync(source, target, collections, dryRun, null, progress, ct);
+
+    // With a check: a new item it names a problem for is not written, in a dry run as in a real one.
+    internal static async ValueTask<MigrationReport> CopyAsync(
+        IContentStore source,
+        IContentStore target,
+        IReadOnlyCollection<string> collections,
+        bool dryRun,
+        Func<ContentItem, string?>? check,
+        IProgress<MigrationProgress>? progress,
+        CancellationToken ct
     )
     {
         ct.ThrowIfCancellationRequested();
@@ -43,6 +54,7 @@ public static class ContentMigrator
         int sourceCount = 0,
             copied = 0,
             skipped = 0,
+            failed = 0,
             targetCount = 0;
         var mismatches = new List<string>();
         int? total = null;
@@ -72,40 +84,60 @@ public static class ContentMigrator
                     sourceCount++;
                     progress?.Report(new MigrationProgress(sourceCount, total, listed.Path.Value));
 
-                    // A query may leave out the body (flat-file store): only the item read on its own is complete.
-                    var item = await source.GetAsync(listed.Path, ct).ConfigureAwait(false);
-                    if (item is null)
+                    try
                     {
-                        mismatches.Add(listed.Path.Value);
-                        continue;
-                    }
-
-                    var existing = await target.GetAsync(item.Path, ct).ConfigureAwait(false);
-                    if (existing is not null)
-                    {
-                        if (Hash(existing) == Hash(item))
+                        // A query may leave out the body (flat-file store): only the item read on its own is complete.
+                        var item = await source.GetAsync(listed.Path, ct).ConfigureAwait(false);
+                        if (item is null)
                         {
-                            skipped++;
+                            mismatches.Add(listed.Path.Value);
+                            continue;
                         }
-                        else
+
+                        var existing = await target.GetAsync(item.Path, ct).ConfigureAwait(false);
+                        if (existing is not null)
+                        {
+                            if (Hash(existing) == Hash(item))
+                            {
+                                skipped++;
+                            }
+                            else
+                            {
+                                mismatches.Add(item.Path.Value);
+                            }
+
+                            continue;
+                        }
+
+                        if (check?.Invoke(item) is not null)
+                        {
+                            failed++;
+                            mismatches.Add(item.Path.Value);
+                            continue;
+                        }
+
+                        if (!dryRun)
+                        {
+                            _ = await target.SaveAsync(item with { Version = null }, null, ct).ConfigureAwait(false);
+                        }
+
+                        copied++;
+                        if (dryRun)
+                        {
+                            continue;
+                        }
+
+                        var written = await target.GetAsync(item.Path, ct).ConfigureAwait(false);
+                        if (written is null || Hash(written) != Hash(item))
                         {
                             mismatches.Add(item.Path.Value);
                         }
-
-                        continue;
                     }
-
-                    copied++;
-                    if (dryRun)
+                    catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
                     {
-                        continue;
-                    }
-
-                    _ = await target.SaveAsync(item with { Version = null }, null, ct).ConfigureAwait(false);
-                    var written = await target.GetAsync(item.Path, ct).ConfigureAwait(false);
-                    if (written is null || Hash(written) != Hash(item))
-                    {
-                        mismatches.Add(item.Path.Value);
+                        // The path only: store exceptions can carry connection data.
+                        failed++;
+                        mismatches.Add(listed.Path.Value);
                     }
                 }
 
@@ -120,7 +152,8 @@ public static class ContentMigrator
             ).TotalCount;
         }
 
-        if (!dryRun && targetCount < sourceCount)
+        // The failed items are listed already.
+        if (!dryRun && targetCount < sourceCount - failed)
         {
             mismatches.Add("(count)");
         }
@@ -163,6 +196,14 @@ public static class ContentMigrator
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
+    // One serialization of metadata for every comparison: lists and maps by content, in a fixed key order.
+    internal static string Canonical(IReadOnlyDictionary<string, object?> metadata)
+    {
+        var text = new StringBuilder();
+        Canonical(text, metadata);
+        return text.ToString();
+    }
+
     private static void Canonical(StringBuilder text, object? value)
     {
         switch (value)
@@ -191,7 +232,8 @@ public static class ContentMigrator
                 _ = text.Append('{');
                 foreach (var pair in map.OrderBy(p => p.Key, StringComparer.Ordinal))
                 {
-                    _ = text.Append(pair.Key).Append(':');
+                    Canonical(text, pair.Key);
+                    _ = text.Append(':');
                     Canonical(text, pair.Value);
                     _ = text.Append(',');
                 }

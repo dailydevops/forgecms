@@ -3,7 +3,9 @@
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.ContentTypes;
 using NetEvolve.ForgeCMS.Abstractions.Import;
 using NetEvolve.ForgeCMS.Messaging;
 using NetEvolve.ForgeCMS.Uploads;
@@ -20,6 +22,7 @@ internal sealed partial class ImportService : IImportService
     private readonly UploadValidator _validator;
     private readonly IReadOnlyList<IContentImporter> _importers;
     private readonly IServiceProvider? _services;
+    private readonly ContentCheck _check;
 
     public ImportService(
         IContentStore store,
@@ -27,7 +30,9 @@ internal sealed partial class ImportService : IImportService
         UploadValidator validator,
         IAssetStore? assets = null,
         IOptions<ForgeCmsOptions>? settings = null,
-        IServiceProvider? services = null
+        IServiceProvider? services = null,
+        ContentTypeRegistry? contentTypes = null,
+        ISiteConfigurationProvider? site = null
     )
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -35,6 +40,7 @@ internal sealed partial class ImportService : IImportService
         _store = store;
         _assets = assets;
         _services = services;
+        _check = new(contentTypes, site);
         _validator = validator;
         MaxUploadBytes = settings?.Value.Import.MaxUploadBytes ?? IImportService.DefaultMaxUploadBytes;
         _importers = [.. importers];
@@ -75,12 +81,13 @@ internal sealed partial class ImportService : IImportService
         // The service is scoped: its provider is the one of the request or circuit, so the events name its actor.
         var changes = new ChangeBatch(_services);
         IImportSink sink = dryRun
-            ? new DryRunImportSink(_store, _assets, progress, _validator)
+            ? new DryRunImportSink(_store, _assets, progress, _validator, _check)
             : new StoreImportSink(
                 changes.Track(_store),
                 _assets is null ? null : changes.Track(_assets),
                 progress,
-                _validator
+                _validator,
+                _check
             );
         var request = new ImportRequest
         {

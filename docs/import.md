@@ -31,6 +31,7 @@ The default is 20 MiB. Allowed are 1 byte to 100 MiB; any other value stops the 
 - Existing items are never overwritten. An item whose path exists is `Skipped`: silently when it is identical (collection, title, body, draft flag, date, order and metadata), with a warning when it differs. A path that occurs twice in the source is imported once; the second occurrence is skipped with a warning.
 - A dry run uses a sink that only records; it cannot write. Dry run and real run report the same items and problems.
 - A failing item is `Failed` with a generic message. Exception text is never shown, because store exceptions can carry connection data.
+- A new item is `Failed`, in the dry run too, when its path is not inside the folder of its configured collection or its front matter does not match the content type of the collection. A migration lists such an item, and any item or asset that cannot be copied, under the differences and continues. A store can still refuse an item for reasons of its own in the real run only.
 
 ## Writing an importer
 

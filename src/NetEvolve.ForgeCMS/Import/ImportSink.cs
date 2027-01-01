@@ -1,9 +1,9 @@
 ﻿namespace NetEvolve.ForgeCMS.Import;
 
-using System.Globalization;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Import;
+using NetEvolve.ForgeCMS.Migration;
 using NetEvolve.ForgeCMS.Uploads;
 
 /// <summary>
@@ -21,13 +21,17 @@ internal abstract class ImportSink : IImportSink
     private readonly UploadValidator _validator;
     private readonly HashSet<string> _seenAssets = new(StringComparer.Ordinal);
 
+    private readonly ContentCheck _check;
+
     protected ImportSink(
         IContentStore store,
         IAssetStore? assets,
         IProgress<ImportProgress>? progress,
-        UploadValidator validator
+        UploadValidator validator,
+        ContentCheck check
     )
     {
+        _check = check;
         Store = store;
         _assets = assets;
         _validator = validator;
@@ -61,6 +65,11 @@ internal abstract class ImportSink : IImportSink
                     result = Same(existing, item)
                         ? Record(path, ImportItemStatus.Skipped)
                         : Skip(path, "An item with this path exists and differs; it is not overwritten.");
+                }
+                else if (_check.Problem(item) is { } problem)
+                {
+                    result = Record(path, ImportItemStatus.Failed);
+                    _problems.Add(new(ImportProblemSeverity.Error, problem, path));
                 }
                 else
                 {
@@ -187,12 +196,5 @@ internal abstract class ImportSink : IImportSink
         && a.Draft == b.Draft
         && a.Date == b.Date
         && a.Order == b.Order
-        && Metadata(a) == Metadata(b);
-
-    private static string Metadata(ContentItem item) =>
-        string.Join(
-            '\n',
-            item.Metadata.OrderBy(p => p.Key, StringComparer.Ordinal)
-                .Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Key}={p.Value}"))
-        );
+        && ContentMigrator.Canonical(a.Metadata) == ContentMigrator.Canonical(b.Metadata);
 }

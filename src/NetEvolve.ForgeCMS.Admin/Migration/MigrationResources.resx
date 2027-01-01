@@ -38,7 +38,7 @@
   <data name="Verified" xml:space="preserve"><value>Verified: source and target match.</value></data>
   <data name="NotVerified" xml:space="preserve"><value>Not verified: differences were found.</value></data>
   <data name="Mismatches" xml:space="preserve"><value>Differences</value></data>
-  <data name="MismatchNote" xml:space="preserve"><value>These entries differ in the target and are not overwritten.</value></data>
+  <data name="MismatchNote" xml:space="preserve"><value>These entries differ in the target, are invalid or could not be copied. Existing entries are not overwritten.</value></data>
   <data name="MoreMismatches" xml:space="preserve"><value>and {0} more</value></data>
   <data name="Confirm" xml:space="preserve"><value>I confirm that content or assets are copied from {0} to {1} now.</value></data>
   <data name="Start" xml:space="preserve"><value>Start migration</value></data>
