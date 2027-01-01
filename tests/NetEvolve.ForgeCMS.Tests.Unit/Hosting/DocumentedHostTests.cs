@@ -61,6 +61,8 @@ public partial class DocumentedHostTests
             .And.Contains("src/NetEvolve.ForgeCMS/README.md")
             .And.Contains("src/NetEvolve.ForgeCMS.Admin/README.md");
 
+        _ = await Assert.That(examples.Count(e => e.File == "README.md")).IsEqualTo(2);
+
         var failures = new List<string>();
         foreach (var (file, code) in examples)
         {

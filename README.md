@@ -96,8 +96,10 @@ builder
 builder.Services.AddAuthentication("Cookies").AddCookie();
 builder.Services.AddAuthorization();
 builder.Services.AddForgeCmsAdmin(o =>
-    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin"))
-);
+{
+    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin"));
+    o.MapRoles("role", "cms-admin", AdminRole.Admin);
+});
 
 var app = builder.Build();
 
