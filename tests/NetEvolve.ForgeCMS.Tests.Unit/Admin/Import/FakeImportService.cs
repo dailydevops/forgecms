@@ -18,6 +18,9 @@ internal sealed class FakeImportService : IImportService
 
     public Exception? Failure { get; set; }
 
+    /// <summary>Called inside every run with the dry-run flag and the token of the run.</summary>
+    public Action<bool, CancellationToken>? Before { get; set; }
+
     public long MaxUploadBytes { get; set; } = IImportService.DefaultMaxUploadBytes;
 
     public ImportReport Report { get; set; } =
@@ -53,6 +56,7 @@ internal sealed class FakeImportService : IImportService
     {
         ct.ThrowIfCancellationRequested();
         Calls.Add((importerId, (int)source.Length, sourceName, options ?? new Dictionary<string, string>(), dryRun));
+        Before?.Invoke(dryRun, ct);
         progress?.Report(new ImportProgress(1, "docs/a.md"));
         return Failure is { } failure ? throw failure : ValueTask.FromResult(Report with { DryRun = dryRun });
     }
