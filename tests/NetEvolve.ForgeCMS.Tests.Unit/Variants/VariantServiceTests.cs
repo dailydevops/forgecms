@@ -507,6 +507,83 @@ public class VariantServiceTests
     }
 
     [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task PlacementCrops_Save_WhenTheCropFileChangedMeanwhile_IsAConflict(
+        bool fileExisted,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        const string Competing = "{\"card\":{\"X\":1,\"Y\":2,\"Width\":30,\"Height\":30}}";
+        FakeStore store = null!;
+        var raced = false;
+        store = new FakeStore
+        {
+            // Another save lands right after the crop file was read, before this one writes.
+            AfterGet = path =>
+            {
+                if (path == Crop && !raced)
+                {
+                    raced = true;
+                    _ = store.With(path, Competing);
+                }
+            },
+        }.With(Original);
+        if (fileExisted)
+        {
+            _ = store.With(Crop, "{}");
+        }
+
+        var queue = new VariantQueue();
+        var service = new VariantService(
+            store,
+            new FakeCatalog([Hero, Card]),
+            queue,
+            NullLogger<VariantService>.Instance
+        );
+
+        _ = await Assert
+            .That(async () =>
+                await service.SaveCropAsync(Original, "hero", new CropRect(0, 0, 60, 30), cancellationToken)
+            )
+            .Throws<AssetConflictException>();
+
+        var crops = await service.GetCropsAsync(Original, cancellationToken);
+        using (Assert.Multiple())
+        {
+            _ = await Assert.That(crops.Keys).IsEquivalentTo(["card"]);
+            _ = await Assert.That(queue.Reader.TryRead(out _)).IsFalse();
+        }
+    }
+
+    [Test]
+    public async Task PlacementCrops_APlacementAddedAfterTheOlderCropWasWrittenOut_HasNoCrop(
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var store = new FakeStore().With(Original).With(Crop, "{\"X\":5,\"Y\":6,\"Width\":70,\"Height\":70}");
+        var before = new VariantService(
+            store,
+            new FakeCatalog([Hero]),
+            new VariantQueue(),
+            NullLogger<VariantService>.Instance
+        );
+        await before.SaveCropAsync(Original, "hero", new CropRect(0, 0, 60, 30), cancellationToken);
+        var later = new VariantService(
+            store,
+            new FakeCatalog([Hero, Card]),
+            new VariantQueue(),
+            NullLogger<VariantService>.Instance
+        );
+
+        var crops = await later.GetCropsAsync(Original, cancellationToken);
+
+        _ = await Assert.That(crops.Keys).IsEquivalentTo(["hero"]);
+    }
+
+    [Test]
     [Arguments("{ not json")]
     [Arguments("[]")]
     [Arguments("{\"hero\":5}")]
@@ -755,6 +832,8 @@ public class VariantServiceTests
 
         public Func<AssetPath, Exception?>? OnSave { get; init; }
 
+        public Action<AssetPath>? AfterGet { get; init; }
+
         public Func<AssetPath, Exception?>? OnDelete { get; set; }
 
         public bool Has(AssetPath path) => _items.ContainsKey(path.Value);
@@ -784,11 +863,11 @@ public class VariantServiceTests
                 return ValueTask.FromResult<AssetHandle?>(null);
             }
 
-            return ValueTask.FromResult(
-                _items.TryGetValue(path.Value, out var item)
-                    ? new AssetHandle(item.Info, _ => ValueTask.FromResult<Stream>(new MemoryStream(item.Content)))
-                    : null
-            );
+            var handle = _items.TryGetValue(path.Value, out var item)
+                ? new AssetHandle(item.Info, _ => ValueTask.FromResult<Stream>(new MemoryStream(item.Content)))
+                : null;
+            AfterGet?.Invoke(path);
+            return ValueTask.FromResult(handle);
         }
 
         public ValueTask<PagedResult<AssetInfo>> ListAsync(AssetQuery query, CancellationToken ct)
@@ -817,6 +896,12 @@ public class VariantServiceTests
             if (OnSave?.Invoke(path) is { } error)
             {
                 throw error;
+            }
+
+            // The contract of IAssetStore: the expected version is the stored one, null means the asset must not exist.
+            if (_items.TryGetValue(path.Value, out var current) && current.Info.Version != expectedVersion)
+            {
+                throw new AssetConflictException(path);
             }
 
             using var buffer = new MemoryStream();

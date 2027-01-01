@@ -157,6 +157,27 @@ public partial class AdminShellAssetsTests
         _ = await Assert.That(styles[0].AbsolutePath).IsEqualTo("/cms/_content/NetEvolve.ForgeCMS.Admin/admin.css");
     }
 
+    // The script that keeps the arrow keys on the crop area from scrolling the page; plain file, no npm needed.
+    [Test]
+    public async Task Shell_LoadsTheCropScript_FromTheSameOrigin_Publicly(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var factory = new SampleFactory("Development", true);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.RoleHeader, AdminHost.RequiredRole);
+        var html = await PageAsync(client, "/cms", cancellationToken);
+        using var anonymous = factory.CreateClient();
+
+        using var response = await anonymous.GetAsync(
+            Rel("/cms/_content/NetEvolve.ForgeCMS.Admin/crop.js"),
+            cancellationToken
+        );
+
+        _ = await Assert.That(html).Contains("<script src=\"_content/NetEvolve.ForgeCMS.Admin/crop.js\"></script>");
+        _ = await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        _ = await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo("text/javascript");
+    }
+
     [Test]
     [Arguments("editor.js", "text/javascript")]
     [Arguments("editor.css", "text/css")]
