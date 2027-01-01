@@ -178,4 +178,27 @@ public class PageCacheKeysTests
 
         _ = await Assert.That(tags).Contains(PageCacheKeys.Collection("pages"));
     }
+
+    [Test]
+    [Arguments("tags")]
+    [Arguments("categories")]
+    public async Task TagsOf_APageWithTerms_CarriesTheTermCountsTag_BecauseItShowsTheirCounts(
+        string key,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var route = new PageRoute(
+            new ContentPath("posts/a.md"),
+            ContentId.New(),
+            "posts",
+            new Dictionary<string, object?> { [key] = "dotnet" },
+            false,
+            null
+        );
+
+        var tags = PageCacheKeys.TagsOf(new ContentTarget(route, false), Site);
+
+        _ = await Assert.That(tags).Contains(PageCacheKeys.TermCounts);
+    }
 }
