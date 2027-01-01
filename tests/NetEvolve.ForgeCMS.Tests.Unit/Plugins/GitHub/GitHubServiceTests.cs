@@ -36,6 +36,8 @@ public class GitHubServiceTests
     {
         internal List<ContentDiagnosticEntry> All { get; private set; } = [];
 
+        internal Exception? Failure { get; set; }
+
         public void ReplaceForSource(
             string owner,
             string sourcePath,
@@ -46,7 +48,7 @@ public class GitHubServiceTests
             string owner,
             IReadOnlyCollection<ContentDiagnosticEntry> entries,
             int droppedByReporter = 0
-        ) => All = [.. entries];
+        ) => All = Failure is null ? [.. entries] : throw Failure;
 
         public void NotifyIndexRebuilt() { }
     }
@@ -299,5 +301,21 @@ public class GitHubServiceTests
         _ = await Assert
             .That(rig.Log.Entries.Any(e => e.Message.Contains("synthetic", StringComparison.Ordinal)))
             .IsFalse();
+    }
+
+    [Test]
+    public async Task Run_ReportingTheFailureFails_TheNextRoundStillRuns(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var rig = Create(_ => Fail(), cycles: 5);
+        rig.Sink.Failure = new InvalidOperationException();
+
+        await rig.Service.RunAsync(CancellationToken.None);
+
+        _ = await Assert.That(rig.Handler.Requests.Count).IsEqualTo(5);
+        _ = await Assert.That(rig.Delays[4]).IsEqualTo(GitHubRefreshService.Interval);
+        _ = await Assert
+            .That(rig.Log.Entries.Any(e => e.Message.Contains("Reporting the failed", StringComparison.Ordinal)))
+            .IsTrue();
     }
 }

@@ -258,4 +258,23 @@ public sealed class NuGetFetcherTests : IAsyncDisposable
         _ = await Assert.That(_calls).IsEqualTo(2);
         _ = await Assert.That(_fetcher!.ExecuteTask!.IsCompleted).IsFalse();
     }
+
+    [Test]
+    public async Task ReportingTheFailureFails_TheNextRoundStillRuns(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _answers.Add(Failure);
+        _sink.Failure = new InvalidOperationException();
+
+        await StartAsync(ct, "Synthetic.Package");
+        await _clock.WaitForTimersAsync(1, ct);
+        await StepAsync(NuGetFetcher.InitialDelay, 2, ct);
+        await StepAsync(TimeSpan.FromMinutes(1), 3, ct);
+        await StepAsync(TimeSpan.FromMinutes(5), 4, ct);
+        await StepAsync(TimeSpan.FromMinutes(15), 5, ct);
+        await StepAsync(NuGetFetcher.Interval, 6, ct);
+
+        _ = await Assert.That(_calls).IsEqualTo(5);
+        _ = await Assert.That(_fetcher!.ExecuteTask!.IsCompleted).IsFalse();
+    }
 }
