@@ -5,8 +5,10 @@ using Azure;
 using Azure.Core;
 using Azure.Core.Pipeline;
 using Azure.Storage.Blobs;
+using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Assets.AzureBlob;
+using Npgsql;
 
 /// <summary>Behavior of <c>AzureBlobAssetStore</c> beyond the shared contract: where data and metadata live.</summary>
 [NotInParallel("azure-blob")]
@@ -140,12 +142,67 @@ public sealed class AzureBlobAssetStoreTests(AzureBlobFixture fixture)
             .WithMessage("injected HEAD failure", StringComparison.Ordinal);
     }
 
+    [Test]
+    public async Task Save_WhenTheRowWriteThrowsAfterTheCommit_KeepsTheReferencedBlob(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var store = fixture.CreateStore();
+        var path = new AssetPath("docs/a.txt");
+        var first = await store.SaveAsync(path, new MemoryStream([1]), "text/plain", null, ct);
+        var builder = new NpgsqlDataSourceBuilder(fixture.DatabaseConnectionString);
+        using var loggerFactory = new FailAfterUpdateLoggerFactory();
+        _ = builder.UseLoggerFactory(loggerFactory);
+        await using var dataSource = builder.Build();
+        var failing = new AzureBlobAssetStore(fixture.Container, dataSource);
+
+        _ = await Assert
+            .That(async () => await failing.SaveAsync(path, new MemoryStream([2]), "text/plain", first.Version, ct))
+            .Throws<Exception>();
+
+        var handle = await store.GetAsync(path, ct);
+        _ = await Assert.That(handle!.Info.Version).IsNotEqualTo(first.Version);
+        await using var content = await handle.OpenReadAsync(ct);
+        _ = await Assert.That(content.ReadByte()).IsEqualTo(2);
+    }
+
     private AzureBlobAssetStore StoreFailing(params RequestMethod[] methods)
     {
         var options = new BlobClientOptions();
         options.AddPolicy(new FailingPolicy(methods), HttpPipelinePosition.PerCall);
         var container = new BlobContainerClient(fixture.StorageConnectionString, fixture.Container.Name, options);
         return new AzureBlobAssetStore(container, fixture.Database);
+    }
+
+    // Npgsql reports a command as completed only after the server has answered, so throwing here is a failure after the commit.
+    private sealed class FailAfterUpdateLoggerFactory : ILoggerFactory, ILogger
+    {
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public void AddProvider(ILoggerProvider provider) { }
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter
+        )
+        {
+            if (
+                eventId.Id == NpgsqlEventId.CommandExecutionCompleted
+                && formatter(state, exception).Contains("UPDATE asset_blob", StringComparison.Ordinal)
+            )
+            {
+                throw new IOException("injected failure after commit");
+            }
+        }
+
+        public void Dispose() { }
     }
 
     private sealed class FailingPolicy(RequestMethod[] methods) : HttpPipelineSynchronousPolicy
