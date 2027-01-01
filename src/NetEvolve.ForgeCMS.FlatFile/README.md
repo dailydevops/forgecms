@@ -46,6 +46,7 @@ Register the store on the ForgeCMS builder. The content root defaults to `conten
 builder
     .Services.AddForgeCms(o =>
     {
+        o.Audit.DataDirectory = "/var/lib/mysite/audit"; // mandatory
         o.DisableHtml = true;
         o.PageCacheDuration = TimeSpan.FromMinutes(10);
         o.ClientCacheMaxAge = TimeSpan.FromMinutes(5);

@@ -21,7 +21,12 @@ The builder methods return the same `IForgeCmsBuilder`, so they chain. A host ne
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>();
+// The audit log is mandatory and needs a directory outside the project directory, the content root and wwwroot.
+// The temporary directory lets the example start; use a persistent directory for a real site.
+builder
+    .Services.AddForgeCms(o => o.Audit.DataDirectory = Path.Combine(Path.GetTempPath(), "mysite-audit"))
+    .AddFlatFileStore()
+    .AddForgeCmsTheme<DefaultTheme>();
 
 // Your own authentication scheme goes here; the cookie scheme below only shows where it is registered.
 builder.Services.AddAuthentication("Cookies").AddCookie();
@@ -74,6 +79,7 @@ Passed to `AddForgeCms(o => ...)`. These options are **not** bound from configur
 
 | Property | Type | Default | Meaning |
 | --- | --- | --- | --- |
+| `Audit.DataDirectory` | `string?` | `null` | **Mandatory.** Directory of the audit log, outside the content root and the web root; the host does not start without it. See [Audit log](audit.md). |
 | `DisableHtml` | `bool` | `false` | Show raw HTML in Markdown as text instead of rendering it. |
 | `StaticOnDemand.Directory` | `string?` | `null` | Stores rendered pages as files below this directory as a second cache level; off when `null`. See [Static on demand](static-on-demand.md). |
 | `PageCacheDuration` | `TimeSpan?` | `null` | How long a rendered page stays in the in-memory page cache. `null`: until a change invalidates it. A value that is not positive switches the page cache off. |
@@ -113,6 +119,7 @@ Passed to `AddFlatFileStore(o => ...)` and also bound from the configuration sec
 builder
     .Services.AddForgeCms(o =>
     {
+        o.Audit.DataDirectory = "/var/lib/mysite/audit"; // mandatory
         o.DisableHtml = true;
         o.PageCacheDuration = TimeSpan.FromMinutes(10);
         o.ClientCacheMaxAge = TimeSpan.FromMinutes(5);
