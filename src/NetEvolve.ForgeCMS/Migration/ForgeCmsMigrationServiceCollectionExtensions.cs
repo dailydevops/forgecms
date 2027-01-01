@@ -11,7 +11,8 @@ internal static class ForgeCmsMigrationServiceCollectionExtensions
     {
         // Always registered; without registered stores GetStores() is empty.
         services.TryAddSingleton<MigrationStoreRegistry>();
-        services.TryAddSingleton<IMigrationService, MigrationService>();
+        // Scoped: the change events of a run name the actor of the request or circuit.
+        services.TryAddScoped<IMigrationService, MigrationService>();
         // Fails the start, not the first migration, when a name is registered twice for one kind.
         _ = services.AddOptions<MigrationRegistryOptions>().ValidateOnStart();
         services.TryAddEnumerable(

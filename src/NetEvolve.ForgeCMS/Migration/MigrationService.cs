@@ -5,6 +5,7 @@ using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Migration;
+using NetEvolve.ForgeCMS.Messaging;
 
 internal sealed class MigrationService(MigrationStoreRegistry registry, IServiceProvider services) : IMigrationService
 {
@@ -30,7 +31,14 @@ internal sealed class MigrationService(MigrationStoreRegistry registry, IService
             collections = [.. site.Current.Collections.Select(c => c.Name)];
         }
 
-        return ContentMigrator.CopyAsync(from, to, collections, options.DryRun, ct, options.Progress);
+        // Published for every target, because a second instance of the active store cannot be told apart. For another
+        // store the page handlers only drop caches, but the audit log gets its entries. A dry run publishes nothing.
+        var changes = new ChangeBatch(services);
+        var tracked = changes.Track(to);
+        return changes.RunAsync(
+            () => ContentMigrator.CopyAsync(from, tracked, collections, options.DryRun, ct, options.Progress),
+            ct
+        );
     }
 
     public ValueTask<MigrationReport> MigrateAssetsAsync(
@@ -43,7 +51,9 @@ internal sealed class MigrationService(MigrationStoreRegistry registry, IService
         ct.ThrowIfCancellationRequested();
         var (from, to) = Resolve<IAssetStore>(source, target, MigrationStoreKind.Assets);
         options ??= new MigrationOptions();
-        return AssetMigrator.CopyAsync(from, to, options.DryRun, ct, options.Progress);
+        var changes = new ChangeBatch(services);
+        var tracked = changes.Track(to);
+        return changes.RunAsync(() => AssetMigrator.CopyAsync(from, tracked, options.DryRun, ct, options.Progress), ct);
     }
 
     private (T Source, T Target) Resolve<T>(string source, string target, MigrationStoreKind kind)
