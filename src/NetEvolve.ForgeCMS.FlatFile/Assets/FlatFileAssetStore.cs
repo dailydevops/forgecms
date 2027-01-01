@@ -495,8 +495,8 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
 
     // The version of Get and List: the hash is reused while size and modification time stay the same (the rule of the
     // watcher), so only a new or changed file is read. Save and Delete always compare the bytes.
-    // ponytail: a same-size change that keeps the modification time (set back on purpose, "cp -p") is not seen until
-    // a restart or a save or delete of the path; .NET exposes no change time or inode to tell it apart.
+    // ponytail: a same-size replacement whose modification time equals the old one is not seen until a restart or a
+    // save or delete of the path; .NET exposes no change time or inode to tell it apart.
     private async ValueTask<string> CachedVersionAsync(string relative, FileInfo file, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
