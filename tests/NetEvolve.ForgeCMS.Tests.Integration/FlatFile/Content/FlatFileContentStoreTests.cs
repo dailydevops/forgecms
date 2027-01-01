@@ -407,7 +407,10 @@ public class FlatFileContentStoreTests
 
         _ = await Assert.That(result.Items.Select(i => i.Path.Value).ToArray()).IsEquivalentTo(["docs/real.md"]);
         _ = await Assert
-            .That(fixture.Warnings.Count(w => w.Contains("SymbolicLink", StringComparison.Ordinal)))
+            .That(
+                // Only the store's own scan: the background link check builds the asset store, which logs the links too.
+                fixture.Warnings.Count(w => w.StartsWith("Content problem SymbolicLink ", StringComparison.Ordinal))
+            )
             .IsEqualTo(2);
         _ = await Assert
             .That(async () => await store.GetAsync(P("docs/link.md"), cancellationToken))
