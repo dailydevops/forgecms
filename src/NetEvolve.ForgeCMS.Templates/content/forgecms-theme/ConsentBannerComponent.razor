@@ -1,0 +1,13 @@
+﻿@using NetEvolve.ForgeCMS.Abstractions.Configuration
+@* Hidden until consent.js shows it; the data attributes are what the script reads. *@
+<section role="region" aria-labelledby="consent-title" tabindex="-1" data-forge-consent hidden data-version="@Config.TextVersion" data-months="@Config.ValidityMonths">
+    <h2 id="consent-title">@Config.Title</h2>
+    <p>@Config.Text</p>
+    <button type="button" data-forge-consent-accept>@Config.AcceptLabel</button>
+    <button type="button" data-forge-consent-decline>@Config.DeclineLabel</button>
+</section>
+
+@code {
+    /// <summary>Gets or sets the banner configuration.</summary>
+    [Parameter, EditorRequired] public ConsentBannerConfiguration Config { get; set; } = default!;
+}

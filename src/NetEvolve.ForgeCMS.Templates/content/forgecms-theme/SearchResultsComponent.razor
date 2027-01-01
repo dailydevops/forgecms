@@ -1,0 +1,60 @@
+﻿@inherits SearchResults
+@using System.Globalization
+@using NetEvolve.ForgeCMS.Abstractions.Search
+<section>
+    <h1>Search</h1>
+    @if (Model.Error == SearchQueryError.Empty)
+    {
+        <p>Enter a word to search for.</p>
+    }
+    else if (Model.Error is not null)
+    {
+        <p role="alert">The search request was rejected.</p>
+    }
+    else
+    {
+        @if (Model.Results.Count == 0)
+        {
+            <p>No results for "@Model.Query".</p>
+        }
+        else
+        {
+            <ol>
+                @foreach (var item in Model.Results)
+                {
+                    var title = string.IsNullOrWhiteSpace(item.Title) ? "(untitled)" : item.Title;
+                    <li>
+                        <h2>
+                            @if (ThemeAddress.Href(item.Url) is { } href)
+                            {
+                                <a href="@href">@title</a>
+                            }
+                            else
+                            {
+                                @title
+                            }
+                        </h2>
+                        @if (item.Date is { } date)
+                        {
+                            var day = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                            <p><time datetime="@day">@day</time></p>
+                        }
+                        <p>@foreach (var part in item.Snippet){if (part.IsMatch){<mark>@part.Text</mark>}else{@part.Text}}</p>
+                    </li>
+                }
+            </ol>
+        }
+        @if (Model.State == SearchIndexState.Building)
+        {
+            <p role="status">The search index is still being built; results may be incomplete.</p>
+        }
+        @if (ThemeAddress.Href(Model.PreviousPageUrl) is { } previous)
+        {
+            <a rel="prev" href="@previous">&larr;</a>
+        }
+        @if (ThemeAddress.Href(Model.NextPageUrl) is { } next)
+        {
+            <a rel="next" href="@next">&rarr;</a>
+        }
+    }
+</section>

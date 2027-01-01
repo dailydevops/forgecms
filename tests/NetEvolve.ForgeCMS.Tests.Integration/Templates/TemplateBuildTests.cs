@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using NetEvolve.ForgeCMS.Theming;
@@ -163,6 +165,134 @@ public sealed class TemplateBuildTests(TemplateWorkspace workspace)
         // The stylesheet link has to name the path the build publishes the asset under.
         _ = await Assert.That(assets).Contains($"_content/{name}");
         _ = await Assert.That(list).Contains("<p>Section intro.</p>");
+    }
+
+    [Test]
+    public async Task Theme_ShowsConsentBannerLanguageSwitcherAndSearch_WhenConfigured(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        SkipWithoutNetwork();
+        var directory = await workspace.BuildHyphenatedAsync("forgecms-theme", ct);
+        var name = TemplateWorkspace.HyphenatedName("forgecms-theme");
+        var assembly = Assembly.LoadFrom(Path.Combine(directory, "bin", "Release", "net11.0", name + ".dll"));
+        var theme = assembly.GetExportedTypes().Single(t => t.Name == "SiteTheme");
+        var consent = new ConsentBannerConfiguration("Privacy", "We ask first.", "Accept", "Decline", "Settings")
+        {
+            Translations = new Dictionary<string, ConsentBannerConfiguration>
+            {
+                ["de"] = new("Datenschutz", "Wir fragen zuerst.", "Ja", "Nein", "Einstellungen"),
+            },
+        };
+        var navigation = new NavigationModel([]);
+        var layoutModel = new SiteLayoutModel(
+            string.Empty,
+            "Sample Site",
+            "de",
+            b => b.AddContent(0, "Hello"),
+            new HeaderModel("Sample Site", navigation),
+            new SidebarModel(navigation),
+            new FooterModel("Sample Site", navigation)
+        );
+        var configured = layoutModel with
+        {
+            LanguageSwitcher = new LanguageSwitcherModel([
+                new LanguageLink("en", "English", new Uri("/start", UriKind.Relative), false),
+                new LanguageLink("de", "Deutsch", new Uri("/de/start", UriKind.Relative), true),
+            ]),
+            Search = new SearchFormModel("/search", "\"><script>"),
+        };
+
+        var bare = await RenderLayoutAsync(theme, null, layoutModel, ct);
+        var layout = await RenderLayoutAsync(theme, consent, configured, ct);
+        var assets = await File.ReadAllTextAsync(
+            Path.Combine(directory, "obj", "Release", "net11.0", "staticwebassets.build.json"),
+            ct
+        );
+
+        _ = await Assert.That(bare).DoesNotContain("data-forge-consent").And.DoesNotContain("consent.js");
+        _ = await Assert.That(bare).DoesNotContain("role=\"search\"").And.DoesNotContain("hreflang");
+        _ = await Assert.That(layout).Contains("data-forge-consent hidden").And.Contains("Datenschutz");
+        _ = await Assert.That(layout).Contains("data-forge-consent-accept").And.Contains("data-forge-consent-decline");
+        _ = await Assert.That(layout).Contains("data-forge-consent-open hidden>Einstellungen</button>");
+        _ = await Assert.That(layout).Contains($"<script src=\"/_content/{name}/consent.js\" defer");
+        _ = await Assert.That(assets).Contains("consent.js");
+        _ = await Assert.That(layout).Contains("href=\"/start\"").And.Contains("aria-current=\"true\"");
+        _ = await Assert.That(layout).Contains("action=\"/search\"").And.Contains("name=\"q\"");
+        _ = await Assert.That(layout).DoesNotContain("\"><script>");
+
+        var results = await RenderAsync(
+            theme,
+            null,
+            typeof(SearchResults),
+            new SearchResultsModel(
+                "word",
+                null,
+                SearchIndexState.Ready,
+                [
+                    new SearchResultItem(
+                        new Uri("javascript:alert(1)"),
+                        "Hit",
+                        [new SearchSnippetPart("word", true)],
+                        null
+                    ),
+                ],
+                1,
+                1,
+                1
+            ),
+            ct
+        );
+        _ = await Assert.That(results).Contains("<mark>word</mark>").And.DoesNotContain("javascript:");
+    }
+
+    private static Task<string> RenderLayoutAsync(
+        Type theme,
+        ConsentBannerConfiguration? consent,
+        SiteLayoutModel model,
+        CancellationToken ct
+    ) => RenderAsync(theme, consent, typeof(SiteLayout), model, ct);
+
+    private static async Task<string> RenderAsync(
+        Type theme,
+        ConsentBannerConfiguration? consent,
+        Type slot,
+        ForgeModel model,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var services = new ServiceCollection().AddLogging();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
+        _ = typeof(ForgeThemeBuilderExtensions)
+            .GetMethod(nameof(ForgeThemeBuilderExtensions.AddForgeCmsTheme))!
+            .MakeGenericMethod(theme)
+            .Invoke(null, [builder]);
+        _ = services.AddSingleton<ISiteConfigurationProvider>(new FixedSiteConfiguration(consent));
+        await using var provider = services.BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+            (
+                await renderer.RenderComponentAsync<ForgeTemplate>(
+                    ParameterView.FromDictionary(new Dictionary<string, object?> { ["Slot"] = slot, ["Model"] = model })
+                )
+            ).ToHtmlString()
+        );
+    }
+
+    private sealed class FixedSiteConfiguration(ConsentBannerConfiguration? consent) : ISiteConfigurationProvider
+    {
+        public SiteConfiguration Current { get; } =
+            new(
+                "Sample Site",
+                new Uri("https://example.org"),
+                [],
+                null,
+                "en",
+                [],
+                MissingTranslationMode.Fallback,
+                consentBanner: consent
+            );
     }
 
     [Test]

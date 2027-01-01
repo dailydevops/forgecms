@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Templates;
 
@@ -103,6 +104,39 @@ public partial class TemplateDefinitionTests
         }
 
         _ = await Assert.That(source).Contains(nameof(IForgeTheme));
+    }
+
+    // Optional slots the core fills only when configured. Without SearchResults the search stays unavailable, so no form shows.
+    [Test]
+    [Arguments(nameof(LanguageSwitcher))]
+    [Arguments(nameof(SearchForm))]
+    [Arguments(nameof(SearchResults))]
+    public async Task Theme_RegistersTheConfigurableFeatureSlots(string slot, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var source = await File.ReadAllTextAsync(
+            Path.Combine(TemplateRoot(), "forgecms-theme", "SiteTheme.cs"),
+            cancellationToken
+        );
+
+        _ = await Assert.That(UseCall().Matches(source).Select(m => m.Groups["slot"].Value).ToList()).Contains(slot);
+    }
+
+    // The generated theme cannot use the default theme's assets, so it ships a copy that must not drift.
+    [Test]
+    public async Task Theme_ShipsTheConsentScriptOfTheDefaultTheme(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var expected = await File.ReadAllTextAsync(
+            Path.Combine(RepositoryRoot(), "src", "NetEvolve.ForgeCMS.Theme.Default", "wwwroot", "consent.js"),
+            cancellationToken
+        );
+        var actual = await File.ReadAllTextAsync(
+            Path.Combine(TemplateRoot(), "forgecms-theme", "wwwroot", "consent.js"),
+            cancellationToken
+        );
+
+        _ = await Assert.That(actual).IsEqualTo(expected);
     }
 
     [Test]

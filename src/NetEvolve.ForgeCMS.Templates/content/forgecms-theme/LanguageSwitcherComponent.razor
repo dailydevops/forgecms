@@ -1,0 +1,18 @@
+﻿@inherits LanguageSwitcher
+<nav aria-label="Language">
+    <ul>
+        @foreach (var language in Model.Languages)
+        {
+            <li>
+                @if (!language.IsCurrent && ThemeAddress.Href(language.Url) is { } href)
+                {
+                    <a href="@href" hreflang="@language.Language" lang="@language.Language">@language.Name</a>
+                }
+                else
+                {
+                    <span lang="@language.Language" aria-current="@(language.IsCurrent ? "true" : null)">@language.Name</span>
+                }
+            </li>
+        }
+    </ul>
+</nav>
