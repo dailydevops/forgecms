@@ -21,6 +21,9 @@ public sealed class AzureBlobFixture : IAsyncInitializer, IAsyncDisposable
     /// <summary>Gets the database with the migrated asset metadata table.</summary>
     public NpgsqlDataSource Database { get; private set; } = null!;
 
+    /// <summary>Gets the connection string of the database.</summary>
+    public string DatabaseConnectionString { get; private set; } = null!;
+
     /// <summary>Gets the blob service of the emulator.</summary>
     public BlobServiceClient Blobs { get; private set; } = null!;
 
@@ -67,9 +70,8 @@ public sealed class AzureBlobFixture : IAsyncInitializer, IAsyncDisposable
         _ = await _app.ResourceNotifications.WaitForResourceHealthyAsync("content", token).ConfigureAwait(false);
         _ = await _app.ResourceNotifications.WaitForResourceHealthyAsync("storage", token).ConfigureAwait(false);
 
-        Database = NpgsqlDataSource.Create(
-            (await _app.GetConnectionStringAsync("content", token).ConfigureAwait(false))!
-        );
+        DatabaseConnectionString = (await _app.GetConnectionStringAsync("content", token).ConfigureAwait(false))!;
+        Database = NpgsqlDataSource.Create(DatabaseConnectionString);
         StorageConnectionString = (await _app.GetConnectionStringAsync("storage", token).ConfigureAwait(false))!;
         Blobs = new BlobServiceClient(StorageConnectionString);
         await AzureBlobAssetSchema.EnsureAsync(Database, token).ConfigureAwait(false);

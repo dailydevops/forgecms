@@ -19,6 +19,10 @@ using Npgsql;
 /// committed save or delete, so the blob stays behind.
 /// </para>
 /// <para>
+/// If writing the metadata row throws (lost connection, timeout, cancellation), the change may still be committed, so the
+/// new blob is kept. It stays behind unreferenced if the change was not committed.
+/// </para>
+/// <para>
 /// A replaced or deleted blob is removed at once. A download of the previous version that is still running, and an
 /// <see cref="AssetHandle"/> obtained before the change, can then fail; the caller reads the asset again.
 /// </para>
@@ -135,6 +139,8 @@ public sealed partial class AzureBlobAssetStore : IAssetStore
         var blob = _container.GetBlobClient(blobName);
         AssetInfo info;
         var stored = false;
+        // Removable only while the row cannot reference the blob: once a row write throws, its outcome is unknown.
+        var unreferenced = true;
         try
         {
             _ = await blob.UploadAsync(
@@ -155,11 +161,13 @@ public sealed partial class AzureBlobAssetStore : IAssetStore
                 Version = new AssetVersion(version),
                 LastModified = DateTimeOffset.UtcNow,
             };
+            unreferenced = false;
             stored = await WriteRowAsync(info, blobName, expectedVersion, ct).ConfigureAwait(false);
+            unreferenced = !stored;
         }
         finally
         {
-            if (!stored)
+            if (unreferenced)
             {
                 await TryDeleteBlobAsync(blobName, CancellationToken.None).ConfigureAwait(false);
             }

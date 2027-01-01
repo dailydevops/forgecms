@@ -15,6 +15,8 @@ Every save writes a new blob. The replaced or deleted blob is removed after the 
 
 - Removal is best effort. A failure is logged as a warning and does not fail the save or delete; the unreferenced blob stays
   behind and can be removed by hand.
+- If writing the metadata row throws (lost connection, timeout, cancellation), the change may still be committed, so the new
+  blob is kept. It stays behind unreferenced if the change was not committed.
 - Removal is immediate. A download of the previous version that is still running, or an `AssetHandle` obtained before the
   change, can fail; read the asset again.
 
