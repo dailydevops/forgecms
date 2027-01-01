@@ -82,6 +82,31 @@ public sealed class AuditStartupTests : IDisposable
     }
 
     [Test]
+    public async Task Start_WithAStoreThatWritesNoFiles_NeedsNoDirectory(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var options = new ForgeCmsOptions();
+        await using var provider = new ServiceCollection().BuildServiceProvider();
+
+        await new AuditStartup(Options.Create(options), new InMemoryAuditStore(), provider).StartAsync(ct);
+    }
+
+    [Test]
+    public async Task Start_WithAStoreThatWritesNoFiles_StillRejectsAWrongRetention(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var options = new ForgeCmsOptions();
+        options.Audit.RetentionMonths = 0;
+        await using var provider = new ServiceCollection().BuildServiceProvider();
+
+        _ = await Assert
+            .That(async () =>
+                await new AuditStartup(Options.Create(options), new InMemoryAuditStore(), provider).StartAsync(ct)
+            )
+            .Throws<InvalidOperationException>();
+    }
+
+    [Test]
     public async Task Start_WithAFreshDirectory_CreatesItAndPassesTheCheck(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

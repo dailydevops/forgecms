@@ -18,14 +18,9 @@ var store = new PostgreSqlContentStore(dataSource, new PostgreSqlContentOptions 
 
 The same class implements `IContentRevisionStore` (migration `0006`). Every successful save records the saved state in `content_revision`
 and prunes the oldest beyond `PostgreSqlContentOptions.MaxRevisions` (default 20, values below 1 are rejected by the constructor), in the
-same transaction as the save; a delete removes the revisions with the item. Register one instance under both interfaces so the admin
-shows the history and restore:
-
-```csharp
-services.AddSingleton<PostgreSqlContentStore>(sp => new PostgreSqlContentStore(dataSource, options));
-services.AddSingleton<IContentStore>(sp => sp.GetRequiredService<PostgreSqlContentStore>());
-services.AddSingleton<IContentRevisionStore>(sp => sp.GetRequiredService<PostgreSqlContentStore>());
-```
+same transaction as the save; a delete removes the revisions with the item. `AddPostgreSqlContentStore` registers the one instance under
+both interfaces, so the admin shows the history and restore. When another content store is already registered, neither interface is
+taken, and PostgreSQL is only a migration target.
 
 ## Schema
 
@@ -65,11 +60,10 @@ It keeps everything unless you give it a retention (see below).
 ```csharp
 var metrics = new PostgreSqlMetricsStore(dataSource, retentionMonths: 24); // 1 to 120, default: keep everything
 var audit = new PostgreSqlAuditStore(dataSource, retentionMonths: 24);     // 1 to 1200, default: keep everything
+// In a host, register them instead (see "Registration") and apply the retention at startup:
 await PostgreSqlSchema.MigrateAsync(dataSource, cancellationToken);
-await metrics.ApplyRetentionAsync(cancellationToken);                      // at startup
-await audit.ApplyRetentionAsync(cancellationToken);
-services.AddSingleton<IMetricsStore>(metrics);
-services.AddSingleton<IAuditStore>(audit);
+await app.Services.GetRequiredService<PostgreSqlMetricsStore>().ApplyRetentionAsync(cancellationToken);
+await app.Services.GetRequiredService<PostgreSqlAuditStore>().ApplyRetentionAsync(cancellationToken);
 ```
 
 ### Retention
@@ -119,8 +113,28 @@ services.AddForgeCms().AddPostgreSqlContentStore(o => o.SlugCollections.Add("blo
 existing `IContentStore` stays), and for migration under the name `postgresql`. The migration registry never disposes what a factory
 creates, so the factory resolves the container singleton and the container owns the store; with a connection string the container also
 owns the `NpgsqlDataSource` (an already registered one is kept). Calling it twice registers the name once. The database is not migrated
-implicitly: call `PostgreSqlSchema.MigrateAsync` at startup. The store is registered under `IContentStore` only; further interfaces
-(such as a revision store) are registered by the change that adds them.
+implicitly: call `PostgreSqlSchema.MigrateAsync` at startup.
+
+The other services are registered one by one. Each call replaces the default of the core (the last call wins):
+
+```csharp
+services.AddForgeCms()
+    .AddPostgreSqlContentStore(connectionString)   // IContentStore, IContentRevisionStore, migration store
+    .AddPostgreSqlSiteConfiguration()              // ISiteConfigurationProvider, loaded when the host starts
+    .AddPostgreSqlSiteSettingsStore()              // ISiteSettingsStore
+    .AddPostgreSqlSearchIndex()                    // ISearchIndex
+    .AddPostgreSqlAuditStore(retentionMonths: 24)  // IAuditStore; no Audit.DataDirectory needed
+    .AddPostgreSqlMetricsStore(retentionMonths: 24); // IMetricsStore
+```
+
+The site configuration row must exist before the host starts (write it once with `PostgreSqlSiteConfigurationProvider.SaveAsync`),
+otherwise the start fails.
+
+**Not yet available:** there is no PostgreSQL `IContentRouteIndex`, so pages cannot be routed from PostgreSQL. A public site still
+needs the flat-file store as its content store (register it first; with PostgreSQL first, the admin would edit other content than
+the site shows). Do not combine `AddFlatFileStore` with `AddPostgreSqlSiteConfiguration`: the flat-file stores read the
+configuration when they are created, which is before the row is loaded, so the start fails. See
+[#645](https://github.com/dailydevops/forgecms/issues/645).
 
 ## Cache invalidation across instances
 

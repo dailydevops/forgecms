@@ -7,12 +7,12 @@ The core writes one audit entry for every successful change of content or assets
 ```csharp
 builder.Services.Configure<ForgeCmsOptions>(o =>
 {
-    o.Audit.DataDirectory = "/var/lib/mysite/audit"; // mandatory
+    o.Audit.DataDirectory = "/var/lib/mysite/audit"; // mandatory for the default file store
     o.Audit.RetentionMonths = 24;                    // optional, default: keep everything
 });
 ```
 
-- **`Audit.DataDirectory` is mandatory.** The host does not start without it, and the message says so.
+- **`Audit.DataDirectory` is mandatory for the file store.** The host does not start without it, and the message says so. A registered store of the host (such as the PostgreSQL one) needs none.
 - The directory must not be, contain or lie inside the content root, the web root (`wwwroot`), the application directory, the [static on demand](static-on-demand.md) directory or a directory of a store, and it must not be or be reached through a symbolic link or junction. The same check as for the [export](static-export.md) is used. The export and static on demand use the same check against the audit directory, so a target inside it, above it or the directory itself is refused. No route serves it.
 - It is created when missing; on Unix with mode `0700`, files with `0600` (owner only). On Windows the permissions of the parent apply: put the directory where only the account of the host can write.
 - `Audit.RetentionMonths` (1 to 1200): month files older than the current month minus this number are deleted when the host starts and when a new month begins. Only whole month files named like the store's own files are ever deleted. Without the option nothing is deleted. The option applies to the file store; the PostgreSQL store takes its retention in the constructor and has its own erasure path, see [PostgreSQL stores](../src/NetEvolve.ForgeCMS.PostgreSql/README.md#retention) and [erasing audit entries](../src/NetEvolve.ForgeCMS.PostgreSql/README.md#erasing-audit-entries).

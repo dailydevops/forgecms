@@ -79,7 +79,7 @@ Passed to `AddForgeCms(o => ...)`. These options are **not** bound from configur
 
 | Property | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `Audit.DataDirectory` | `string?` | `null` | **Mandatory.** Directory of the audit log, outside the content root and the web root; the host does not start without it. See [Audit log](audit.md). |
+| `Audit.DataDirectory` | `string?` | `null` | **Mandatory for the default file store.** Directory of the audit log, outside the content root and the web root; with that store the host does not start without it. See [Audit log](audit.md). |
 | `DisableHtml` | `bool` | `false` | Show raw HTML in Markdown as text instead of rendering it. |
 | `StaticOnDemand.Directory` | `string?` | `null` | Stores rendered pages as files below this directory as a second cache level; off when `null`. See [Static on demand](static-on-demand.md). |
 | `PageCacheDuration` | `TimeSpan?` | `null` | How long a rendered page stays in the in-memory page cache. `null`: until a change invalidates it. A value that is not positive switches the page cache off. |
@@ -229,7 +229,7 @@ The core records who changed what and when. A handler turns the existing events 
 
 - **Entry:** id, UTC time, subject identifier (or none), source (`Admin` when the event has a subject, `FileSystem` when it has none; a settings change is always `FileSystem`), action (`Created`, `Updated`, `Deleted`), target type (`Content`, `Asset`, `Settings`), target (the path; `forgecms.yaml` for settings), target id and version (none for a deletion and for settings). Every text is bounded and refused when it contains control characters, line breaks or U+2028/U+2029.
 - **Store:** `AppendAsync(entry, ct)` and `ReadAsync(query, ct)`. There is no member to change or delete an entry. `ReadAsync` returns one bounded page (1 to 200 entries), newest first, filtered by time range (from inclusive, to exclusive), subject and target type; `AuditPage.HasMore` tells whether older entries follow. The contract knows no files or lines, so a store may use any storage. `AuditStoreContractTests` in the contracts test project is the suite every implementation must pass.
-- **Default:** without a store of your own, the core registers the file store (JSON Lines, one file per month, see [Audit log](audit.md)); `ForgeCmsOptions.Audit.DataDirectory` is mandatory and the host does not start without it, also when you register a store of your own. A store you register, before or after `AddForgeCms`, replaces the file store. The admin view is a separate work package.
+- **Default:** without a store of your own, the core registers the file store (JSON Lines, one file per month, see [Audit log](audit.md)); `ForgeCmsOptions.Audit.DataDirectory` is mandatory for it and the host does not start without it; a store of your own needs no directory (one that is set is still checked). A store you register, before or after `AddForgeCms`, replaces the file store. The admin view is a separate work package.
 - **Failures:** only successful changes are recorded; a command the permission check refused leaves no entry. A failing `AppendAsync` never fails the command: the event dispatcher logs an error with the handler, the event and the path, and the change stays. The file store handles an I/O failure itself: error log with the non-sensitive fields and the diagnostic `AuditWriteFailed`.
 
 ## Metrics: `IMetricsStore`
