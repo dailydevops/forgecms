@@ -28,12 +28,7 @@ public class PageCacheHitBenchmarks
 
         // Fails the setup when the page has a dynamic slot (filled per request) or a status is not the expected one.
         using var response = _site.Client.GetAsync(Post).GetAwaiter().GetResult();
-        if (response.Headers.CacheControl is not { Public: true })
-        {
-            throw new InvalidOperationException(
-                $"The page is not publicly cacheable: {response.Headers.CacheControl}."
-            );
-        }
+        Require(response.Headers.CacheControl is { Public: true }, "The page is not publicly cacheable.");
 
         _ = Hit();
         _ = HitNotModified();
@@ -57,6 +52,15 @@ public class PageCacheHitBenchmarks
     [Benchmark]
     public HttpStatusCode HitNotModified() => Send(ifNoneMatch: true, HttpStatusCode.NotModified);
 
+    // Constant messages, so a passing check allocates nothing inside the measured request.
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException(message);
+        }
+    }
+
     private HttpStatusCode Send(bool ifNoneMatch, HttpStatusCode expected) =>
         SendAsync(ifNoneMatch, expected, CancellationToken.None).GetAwaiter().GetResult();
 
@@ -72,10 +76,7 @@ public class PageCacheHitBenchmarks
         using var response = await _site
             .Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
             .ConfigureAwait(false);
-        if (response.StatusCode != expected)
-        {
-            throw new InvalidOperationException($"{Post} answered {(int)response.StatusCode}.");
-        }
+        Require(response.StatusCode == expected, "The page cache hit did not answer the expected status.");
 
         await response.Content.CopyToAsync(Stream.Null, ct).ConfigureAwait(false);
         return response.StatusCode;
