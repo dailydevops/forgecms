@@ -56,6 +56,18 @@ public class CropKeysTests(BrowserFixture browser)
         _ = await Assert.That(await page.Page.EvaluateAsync<bool>("() => window.lastPrevented")).IsFalse();
     }
 
+    // Autofill and datalist picks dispatch "keydown" events without a key; the script is loaded on every admin page.
+    [Test]
+    public async Task KeydownWithoutAKey_OutsideTheCropArea_DoesNotThrow(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await using var page = await OpenAsync();
+
+        _ = await page.Page.EvaluateAsync("() => document.body.dispatchEvent(new Event('keydown', { bubbles: true }))");
+
+        _ = await Assert.That(page.ConsoleProblems).IsEmpty();
+    }
+
     private async Task<QualityPage> OpenAsync()
     {
         var page = await QualityPage.OpenAsync(browser, "light", 800, 600);
