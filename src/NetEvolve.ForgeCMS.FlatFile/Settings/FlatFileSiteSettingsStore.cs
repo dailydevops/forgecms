@@ -165,15 +165,10 @@ public sealed partial class FlatFileSiteSettingsStore : ISiteSettingsStore, IDis
     private static int EndOfFirstDocument(string text)
     {
         var parser = new Parser(new StringReader(text));
-        while (parser.MoveNext())
-        {
-            if (parser.Current is DocumentEnd end)
-            {
-                return (int)end.Start.Index;
-            }
-        }
-
-        return text.Length;
+        _ = parser.Consume<StreamStart>();
+        _ = parser.Consume<DocumentStart>();
+        parser.SkipThisAndNestedEvents();
+        return (int)parser.Consume<DocumentEnd>().Start.Index;
     }
 
     // The end mark of a block value is not reliable. The entry ends where the next top-level entry begins (for the last one,
