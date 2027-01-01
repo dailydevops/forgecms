@@ -26,13 +26,17 @@ internal sealed partial class PageCache(
     // "Until invalidated": HybridCache has no unlimited expiration, so entries get a very long one.
     private static readonly TimeSpan UntilInvalidated = TimeSpan.FromDays(365);
 
+    // The key of the mark on a render exception. Requests that joined a render see only the exception, not its state; the
+    // value says whether the request that ran the render had already left.
+    private const string RenderFailureKey = "NetEvolve.ForgeCMS.RenderFailure";
+
     private sealed class Failure
     {
-        internal bool Render { get; set; }
-
         internal bool Ran { get; set; }
 
         internal Activity? Parent { get; init; }
+
+        internal CancellationToken Owner { get; init; }
     }
 
     // Every request has a span; the render runs inside it, so the render span is its child. The result is the attribute.
@@ -75,7 +79,7 @@ internal sealed partial class PageCache(
             return (await render(ct).ConfigureAwait(false), ForgeCmsMeters.Tags.Bypass);
         }
 
-        var failure = new Failure { Parent = Activity.Current };
+        var failure = new Failure { Parent = Activity.Current, Owner = ct };
         try
         {
             var bytes = await cache
@@ -95,9 +99,9 @@ internal sealed partial class PageCache(
                                 .TrackAsync(() => state.render(token))
                                 .ConfigureAwait(false);
                         }
-                        catch
+                        catch (Exception ex)
                         {
-                            state.failure.Render = true;
+                            ex.Data[RenderFailureKey] = state.failure.Owner.IsCancellationRequested;
                             throw;
                         }
 
@@ -120,7 +124,13 @@ internal sealed partial class PageCache(
             meters?.CacheRequest(ForgeCmsMeters.Tags.Bypass);
             return (temporary, ForgeCmsMeters.Tags.Bypass);
         }
-        catch (Exception ex) when (!failure.Render && ex is not OperationCanceledException)
+        catch (Exception ex) when (ex.Data[RenderFailureKey] is true && !ct.IsCancellationRequested)
+        {
+            // The render ran on the request of a caller that left, so its failure may only be that of the disposed request.
+            // The waiting requests share a new render.
+            return await GetOrRenderCoreAsync(target, site, render, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!ex.Data.Contains(RenderFailureKey) && ex is not OperationCanceledException)
         {
             LogCacheFailure(logger, ex);
             meters?.CacheRequest(ForgeCmsMeters.Tags.Error);
