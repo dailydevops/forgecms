@@ -7,5 +7,7 @@
   <ItemGroup>
     <PackageReference Include="TUnit" />
     <PackageReference Include="NetEvolve.Extensions.TUnit" />
+    <!-- Experiment for issue 688: pins the collector below the version TUnit asks for. -->
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" NoWarn="NU1605" />
   </ItemGroup>
 </Project>
