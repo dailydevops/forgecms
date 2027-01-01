@@ -540,12 +540,17 @@ else
     // A body too large for one circuit message arrives as ordered parts (body.js).
     private void OnBodyPart(BodyPartEventArgs e)
     {
+        if (_readOnly)
+        {
+            return;
+        }
+
         if (e.First)
         {
             _bodyParts = new System.Text.StringBuilder();
         }
 
-        if (_bodyParts is null || _readOnly)
+        if (_bodyParts is null)
         {
             return;
         }
