@@ -401,4 +401,67 @@ public class FlatFileSiteSettingsStoreTests
 
         _ = await Assert.That(await File.ReadAllTextAsync(file, cancellationToken)).IsEqualTo(Site);
     }
+
+    [Test]
+    [Arguments(2)]
+    [Arguments(4)]
+    public async Task Write_IndentedRoot_ReplacesSectionInPlace(int width, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var dir = new TempDirectory();
+        var pad = new string(' ', width);
+        var (store, file, _) = Create(
+            dir,
+            $"{pad}site:\n{pad}  title: T\n{pad}  baseUrl: https://example.org\n{pad}seo:\n{pad}  robots: noindex\n{pad}    # inner\n{pad}# after\n{pad}other:\n{pad}  x: y\n"
+        );
+
+        await store.WriteAsync(
+            "seo",
+            new Dictionary<string, object?>
+            {
+                ["robots"] = "all",
+                ["text"] = "a\n\n  b",
+                ["map"] = new Dictionary<string, object?> { ["list"] = new object?[] { "p", "q" } },
+            },
+            cancellationToken
+        );
+
+        var values = (await store.ReadAsync("seo", cancellationToken))!;
+        _ = await Assert.That(values["robots"]).IsEqualTo("all");
+        _ = await Assert.That(values["text"]).IsEqualTo("a\n\n  b");
+        _ = await Assert.That(values.ContainsKey("map")).IsTrue();
+        _ = await Assert.That(await store.ReadAsync("robots", cancellationToken)).IsNull();
+        _ = await Assert.That((await store.ReadAsync("other", cancellationToken))!["x"]).IsEqualTo("y");
+        var text = await File.ReadAllTextAsync(file, cancellationToken);
+        _ = await Assert.That(text).Contains($"\n{pad}# after\n{pad}other:");
+        _ = await Assert.That(text).DoesNotContain("# inner");
+    }
+
+    [Test]
+    public async Task Write_IndentedRoot_AppendsAtRootIndent(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var dir = new TempDirectory();
+        var (store, file, _) = Create(dir, "  site:\n    title: T\n    baseUrl: https://example.org\n");
+
+        await store.WriteAsync("seo", new Dictionary<string, object?> { ["robots"] = "all" }, cancellationToken);
+
+        _ = await Assert.That((await store.ReadAsync("seo", cancellationToken))!["robots"]).IsEqualTo("all");
+        _ = await Assert.That(await File.ReadAllTextAsync(file, cancellationToken)).Contains("\n  seo:\n    robots:");
+    }
+
+    [Test]
+    public async Task Write_SectionLandsOutsideFirstDocument_ThrowsAndKeepsFile(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var dir = new TempDirectory();
+        const string yaml = "site:\n  title: T\n---\nother: x\n";
+        var (store, file, _) = Create(dir, Site);
+        await File.WriteAllTextAsync(file, yaml, cancellationToken);
+
+        _ = await Assert
+            .That(async () => await store.WriteAsync("seo", new Dictionary<string, object?>(), cancellationToken))
+            .Throws<InvalidOperationException>();
+        _ = await Assert.That(await File.ReadAllTextAsync(file, cancellationToken)).IsEqualTo(yaml);
+    }
 }

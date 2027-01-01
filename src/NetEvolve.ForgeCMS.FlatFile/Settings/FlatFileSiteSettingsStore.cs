@@ -80,17 +80,21 @@ public sealed partial class FlatFileSiteSettingsStore : ISiteSettingsStore, IDis
             var text = await ReadFileAsync(cancellationToken).ConfigureAwait(false);
             var (_, root) = Parse(text);
             var entry = Find(root, section);
+            // The block follows the indent of the top-level keys; a key outside that column would move to another level.
+            var indent = (int)(root.Children.Keys.FirstOrDefault()?.Start.Column ?? 1) - 1;
+            var pad = new string(' ', indent);
+            var indented = block.Replace("\n", "\n" + pad, StringComparison.Ordinal);
             var updated = entry is null
-                ? text.TrimEnd() + "\n" + block + "\n"
+                ? text.TrimEnd() + "\n" + pad + indented + "\n"
                 : string.Concat(
                     text.AsSpan(0, (int)entry.Value.Key.Start.Index),
-                    block,
-                    text.AsSpan(EndOf(text, root, entry.Value.Key))
+                    indented,
+                    text.AsSpan(EndOf(text, root, entry.Value.Key, indent))
                 );
 
-            // Validate before write: the result must parse and hold the section.
+            // Validate before write: the result must parse and the section must read back as serialized.
             var (_, check) = Parse(updated);
-            if (Find(check, section) is null)
+            if (!Equals(Find(check, section)?.Value, Find(Parse(block).Root, section)?.Value))
             {
                 throw new InvalidOperationException("The settings could not be stored.");
             }
@@ -157,15 +161,17 @@ public sealed partial class FlatFileSiteSettingsStore : ISiteSettingsStore, IDis
             );
 
     // The end mark of a block value is not reliable. The entry ends where the next top-level entry begins, minus the blank
-    // and column-0 comment lines in front of it: those belong to the next entry.
-    private static int EndOf(string text, YamlMappingNode root, YamlNode key)
+    // and comment lines not indented deeper than the top-level keys in front of it: those belong to the next entry.
+    private static int EndOf(string text, YamlMappingNode root, YamlNode key, int indent)
     {
         var next = root.Children.Keys.FirstOrDefault(k => k.Start.Index > key.Start.Index);
         var head = text.AsSpan(0, next is null ? text.Length : (int)next.Start.Index).TrimEnd();
         while (true)
         {
             var lineStart = head.LastIndexOf('\n') + 1;
-            if (lineStart == 0 || head[lineStart..].IsEmpty || head[lineStart] != '#')
+            var line = head[lineStart..];
+            var comment = line.TrimStart(' ');
+            if (lineStart == 0 || !comment.StartsWith('#') || line.Length - comment.Length > indent)
             {
                 return head.Length;
             }
