@@ -56,7 +56,8 @@ internal sealed class GitHubClient(HttpMessageHandler handler, string? token, Ti
         {
             return new(null, "timeout");
         }
-        catch (HttpRequestException)
+        // A connection that drops while the body is read throws HttpIOException, an IOException.
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
             return new(null, "network");
         }

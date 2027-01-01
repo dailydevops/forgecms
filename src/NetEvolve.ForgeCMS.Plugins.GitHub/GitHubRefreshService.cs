@@ -72,10 +72,7 @@ internal sealed partial class GitHubRefreshService : BackgroundService
                     continue;
                 }
 
-                foreach (var name in failed)
-                {
-                    _diagnostics.FetchFailedFor(name, failing: true);
-                }
+                ReportFailing(failed, cancellationToken);
 
                 pending = _repositories;
                 attempt = 0;
@@ -96,29 +93,71 @@ internal sealed partial class GitHubRefreshService : BackgroundService
         var changed = false;
         foreach (var name in names)
         {
-            var result = await _client.FetchAsync(name, cancellationToken).ConfigureAwait(false);
-            if (result.Figures is null)
+            // Nothing may leave the round: an exception would end the service and with it the host. Only the type is
+            // logged, because the text of an unexpected exception may contain the token.
+            try
             {
-                LogFailed(_logger, name, result.Reason);
-                failed.Add(name);
-                continue;
-            }
+                var result = await _client.FetchAsync(name, cancellationToken).ConfigureAwait(false);
+                if (result.Figures is null)
+                {
+                    LogFailed(_logger, name, result.Reason);
+                    failed.Add(name);
+                    continue;
+                }
 
-            _diagnostics.FetchFailedFor(name, failing: false);
-            changed |= _snapshot.Set(name, result.Figures);
+                _diagnostics.FetchFailedFor(name, failing: false);
+                changed |= _snapshot.Set(name, result.Figures);
+            }
+            catch (Exception ex) when (IsNotTheStop(ex, cancellationToken))
+            {
+                LogFailed(_logger, name, ex.GetType().Name);
+                failed.Add(name);
+            }
         }
 
         if (changed)
         {
-            await _invalidator.InvalidateAllAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await _invalidator.InvalidateAllAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (IsNotTheStop(ex, cancellationToken))
+            {
+                LogInvalidateFailed(_logger, ex);
+            }
         }
 
         return failed;
     }
+
+    private void ReportFailing(IReadOnlyList<string> names, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            foreach (var name in names)
+            {
+                _diagnostics.FetchFailedFor(name, failing: true);
+            }
+        }
+        catch (Exception ex) when (IsNotTheStop(ex, cancellationToken))
+        {
+            LogReportFailed(_logger, ex);
+        }
+    }
+
+    private static bool IsNotTheStop(Exception exception, CancellationToken cancellationToken) =>
+        exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested;
 
     [LoggerMessage(
         Level = LogLevel.Warning,
         Message = "The GitHub figures of '{Repository}' could not be fetched ({Reason})."
     )]
     private static partial void LogFailed(ILogger logger, string repository, string reason);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Dropping the cached pages after new GitHub figures failed.")]
+    private static partial void LogInvalidateFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Reporting the failed GitHub fetches failed.")]
+    private static partial void LogReportFailed(ILogger logger, Exception exception);
 }

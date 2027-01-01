@@ -44,7 +44,7 @@ internal sealed partial class NuGetFetcher(
                 }
 
                 // Still failing after the retries: report it (and keep reporting until it works again).
-                diagnostics.FetchFailed(pending);
+                Report(pending, stoppingToken);
                 await Task.Delay(Interval, time, stoppingToken).ConfigureAwait(false);
             }
         }
@@ -62,14 +62,23 @@ internal sealed partial class NuGetFetcher(
         var changed = false;
         foreach (var id in pending)
         {
-            var result = await client.FetchAsync(id, ct).ConfigureAwait(false);
-            if (result.Figures is { } figures)
+            // Nothing may leave the round: an exception would end the service and with it the host.
+            try
             {
-                changed |= snapshot.Update(id, figures);
+                var result = await client.FetchAsync(id, ct).ConfigureAwait(false);
+                if (result.Figures is { } figures)
+                {
+                    changed |= snapshot.Update(id, figures);
+                }
+                else
+                {
+                    LogFailed(logger, id, result.Failure);
+                    failed.Add(id);
+                }
             }
-            else
+            catch (Exception ex) when (IsNotTheStop(ex, ct))
             {
-                LogFailed(logger, id, result.Failure);
+                LogFailed(logger, id, ex.GetType().Name);
                 failed.Add(id);
             }
         }
@@ -80,7 +89,7 @@ internal sealed partial class NuGetFetcher(
             {
                 await invalidator.InvalidateAllAsync(ct).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (IsNotTheStop(ex, ct))
             {
                 LogInvalidateFailed(logger, ex);
             }
@@ -88,6 +97,22 @@ internal sealed partial class NuGetFetcher(
 
         return failed;
     }
+
+    private void Report(List<string> pending, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            diagnostics.FetchFailed(pending);
+        }
+        catch (Exception ex) when (IsNotTheStop(ex, ct))
+        {
+            LogReportFailed(logger, ex);
+        }
+    }
+
+    private static bool IsNotTheStop(Exception exception, CancellationToken ct) =>
+        exception is not OperationCanceledException || !ct.IsCancellationRequested;
 
     [LoggerMessage(
         Level = LogLevel.Warning,
@@ -97,4 +122,7 @@ internal sealed partial class NuGetFetcher(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Dropping the cached pages after new NuGet figures failed.")]
     private static partial void LogInvalidateFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Reporting the failed NuGet fetches failed.")]
+    private static partial void LogReportFailed(ILogger logger, Exception exception);
 }

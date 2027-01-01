@@ -6,10 +6,12 @@ internal sealed class CountingInvalidator : ISiteCacheInvalidator
 {
     internal int Calls { get; private set; }
 
+    internal Exception? Failure { get; set; }
+
     public Task InvalidateAllAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Calls++;
-        return Task.CompletedTask;
+        return Failure is null ? Task.CompletedTask : Task.FromException(Failure);
     }
 }

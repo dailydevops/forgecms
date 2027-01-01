@@ -16,6 +16,9 @@ internal sealed class SearchSink : IContentDiagnosticsSink
 
     internal int DroppedByReporter { get; private set; }
 
+    /// <summary>When set, <see cref="ReplaceAll"/> throws it.</summary>
+    internal Exception? Failure { get; set; }
+
     internal IReadOnlyList<ContentDiagnosticEntry> Entries
     {
         get
@@ -37,6 +40,11 @@ internal sealed class SearchSink : IContentDiagnosticsSink
 
     public void ReplaceAll(string owner, IReadOnlyCollection<ContentDiagnosticEntry> entries, int droppedByReporter = 0)
     {
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
         lock (_gate)
         {
             foreach (var key in _bySource.Keys.Where(k => k.Owner == owner).ToList())

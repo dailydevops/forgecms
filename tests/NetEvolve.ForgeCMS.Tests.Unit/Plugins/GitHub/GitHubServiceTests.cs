@@ -12,6 +12,8 @@ public class GitHubServiceTests
     {
         internal int Calls { get; private set; }
 
+        internal Exception? Failure { get; set; }
+
         internal Func<int>? SnapshotAtCall { get; set; }
 
         internal int SeenStars { get; private set; } = -1;
@@ -20,6 +22,11 @@ public class GitHubServiceTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             Calls++;
+            if (Failure is not null)
+            {
+                throw Failure;
+            }
+
             SeenStars = SnapshotAtCall?.Invoke() ?? -1;
             return Task.CompletedTask;
         }
@@ -28,6 +35,8 @@ public class GitHubServiceTests
     internal sealed class Sink : IContentDiagnosticsSink
     {
         internal List<ContentDiagnosticEntry> All { get; private set; } = [];
+
+        internal Exception? Failure { get; set; }
 
         public void ReplaceForSource(
             string owner,
@@ -39,23 +48,24 @@ public class GitHubServiceTests
             string owner,
             IReadOnlyCollection<ContentDiagnosticEntry> entries,
             int droppedByReporter = 0
-        ) => All = [.. entries];
+        ) => All = Failure is null ? [.. entries] : throw Failure;
 
         public void NotifyIndexRebuilt() { }
     }
 
     private sealed class Rig : IDisposable
     {
-        private readonly ILoggerFactory _loggers = LoggerFactory.Create(_ => { });
+        private readonly ILoggerFactory _loggers;
 
-        internal Rig(Func<int, HttpResponseMessage> respond, int cycles, string[]? repos)
+        internal Rig(Func<int, HttpResponseMessage> respond, int cycles, string[]? repos, string token)
         {
             var calls = 0;
+            _loggers = LoggerFactory.Create(b => b.AddProvider(Log));
             Handler = new FakeHandler((_, _) => Task.FromResult(respond(Interlocked.Increment(ref calls))));
             Invalidator = new Invalidator { SnapshotAtCall = () => (int)(Snapshot.Get("a/b")?.Stars ?? -1) };
             Service = new GitHubRefreshService(
                 repos ?? ["a/b"],
-                new GitHubClient(Handler, "synthetic-token", TimeProvider.System),
+                new GitHubClient(Handler, token, TimeProvider.System),
                 Snapshot,
                 new GitHubDiagnostics(Sink),
                 Invalidator,
@@ -68,6 +78,7 @@ public class GitHubServiceTests
             );
         }
 
+        internal ListLoggerProvider Log { get; } = new();
         internal GitHubRefreshService Service { get; }
         internal GitHubSnapshot Snapshot { get; } = new();
         internal Invalidator Invalidator { get; }
@@ -83,8 +94,12 @@ public class GitHubServiceTests
         }
     }
 
-    private static Rig Create(Func<int, HttpResponseMessage> respond, int cycles, string[]? repos = null) =>
-        new(respond, cycles, repos);
+    private static Rig Create(
+        Func<int, HttpResponseMessage> respond,
+        int cycles,
+        string[]? repos = null,
+        string token = "synthetic-token"
+    ) => new(respond, cycles, repos, token);
 
     private static HttpResponseMessage Ok(int stars = 120) =>
         FakeHandler.Reply(
@@ -231,5 +246,76 @@ public class GitHubServiceTests
         await rig.Service.RunAsync(cts.Token);
 
         _ = await Assert.That(rig.Handler.Requests).IsEmpty();
+    }
+
+    [Test]
+    public async Task Run_UnexpectedFetchError_FetchesTheRestRetriesAndNeverLogsTheToken(
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var rig = Create(
+            n => n == 1 ? throw new InvalidOperationException("detail synthetic-token") : Ok(),
+            cycles: 2,
+            repos: ["a/b", "c/d"]
+        );
+
+        await rig.Service.RunAsync(CancellationToken.None);
+
+        _ = await Assert
+            .That(rig.Handler.Requests.Select(r => r.RequestUri!.AbsolutePath))
+            .IsEquivalentTo(["/repos/a/b", "/repos/c/d", "/repos/a/b"]);
+        _ = await Assert.That(rig.Delays[1]).IsEqualTo(TimeSpan.FromMinutes(1));
+        _ = await Assert
+            .That(rig.Log.Entries.Any(e => e.Message.Contains("InvalidOperationException", StringComparison.Ordinal)))
+            .IsTrue();
+        _ = await Assert
+            .That(rig.Log.Entries.Any(e => e.Message.Contains("synthetic-token", StringComparison.Ordinal)))
+            .IsFalse();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Run_InvalidationFails_TheNextRoundStillRuns(bool cancelled, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var rig = Create(_ => Ok(), cycles: 2);
+        rig.Invalidator.Failure = cancelled ? new OperationCanceledException() : new InvalidOperationException();
+
+        await rig.Service.RunAsync(CancellationToken.None);
+
+        _ = await Assert.That(rig.Handler.Requests.Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Run_InvalidTokenValue_RetriesAndNeverLogsTheToken(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var rig = Create(_ => Ok(), cycles: 2, token: "synthetic\ntoken");
+
+        await rig.Service.RunAsync(CancellationToken.None);
+
+        _ = await Assert.That(rig.Delays[1]).IsEqualTo(TimeSpan.FromMinutes(1));
+        _ = await Assert.That(rig.Log.Entries.Any(e => e.Message.Contains("a/b", StringComparison.Ordinal))).IsTrue();
+        _ = await Assert
+            .That(rig.Log.Entries.Any(e => e.Message.Contains("synthetic", StringComparison.Ordinal)))
+            .IsFalse();
+    }
+
+    [Test]
+    public async Task Run_ReportingTheFailureFails_TheNextRoundStillRuns(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var rig = Create(_ => Fail(), cycles: 5);
+        rig.Sink.Failure = new InvalidOperationException();
+
+        await rig.Service.RunAsync(CancellationToken.None);
+
+        _ = await Assert.That(rig.Handler.Requests.Count).IsEqualTo(5);
+        _ = await Assert.That(rig.Delays[4]).IsEqualTo(GitHubRefreshService.Interval);
+        _ = await Assert
+            .That(rig.Log.Entries.Any(e => e.Message.Contains("Reporting the failed", StringComparison.Ordinal)))
+            .IsTrue();
     }
 }
