@@ -4,12 +4,28 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@Model.PageTitle - @Model.SiteTitle</title>
-    <link rel="stylesheet" href="/_content/ForgeThemeProject/theme.css">
+    <title>@(string.IsNullOrWhiteSpace(Model.PageTitle) ? Model.SiteTitle : $"{Model.PageTitle} - {Model.SiteTitle}")</title>
+    @* The assembly name, not the namespace: a project name with hyphens keeps them in the path of the static assets. *@
+    <link rel="stylesheet" href="/_content/@(typeof(SiteTheme).Assembly.GetName().Name)/theme.css">
+    @if (ThemeAddress.Href(Model.Head.CanonicalUrl) is { } canonical)
+    {
+        <link rel="canonical" href="@canonical">
+    }
+    @foreach (var alternate in Model.Head.Alternates)
+    {
+        if (ThemeAddress.Href(alternate.Url) is { } href)
+        {
+            <link rel="alternate" hreflang="@alternate.Language" href="@href">
+        }
+    }
     @* Plugins add their head content here; without this line no plugin can. *@
     <HeadContributions Model="Model.Head" />
 </head>
 <body>
+    @if (Model.IsPreview)
+    {
+        <div role="status">Preview – this content is not published</div>
+    }
     <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />
     <main>@Model.Content</main>
     <ForgeTemplate Slot="typeof(Sidebar)" Model="Model.Sidebar" />

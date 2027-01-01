@@ -112,6 +112,30 @@ public sealed partial class TemplateWorkspace : IAsyncInitializer, IAsyncDisposa
         return Instantiate(shortName, forgeCmsVersion, "Explicit." + ProjectName(shortName), cancellationToken);
     }
 
+    /// <summary>Instantiates and builds the template under a project name with hyphens.</summary>
+    /// <param name="shortName">The short name of the template.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The directory of the built project.</returns>
+    public Task<string> BuildHyphenatedAsync(string shortName, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var key = shortName + "-hyphenated";
+            if (!_built.TryGetValue(key, out var task))
+            {
+                task = _built[key] = BuildHyphenated(shortName, cancellationToken);
+            }
+
+            return task;
+        }
+    }
+
+    /// <summary>Gets the hyphenated name <see cref="BuildHyphenatedAsync"/> gives the project.</summary>
+    /// <param name="shortName">The short name of the template.</param>
+    /// <returns>A dotted project name with hyphens.</returns>
+    public static string HyphenatedName(string shortName) => "Acme-Web.My-" + ProjectName(shortName)["Acme.".Length..];
+
     /// <summary>Builds the generated project once against the temporary feed and nuget.org.</summary>
     /// <param name="shortName">The short name of the template.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
@@ -184,7 +208,13 @@ public sealed partial class TemplateWorkspace : IAsyncInitializer, IAsyncDisposa
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var output = Path.Combine(_work, "gen", shortName + (forgeCmsVersion is null ? string.Empty : "-explicit"));
+        var suffix = forgeCmsVersion is not null ? "-explicit" : string.Empty;
+        if (name.Contains('-', StringComparison.Ordinal))
+        {
+            suffix = "-hyphenated";
+        }
+
+        var output = Path.Combine(_work, "gen", shortName + suffix);
         List<string> args = ["new", shortName, "-n", name, "-o", output, "--debug:custom-hive", Hive];
         if (forgeCmsVersion is not null)
         {
@@ -199,6 +229,20 @@ public sealed partial class TemplateWorkspace : IAsyncInitializer, IAsyncDisposa
     {
         cancellationToken.ThrowIfCancellationRequested();
         var directory = await GenerateAsync(shortName, cancellationToken).ConfigureAwait(false);
+        return await BuildIn(directory, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<string> BuildHyphenated(string shortName, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var directory = await Instantiate(shortName, null, HyphenatedName(shortName), cancellationToken)
+            .ConfigureAwait(false);
+        return await BuildIn(directory, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<string> BuildIn(string directory, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         _ = await RunAsync(
                 directory,
                 ["build", "-c", "Release", "--source", Feed, "--source", NuGetOrg],

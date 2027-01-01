@@ -1,7 +1,15 @@
 ﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Templates;
 
 using System.Diagnostics;
+using System.Reflection;
 using System.Text;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Tests.Integration.Audit;
+using NetEvolve.ForgeCMS.Theming;
 
 /// <summary>
 /// The dotnet new templates, packed into a temporary feed: each one is instantiated, snapshotted, built against that feed and
@@ -71,11 +79,106 @@ public sealed class TemplateBuildTests(TemplateWorkspace workspace)
     }
 
     [Test]
+    [Arguments("forgecms-theme")]
+    [Arguments("forgecms-site")]
+    [Arguments("forgecms-plugin")]
+    public async Task Template_WithAHyphenatedName_Builds(string shortName, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        SkipWithoutNetwork();
+
+        var directory = await workspace.BuildHyphenatedAsync(shortName, ct);
+
+        var name = TemplateWorkspace.HyphenatedName(shortName);
+        _ = await Assert
+            .That(File.Exists(Path.Combine(directory, "bin", "Release", "net11.0", name + ".dll")))
+            .IsTrue();
+    }
+
+    [Test]
+    public async Task Theme_WithAHyphenatedName_ShowsTheDefaultThemeFeatures(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        SkipWithoutNetwork();
+        var directory = await workspace.BuildHyphenatedAsync("forgecms-theme", ct);
+        var name = TemplateWorkspace.HyphenatedName("forgecms-theme");
+        var assembly = Assembly.LoadFrom(Path.Combine(directory, "bin", "Release", "net11.0", name + ".dll"));
+        var theme = assembly.GetExportedTypes().Single(t => t.Name == "SiteTheme");
+
+        var services = new ServiceCollection().AddLogging();
+        var builder = services.AddForgeCms().UseTempAuditDirectory();
+        _ = typeof(ForgeThemeBuilderExtensions)
+            .GetMethod(nameof(ForgeThemeBuilderExtensions.AddForgeCmsTheme))!
+            .MakeGenericMethod(theme)
+            .Invoke(null, [builder]);
+        await using var provider = services.BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+
+        Task<string> RenderAsync(Type slot, ForgeModel model) =>
+            renderer.Dispatcher.InvokeAsync(async () =>
+                (
+                    await renderer.RenderComponentAsync<ForgeTemplate>(
+                        ParameterView.FromDictionary(
+                            new Dictionary<string, object?> { ["Slot"] = slot, ["Model"] = model }
+                        )
+                    )
+                ).ToHtmlString()
+            );
+
+        var navigation = new NavigationModel([]);
+        var layout = await RenderAsync(
+            typeof(SiteLayout),
+            new SiteLayoutModel(
+                string.Empty,
+                "Sample Site",
+                "en",
+                b => b.AddContent(0, "Hello"),
+                new HeaderModel("Sample Site", navigation),
+                new SidebarModel(navigation),
+                new FooterModel("Sample Site", navigation)
+            )
+            {
+                IsPreview = true,
+                Head = new HeadModel
+                {
+                    CanonicalUrl = new Uri("https://example.org/start"),
+                    Alternates = [new AlternateLink("de", new Uri("https://example.org/de/start"))],
+                },
+            }
+        );
+        var list = await RenderAsync(
+            typeof(PostList),
+            new PostListModel("Posts", [], 1, 1, Intro: b => b.AddMarkupContent(0, "<p>Section intro.</p>"))
+        );
+        var assets = await File.ReadAllTextAsync(
+            Path.Combine(directory, "obj", "Release", "net11.0", "staticwebassets.build.json"),
+            ct
+        );
+
+        _ = await Assert.That(layout).Contains("<title>Sample Site</title>");
+        _ = await Assert.That(layout).Contains("this content is not published");
+        _ = await Assert.That(layout).Contains("<link rel=\"canonical\" href=\"https://example.org/start\"");
+        _ = await Assert.That(layout).Contains("hreflang=\"de\" href=\"https://example.org/de/start\"");
+        _ = await Assert.That(layout).Contains($"href=\"/_content/{name}/theme.css\"");
+        // The stylesheet link has to name the path the build publishes the asset under.
+        _ = await Assert.That(assets).Contains($"_content/{name}");
+        _ = await Assert.That(list).Contains("<p>Section intro.</p>");
+    }
+
+    [Test]
     public async Task Site_Starts_AndServesPagesPostAndForm(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         SkipWithoutNetwork();
         var directory = await workspace.BuildAsync("forgecms-site", ct);
+        // A consent banner, so that the footer has to offer the button that reopens it.
+        await File.AppendAllTextAsync(
+            Path.Combine(directory, "content", "forgecms.yaml"),
+            "\nconsent:\n  title: Privacy\n  text: We ask first.\n  acceptLabel: Accept\n  declineLabel: Decline\n"
+                + "  settingsLabel: Privacy settings\n",
+            ct
+        );
+
         var dll = Path.Combine(
             directory,
             "bin",
@@ -150,6 +253,7 @@ public sealed class TemplateBuildTests(TemplateWorkspace workspace)
             // The footer note proves the settings section, the enricher and the replaced slot together.
             _ = await Assert.That(homeBody).Contains("Synthetic footer note.");
             _ = await Assert.That((int)post.StatusCode).IsEqualTo(200);
+            _ = await Assert.That(homeBody).Contains("data-forge-consent-open");
             _ = await Assert.That(contact).Contains("id=\"form-contact\"").And.Contains("name=\"Email\"");
             _ = await Assert.That(contact).Contains("Synthetic footer note.");
         }
