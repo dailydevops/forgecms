@@ -2,12 +2,18 @@
 
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Caching;
+using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.Rendering;
+using NetEvolve.ForgeCMS.Tests.Unit.Audit;
+using NetEvolve.ForgeCMS.Tests.Unit.Plugins;
 
 public sealed class PageCacheSharedValueTests
 {
@@ -141,5 +147,64 @@ public sealed class PageCacheSharedValueTests
             .GetOrRenderAsync(Form, Site, _ => throw new InvalidOperationException("must not render"), ct);
 
         _ = await Assert.That(read.ToArray()).IsEquivalentTo(page);
+    }
+
+    // The real registration of a site, with every log captured.
+    private static ServiceProvider CmsHost(ListLoggerProvider logs, IDistributedCache secondLevel)
+    {
+        var services = new ServiceCollection().AddLogging(b => b.AddProvider(logs));
+        _ = services.AddSingleton<IHostEnvironment>(new Environment());
+        _ = services.AddSingleton(secondLevel);
+        _ = services.AddForgeCms().UseTempAuditDirectory();
+        return services.BuildServiceProvider();
+    }
+
+    [Test]
+    [Arguments(2 * 1024 * 1024)]
+    [Arguments(StaticExporter.MaxFileBytes)]
+    public async Task LargestDocuments_AreCachedOnBothLevelsWithoutAnError(int length, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var secondLevel = new SecondLevel();
+        using var logs = new ListLoggerProvider();
+        using var writer = CmsHost(logs, secondLevel);
+        using var reader = CmsHost(logs, secondLevel);
+        var page = new byte[length];
+        page.AsSpan().Fill((byte)'a');
+
+        _ = await writer.GetRequiredService<PageCache>().GetOrRenderAsync(Form, Site, _ => new(page), ct);
+
+        _ = await Assert.That(logs.Entries.Where(e => e.Level >= LogLevel.Error)).IsEmpty();
+        await secondLevel.Written.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+        var read = await reader
+            .GetRequiredService<PageCache>()
+            .GetOrRenderAsync(Form, Site, _ => throw new InvalidOperationException("must not render"), ct);
+        _ = await Assert.That(read.Span.SequenceEqual(page)).IsTrue();
+        _ = await Assert.That(logs.Entries.Where(e => e.Level >= LogLevel.Error)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task HostPayloadLimit_WinsOverTheCoreLimit(bool beforeAddForgeCms)
+    {
+        var services = new ServiceCollection();
+        void Own() => services.Configure<HybridCacheOptions>(o => o.MaximumPayloadBytes = 4096);
+        if (beforeAddForgeCms)
+        {
+            Own();
+        }
+
+        _ = services.AddForgeCms().UseTempAuditDirectory();
+        if (!beforeAddForgeCms)
+        {
+            Own();
+        }
+
+        using var provider = services.BuildServiceProvider();
+
+        var limit = provider.GetRequiredService<IOptions<HybridCacheOptions>>().Value.MaximumPayloadBytes;
+
+        _ = await Assert.That(limit).IsEqualTo(4096);
     }
 }
