@@ -3,8 +3,8 @@
 using System.ComponentModel.DataAnnotations;
 
 /// <summary>
-/// The options of the GEO plugin, set by host code in <see cref="GeoExtensions.AddGeo"/> and registered as the typed site settings
-/// section <c>geo</c> (the flat properties are editable in the admin; <see cref="DisallowedCrawlers"/> is a list and stays host code).
+/// The options of the GEO plugin, set by host code in <see cref="GeoExtensions.AddGeo"/> and read at start. They are not a site
+/// settings section, so the admin does not offer them.
 /// A value outside its range stops the start (<see cref="ArgumentException"/> from <c>AddGeo</c>).
 /// </summary>
 public sealed class GeoOptions

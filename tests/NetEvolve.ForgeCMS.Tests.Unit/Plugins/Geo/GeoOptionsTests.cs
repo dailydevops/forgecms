@@ -18,17 +18,14 @@ public class GeoOptionsTests
     }
 
     [Test]
-    public async Task AddGeo_RegistersTheGeoSection_WithFlatFieldsOnly(CancellationToken ct)
+    public async Task AddGeo_OffersNoSettingsSection_BecauseSavedValuesWouldHaveNoEffect(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         await using var provider = Provider();
 
-        var fields = await provider.GetRequiredService<ISiteSettings>().GetFieldsAsync("geo", ct);
+        var settings = provider.GetRequiredService<ISiteSettings>();
 
-        _ = await Assert.That(fields).IsNotNull();
-        _ = await Assert
-            .That(fields!.Select(f => f.Name))
-            .IsEquivalentTo(["Description", "MaxItems", "HeadLink", "Robots"]);
+        _ = await Assert.That(settings.Sections.Select(r => r.Section)).DoesNotContain("geo");
     }
 
     [Test]
@@ -50,20 +47,6 @@ public class GeoOptionsTests
                 })
             )
             .Throws<ArgumentException>();
-
-    [Test]
-    public async Task Save_OutOfRangeMaxItems_IsRejectedWithFieldMessage(CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        await using var provider = Provider();
-
-        var result = await provider
-            .GetRequiredService<ISiteSettings>()
-            .SaveAsync("geo", new Dictionary<string, string?> { ["MaxItems"] = "0" }, ct);
-
-        _ = await Assert.That(result.IsValid).IsFalse();
-        _ = await Assert.That(result.Errors.ContainsKey("MaxItems")).IsTrue();
-    }
 
     private sealed class FixedSite : ISiteConfigurationProvider
     {

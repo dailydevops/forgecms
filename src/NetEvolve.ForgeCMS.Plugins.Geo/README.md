@@ -24,9 +24,9 @@ The component is the replaceable slot `LlmsTemplate` (model `LlmsModel`); replac
 | `MaxItems` | 200 | 1 to 1000 pages in `/llms.txt`. |
 | `HeadLink` | `true` | `<link rel="alternate" type="text/plain" href="…/llms.txt">` in the head of every page except the not-found page. |
 | `Robots` | `true` | The `robots.txt` groups below. |
-| `DisallowedCrawlers` | empty | At most 20 crawler names that get `Disallow: /`; host code only. |
+| `DisallowedCrawlers` | empty | At most 20 crawler names that get `Disallow: /`. |
 
-A value out of range makes `AddGeo` throw, so the host does not start. The options are registered as the typed site settings section `geo` (flat fields only); stored values do not change the running behavior yet, see issue #551.
+A value out of range makes `AddGeo` throw, so the host does not start. The options are host code and read at start; there is no site settings section, so the admin does not offer them. A stored `geo` section has no effect.
 
 ## `robots.txt`
 
