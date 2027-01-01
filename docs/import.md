@@ -69,7 +69,7 @@ The package `NetEvolve.ForgeCMS.Import.Markdown` provides the importer `markdown
 Importer `wordpress` (package `NetEvolve.ForgeCMS.Import.WordPress`) reads a WordPress export (WXR). Upload a `.xml` file, or a `.zip` with the XML file and an optional `uploads/` (or `wp-content/uploads/`) folder.
 
 - Safe XML: DTDs are prohibited, no resolver is set, entity expansion is capped at 1024 characters, the document at 64 million characters and the nesting at 32 levels. A malicious entity (billion laughs, external entity) or malformed XML is rejected: the report holds one error and no items.
-- Package limits: 64 MiB source, 5000 entries, 32 MiB XML, 25 MiB per file, 128 MiB in total. The package is read in memory only; entries with an unsafe name (`..`, absolute, backslash) are ignored with a warning.
+- Package limits: 64 MiB source, 5000 entries, 32 MiB XML, 25 MiB per file, 128 MiB in total; a stored attachment is also limited by `Uploads.MaxBytes` (see [Assets](#assets)). The package is read in memory only; entries with an unsafe name (`..`, absolute, backslash) are ignored with a warning.
 - Posts go to `posts/<slug>.md`, pages to `pages/<slug>.md`. The slug comes from `wp:post_name` (title or post id as fallback), reduced to `a-z`, `0-9` and `-`; a slug with `/`, `\` or `..` fails the item. Other post types are not imported (one note per type).
 - `publish` is published; `draft`, `pending`, `private` and `future` become drafts with a warning; `trash`, `auto-draft` and `inherit` are not imported.
 - Categories and tags become the front matter lists `categories` and `tags`. The author display name (from `wp:author`, never an email) becomes `author`. The date is `wp:post_date_gmt`, then `wp:post_date`, then `pubDate`.
