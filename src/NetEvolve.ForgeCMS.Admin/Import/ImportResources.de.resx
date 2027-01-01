@@ -27,7 +27,7 @@
   <data name="ExtensionNotAllowed" xml:space="preserve"><value>Dieser Dateityp wird vom Importer nicht akzeptiert.</value></data>
   <data name="FileTooLarge" xml:space="preserve"><value>Die Datei ist zu groß oder konnte nicht gelesen werden.</value></data>
   <data name="OptionsLabel" xml:space="preserve"><value>Optionen</value></data>
-  <data name="OptionsHint" xml:space="preserve"><value>Eine Option pro Zeile als Schlüssel=Wert, zum Beispiel collection=blog. Leer lassen für die Standardwerte des Importers.</value></data>
+  <data name="OptionsHint" xml:space="preserve"><value>Eine Option pro Zeile als Schlüssel=Wert, zum Beispiel collection=blog. Leer lassen für die Standardwerte des Importers. Höchstens {0} Zeichen; längerer eingefügter Text wird abgeschnitten.</value></data>
   <data name="NoOverwrite" xml:space="preserve"><value>Vorhandene Einträge werden nie überschrieben; abweichende werden übersprungen und gemeldet.</value></data>
   <data name="DryRun" xml:space="preserve"><value>Probelauf starten</value></data>
   <data name="Progress" xml:space="preserve"><value>Verarbeitet {0}: {1}</value></data>
