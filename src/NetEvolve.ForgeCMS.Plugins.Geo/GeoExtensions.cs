@@ -3,7 +3,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Plugins;
-using NetEvolve.ForgeCMS.Abstractions.Settings;
 
 /// <summary>Registration of the GEO plugin.</summary>
 public static class GeoExtensions
@@ -30,7 +29,6 @@ public static class GeoExtensions
         options = options.Validated();
 
         _ = builder.ConfigureServices(services => services.AddSingleton(options));
-        _ = builder.AddSiteSettings<GeoOptions>("geo");
         current = options;
         try
         {
