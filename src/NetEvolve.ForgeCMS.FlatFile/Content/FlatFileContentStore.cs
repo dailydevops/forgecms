@@ -278,41 +278,49 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         _gate.Wait();
         try
         {
-            var next = ContentIndex.Build(
-                _guard,
-                _configuration.Current,
-                _parallelism,
-                _index,
-                _reserved,
-                _contentTypes
-            );
-            _index = next;
-            foreach (var d in next.Diagnostics)
-            {
-                LogDiagnostic(_logger, d.Code, d.Path, d.Line, d.Column, d.Message);
-            }
-
-            ContentDiagnosticReporter.ReportAll(
-                _sink,
-                _logger,
-                ContentDiagnosticReporter.ContentOwner,
-                next.Diagnostics
-            );
-            ContentDiagnosticReporter.Rebuilt(_sink, _logger);
-
-            return true;
-        }
-        catch (Exception ex)
-            when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or AggregateException)
-        {
-            LogRebuildFailed(_logger, ex);
-            return false;
+            return TryApplyRebuild();
         }
         finally
         {
             _ = _gate.Release();
         }
     }
+
+    // Rebuild is split into small methods on purpose: as one method it failed with InvalidProgramException under
+    // coverage instrumentation (issue #688).
+    private bool TryApplyRebuild()
+    {
+        try
+        {
+            ApplyRebuild();
+            return true;
+        }
+        catch (Exception ex) when (IsRebuildFailure(ex))
+        {
+            LogRebuildFailed(_logger, ex);
+            return false;
+        }
+    }
+
+    private void ApplyRebuild()
+    {
+        var next = ContentIndex.Build(_guard, _configuration.Current, _parallelism, _index, _reserved, _contentTypes);
+        _index = next;
+        LogDiagnostics(next);
+        ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.ContentOwner, next.Diagnostics);
+        ContentDiagnosticReporter.Rebuilt(_sink, _logger);
+    }
+
+    private void LogDiagnostics(ContentIndex index)
+    {
+        foreach (var d in index.Diagnostics)
+        {
+            LogDiagnostic(_logger, d.Code, d.Path, d.Line, d.Column, d.Message);
+        }
+    }
+
+    private static bool IsRebuildFailure(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or InvalidOperationException or AggregateException;
 
     [LoggerMessage(
         Level = LogLevel.Warning,
