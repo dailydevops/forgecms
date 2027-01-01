@@ -383,6 +383,29 @@ public class ExternalLinkCheckServiceTests
     }
 
     [Test]
+    public async Task ALinkWhoseSameHostRedirectTheBudgetRefused_IsCheckedInTheNextRun(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        // One request for /p00, two for every redirect: the target of /p25 is the 51st request of the host.
+        using var kit = new ServiceKit(
+            r =>
+                r.Path.StartsWith("/p", StringComparison.Ordinal) && r.Path != "/p00"
+                    ? LoopbackServer.Redirect(301, $"/t{r.Path[2..]}")
+                    : Status(200),
+            o => o.MaxConcurrency = 1
+        );
+        var links = Enumerable.Range(0, 26).Select(i => ServiceKit.Link($"http://example.test/p{i:00}")).ToArray();
+
+        await kit.RunAsync(ct, links);
+        var firstRun = kit.Requests.Count(r => r.Path == "/t25");
+        kit.Time.Advance(TimeSpan.FromHours(25));
+        await kit.RunAsync(ct, links);
+
+        _ = await Assert.That(firstRun).IsEqualTo(0);
+        _ = await Assert.That(kit.Requests.Count(r => r.Path == "/t25")).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task LinksOfAFullHost_DoNotTakeTheRunSlotsOfOtherHosts(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

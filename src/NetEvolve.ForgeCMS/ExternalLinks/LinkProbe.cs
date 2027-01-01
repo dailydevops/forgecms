@@ -39,8 +39,8 @@ internal sealed class LinkProbe(LinkTransport transport, HostBudget budget, Time
                 var answer = await HopAsync(current, deadline, stop).ConfigureAwait(false);
                 if (answer.Next is not { } next)
                 {
-                    // Refused at a redirect target, the link itself was requested and counts as checked.
-                    return hop == 0 ? answer.Result : answer.Result with { NotChecked = false };
+                    // Refused at a redirect target on another host, the link itself was requested and counts as checked.
+                    return current.Host == start.Host ? answer.Result : answer.Result with { NotChecked = false };
                 }
 
                 if (hop >= MaxRedirects || IsDowngrade(current, next))
