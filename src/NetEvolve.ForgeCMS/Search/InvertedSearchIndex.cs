@@ -170,9 +170,6 @@ internal sealed class InvertedSearchIndex : ISearchIndex
         return Runs(normalized).Select(r => normalized.Substring(r.Start, r.Length));
     }
 
-    private static IEnumerable<string> Words(string text) =>
-        Runs(text).SelectMany(r => RunWords(text.Substring(r.Start, r.Length)));
-
     // firstMatch is the position of the first matching word, known from the index, so only the window is read.
     private static List<SearchSnippetPart> Snippet(string body, int firstMatch, IReadOnlyList<string> terms)
     {
@@ -212,11 +209,6 @@ internal sealed class InvertedSearchIndex : ISearchIndex
 
             var from = Math.Max(matchStart, start);
             var to = Math.Min(matchStart + length, end);
-            if (to <= from)
-            {
-                continue;
-            }
-
             if (from > position)
             {
                 parts.Add(new SearchSnippetPart(body[position..from], false));
@@ -341,6 +333,20 @@ internal sealed class InvertedSearchIndex : ISearchIndex
             }
         }
 
+        private (Doc Doc, int Score, int BodyStart) Candidate(string path, List<Dictionary<string, Occurrence>> perTerm)
+        {
+            var score = 0;
+            var bodyStart = Occurrence.NotInBody;
+            foreach (var found in perTerm)
+            {
+                var occurrence = found[path];
+                score += Weight(occurrence.Fields);
+                bodyStart = Math.Min(bodyStart, occurrence.BodyStart);
+            }
+
+            return (_docs[path], score, bodyStart);
+        }
+
         // Documents that match every term, with their score, the first MaxCandidates in ordinal path order.
         internal List<(Doc Doc, int Score, int BodyStart)> Match(IReadOnlyList<string> terms)
         {
@@ -374,12 +380,7 @@ internal sealed class InvertedSearchIndex : ISearchIndex
                 .Keys.Where(p => perTerm.All(f => f.ContainsKey(p)))
                 .Order(StringComparer.Ordinal)
                 .Take(SearchLimits.MaxCandidates);
-            return
-            [
-                .. paths.Select(p =>
-                    (_docs[p], perTerm.Sum(f => Weight(f[p].Fields)), perTerm.Min(f => f[p].BodyStart))
-                ),
-            ];
+            return [.. paths.Select(p => Candidate(p, perTerm))];
         }
     }
 }
