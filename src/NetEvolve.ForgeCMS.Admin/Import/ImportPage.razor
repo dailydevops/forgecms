@@ -326,15 +326,18 @@
             (_report, _confirmed) = (null, false);
         }
 
+        // Read before the run: the audit entry is written even when the page is left meanwhile.
+        var actor = dryRun ? null : await Actors.GetActorAsync(_cts.Token);
+        // Not _report: during a real run it still holds the dry run.
+        ImportReport? done = null;
         try
         {
             await using var source = new MemoryStream(_bytes, writable: false);
-            _report = await Import.RunAsync(importer.Id, source, _fileName, options, dryRun, new Sink(this), _cts.Token);
+            _report = done = await Import.RunAsync(importer.Id, source, _fileName, options, dryRun, new Sink(this), _cts.Token);
             _progress = null;
             if (!dryRun)
             {
                 _confirmed = false;
-                await AuditAsync(importer, _report);
             }
         }
         catch (ImportRejectedException ex)
@@ -348,21 +351,29 @@
         }
         finally
         {
+            if (!dryRun)
+            {
+                await AuditAsync(actor, importer, done);
+            }
+
             _running = false;
         }
     }
 
-    // One entry per real run, using the existing migration action and target type: an import is a copy of foreign content into the stores.
+    // One entry per started real run, also a failed or cancelled one (no report), using the existing migration action and target type: an import is a copy of foreign content into the stores.
     // The text holds the importer id and counts only; the client file name is not written. A failing audit store must not hide that the run happened.
-    private async Task AuditAsync(IContentImporter importer, ImportReport report)
+    // The token of the page is not used: it is cancelled and disposed when the page is left.
+    private async Task AuditAsync(CmsActor? actor, IContentImporter importer, ImportReport? report)
     {
         try
         {
-            var actor = await Actors.GetActorAsync(_cts.Token);
-            var text = string.Create(
-                CultureInfo.InvariantCulture,
-                $"import {importer.Id} (items {report.Items.Count}, created {report.Created}, skipped {report.Skipped}, failed {report.Failed}, problems {report.Problems.Count})"
-            );
+            var outcome = report is null
+                ? (_cts.IsCancellationRequested ? "cancelled" : "failed")
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"items {report.Items.Count}, created {report.Created}, skipped {report.Skipped}, failed {report.Failed}, problems {report.Problems.Count}"
+                );
+            var text = $"import {importer.Id} ({outcome})";
             await Audit.AppendAsync(
                 new AuditEntry(
                     Guid.NewGuid().ToString("N"),
@@ -375,10 +386,10 @@
                     null,
                     null
                 ),
-                _cts.Token
+                CancellationToken.None
             );
         }
-        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _auditFailed = true;
         }

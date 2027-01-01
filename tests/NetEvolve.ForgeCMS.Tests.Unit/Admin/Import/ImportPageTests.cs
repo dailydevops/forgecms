@@ -387,6 +387,44 @@ public class ImportPageTests
     }
 
     [Test]
+    public async Task RealRun_Failure_WritesOneAuditEntryWithoutDetails()
+    {
+        using var host = new ImportHost();
+        var cut = Render(host);
+        await DryRunAsync(cut);
+        host.Service.Failure = new InvalidOperationException("Server=secret;Password=synthetic");
+
+        await RealRunAsync(cut);
+
+        var entry = host.Audit.Entries.Single();
+        _ = await Assert.That(entry.Action).IsEqualTo(AuditAction.Migrated);
+        _ = await Assert.That(entry.SubjectId).IsEqualTo("author-1");
+        _ = await Assert.That(entry.Target).IsEqualTo("import jekyll (failed)");
+    }
+
+    [Test]
+    public async Task RealRun_Cancelled_ByLeavingThePage_WritesOneAuditEntry()
+    {
+        using var host = new ImportHost();
+        var cut = Render(host);
+        host.Service.Before = (dryRun, ct) =>
+        {
+            if (!dryRun)
+            {
+                cut.Instance.Dispose();
+                ct.ThrowIfCancellationRequested();
+            }
+        };
+        await DryRunAsync(cut);
+
+        await RealRunAsync(cut);
+
+        var entry = host.Audit.Entries.Single();
+        _ = await Assert.That(entry.SubjectId).IsEqualTo("author-1");
+        _ = await Assert.That(entry.Target).IsEqualTo("import jekyll (cancelled)");
+    }
+
+    [Test]
     public async Task LongReports_AreTruncatedInTheView()
     {
         using var host = new ImportHost();
