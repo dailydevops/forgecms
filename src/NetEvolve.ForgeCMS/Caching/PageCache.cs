@@ -40,7 +40,7 @@ internal sealed partial class PageCache(
     }
 
     // Every request has a span; the render runs inside it, so the render span is its child. The result is the attribute.
-    internal async ValueTask<byte[]> GetOrRenderAsync(
+    internal async ValueTask<ReadOnlyMemory<byte>> GetOrRenderAsync(
         RenderTarget target,
         SiteConfiguration site,
         Func<CancellationToken, ValueTask<byte[]>> render,
@@ -63,7 +63,7 @@ internal sealed partial class PageCache(
         }
     }
 
-    private async ValueTask<(byte[] Bytes, string Result)> GetOrRenderCoreAsync(
+    private async ValueTask<(ReadOnlyMemory<byte> Bytes, string Result)> GetOrRenderCoreAsync(
         RenderTarget target,
         SiteConfiguration site,
         Func<CancellationToken, ValueTask<byte[]>> render,
@@ -82,7 +82,7 @@ internal sealed partial class PageCache(
         var failure = new Failure { Parent = Activity.Current, Owner = ct };
         try
         {
-            var bytes = await cache
+            var page = await cache
                 .GetOrCreateAsync(
                     key,
                     (render, failure),
@@ -105,7 +105,10 @@ internal sealed partial class PageCache(
                             throw;
                         }
 
-                        return temporary ? throw RenderCacheability.Uncacheable(rendered) : rendered;
+                        // A copy: a renderer that reuses its array must not change the cached page.
+                        return temporary
+                            ? throw RenderCacheability.Uncacheable(rendered)
+                            : new CachedPage((byte[])rendered.Clone());
                     },
                     new HybridCacheEntryOptions { Expiration = duration, LocalCacheExpiration = duration },
                     PageCacheKeys.TagsOf(target, site),
@@ -115,7 +118,7 @@ internal sealed partial class PageCache(
             // HybridCache gives no hit signal: a miss is "the render function ran". Of concurrent requests for one key only the first runs it.
             var result = failure.Ran ? ForgeCmsMeters.Tags.Miss : ForgeCmsMeters.Tags.Hit;
             meters?.CacheRequest(result);
-            return (bytes, result);
+            return (page.Bytes, result);
         }
         catch (InvalidOperationException ex) when (RenderCacheability.UncacheableValue(ex) is byte[] temporary)
         {

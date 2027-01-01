@@ -57,16 +57,16 @@ public class PageCacheEnvironmentTests
         var cache = host.Services.GetRequiredService<HybridCache>();
         var inDevelopment = await cache.GetOrCreateAsync(
             PageCacheKeys.KeyOf(target, "Development")!,
-            _ => ValueTask.FromResult(Array.Empty<byte>()),
+            _ => ValueTask.FromResult(new CachedPage([])),
             cancellationToken: ct
         );
         var inProduction = await cache.GetOrCreateAsync(
             PageCacheKeys.KeyOf(target, "Production")!,
-            _ => ValueTask.FromResult(Array.Empty<byte>()),
+            _ => ValueTask.FromResult(new CachedPage([])),
             cancellationToken: ct
         );
 
-        _ = await Assert.That(inDevelopment).IsEquivalentTo(body);
-        _ = await Assert.That(inProduction).IsEmpty();
+        _ = await Assert.That(inDevelopment.Bytes.ToArray()).IsEquivalentTo(body);
+        _ = await Assert.That(inProduction.Bytes.ToArray()).IsEmpty();
     }
 }
