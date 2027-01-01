@@ -55,7 +55,7 @@ public class GitHubServiceTests
     {
         private readonly ILoggerFactory _loggers;
 
-        internal Rig(Func<int, HttpResponseMessage> respond, int cycles, string[]? repos)
+        internal Rig(Func<int, HttpResponseMessage> respond, int cycles, string[]? repos, string token)
         {
             var calls = 0;
             _loggers = LoggerFactory.Create(b => b.AddProvider(Log));
@@ -63,7 +63,7 @@ public class GitHubServiceTests
             Invalidator = new Invalidator { SnapshotAtCall = () => (int)(Snapshot.Get("a/b")?.Stars ?? -1) };
             Service = new GitHubRefreshService(
                 repos ?? ["a/b"],
-                new GitHubClient(Handler, "synthetic-token", TimeProvider.System),
+                new GitHubClient(Handler, token, TimeProvider.System),
                 Snapshot,
                 new GitHubDiagnostics(Sink),
                 Invalidator,
@@ -92,8 +92,12 @@ public class GitHubServiceTests
         }
     }
 
-    private static Rig Create(Func<int, HttpResponseMessage> respond, int cycles, string[]? repos = null) =>
-        new(respond, cycles, repos);
+    private static Rig Create(
+        Func<int, HttpResponseMessage> respond,
+        int cycles,
+        string[]? repos = null,
+        string token = "synthetic-token"
+    ) => new(respond, cycles, repos, token);
 
     private static HttpResponseMessage Ok(int stars = 120) =>
         FakeHandler.Reply(
@@ -280,5 +284,20 @@ public class GitHubServiceTests
         await rig.Service.RunAsync(CancellationToken.None);
 
         _ = await Assert.That(rig.Handler.Requests.Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task Run_InvalidTokenValue_RetriesAndNeverLogsTheToken(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var rig = Create(_ => Ok(), cycles: 2, token: "synthetic\ntoken");
+
+        await rig.Service.RunAsync(CancellationToken.None);
+
+        _ = await Assert.That(rig.Delays[1]).IsEqualTo(TimeSpan.FromMinutes(1));
+        _ = await Assert.That(rig.Log.Entries.Any(e => e.Message.Contains("a/b", StringComparison.Ordinal))).IsTrue();
+        _ = await Assert
+            .That(rig.Log.Entries.Any(e => e.Message.Contains("synthetic", StringComparison.Ordinal)))
+            .IsFalse();
     }
 }
