@@ -72,4 +72,22 @@ public class ContentEditPageLargeBodyTests
 
         _ = await Assert.That(await StoredBodyAsync(host, seeded)).IsEqualTo("short");
     }
+
+    [Test]
+    public async Task UnfinishedBody_IsNotSaved_UntilACompleteOneArrives()
+    {
+        using var host = new ContentTestHost();
+        var (seeded, cut) = await OpenAsync(host);
+
+        await PartAsync(cut, "half of it", first: true);
+        await cut.Find("form").SubmitAsync();
+
+        _ = await Assert.That(await StoredBodyAsync(host, seeded)).IsEqualTo("Body");
+        _ = await Assert.That(cut.Find("[role=alert]").TextContent).Contains("did not arrive completely");
+
+        await PartAsync(cut, "all of it", first: true, last: true);
+        await cut.Find("form").SubmitAsync();
+
+        _ = await Assert.That(await StoredBodyAsync(host, seeded)).IsEqualTo("all of it");
+    }
 }

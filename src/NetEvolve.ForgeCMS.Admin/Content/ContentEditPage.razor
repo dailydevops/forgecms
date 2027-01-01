@@ -428,7 +428,7 @@ else
         StateHasChanged();
     }
 
-    private bool IsDirty => _bodyTooLarge || Current != _snapshot;
+    private bool IsDirty => _bodyTooLarge || _bodyParts is not null || Current != _snapshot;
 
     protected override void OnInitialized()
     {
@@ -567,6 +567,19 @@ else
         }
     }
 
+    // Parts are sent all at once, so an unfinished body at save time means some were lost and _body is stale.
+    private bool HasCompleteBody()
+    {
+        if (!_bodyTooLarge && _bodyParts is null)
+        {
+            return true;
+        }
+
+        _error = _bodyTooLarge ? "BodyTooLarge" : "BodyIncomplete";
+        _errorField = "body";
+        return false;
+    }
+
     private void SetBody(string body)
     {
         _body = body;
@@ -696,10 +709,8 @@ else
         _typeErrors = null;
         _checkFailed = false;
         _blocked = null;
-        if (_bodyTooLarge)
+        if (!HasCompleteBody())
         {
-            _error = "BodyTooLarge";
-            _errorField = "body";
             return;
         }
 
@@ -1019,6 +1030,12 @@ else
 
         if (_readOnly)
         {
+            return;
+        }
+
+        if (!HasCompleteBody())
+        {
+            CloseConflict();
             return;
         }
 
