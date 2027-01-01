@@ -1,9 +1,10 @@
 ﻿namespace NetEvolve.ForgeCMS.Settings;
 
 using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Settings;
 
-// ponytail: per-instance cache of 5 seconds plus invalidation on save through this process; a store changed by another process shows up after the time to live.
+// ponytail: per-instance cache of 5 seconds plus invalidation on save through this process and on a reloaded configuration; a store changed by another process shows up after the time to live.
 internal sealed partial class SiteSettingsAccessor<T>(
     SiteSettingsService service,
     ILogger<SiteSettingsAccessor<T>> logger,
@@ -13,7 +14,7 @@ internal sealed partial class SiteSettingsAccessor<T>(
 {
     internal static readonly TimeSpan TimeToLive = TimeSpan.FromSeconds(5);
 
-    private sealed record Entry(T Value, int Version, DateTimeOffset Expires);
+    private sealed record Entry(T Value, int Version, SiteConfiguration? Configuration, DateTimeOffset Expires);
 
     private Entry? _entry;
 
@@ -22,7 +23,22 @@ internal sealed partial class SiteSettingsAccessor<T>(
         cancellationToken.ThrowIfCancellationRequested();
         var now = time.GetUtcNow();
         var version = service.Version;
-        if (_entry is { } cached && cached.Version == version && cached.Expires > now)
+        SiteConfiguration? configuration = null;
+        try
+        {
+            configuration = service.Configuration;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // For example not loaded yet; reading the values below reports that.
+        }
+
+        if (
+            _entry is { } cached
+            && cached.Version == version
+            && ReferenceEquals(cached.Configuration, configuration)
+            && cached.Expires > now
+        )
         {
             return cached.Value;
         }
@@ -50,7 +66,7 @@ internal sealed partial class SiteSettingsAccessor<T>(
             value = defaults;
         }
 
-        _entry = new Entry(value, version, now + TimeToLive);
+        _entry = new Entry(value, version, configuration, now + TimeToLive);
         return value;
     }
 

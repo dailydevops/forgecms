@@ -55,9 +55,19 @@ internal sealed partial class SiteSettingsService(
     /// <summary>Gets a counter that changes with every successful save through this service; caches use it to drop their value.</summary>
     internal int Version => Volatile.Read(ref _version);
 
+    /// <summary>Gets the last valid site configuration; <see langword="null"/> without a provider.</summary>
+    internal SiteConfiguration? Configuration => configuration?.Current;
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "The stored section '{Section}' cannot be read, the last valid site configuration is used."
+    )]
+    private partial void LogUnreadableStore(Exception exception, string section);
+
     /// <summary>
     /// Binds the stored values of the section of <paramref name="type"/> over a copy of <paramref name="defaults"/>. Returns the
-    /// instance, or <see langword="null"/> with the reason when the stored values are invalid.
+    /// instance, or <see langword="null"/> with the reason when the stored values are invalid. When the store cannot be read,
+    /// the section of the last valid site configuration is bound instead.
     /// </summary>
     internal async ValueTask<(object? Value, string? Error)> ResolveAsync(
         Type type,
@@ -72,7 +82,17 @@ internal sealed partial class SiteSettingsService(
             return (null, $"{type.Name} is not registered with AddSiteSettings.");
         }
 
-        var raw = await LoadAsync(registration.Section, cancellationToken).ConfigureAwait(false);
+        Dictionary<string, object?> raw;
+        try
+        {
+            raw = await LoadAsync(registration.Section, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && configuration is not null)
+        {
+            LogUnreadableStore(ex, registration.Section);
+            raw = Values(ConfiguredSection(registration.Section));
+        }
+
         var errors = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var instance = Bind(type, raw, errors, defaults);
         if (errors.Count == 0)
@@ -216,8 +236,13 @@ internal sealed partial class SiteSettingsService(
     {
         ct.ThrowIfCancellationRequested();
         var stored = await store.ReadAsync(section, ct).ConfigureAwait(false);
+        return Values(stored ?? ConfiguredSection(section));
+    }
+
+    private static Dictionary<string, object?> Values(object? source)
+    {
         var result = new Dictionary<string, object?>(StringComparer.Ordinal);
-        switch (stored ?? ConfiguredSection(section))
+        switch (source)
         {
             case IReadOnlyDictionary<string, object?> typed:
                 foreach (var pair in typed)

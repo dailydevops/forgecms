@@ -84,6 +84,15 @@ public sealed class TemplateBuildTests(TemplateWorkspace workspace)
             TemplateWorkspace.ProjectName("forgecms-site") + ".dll"
         );
 
+        // Differs from the default of FooterSettings, so the assertions below cannot pass with the defaults alone.
+        var configuration = Path.Combine(directory, "content", "forgecms.yaml");
+        var yaml = (await File.ReadAllTextAsync(configuration, ct)).Replace(
+            "note: Built with ForgeCMS.",
+            "note: Synthetic footer note.",
+            StringComparison.Ordinal
+        );
+        await File.WriteAllTextAsync(configuration, yaml, ct);
+
         using var process = TemplateWorkspace.Start(directory, [dll, "--urls", "http://127.0.0.1:0"]);
         var output = new StringBuilder();
         var listening = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -131,14 +140,18 @@ public sealed class TemplateBuildTests(TemplateWorkspace workspace)
             var home = await client.GetAsync(new Uri("/", UriKind.Relative), ct);
             var homeBody = await home.Content.ReadAsStringAsync(ct);
             var post = await client.GetAsync(new Uri("/posts/hello", UriKind.Relative), ct);
+            // A syntax error, then longer than the settings cache, then a page that was not rendered yet.
+            await File.WriteAllTextAsync(configuration, yaml + "broken: [unclosed\n", ct);
+            await Task.Delay(TimeSpan.FromSeconds(6), ct);
             var contact = await client.GetStringAsync(new Uri("/contact", UriKind.Relative), ct);
 
             _ = await Assert.That((int)home.StatusCode).IsEqualTo(200);
             _ = await Assert.That(homeBody).Contains("<h1>Welcome</h1>");
             // The footer note proves the settings section, the enricher and the replaced slot together.
-            _ = await Assert.That(homeBody).Contains("Built with ForgeCMS.");
+            _ = await Assert.That(homeBody).Contains("Synthetic footer note.");
             _ = await Assert.That((int)post.StatusCode).IsEqualTo(200);
             _ = await Assert.That(contact).Contains("id=\"form-contact\"").And.Contains("name=\"Email\"");
+            _ = await Assert.That(contact).Contains("Synthetic footer note.");
         }
         finally
         {
