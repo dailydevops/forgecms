@@ -13,7 +13,7 @@ using NetEvolve.ForgeCMS.Tests.Contracts.Content;
 
 public sealed class WordPressImporterTests
 {
-    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1];
 
     private static async Task<(ImportReport Report, InMemoryContentStore Content, IAssetStore Assets)> RunAsync(
         Stream source,
@@ -26,7 +26,7 @@ public sealed class WordPressImporterTests
         ct.ThrowIfCancellationRequested();
         var content = new InMemoryContentStore();
         assets ??= new InMemoryAssetStore();
-        var service = new ImportService(content, [new WordPressImporter()], assets);
+        var service = new ImportService(content, [new WordPressImporter()], ImportValidators.Default, assets);
         await using (source)
         {
             return (await service.RunAsync("wordpress", source, name, null, dryRun, null, ct), content, assets);
@@ -248,7 +248,11 @@ public sealed class WordPressImporterTests
     public async Task WithoutAssetStore_MediaIsSkippedWithWarning(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var service = new ImportService(new InMemoryContentStore(), [new WordPressImporter()]);
+        var service = new ImportService(
+            new InMemoryContentStore(),
+            [new WordPressImporter()],
+            ImportValidators.Default
+        );
         await using var source = FullPackage();
         var report = await service.RunAsync("wordpress", source, "export.zip", null, false, null, ct);
 

@@ -62,7 +62,7 @@ The package `NetEvolve.ForgeCMS.Import.Markdown` provides the importer `markdown
 
 ## Assets
 
-`IImportSink.WriteAssetAsync` hands a file to the framework (`ImportAsset`: asset path, content, media type). The sink writes it through `IAssetStore`, never overwrites an existing asset (the item is `Skipped` with a warning) and, in a dry run, only records it. Without a registered `IAssetStore` the file is skipped with a warning. A file above `Uploads.MaxBytes` (default 10 MB) is `Failed`, in a dry run too; a store with a lower limit of its own (for example `FlatFileOptions.MaxAssetBytes`) still refuses it only in the real run. Imported files do not pass the [upload check](security.md#uploads-and-content-files-are-untrusted) (signature and scanners). The path is the name of the item in the report.
+`IImportSink.WriteAssetAsync` hands a file to the framework (`ImportAsset`: asset path, content, media type). The sink writes it through `IAssetStore`, never overwrites an existing asset (the item is `Skipped` with a warning) and, in a dry run, only records it. Without a registered `IAssetStore` the file is skipped with a warning. Every new file passes the same [upload check](security.md#uploads-and-content-files-are-untrusted) as `SaveAsset`, in a dry run too (registered `IUploadScanner`s included): target below `media/`, size at most `Uploads.MaxBytes` (default 10 MB), only PNG, JPEG, GIF, WebP, AVIF and PDF with a matching signature. The stored media type is the one of the signature. A refused file is `Failed`. A store with a lower size limit of its own (for example `FlatFileOptions.MaxAssetBytes`) still refuses a file only in the real run. The path is the name of the item in the report.
 
 ## WordPress (`wordpress`)
 
@@ -74,6 +74,6 @@ Importer `wordpress` (package `NetEvolve.ForgeCMS.Import.WordPress`) reads a Wor
 - `publish` is published; `draft`, `pending`, `private` and `future` become drafts with a warning; `trash`, `auto-draft` and `inherit` are not imported.
 - Categories and tags become the front matter lists `categories` and `tags`. The author display name (from `wp:author`, never an email) becomes `author`. The date is `wp:post_date_gmt`, then `wp:post_date`, then `pubDate`.
 - HTML becomes Markdown. `script`, `iframe`, `style`, `object`, `embed`, `form` and every unknown tag are dropped with their content (one warning per tag name and item); links keep only `http`, `https`, `mailto`, `tel` and relative targets. Image addresses in the text are not rewritten.
-- Attachments become assets `media/uploads/<path below wp-content/uploads>`, served at `/media/uploads/...`, only for `.jpg`, `.jpeg`, `.png`, `.gif`, `.webp`, `.avif`, `.pdf`, `.mp3`, `.mp4` and `.txt`, and only when the file is inside the uploaded zip. A path segment with a leading dot is not valid. The importer never downloads anything; otherwise the report says `Media not included: <url>`.
+- Attachments become assets `media/uploads/<path below wp-content/uploads>`, served at `/media/uploads/...`, only for `.jpg`, `.jpeg`, `.png`, `.gif`, `.webp`, `.avif` and `.pdf`, and only when the file is inside the uploaded zip. A path segment with a leading dot is not valid. The importer never downloads anything; otherwise the report says `Media not included: <url>`.
 
 Register it with `builder.AddImporter<WordPressImporter>();`.

@@ -4,6 +4,7 @@ using System.Globalization;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Import;
+using NetEvolve.ForgeCMS.Uploads;
 
 /// <summary>
 /// The sink of the import service. It looks every item up in the store (read only), never overwrites an existing one and
@@ -17,19 +18,19 @@ internal abstract class ImportSink : IImportSink
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
 
     private readonly IAssetStore? _assets;
-    private readonly IUploadLimits? _limits;
+    private readonly UploadValidator _validator;
     private readonly HashSet<string> _seenAssets = new(StringComparer.Ordinal);
 
     protected ImportSink(
         IContentStore store,
         IAssetStore? assets,
         IProgress<ImportProgress>? progress,
-        IUploadLimits? limits
+        UploadValidator validator
     )
     {
         Store = store;
         _assets = assets;
-        _limits = limits;
+        _validator = validator;
         _progress = progress;
     }
 
@@ -101,12 +102,6 @@ internal abstract class ImportSink : IImportSink
         {
             result = Skip(path, "The source contains this file more than once; the first one is used.");
         }
-        else if (TooLarge(asset.Content))
-        {
-            // Checked here and not by the store, so that the dry run reports what the real run does.
-            result = Record(path, ImportItemStatus.Failed);
-            _problems.Add(new(ImportProblemSeverity.Error, "The file is larger than the upload limit.", path));
-        }
         else
         {
             try
@@ -118,6 +113,14 @@ internal abstract class ImportSink : IImportSink
             catch (AssetConflictException)
             {
                 result = Skip(path, "An asset with this path was created meanwhile; it is not overwritten.");
+            }
+            catch (UploadRejectedException ex)
+            {
+                // The reason is a fixed key; nothing of the file or of a scanner reaches the report.
+                result = Record(path, ImportItemStatus.Failed);
+                _problems.Add(
+                    new(ImportProblemSeverity.Error, $"The file was refused by the upload check ({ex.Reason}).", path)
+                );
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
             {
@@ -131,13 +134,18 @@ internal abstract class ImportSink : IImportSink
         return result;
     }
 
-    private bool TooLarge(Stream content) =>
-        _limits is not null && content.CanSeek && content.Length - content.Position > _limits.MaxBytes;
-
     private async ValueTask<ImportItem> CreateAssetAsync(IAssetStore assets, ImportAsset asset, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        await SaveAssetAsync(assets, asset, ct).ConfigureAwait(false);
+        // The check of SaveAsset, in the dry run too: only the verified bytes and the type of their signature reach the store.
+        var upload = await _validator.ValidateAsync(asset.Path, asset.Content, ct).ConfigureAwait(false);
+        var verified = upload.OpenRead();
+        await using (verified.ConfigureAwait(false))
+        {
+            await SaveAssetAsync(assets, asset with { Content = verified, ContentType = upload.ContentType }, ct)
+                .ConfigureAwait(false);
+        }
+
         return Record(asset.Path.Value, ImportItemStatus.Created);
     }
 

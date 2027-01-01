@@ -90,6 +90,66 @@ public sealed class WordPressFlatFileImportTests
             ]);
     }
 
+    [Test]
+    public async Task RejectedFiles_AreNotStored_InDryRunAndRealRun(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        const string Base = "https://example.invalid/wp-content/uploads/2024/";
+        MemoryStream Package() =>
+            WxrFixtures.Zip(
+                WxrFixtures.Export(
+                    WxrFixtures.Attachment(Base + "ok.png"),
+                    WxrFixtures.Attachment(Base + "wrong.png"),
+                    WxrFixtures.Attachment(Base + "flagged.png")
+                ),
+                ("uploads/2024/ok.png", Png),
+                ("uploads/2024/wrong.png", "plain text"u8.ToArray()),
+                ("uploads/2024/flagged.png", Png)
+            );
+        await using var dry = await Site.StartAsync(ct);
+        await using var real = await Site.StartAsync(ct);
+
+        var planned = await dry.ImportAsync(Package(), true, ct);
+        var done = await real.ImportAsync(Package(), false, ct);
+
+        _ = await Assert.That(done.Items).IsEquivalentTo(planned.Items);
+        _ = await Assert.That(done.Problems).IsEquivalentTo(planned.Problems);
+        _ = await Assert
+            .That(done.Items.Select(i => (i.Path, i.Status)).ToArray())
+            .IsEquivalentTo([
+                ("media/uploads/2024/ok.png", ImportItemStatus.Created),
+                ("media/uploads/2024/wrong.png", ImportItemStatus.Failed),
+                ("media/uploads/2024/flagged.png", ImportItemStatus.Failed),
+            ]);
+        _ = await Assert
+            .That(done.Problems.Select(p => p.Message))
+            .Contains("The file was refused by the upload check (SignatureMismatch).");
+        _ = await Assert
+            .That(done.Problems.Select(p => p.Message))
+            .Contains("The file was refused by the upload check (ScannerRejected).");
+        foreach (var name in new[] { "wrong.png", "flagged.png" })
+        {
+            var response = await real.Client.GetAsync(new Uri($"/media/uploads/2024/{name}", UriKind.Relative), ct);
+            _ = await Assert.That((int)response.StatusCode).IsEqualTo(404);
+        }
+    }
+
+    // Rejects by name; the content is synthetic.
+    private sealed class FlaggingScanner : IUploadScanner
+    {
+        public ValueTask<UploadScanResult> ScanAsync(
+            AssetPath path,
+            string contentType,
+            Stream content,
+            CancellationToken ct
+        ) =>
+            ValueTask.FromResult(
+                path.Value.EndsWith("/flagged.png", StringComparison.Ordinal)
+                    ? new UploadScanResult(false, "synthetic")
+                    : new UploadScanResult(true)
+            );
+    }
+
     private sealed class Site(WebApplication app, string root) : IAsyncDisposable
     {
         public HttpClient Client { get; } = app.GetTestClient();
@@ -108,6 +168,7 @@ public sealed class WordPressFlatFileImportTests
                 .AddFlatFileStore(o => o.ContentRoot = root)
                 .AddImporter<WordPressImporter>()
                 .AddForgeCmsTheme<DefaultTheme>();
+            _ = builder.Services.AddSingleton<IUploadScanner>(new FlaggingScanner());
             var app = builder.Build();
             _ = app.MapForgeCms();
             await app.StartAsync(ct);

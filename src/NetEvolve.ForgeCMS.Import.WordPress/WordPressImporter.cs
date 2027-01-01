@@ -28,9 +28,6 @@ public sealed class WordPressImporter : IContentImporter
         [".webp"] = "image/webp",
         [".avif"] = "image/avif",
         [".pdf"] = "application/pdf",
-        [".mp3"] = "audio/mpeg",
-        [".mp4"] = "video/mp4",
-        [".txt"] = "text/plain",
     };
 
     /// <inheritdoc/>
