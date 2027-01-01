@@ -77,19 +77,29 @@ internal sealed class QualityPage : IAsyncDisposable
     }
 
     /// <summary>
-    /// Runs the navigation and repeats it once, and only when Chromium reports <c>net::ERR_NETWORK_CHANGED</c>: the
-    /// runner's network interface changed during the load, which is an environment flake and not a page defect.
-    /// Every other error, and a second occurrence, propagates.
+    /// Runs the navigation up to three times, repeating it only for the runner flake of a network interface that changed
+    /// during the load: Chromium reports <c>net::ERR_NETWORK_CHANGED</c>, or its error page for that failure interrupts
+    /// the following navigation. Three attempts, because both were seen one after the other. Every other error, and a
+    /// third occurrence, propagates.
     /// </summary>
     internal static async Task<T> RetryOnNetworkChangedAsync<T>(Func<Task<T>> navigate)
     {
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            return await navigate().ConfigureAwait(false);
-        }
-        catch (PlaywrightException ex) when (ex.Message.Contains("net::ERR_NETWORK_CHANGED", StringComparison.Ordinal))
-        {
-            return await navigate().ConfigureAwait(false);
+            try
+            {
+                return await navigate().ConfigureAwait(false);
+            }
+            catch (PlaywrightException ex)
+                when (attempt < 3
+                    && (
+                        ex.Message.Contains("net::ERR_NETWORK_CHANGED", StringComparison.Ordinal)
+                        || ex.Message.Contains(
+                            "interrupted by another navigation to \"chrome-error://chromewebdata/\"",
+                            StringComparison.Ordinal
+                        )
+                    )
+                ) { }
         }
     }
 
