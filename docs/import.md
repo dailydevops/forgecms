@@ -14,6 +14,8 @@ The admin page `/import` (menu entry **Import**) is visible to the Admin role on
 
 A real run writes one audit entry (action `Migrated`, target type `Migration`, source `Admin`) with the importer id and the counts. The client file name is not written to the audit log.
 
+A real run, and a real migration, also publishes the change events of the save commands, so that new items are searchable, caches are cleared and scheduled items are armed without a restart: after the writes the route index is refreshed once, then one event per new item follows, also when the run ends early. Each event writes its own audit entry (`Created`) besides the summary entry. A migration publishes for every target store.
+
 ## Upload limit
 
 The host sets the largest file the wizard accepts:

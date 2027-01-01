@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Import;
+using NetEvolve.ForgeCMS.Messaging;
 using NetEvolve.ForgeCMS.Uploads;
 
 /// <summary>Runs the registered importers with a sink that never overwrites and, in a dry run, never writes.</summary>
@@ -18,19 +19,22 @@ internal sealed partial class ImportService : IImportService
     private readonly IAssetStore? _assets;
     private readonly UploadValidator _validator;
     private readonly IReadOnlyList<IContentImporter> _importers;
+    private readonly IServiceProvider? _services;
 
     public ImportService(
         IContentStore store,
         IEnumerable<IContentImporter> importers,
         UploadValidator validator,
         IAssetStore? assets = null,
-        IOptions<ForgeCmsOptions>? settings = null
+        IOptions<ForgeCmsOptions>? settings = null,
+        IServiceProvider? services = null
     )
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(importers);
         _store = store;
         _assets = assets;
+        _services = services;
         _validator = validator;
         MaxUploadBytes = settings?.Value.Import.MaxUploadBytes ?? IImportService.DefaultMaxUploadBytes;
         _importers = [.. importers];
@@ -68,9 +72,16 @@ internal sealed partial class ImportService : IImportService
 
         options ??= new Dictionary<string, string>();
         Validate(options);
+        // The service is scoped: its provider is the one of the request or circuit, so the events name its actor.
+        var changes = new ChangeBatch(_services);
         IImportSink sink = dryRun
             ? new DryRunImportSink(_store, _assets, progress, _validator)
-            : new StoreImportSink(_store, _assets, progress, _validator);
+            : new StoreImportSink(
+                changes.Track(_store),
+                _assets is null ? null : changes.Track(_assets),
+                progress,
+                _validator
+            );
         var request = new ImportRequest
         {
             Source = source,
@@ -79,7 +90,7 @@ internal sealed partial class ImportService : IImportService
             Options = options,
             Sink = sink,
         };
-        _ = await importer.ImportAsync(request, progress, ct).ConfigureAwait(false);
+        _ = await changes.RunAsync(() => importer.ImportAsync(request, progress, ct), ct).ConfigureAwait(false);
         // The sink is the record of truth: an importer cannot report an item it did not hand over, or hide one it did.
         return sink.CreateReport();
     }
