@@ -11,7 +11,8 @@ using NetEvolve.Pulse.Extensibility;
 
 /// <summary>
 /// Clears the page cache by tag when content, assets or configuration change. Changed content clears its page, the documents, the
-/// overviews and menus of its collection and the pages its section files cascade into; changed configuration and assets
+/// overviews and menus of its collection and the pages its section files cascade into; a changed term count clears the content
+/// pages with terms; changed configuration and assets
 /// clear everything, and so does content that takes or releases <c>/feed.xml</c> or <c>/rss.xml</c> (every page links them).
 /// </summary>
 internal sealed partial class ForgeCacheInvalidator(
@@ -36,6 +37,7 @@ internal sealed partial class ForgeCacheInvalidator(
         cancellationToken.ThrowIfCancellationRequested();
 
         var feedChanged = await FeedAddressChangedAsync(cancellationToken).ConfigureAwait(false);
+        var termsChanged = await TermCountsChangedAsync(cancellationToken).ConfigureAwait(false);
         var path = message.Path.Value;
         string[] tags;
         using (var scope = services.CreateScope())
@@ -56,6 +58,7 @@ internal sealed partial class ForgeCacheInvalidator(
                 PageCacheKeys.Authors,
                 // The author box of every post shows the profile: a changed profile clears everything.
                 .. IsProfile(path) || feedChanged ? [PageCacheKeys.All] : Array.Empty<string>(),
+                .. termsChanged ? [PageCacheKeys.TermCounts] : Array.Empty<string>(),
             ];
         }
 
@@ -99,6 +102,28 @@ internal sealed partial class ForgeCacheInvalidator(
         }
     }
 
+    private async Task<bool> TermCountsChangedAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (services.GetService<ShownTerms>() is not { } shown)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var scope = services.CreateScope();
+            var index = scope.ServiceProvider.GetService<IContentRouteIndex>()
+                ?? throw new InvalidOperationException("No route index is registered.");
+            return await shown.AnyOutdatedAsync(index, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogTermLookupFailure(logger, ex);
+            return true;
+        }
+    }
+
     // The reading-aid snapshots go before the page-cache tags: a page rendered between the two drops would otherwise be
     // cached with the old neighbours. Remaining window: a render that started before this clear and ends after the tag removal.
     private void ClearReadingAids() => services.GetService<ReadingAids.ReadingAidsCache>()?.Clear();
@@ -138,6 +163,12 @@ internal sealed partial class ForgeCacheInvalidator(
         Message = "The feed addresses could not be looked up; the whole page cache is cleared."
     )]
     private static partial void LogFeedLookupFailure(ILogger logger, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "The term counts could not be read; the cached pages with terms are cleared."
+    )]
+    private static partial void LogTermLookupFailure(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "The page cache could not be invalidated.")]
     private static partial void LogInvalidationFailure(ILogger logger, Exception exception);

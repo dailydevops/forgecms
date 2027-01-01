@@ -12,7 +12,7 @@ using NetEvolve.ForgeCMS.Localization;
 using NetEvolve.ForgeCMS.Routing;
 
 /// <summary>
-/// Builds the model of the sitemap in a fixed order: the home page, the overviews of the collections, the section overviews, every published item
+/// Builds the model of the sitemap in a fixed order: the home page (if <c>/</c> answers), the overviews of the collections, the section overviews, every published item
 /// (collection by collection, in the order of the index), the term overviews and the first page of every term. Visibility
 /// comes only from the route index. Enumeration stops as soon as the bound is reached.
 /// </summary>
@@ -34,6 +34,11 @@ internal static partial class SitemapModelFactory
         var list = new Entries(site, limits.MaxAddresses);
 
         await FillAsync(site, index, store, list, ct).ConfigureAwait(false);
+        // The protocol wants at least one address: a site with nothing at all still names its root.
+        if (list.IsEmpty)
+        {
+            _ = list.Add("/", null);
+        }
 
         if (list.TooLong > 0)
         {
@@ -92,12 +97,11 @@ internal static partial class SitemapModelFactory
         ct.ThrowIfCancellationRequested();
         string Local(string address) => language is null ? address : LanguageAddresses.Prefixed(language.Tag, address);
 
-        if (language is null)
-        {
-            _ = list.Add("/", null);
-        }
-        else if (
-            await index.ResolveAsync(Local("/"), ct).ConfigureAwait(false) is PageRoute { IsDraft: false }
+        // The start page only when it answers: without a published page or an overview there, "/" is a 404.
+        if (
+            await index.ResolveAsync(Local("/"), ct).ConfigureAwait(false)
+                is SectionOverviewRoute
+                    or PageRoute { IsDraft: false }
             && !list.Add(Local("/"), null)
         )
         {
@@ -270,6 +274,8 @@ internal static partial class SitemapModelFactory
     {
         private readonly List<(string Url, DateTimeOffset? Modified)> _list = [];
         private readonly Dictionary<string, int> _seen = new(StringComparer.Ordinal);
+
+        internal bool IsEmpty => _list.Count == 0;
 
         internal bool Truncated { get; private set; }
 

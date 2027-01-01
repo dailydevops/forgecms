@@ -27,6 +27,9 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
     /// <summary>Gets or sets a function that changes what <see cref="GetListedItemsAsync"/> answers, for races the in-memory index never produces.</summary>
     internal Func<ListedItems, ListedItems>? ChangeListed { get; set; }
 
+    /// <summary>Gets or sets a function that changes what <see cref="GetTermItemsAsync"/> answers, for counts that change after the seed.</summary>
+    internal Func<TermListing?, TermListing?>? ChangeTermItems { get; set; }
+
     /// <summary>Makes the index answer a path with a fixed result, for results the in-memory index never produces.</summary>
     internal void Override(string path, RouteResolution resolution) => _overrides[path] = resolution;
 
@@ -161,7 +164,7 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
         return inner.GetProspectiveUnmovedFilesAsync(path, permalink, ct);
     }
 
-    public ValueTask<TermListing?> GetTermItemsAsync(
+    public async ValueTask<TermListing?> GetTermItemsAsync(
         TermKind kind,
         string slug,
         int page,
@@ -171,7 +174,8 @@ internal sealed class CountingRouteIndex(IContentRouteIndex inner) : IContentRou
     {
         ct.ThrowIfCancellationRequested();
         _ = Interlocked.Increment(ref _termCalls);
-        return inner.GetTermItemsAsync(kind, slug, page, pageSize, ct);
+        var listing = await inner.GetTermItemsAsync(kind, slug, page, pageSize, ct);
+        return ChangeTermItems is { } change ? change(listing) : listing;
     }
 
     public ValueTask<IReadOnlyList<TermSummary>> GetTermsAsync(TermKind kind, CancellationToken ct)
