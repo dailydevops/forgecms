@@ -1,5 +1,7 @@
 ﻿namespace NetEvolve.ForgeCMS.PostgreSql.Metrics;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetEvolve.ForgeCMS.Abstractions.Metrics;
 using Npgsql;
 
@@ -23,14 +25,46 @@ public sealed class PostgreSqlMetricsStore : IMetricsStore
         """;
 
     private readonly NpgsqlDataSource _dataSource;
+    private readonly Retention _retention;
 
     /// <summary>Initializes a new instance of the <see cref="PostgreSqlMetricsStore"/> class.</summary>
     /// <param name="dataSource">The migrated database.</param>
-    public PostgreSqlMetricsStore(NpgsqlDataSource dataSource)
+    /// <param name="retentionMonths">
+    /// Days of months older than the current month (UTC) minus this number are deleted, 1 to 120; <see langword="null"/>
+    /// keeps everything.
+    /// </param>
+    /// <param name="time">The clock, or <see langword="null"/> for the system clock.</param>
+    /// <param name="logger">The logger, or <see langword="null"/> for none.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="retentionMonths"/> is out of range.</exception>
+    public PostgreSqlMetricsStore(
+        NpgsqlDataSource dataSource,
+        int? retentionMonths = null,
+        TimeProvider? time = null,
+        ILogger<PostgreSqlMetricsStore>? logger = null
+    )
     {
         ArgumentNullException.ThrowIfNull(dataSource);
 
         _dataSource = dataSource;
+        _retention = new Retention(
+            retentionMonths,
+            120,
+            time ?? TimeProvider.System,
+            (ILogger?)logger ?? NullLogger.Instance,
+            DeleteBeforeAsync
+        );
+    }
+
+    /// <summary>
+    /// Deletes the expired days now. Call it at startup after the migration; a new month is handled by the first add.
+    /// Does nothing without a retention.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task that completes when the days are deleted.</returns>
+    public Task ApplyRetentionAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return _retention.ApplyAsync(cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -39,6 +73,9 @@ public sealed class PostgreSqlMetricsStore : IMetricsStore
         ArgumentNullException.ThrowIfNull(batch);
         cancellationToken.ThrowIfCancellationRequested();
         batch.Validate();
+
+        // In its own transaction before the add, so a failure never makes the caller add the batch twice.
+        await _retention.ApplyOnWriteAsync(cancellationToken).ConfigureAwait(false);
 
         using var connection = await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -149,6 +186,28 @@ public sealed class PostgreSqlMetricsStore : IMetricsStore
             d.Without
         ));
         return new MetricsReport(result, false);
+    }
+
+    // The day rows first, the lock order of the add.
+    private async Task DeleteBeforeAsync(DateOnly firstKept, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var batch = _dataSource.CreateBatch();
+        batch.BatchCommands.Add(
+            new NpgsqlBatchCommand("DELETE FROM metrics_day WHERE day < $1")
+            {
+                Parameters = { new() { Value = firstKept } },
+            }
+        );
+        batch.BatchCommands.Add(
+            new NpgsqlBatchCommand("DELETE FROM metrics_page_view WHERE day < $1")
+            {
+                Parameters = { new() { Value = firstKept } },
+            }
+        );
+
+        // A batch without an explicit transaction runs in an implicit one.
+        _ = await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     // Mirrors the in-memory store: keys in ordinal order; a new key beyond the limit is counted on the collective key.

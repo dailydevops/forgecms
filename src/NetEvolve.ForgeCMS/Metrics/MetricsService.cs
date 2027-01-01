@@ -13,7 +13,7 @@ using NetEvolve.ForgeCMS.Export;
 /// Validates the options at start (a wrong value or a forbidden directory stops the host), prepares the file store, hands
 /// the pending page views to the store every <see cref="FlushInterval"/> and once more when the host stops.
 /// </summary>
-internal sealed class MetricsService(
+internal sealed partial class MetricsService(
     IOptions<ForgeCmsOptions> options,
     IMetricsStore store,
     PageViewRecorder recorder,
@@ -34,6 +34,15 @@ internal sealed class MetricsService(
             throw new InvalidOperationException(
                 $"ForgeCmsOptions.Metrics.RetentionMonths must be from 1 to {MetricsOptions.MaxRetentionMonths}, or null to keep everything."
             );
+        }
+
+        if (
+            metrics.RetentionMonths is not null
+            && store is not (FileMetricsStore or InMemoryMetricsStore)
+            && provider.GetService<ILogger<MetricsService>>() is { } logger
+        )
+        {
+            LogRetentionIgnored(logger, store.GetType().Name);
         }
 
         if (!string.IsNullOrWhiteSpace(metrics.DataDirectory))
@@ -80,6 +89,12 @@ internal sealed class MetricsService(
     }
 
     public void Dispose() => _timer?.Dispose();
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Metrics.RetentionMonths is not applied to the metrics store '{Store}'; set the retention on that store."
+    )]
+    private static partial void LogRetentionIgnored(ILogger logger, string store);
 
     // The web root as the host configured it, the default one even if the folder does not exist yet, and the cache of static on demand.
     private List<string> Guarded(IHostEnvironment environment)

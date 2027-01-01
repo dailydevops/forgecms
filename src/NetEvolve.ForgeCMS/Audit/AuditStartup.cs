@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Audit;
 using NetEvolve.ForgeCMS.Export;
@@ -12,8 +13,11 @@ using NetEvolve.ForgeCMS.Export;
 /// Validates the audit directory at start and prepares the file store. A missing or forbidden directory stops the host:
 /// the audit log is mandatory and must never end up where the site serves or exports it.
 /// </summary>
-internal sealed class AuditStartup(IOptions<ForgeCmsOptions> options, IAuditStore store, IServiceProvider provider)
-    : IHostedService
+internal sealed partial class AuditStartup(
+    IOptions<ForgeCmsOptions> options,
+    IAuditStore store,
+    IServiceProvider provider
+) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -49,11 +53,25 @@ internal sealed class AuditStartup(IOptions<ForgeCmsOptions> options, IAuditStor
         {
             file.Initialize(full);
         }
+        else if (
+            audit.RetentionMonths is not null
+            && store is not InMemoryAuditStore
+            && provider.GetService<ILogger<AuditStartup>>() is { } logger
+        )
+        {
+            LogRetentionIgnored(logger, store.GetType().Name);
+        }
 
         return Task.CompletedTask;
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Audit.RetentionMonths is not applied to the audit store '{Store}'; set the retention on that store."
+    )]
+    private static partial void LogRetentionIgnored(ILogger logger, string store);
 
     // The web root as the host configured it, the default one even if the folder does not exist yet, and the cache of static on demand.
     private List<string> Guarded(IHostEnvironment environment)
