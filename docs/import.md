@@ -12,7 +12,7 @@ The admin page `/import` (menu entry **Import**) is visible to the Admin role on
 4. Run the dry run. It lists every item with its status (`Created`, `Updated`, `Skipped`, `Failed`) and every problem with its severity. A dry run writes nothing.
 5. Tick the confirmation and start the real run. It is offered only after a dry run of exactly the same file and options. The report then shows what was written.
 
-A real run writes one audit entry (action `Migrated`, target type `Migration`, source `Admin`) with the importer id and the counts. The client file name is not written to the audit log.
+Every real run that started writes one audit entry (action `Migrated`, target type `Migration`, source `Admin`) with the importer id and the counts, or `failed` or `cancelled` (for example when the page was left) instead of the counts; such a run may have written items already. A real migration does the same. The client file name is not written to the audit log.
 
 A real run, and a real migration, also publishes the change events of the save commands, so that new items are searchable, caches are cleared and scheduled items are armed without a restart: after the writes the route index is refreshed once, then one event per new item follows, also when the run ends early. Each event writes its own audit entry (`Created`) besides the summary entry. A migration publishes for every target store.
 

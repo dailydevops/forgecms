@@ -175,7 +175,7 @@ internal sealed partial class ForgeCmsEndpoint(
             }
         }
 
-        byte[] body;
+        ReadOnlyMemory<byte> body;
         var isDynamic = false;
         var isTemporary = false;
         try
@@ -191,10 +191,10 @@ internal sealed partial class ForgeCmsEndpoint(
                 )
                 .ConfigureAwait(false);
             // The cached bytes stay as they are; a dynamic slot is rendered for this request, so the validator follows the filled body.
-            isDynamic = DynamicSlotFiller.NeedsFill(body);
+            isDynamic = DynamicSlotFiller.NeedsFill(body.Span);
             if (isDynamic)
             {
-                body = await dynamicSlots.FillAsync(target, body, ct).ConfigureAwait(false);
+                body = await dynamicSlots.FillAsync(target, body.ToArray(), ct).ConfigureAwait(false);
             }
         }
         catch (ContentNotFoundException)
@@ -204,7 +204,7 @@ internal sealed partial class ForgeCmsEndpoint(
         }
 
         var response = context.Response;
-        var etag = new EntityTagHeaderValue($"\"{Convert.ToHexString(SHA256.HashData(body).AsSpan(0, 16))}\"");
+        var etag = new EntityTagHeaderValue($"\"{Convert.ToHexString(SHA256.HashData(body.Span).AsSpan(0, 16))}\"");
         var maxAge = (long)Math.Max(0, options.Value.ClientCacheMaxAge.TotalSeconds);
         response.Headers.CacheControl =
             isDynamic || isTemporary ? "private, no-cache" : $"public, max-age={maxAge}, must-revalidate";
@@ -320,7 +320,7 @@ internal sealed partial class ForgeCmsEndpoint(
     private static async Task WriteHtmlAsync(
         HttpResponse response,
         int status,
-        byte[] body,
+        ReadOnlyMemory<byte> body,
         bool isHead,
         CancellationToken ct,
         string contentType = HtmlType

@@ -26,6 +26,9 @@ internal sealed class FakeMigrationService : IMigrationService
 
     public Exception? Failure { get; set; }
 
+    /// <summary>The cancellation token of the last run.</summary>
+    public CancellationToken Token { get; private set; }
+
     public MigrationReport Report { get; set; } = new(true, 10, 8, 2, 10, []);
 
     public IReadOnlyList<MigrationStoreDescriptor> GetStores() => Stores;
@@ -36,23 +39,26 @@ internal sealed class FakeMigrationService : IMigrationService
         IReadOnlyCollection<string>? collections = null,
         MigrationOptions? options = null,
         CancellationToken ct = default
-    ) => RunAsync(MigrationStoreKind.Content, source, target, collections, options);
+    ) => RunAsync(MigrationStoreKind.Content, source, target, collections, options, ct);
 
     public ValueTask<MigrationReport> MigrateAssetsAsync(
         string source,
         string target,
         MigrationOptions? options = null,
         CancellationToken ct = default
-    ) => RunAsync(MigrationStoreKind.Assets, source, target, null, options);
+    ) => RunAsync(MigrationStoreKind.Assets, source, target, null, options, ct);
 
     private async ValueTask<MigrationReport> RunAsync(
         MigrationStoreKind kind,
         string source,
         string target,
         IReadOnlyCollection<string>? collections,
-        MigrationOptions? options
+        MigrationOptions? options,
+        CancellationToken ct
     )
     {
+        ct.ThrowIfCancellationRequested();
+        Token = ct;
         Calls.Add((kind, source, target, collections, options));
         if (Before is { } before)
         {

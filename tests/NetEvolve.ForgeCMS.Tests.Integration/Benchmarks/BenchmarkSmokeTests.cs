@@ -2,6 +2,8 @@
 
 namespace NetEvolve.ForgeCMS.Tests.Integration.Benchmarks;
 
+using System.Net;
+using Benchmarks::NetEvolve.ForgeCMS.Benchmarks.Caching;
 using Benchmarks::NetEvolve.ForgeCMS.Benchmarks.Rendering;
 using Benchmarks::NetEvolve.ForgeCMS.Benchmarks.Store;
 
@@ -20,6 +22,24 @@ public class BenchmarkSmokeTests
             _ = await Assert.That(benchmarks.PostCacheHit()).Contains("Post 1");
             _ = await Assert.That(benchmarks.ListCacheMiss()).Contains("Post 25");
             _ = await Assert.That(benchmarks.ListCacheHit()).Contains("Post 25");
+        }
+        finally
+        {
+            benchmarks.Cleanup();
+        }
+    }
+
+    [Test]
+    public async Task PageCacheHitBenchmarks_EveryMethod_AnswersFromTheCache(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var benchmarks = new PageCacheHitBenchmarks { BodyBytes = 10 * 1024 };
+        // Setup fails when the page is not publicly cacheable.
+        benchmarks.Setup();
+        try
+        {
+            _ = await Assert.That(benchmarks.Hit()).IsEqualTo(HttpStatusCode.OK);
+            _ = await Assert.That(benchmarks.HitNotModified()).IsEqualTo(HttpStatusCode.NotModified);
         }
         finally
         {

@@ -26,17 +26,21 @@ internal sealed partial class PageCache(
     // "Until invalidated": HybridCache has no unlimited expiration, so entries get a very long one.
     private static readonly TimeSpan UntilInvalidated = TimeSpan.FromDays(365);
 
+    // The key of the mark on a render exception. Requests that joined a render see only the exception, not its state; the
+    // value says whether the request that ran the render had already left.
+    private const string RenderFailureKey = "NetEvolve.ForgeCMS.RenderFailure";
+
     private sealed class Failure
     {
-        internal bool Render { get; set; }
-
         internal bool Ran { get; set; }
 
         internal Activity? Parent { get; init; }
+
+        internal CancellationToken Owner { get; init; }
     }
 
     // Every request has a span; the render runs inside it, so the render span is its child. The result is the attribute.
-    internal async ValueTask<byte[]> GetOrRenderAsync(
+    internal async ValueTask<ReadOnlyMemory<byte>> GetOrRenderAsync(
         RenderTarget target,
         SiteConfiguration site,
         Func<CancellationToken, ValueTask<byte[]>> render,
@@ -59,7 +63,7 @@ internal sealed partial class PageCache(
         }
     }
 
-    private async ValueTask<(byte[] Bytes, string Result)> GetOrRenderCoreAsync(
+    private async ValueTask<(ReadOnlyMemory<byte> Bytes, string Result)> GetOrRenderCoreAsync(
         RenderTarget target,
         SiteConfiguration site,
         Func<CancellationToken, ValueTask<byte[]>> render,
@@ -75,10 +79,10 @@ internal sealed partial class PageCache(
             return (await render(ct).ConfigureAwait(false), ForgeCmsMeters.Tags.Bypass);
         }
 
-        var failure = new Failure { Parent = Activity.Current };
+        var failure = new Failure { Parent = Activity.Current, Owner = ct };
         try
         {
-            var bytes = await cache
+            var page = await cache
                 .GetOrCreateAsync(
                     key,
                     (render, failure),
@@ -95,13 +99,16 @@ internal sealed partial class PageCache(
                                 .TrackAsync(() => state.render(token))
                                 .ConfigureAwait(false);
                         }
-                        catch
+                        catch (Exception ex)
                         {
-                            state.failure.Render = true;
+                            ex.Data[RenderFailureKey] = state.failure.Owner.IsCancellationRequested;
                             throw;
                         }
 
-                        return temporary ? throw RenderCacheability.Uncacheable(rendered) : rendered;
+                        // A copy: a renderer that reuses its array must not change the cached page.
+                        return temporary
+                            ? throw RenderCacheability.Uncacheable(rendered)
+                            : new CachedPage((byte[])rendered.Clone());
                     },
                     new HybridCacheEntryOptions { Expiration = duration, LocalCacheExpiration = duration },
                     PageCacheKeys.TagsOf(target, site),
@@ -111,7 +118,7 @@ internal sealed partial class PageCache(
             // HybridCache gives no hit signal: a miss is "the render function ran". Of concurrent requests for one key only the first runs it.
             var result = failure.Ran ? ForgeCmsMeters.Tags.Miss : ForgeCmsMeters.Tags.Hit;
             meters?.CacheRequest(result);
-            return (bytes, result);
+            return (page.Bytes, result);
         }
         catch (InvalidOperationException ex) when (RenderCacheability.UncacheableValue(ex) is byte[] temporary)
         {
@@ -120,7 +127,13 @@ internal sealed partial class PageCache(
             meters?.CacheRequest(ForgeCmsMeters.Tags.Bypass);
             return (temporary, ForgeCmsMeters.Tags.Bypass);
         }
-        catch (Exception ex) when (!failure.Render && ex is not OperationCanceledException)
+        catch (Exception ex) when (ex.Data[RenderFailureKey] is true && !ct.IsCancellationRequested)
+        {
+            // The render ran on the request of a caller that left, so its failure may only be that of the disposed request.
+            // The waiting requests share a new render.
+            return await GetOrRenderCoreAsync(target, site, render, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!ex.Data.Contains(RenderFailureKey) && ex is not OperationCanceledException)
         {
             LogCacheFailure(logger, ex);
             meters?.CacheRequest(ForgeCmsMeters.Tags.Error);

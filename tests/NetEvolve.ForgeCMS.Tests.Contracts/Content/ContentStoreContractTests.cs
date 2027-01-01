@@ -25,7 +25,8 @@ public abstract class ContentStoreContractTests
     /// Runs before each test and before <see cref="CreateStore"/>. A store configured from <c>forgecms.yaml</c>
     /// overrides it to set up the collections the suite uses: <c>docs</c> with a <c>{path}</c> URL pattern and
     /// <c>blog</c> with a <c>{slug}</c> URL pattern, both with the collection name as folder (the suite also
-    /// queries the unknown collection <c>nothing</c>, which must not exist).
+    /// queries the unknown collection <c>nothing</c>, which must not exist). The site has the languages <c>en</c>
+    /// (default) and <c>de</c>, so that a store can derive the language of an item from its path.
     /// </summary>
     /// <param name="collections">The collection names to prepare.</param>
     /// <returns>A task that completes when the collections are ready.</returns>
@@ -673,6 +674,31 @@ public abstract class ContentStoreContractTests
 
         _ = await Assert.That(Paths(withoutDrafts)).IsEquivalentTo(["docs/b.md"]);
         _ = await Assert.That(withDrafts.TotalCount).IsEqualTo(2);
+    }
+
+    // The stores either derive the language from the path or keep the given one, so both always agree here.
+    [Test]
+    public async Task Query_LanguageFilter_ReturnsOnlyItemsOfThatLanguage()
+    {
+        var store = CreateStore();
+        _ = await store.SaveAsync(Item(Docs, "a.md", "A") with { Language = "en" }, null, default);
+        _ = await store.SaveAsync(Item(Docs, "a.de.md", "A de") with { Language = "de" }, null, default);
+        var folder = Item(Docs, "b.md", "B de") with { Path = new ContentPath("de/docs/b.md"), Language = "de" };
+        _ = await store.SaveAsync(folder, null, default);
+
+        var german = await store.QueryAsync(new ContentQuery(Docs, 10, Language: "de"), default);
+        var second = await store.QueryAsync(new ContentQuery(Docs, 1, Page: 2, Language: "de"), default);
+        var english = await store.QueryAsync(new ContentQuery(Docs, 10, Language: "en"), default);
+        var french = await store.QueryAsync(new ContentQuery(Docs, 10, Language: "fr"), default);
+        var all = await store.QueryAsync(new ContentQuery(Docs, 10), default);
+
+        _ = await Assert.That(Paths(german)).IsEquivalentTo(["docs/a.de.md", "de/docs/b.md"]);
+        _ = await Assert.That(german.TotalCount).IsEqualTo(2);
+        _ = await Assert.That(second.Items.Count).IsEqualTo(1);
+        _ = await Assert.That(second.TotalCount).IsEqualTo(2);
+        _ = await Assert.That(Paths(english)).IsEquivalentTo(["docs/a.md"]);
+        _ = await Assert.That(french.TotalCount).IsEqualTo(0);
+        _ = await Assert.That(all.TotalCount).IsEqualTo(3);
     }
 
     private static ContentItem Item(
