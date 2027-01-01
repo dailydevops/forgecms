@@ -55,6 +55,7 @@ public sealed class InMemoryContentStore : IContentStore
             [
                 .. _items.Values.Where(i =>
                     i.Collection == query.Collection
+                    && (query.Language is null || string.Equals(i.Language, query.Language, StringComparison.Ordinal))
                     && (query.IncludeDrafts || !i.Draft)
                     && (query.OwnerId is null || string.Equals(i.OwnerId, query.OwnerId, StringComparison.Ordinal))
                     && (query.Folder is not { } folder || InFolder(i, folder.Value))
