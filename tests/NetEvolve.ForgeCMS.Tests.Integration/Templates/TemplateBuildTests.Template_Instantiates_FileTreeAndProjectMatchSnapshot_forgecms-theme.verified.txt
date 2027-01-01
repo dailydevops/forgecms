@@ -1,6 +1,8 @@
 ﻿Acme.Theme.csproj
+ConsentBannerComponent.razor
 FooterComponent.razor
 HeaderComponent.razor
+LanguageSwitcherComponent.razor
 NavigationComponent.razor
 NotFoundComponent.razor
 NoteComponent.razor
@@ -9,12 +11,15 @@ PostCardComponent.razor
 PostLayoutComponent.razor
 PostListComponent.razor
 README.md
+SearchFormComponent.razor
+SearchResultsComponent.razor
 SidebarComponent.razor
 SiteLayoutComponent.razor
 SiteTheme.cs
 ThemeAddress.cs
 ThemeToggleComponent.razor
 _Imports.razor
+wwwroot/consent.js
 wwwroot/theme.css
 
 === Acme.Theme.csproj

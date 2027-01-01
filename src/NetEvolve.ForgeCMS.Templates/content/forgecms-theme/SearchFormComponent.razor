@@ -1,0 +1,9 @@
+﻿@inherits SearchForm
+@using NetEvolve.ForgeCMS.Abstractions.Search
+@if (Uri.TryCreate(Model.Action, UriKind.RelativeOrAbsolute, out var uri) && ThemeAddress.Href(uri) is { } action)
+{
+    <form method="get" action="@action" role="search">
+        <input type="search" name="@Model.ParameterName" value="@Model.Query" maxlength="@SearchLimits.MaxQueryLength" aria-label="Search">
+        <button type="submit">Search</button>
+    </form>
+}

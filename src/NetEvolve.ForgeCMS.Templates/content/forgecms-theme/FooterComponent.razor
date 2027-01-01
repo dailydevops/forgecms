@@ -1,5 +1,18 @@
 ﻿@inherits Footer
+@using Microsoft.Extensions.DependencyInjection
+@using NetEvolve.ForgeCMS.Abstractions.Configuration
+@inject IServiceProvider Services
 <footer>
     <p>@Model.SiteTitle</p>
     <ForgeTemplate Slot="typeof(Navigation)" Model="Model.Navigation" />
+    @if ((Consent ?? Services.GetService<ISiteConfigurationProvider>()?.Current.ConsentBanner) is { } consent)
+    {
+        @* Shown by consent.js only; without script there is no banner and nothing to reopen. *@
+        <button type="button" data-forge-consent-open hidden>@consent.SettingsLabel</button>
+    }
 </footer>
+
+@code {
+    // The banner in the language of the page, cascaded by the layout; a footer rendered alone uses the default language.
+    [CascadingParameter(Name = "ConsentBanner")] private ConsentBannerConfiguration? Consent { get; set; }
+}

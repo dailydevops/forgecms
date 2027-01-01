@@ -1,5 +1,10 @@
 ﻿@inherits SiteLayout
-<!DOCTYPE html>
+@using Microsoft.Extensions.DependencyInjection
+@using NetEvolve.ForgeCMS.Abstractions.Configuration
+@using NetEvolve.ForgeCMS.Abstractions.Search
+@inject IServiceProvider Services
+@* The cascade hands the banner in the page language to the footer, which cannot know the language. *@
+<CascadingValue Name="ConsentBanner" Value="Consent" IsFixed="true"><!DOCTYPE html>
 <html lang="@Model.Language">
 <head>
     <meta charset="utf-8">
@@ -27,8 +32,29 @@
         <div role="status">Preview – this content is not published</div>
     }
     <ForgeTemplate Slot="typeof(Header)" Model="Model.Header" />
+    @if (Model.LanguageSwitcher is { } switcher)
+    {
+        <ForgeTemplate Slot="typeof(LanguageSwitcher)" Model="switcher" />
+    }
+    @if (Model.Search is { } search)
+    {
+        <ForgeTemplate Slot="typeof(SearchForm)" Model="search" />
+    }
+    @if (Consent is { } consent)
+    {
+        <ConsentBannerComponent Config="consent" />
+    }
     <main>@Model.Content</main>
     <ForgeTemplate Slot="typeof(Sidebar)" Model="Model.Sidebar" />
     <ForgeTemplate Slot="typeof(Footer)" Model="Model.Footer" />
+    @if (Consent is not null)
+    {
+        <script src="/_content/@(typeof(SiteTheme).Assembly.GetName().Name)/consent.js" defer></script>
+    }
 </body>
-</html>
+</html></CascadingValue>
+
+@code {
+    // Null unless the operator switched the banner on (consent: in forgecms.yaml).
+    private ConsentBannerConfiguration? Consent => Services.GetService<ISiteConfigurationProvider>()?.Current.ConsentBanner?.For(Model.Language);
+}
