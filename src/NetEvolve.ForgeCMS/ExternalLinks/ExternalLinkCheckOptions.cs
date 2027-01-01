@@ -24,7 +24,7 @@ public sealed class ExternalLinkCheckOptions
     /// <summary>Gets or sets the minimum time between two requests to the same host. The default is 1 second; the range is 0.25 to 60 seconds.</summary>
     public TimeSpan MinHostInterval { get; set; } = TimeSpan.FromSeconds(1);
 
-    /// <summary>Gets or sets the number of distinct links that are looked at per run, least recently checked first; due links beyond the per-host request limit do not count. The default is 1000; the range is 1 to 10,000.</summary>
+    /// <summary>Gets or sets the number of distinct links that are checked per run, least recently checked first; cached links and links beyond the per-host request limit do not count. The default is 1000; the range is 1 to 10,000.</summary>
     public int MaxLinksPerRun { get; set; } = 1000;
 
     /// <summary>Gets or sets how long a working link is not requested again. The default is 24 hours; the range is 1 minute to 30 days.</summary>

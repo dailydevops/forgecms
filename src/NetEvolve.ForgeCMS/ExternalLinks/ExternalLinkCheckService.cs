@@ -164,14 +164,13 @@ internal sealed partial class ExternalLinkCheckService : BackgroundService, IExt
                 .. distinct
                     .OrderBy(p => _cache.TryGetValue(p.Key, out var r) ? r.CheckedAt : DateTimeOffset.MinValue)
                     .ThenBy(p => p.Key, StringComparer.Ordinal)
-                    // Links beyond the budget of their host cannot be requested and must not use up the run.
+                    // Cached links and links beyond the budget of their host are not requested and must not use up the run.
+                    .Where(p => !IsCached(p.Key, now))
                     .Where(p =>
-                        IsCached(p.Key, now)
-                        || (perHost[p.Value.Host] = perHost.GetValueOrDefault(p.Value.Host) + 1)
-                            <= HostBudget.MaxRequestsPerHost
+                        (perHost[p.Value.Host] = perHost.GetValueOrDefault(p.Value.Host) + 1)
+                        <= HostBudget.MaxRequestsPerHost
                     )
-                    .Take(_settings.MaxLinksPerRun)
-                    .Where(p => !IsCached(p.Key, now)),
+                    .Take(_settings.MaxLinksPerRun),
             ];
         }
 

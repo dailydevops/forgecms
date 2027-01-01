@@ -333,6 +333,26 @@ public class ExternalLinkCheckServiceTests
     }
 
     [Test]
+    public async Task CachedLinks_DoNotUseUpTheRunWindow(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var kit = new ServiceKit(r => r.Path == "/gone" ? Status(404) : Ok(r), o => o.MaxLinksPerRun = 1);
+        var working = ServiceKit.Link("http://a.test/ok");
+        var gone = ServiceKit.Link("http://b.test/gone");
+
+        await kit.RunAsync(ct, working);
+        kit.Time.Advance(TimeSpan.FromMinutes(1));
+        await kit.RunAsync(ct, working, gone);
+        var before = kit.Requests.Count(r => r.Path == "/gone");
+        // The failure has expired, the older success has not.
+        kit.Time.Advance(TimeSpan.FromHours(2));
+        await kit.RunAsync(ct, working, gone);
+
+        _ = await Assert.That(kit.Requests.Count(r => r.Path == "/gone")).IsGreaterThan(before);
+        _ = await Assert.That(kit.Requests.Count(r => r.Path == "/ok")).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task AtMostFiftyRequestsPerHost_AreSentInOneRun(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
