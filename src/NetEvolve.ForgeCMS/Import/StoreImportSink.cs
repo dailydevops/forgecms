@@ -5,8 +5,12 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Import;
 
 /// <summary>Writes new items to the store.</summary>
-internal sealed class StoreImportSink(IContentStore store, IAssetStore? assets, IProgress<ImportProgress>? progress)
-    : ImportSink(store, assets, progress)
+internal sealed class StoreImportSink(
+    IContentStore store,
+    IAssetStore? assets,
+    IProgress<ImportProgress>? progress,
+    IUploadLimits? limits
+) : ImportSink(store, assets, progress, limits)
 {
     protected override bool DryRun => false;
 

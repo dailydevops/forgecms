@@ -17,12 +17,19 @@ internal abstract class ImportSink : IImportSink
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
 
     private readonly IAssetStore? _assets;
+    private readonly IUploadLimits? _limits;
     private readonly HashSet<string> _seenAssets = new(StringComparer.Ordinal);
 
-    protected ImportSink(IContentStore store, IAssetStore? assets, IProgress<ImportProgress>? progress)
+    protected ImportSink(
+        IContentStore store,
+        IAssetStore? assets,
+        IProgress<ImportProgress>? progress,
+        IUploadLimits? limits
+    )
     {
         Store = store;
         _assets = assets;
+        _limits = limits;
         _progress = progress;
     }
 
@@ -94,6 +101,12 @@ internal abstract class ImportSink : IImportSink
         {
             result = Skip(path, "The source contains this file more than once; the first one is used.");
         }
+        else if (TooLarge(asset.Content))
+        {
+            // Checked here and not by the store, so that the dry run reports what the real run does.
+            result = Record(path, ImportItemStatus.Failed);
+            _problems.Add(new(ImportProblemSeverity.Error, "The file is larger than the upload limit.", path));
+        }
         else
         {
             try
@@ -117,6 +130,9 @@ internal abstract class ImportSink : IImportSink
         _progress?.Report(new ImportProgress(_items.Count, path));
         return result;
     }
+
+    private bool TooLarge(Stream content) =>
+        _limits is not null && content.CanSeek && content.Length - content.Position > _limits.MaxBytes;
 
     private async ValueTask<ImportItem> CreateAssetAsync(IAssetStore assets, ImportAsset asset, CancellationToken ct)
     {

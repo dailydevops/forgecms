@@ -15,19 +15,22 @@ internal sealed partial class ImportService : IImportService
 
     private readonly IContentStore _store;
     private readonly IAssetStore? _assets;
+    private readonly IUploadLimits? _limits;
     private readonly IReadOnlyList<IContentImporter> _importers;
 
     public ImportService(
         IContentStore store,
         IEnumerable<IContentImporter> importers,
         IAssetStore? assets = null,
-        IOptions<ForgeCmsOptions>? settings = null
+        IOptions<ForgeCmsOptions>? settings = null,
+        IUploadLimits? limits = null
     )
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(importers);
         _store = store;
         _assets = assets;
+        _limits = limits;
         MaxUploadBytes = settings?.Value.Import.MaxUploadBytes ?? IImportService.DefaultMaxUploadBytes;
         _importers = [.. importers];
         var duplicate = _importers.GroupBy(i => i.Id, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
@@ -65,8 +68,8 @@ internal sealed partial class ImportService : IImportService
         options ??= new Dictionary<string, string>();
         Validate(options);
         IImportSink sink = dryRun
-            ? new DryRunImportSink(_store, _assets, progress)
-            : new StoreImportSink(_store, _assets, progress);
+            ? new DryRunImportSink(_store, _assets, progress, _limits)
+            : new StoreImportSink(_store, _assets, progress, _limits);
         var request = new ImportRequest
         {
             Source = source,

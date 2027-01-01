@@ -59,11 +59,11 @@ public sealed class WordPressImporterTests
                 ("posts/hello-world.md", ImportItemStatus.Created),
                 ("pages/about.md", ImportItemStatus.Created),
                 ("posts/work-in-progress.md", ImportItemStatus.Created),
-                ("uploads/2024/05/photo.png", ImportItemStatus.Created),
+                ("media/uploads/2024/05/photo.png", ImportItemStatus.Created),
             ]);
         var post = await content.GetAsync(new ContentPath("posts/hello-world.md"), ct);
         var draft = await content.GetAsync(new ContentPath("posts/work-in-progress.md"), ct);
-        var asset = await assets.GetAsync(new AssetPath("uploads/2024/05/photo.png"), ct);
+        var asset = await assets.GetAsync(new AssetPath("media/uploads/2024/05/photo.png"), ct);
         _ = await Assert.That(post!.Draft).IsFalse();
         _ = await Assert.That(draft!.Draft).IsTrue();
         _ = await Assert.That(post.Date).IsEqualTo(new DateTimeOffset(2024, 5, 1, 10, 30, 0, TimeSpan.Zero));
@@ -186,7 +186,7 @@ public sealed class WordPressImporterTests
         _ = await Assert
             .That((await dry.Content.QueryAsync(new ContentQuery("posts", 100), ct)).TotalCount)
             .IsEqualTo(0);
-        _ = await Assert.That(await dry.Assets.GetAsync(new AssetPath("uploads/2024/05/photo.png"), ct)).IsNull();
+        _ = await Assert.That(await dry.Assets.GetAsync(new AssetPath("media/uploads/2024/05/photo.png"), ct)).IsNull();
     }
 
     [Test]
@@ -201,7 +201,9 @@ public sealed class WordPressImporterTests
         _ = await Assert
             .That(report.Problems.Select(p => p.Message))
             .Contains("Media not included: https://example.invalid/wp-content/uploads/2024/05/missing.png");
-        _ = await Assert.That(report.Items.Any(i => i.Path.StartsWith("uploads/", StringComparison.Ordinal))).IsFalse();
+        _ = await Assert
+            .That(report.Items.Any(i => i.Path.StartsWith("media/uploads/", StringComparison.Ordinal)))
+            .IsFalse();
         _ = await Assert.That((await assets.ListAsync(new AssetQuery(100), ct)).TotalCount).IsEqualTo(0);
     }
 
@@ -227,17 +229,17 @@ public sealed class WordPressImporterTests
         ct.ThrowIfCancellationRequested();
         var assets = new InMemoryAssetStore();
         _ = await assets.SaveAsync(
-            new AssetPath("uploads/2024/05/photo.png"),
+            new AssetPath("media/uploads/2024/05/photo.png"),
             new MemoryStream([9]),
             "image/png",
             null,
             ct
         );
         var (report, _, _) = await RunAsync(FullPackage(), "export.zip", false, ct, assets);
-        var asset = await assets.GetAsync(new AssetPath("uploads/2024/05/photo.png"), ct);
+        var asset = await assets.GetAsync(new AssetPath("media/uploads/2024/05/photo.png"), ct);
 
         _ = await Assert
-            .That(report.Items.Single(i => i.Path.StartsWith("uploads/", StringComparison.Ordinal)).Status)
+            .That(report.Items.Single(i => i.Path.StartsWith("media/uploads/", StringComparison.Ordinal)).Status)
             .IsEqualTo(ImportItemStatus.Skipped);
         _ = await Assert.That(asset!.Info.Length).IsEqualTo(1);
     }
@@ -277,7 +279,7 @@ public sealed class WordPressImporterTests
         foreach (var error in new Exception[] { new InvalidOperationException("secret"), new AssetConflictException() })
         {
             var (report, _, _) = await RunAsync(FullPackage(), "export.zip", false, ct, new ThrowingAssetStore(error));
-            var item = report.Items.Single(i => i.Path.StartsWith("uploads/", StringComparison.Ordinal));
+            var item = report.Items.Single(i => i.Path.StartsWith("media/uploads/", StringComparison.Ordinal));
 
             _ = await Assert
                 .That(item.Status)
