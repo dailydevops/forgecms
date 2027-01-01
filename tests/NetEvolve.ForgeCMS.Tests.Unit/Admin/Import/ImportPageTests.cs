@@ -306,6 +306,22 @@ public class ImportPageTests
     }
 
     [Test]
+    public async Task OptionsField_IsBounded_SoItStaysBelowTheCircuitMessageLimit()
+    {
+        using var host = new ImportHost();
+        var cut = Render(host);
+
+        await ToOptionsAsync(cut);
+
+        var max = int.Parse(cut.Find("#import-options").GetAttribute("maxlength")!, CultureInfo.InvariantCulture);
+        // The value travels twice per change, at worst 6 bytes per character as JSON; SignalR accepts 32 KB.
+        _ = await Assert.That(max * 2 * 6).IsLessThan(32 * 1024);
+        _ = await Assert
+            .That(cut.Find("#import-options-hint").TextContent)
+            .Contains(max.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Test]
     public async Task InvalidOptions_AreRefused_WithoutAServiceCall()
     {
         using var host = new ImportHost();

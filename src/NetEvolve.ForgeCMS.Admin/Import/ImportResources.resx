@@ -27,7 +27,7 @@
   <data name="ExtensionNotAllowed" xml:space="preserve"><value>This file type is not accepted by the importer.</value></data>
   <data name="FileTooLarge" xml:space="preserve"><value>The file is too large or could not be read.</value></data>
   <data name="OptionsLabel" xml:space="preserve"><value>Options</value></data>
-  <data name="OptionsHint" xml:space="preserve"><value>One option per line as key=value, for example collection=blog. Leave empty for the defaults of the importer.</value></data>
+  <data name="OptionsHint" xml:space="preserve"><value>One option per line as key=value, for example collection=blog. Leave empty for the defaults of the importer. At most {0} characters; a longer pasted text is cut off.</value></data>
   <data name="NoOverwrite" xml:space="preserve"><value>Existing items are never overwritten; those that differ are skipped and reported.</value></data>
   <data name="DryRun" xml:space="preserve"><value>Run dry run</value></data>
   <data name="Progress" xml:space="preserve"><value>Processed {0}: {1}</value></data>

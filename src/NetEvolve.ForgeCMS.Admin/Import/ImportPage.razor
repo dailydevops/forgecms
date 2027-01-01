@@ -69,8 +69,8 @@
 {
     <form @onsubmit="DryRunAsync">
         <label for="import-options">@L["OptionsLabel"]</label>
-        <textarea id="import-options" rows="4" disabled="@_running" value="@_optionsText" @onchange="e => Select(e)"></textarea>
-        <p>@L["OptionsHint"]</p>
+        <textarea id="import-options" rows="4" maxlength="@MaxOptionsLength" aria-describedby="import-options-hint" disabled="@_running" value="@_optionsText" @onchange="e => Select(e)"></textarea>
+        <p id="import-options-hint">@L["OptionsHint", MaxOptionsLength]</p>
         <p>@L["NoOverwrite"]</p>
         <button type="button" id="import-back-source" disabled="@_running" @onclick="@(() => GoTo(2))">@L["Back"]</button>
         <button type="submit" id="import-dry-run" disabled="@_running">@L["DryRun"]</button>
@@ -144,6 +144,8 @@
 @code {
     // ponytail: the whole upload is held in memory (one per circuit), capped by the host option; stream to a temp store if archives outgrow it.
     internal const long MaxUploadBytes = IImportService.DefaultMaxUploadBytes;
+    // The value travels twice per change, at worst 6 bytes per character as JSON: this stays below SignalR's 32 KB receive limit.
+    private const int MaxOptionsLength = 2500;
     private const int MaxShownItems = 500;
     private const int MaxShownProblems = 200;
     private static readonly string[] StepKeys = ["StepImporter", "StepSource", "StepOptions", "StepReport"];
