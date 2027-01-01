@@ -3,6 +3,7 @@
 using Azure.Storage.Blobs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Migration;
@@ -35,7 +36,8 @@ public static class AzureBlobBuilderExtensions
         var services = builder.Services;
         services.TryAddSingleton(sp => new AzureBlobAssetStore(
             containerFactory(sp),
-            sp.GetRequiredService<NpgsqlDataSource>()
+            sp.GetRequiredService<NpgsqlDataSource>(),
+            sp.GetService<ILogger<AzureBlobAssetStore>>()
         ));
         services.TryAddSingleton<IAssetStore>(sp => sp.GetRequiredService<AzureBlobAssetStore>());
         if (!HasMigrationStore(services))

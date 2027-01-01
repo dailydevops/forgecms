@@ -23,6 +23,9 @@ internal static class PageCacheKeys
     /// <summary>The tag of every term page and term overview: any content change clears them all at once.</summary>
     internal const string Terms = "forge:terms";
 
+    /// <summary>The tag of every content page with terms, which shows their counts: cleared when a count changes.</summary>
+    internal const string TermCounts = "forge:term-counts";
+
     /// <summary>The tag of every author page and the author overview: any content change clears them all at once.</summary>
     internal const string Authors = "forge:authors";
 
@@ -93,6 +96,13 @@ internal static class PageCacheKeys
                 // the feed links (a page that takes a feed address).
                 tags.Add(Collection(c.Route.Collection));
                 tags.AddRange(SectionFiles(c.Route.Path.Value).Select(Section));
+                // A post shows the number of items of each of its terms, over all collections. The route metadata is the
+                // front matter plus the cascaded values, so it names every term the item itself carries.
+                if (c.Route.Metadata.ContainsKey("tags") || c.Route.Metadata.ContainsKey("categories"))
+                {
+                    tags.Add(TermCounts);
+                }
+
                 break;
             case OverviewTarget o:
                 tags.Add(Collection(o.Route.Collection));

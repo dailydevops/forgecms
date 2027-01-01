@@ -221,6 +221,8 @@
             _confirmed = false;
         }
 
+        // Read before the run: the audit entry is written even when the page is left meanwhile.
+        var actor = dryRun ? null : await Actors.GetActorAsync(_cts.Token);
         try
         {
             var options = new MigrationOptions { DryRun = dryRun, Progress = dryRun ? null : new Sink(this) };
@@ -236,7 +238,6 @@
             {
                 _confirmed = false;
                 _dryRun = null;
-                await AuditAsync(chosen, _report);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
@@ -246,6 +247,11 @@
         }
         finally
         {
+            if (!dryRun)
+            {
+                await AuditAsync(actor, chosen, _report);
+            }
+
             _running = false;
         }
     }
@@ -257,16 +263,19 @@
         return names.Length == 0 ? null : names;
     }
 
-    // One entry per real run; a failing audit store must not hide that the run happened.
-    private async Task AuditAsync(Selection chosen, MigrationReport report)
+    // One entry per started real run, also a failed or cancelled one (no report); a failing audit store must not hide that the run happened.
+    // The token of the page is not used: it is cancelled and disposed when the page is left.
+    private async Task AuditAsync(CmsActor? actor, Selection chosen, MigrationReport? report)
     {
         try
         {
-            var actor = await Actors.GetActorAsync(_cts.Token);
-            var text = string.Create(
-                CultureInfo.InvariantCulture,
-                $"{chosen.Source} -> {chosen.Target} ({(chosen.Kind == MigrationStoreKind.Content ? "content" : "assets")}: source {report.SourceCount}, copied {report.Copied}, skipped {report.Skipped}, target {report.TargetCount}, mismatches {report.Mismatches.Count})"
-            );
+            var outcome = report is null
+                ? (_cts.IsCancellationRequested ? "cancelled" : "failed")
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"source {report.SourceCount}, copied {report.Copied}, skipped {report.Skipped}, target {report.TargetCount}, mismatches {report.Mismatches.Count}"
+                );
+            var text = $"{chosen.Source} -> {chosen.Target} ({(chosen.Kind == MigrationStoreKind.Content ? "content" : "assets")}: {outcome})";
             await Audit.AppendAsync(
                 new AuditEntry(
                     Guid.NewGuid().ToString("N"),
@@ -279,10 +288,10 @@
                     null,
                     null
                 ),
-                _cts.Token
+                CancellationToken.None
             );
         }
-        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _auditFailed = true;
         }

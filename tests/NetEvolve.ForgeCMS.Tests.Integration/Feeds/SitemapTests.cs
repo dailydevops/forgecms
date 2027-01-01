@@ -236,4 +236,27 @@ public class SitemapTests
             )
             .IsTrue();
     }
+
+    [Test]
+    // Without an index file "/" is the automatic overview of the pages collection.
+    [Arguments(null, true)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    public async Task Sitemap_ListsTheStartPage_OnlyWhenItAnswers(bool? draft, bool listed, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var pages = new List<SeedPage> { new("pages/about.md", "About", "x") };
+        if (draft is { } isDraft)
+        {
+            pages.Add(new("pages/index.md", "Home", "x", Meta(("draft", isDraft))));
+        }
+
+        await using var host = await FeedsHost.StartAsync(pages, ct: ct);
+
+        var home = await host.GetAsync("/", cancellationToken: ct);
+        var response = await host.GetAsync("/sitemap.xml", cancellationToken: ct);
+
+        _ = await Assert.That(home.Status).IsEqualTo(listed ? 200 : 404);
+        _ = await Assert.That(FeedsHost.Locs(response.Body).Contains(Abs("/"))).IsEqualTo(listed);
+    }
 }

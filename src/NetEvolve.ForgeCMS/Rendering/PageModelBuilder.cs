@@ -11,6 +11,7 @@ using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 using NetEvolve.ForgeCMS.Authors;
+using NetEvolve.ForgeCMS.Caching;
 using NetEvolve.ForgeCMS.Diagnostics;
 using NetEvolve.ForgeCMS.Feeds;
 using NetEvolve.ForgeCMS.Localization;
@@ -34,6 +35,7 @@ internal sealed partial class PageModelBuilder(
     IOptions<ForgeCmsOptions> options,
     ReadingAidsComputer readingAids,
     ILogger<PageModelBuilder> logger,
+    ShownTerms shownTerms,
     SearchPage? search = null
 )
 {
@@ -484,6 +486,8 @@ internal sealed partial class PageModelBuilder(
             var listing = language is null
                 ? await index.GetTermItemsAsync(kind, term.Slug, 1, 1, ct).ConfigureAwait(false)
                 : await index.GetLocalizedTermItemsAsync(kind, language, term.Slug, 1, 1, ct).ConfigureAwait(false);
+            // Also a term left out here: it appears once the index lists it.
+            shownTerms.Add(language, kind, term.Slug, listing?.Items.TotalCount ?? 0);
             if (listing is not null)
             {
                 items.Add(

@@ -7,8 +7,8 @@
 /// <param name="Skipped">The number of items that already exist in the target with an identical hash.</param>
 /// <param name="TargetCount">The number of items in the target after the copy, for the scope of the copy.</param>
 /// <param name="Mismatches">
-/// The paths whose target item exists with a different hash or differs after the copy, plus <c>(count)</c> when the
-/// target holds fewer items than the source.
+/// The paths whose target item exists with a different hash or differs after the copy, and the paths that are invalid
+/// or could not be copied, plus <c>(count)</c> when the target otherwise holds fewer items than the source.
 /// </param>
 public sealed record MigrationReport(
     bool DryRun,

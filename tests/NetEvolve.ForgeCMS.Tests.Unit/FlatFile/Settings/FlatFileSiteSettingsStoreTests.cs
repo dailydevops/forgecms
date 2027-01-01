@@ -464,4 +464,25 @@ public class FlatFileSiteSettingsStoreTests
             .Throws<InvalidOperationException>();
         _ = await Assert.That(await File.ReadAllTextAsync(file, cancellationToken)).IsEqualTo(yaml);
     }
+
+    [Test]
+    [Arguments("---\nother: x\n")]
+    [Arguments("# next\n---\nother: x\n---\nthird: y\n")]
+    [Arguments("...\n---\nother: x\n")]
+    [Arguments("--- # second\n- a\n")]
+    public async Task Write_LastSectionOfFirstDocument_KeepsLaterDocuments(
+        string later,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var dir = new TempDirectory();
+        var (store, file, _) = Create(dir, Site + "seo:\n  robots: noindex\n" + later);
+
+        await store.WriteAsync("seo", new Dictionary<string, object?> { ["robots"] = "all" }, cancellationToken);
+
+        var text = await File.ReadAllTextAsync(file, cancellationToken);
+        _ = await Assert.That(text).EndsWith("\n" + later);
+        _ = await Assert.That((await store.ReadAsync("seo", cancellationToken))!["robots"]).IsEqualTo("all");
+    }
 }

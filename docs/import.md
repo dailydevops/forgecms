@@ -12,7 +12,7 @@ The admin page `/import` (menu entry **Import**) is visible to the Admin role on
 4. Run the dry run. It lists every item with its status (`Created`, `Updated`, `Skipped`, `Failed`) and every problem with its severity. A dry run writes nothing.
 5. Tick the confirmation and start the real run. It is offered only after a dry run of exactly the same file and options. The report then shows what was written.
 
-A real run writes one audit entry (action `Migrated`, target type `Migration`, source `Admin`) with the importer id and the counts. The client file name is not written to the audit log.
+Every real run that started writes one audit entry (action `Migrated`, target type `Migration`, source `Admin`) with the importer id and the counts, or `failed` or `cancelled` (for example when the page was left) instead of the counts; such a run may have written items already. A real migration does the same. The client file name is not written to the audit log.
 
 A real run, and a real migration, also publishes the change events of the save commands, so that new items are searchable, caches are cleared and scheduled items are armed without a restart: after the writes the route index is refreshed once, then one event per new item follows, also when the run ends early. Each event writes its own audit entry (`Created`) besides the summary entry. A migration publishes for every target store.
 
@@ -31,6 +31,7 @@ The default is 20 MiB. Allowed are 1 byte to 100 MiB; any other value stops the 
 - Existing items are never overwritten. An item whose path exists is `Skipped`: silently when it is identical (collection, title, body, draft flag, date, order and metadata), with a warning when it differs. A path that occurs twice in the source is imported once; the second occurrence is skipped with a warning.
 - A dry run uses a sink that only records; it cannot write. Dry run and real run report the same items and problems.
 - A failing item is `Failed` with a generic message. Exception text is never shown, because store exceptions can carry connection data.
+- A new item is `Failed`, in the dry run too, when its path is not inside the folder of its configured collection or its front matter does not match the content type of the collection. A migration lists such an item, and any item or asset that cannot be copied, under the differences and continues. A store can still refuse an item for reasons of its own in the real run only.
 
 ## Writing an importer
 

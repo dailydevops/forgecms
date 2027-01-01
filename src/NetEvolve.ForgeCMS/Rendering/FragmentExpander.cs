@@ -11,7 +11,8 @@ using NetEvolve.ForgeCMS.Markdown.Directives;
 
 /// <summary>
 /// Expands the directive placeholders of a rendered Markdown fragment into theme components. One instance serves one
-/// page: at most <see cref="MaxDepth"/> nesting levels and <see cref="MaxDirectives"/> directives; the rest is emitted
+/// page: at most <see cref="MaxDepth"/> nesting levels and <see cref="MaxDirectives"/> directives (a directive counts
+/// once, however often a layout renders it); the rest is emitted
 /// as text with one warning. Markup that still contains the placeholder tag after that is emitted as text as well, so
 /// a placeholder that was not written by the directive renderer has no effect.
 /// </summary>
@@ -25,16 +26,20 @@ internal sealed partial class FragmentExpander(
     internal const int MaxDepth = 8;
     internal const int MaxDirectives = 256;
 
-    private int _count;
+    // The directives admitted so far, each identified by the fragment or directive that contains it and its position there.
+    private readonly Dictionary<(int Parent, int Start), int> _admitted = [];
+    private int _fragments;
     private bool _warned;
 
     internal RenderFragment Expand(string html)
     {
         ArgumentNullException.ThrowIfNull(html);
-        return builder => Write(builder, html, 1);
+        // Fragments get ids below zero, directives above zero.
+        var id = --_fragments;
+        return builder => Write(builder, html, 1, id);
     }
 
-    private void Write(RenderTreeBuilder builder, string html, int depth)
+    private void Write(RenderTreeBuilder builder, string html, int depth, int parent)
     {
         var position = 0;
         foreach (var placeholder in DirectivePlaceholders.Enumerate(html))
@@ -42,10 +47,11 @@ internal sealed partial class FragmentExpander(
             Markup(builder, html[position..placeholder.Start]);
             position = placeholder.Start + placeholder.Length;
 
-            var overLimit = depth > MaxDepth || ++_count > MaxDirectives;
+            var id = 0;
+            var overLimit = depth > MaxDepth || !TryAdmit((parent, placeholder.Start), out id);
             var bound = overLimit
                 ? null
-                : registry.Resolve(placeholder, inner => Write(inner, placeholder.InnerHtml, depth + 1), language);
+                : registry.Resolve(placeholder, inner => Write(inner, placeholder.InnerHtml, depth + 1, id), language);
             if (bound is null)
             {
                 if (overLimit)
@@ -64,6 +70,22 @@ internal sealed partial class FragmentExpander(
         }
 
         Markup(builder, html[position..]);
+    }
+
+    private bool TryAdmit((int Parent, int Start) key, out int id)
+    {
+        if (_admitted.TryGetValue(key, out id))
+        {
+            return true;
+        }
+
+        if (_admitted.Count >= MaxDirectives)
+        {
+            return false;
+        }
+
+        _admitted[key] = id = _admitted.Count + 1;
+        return true;
     }
 
     private void Markup(RenderTreeBuilder builder, string html)

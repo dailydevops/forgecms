@@ -16,7 +16,8 @@ public sealed class FlatFileContentStoreContractTests : ContentStoreContractTest
     protected override ValueTask PrepareCollectionsAsync(IReadOnlyList<string> collections)
     {
         _fixture = new FlatFileFixture(
-            "site:\n  title: Contract\n  baseUrl: https://example.org\ncollections:\n"
+            "site:\n  title: Contract\n  baseUrl: https://example.org\n"
+                + "  language: en\n  languages: [en, de]\ncollections:\n"
                 + string.Concat(
                     collections.Select(c =>
                         $"  - name: {c}\n    folder: {c}\n    urlPattern: /{c}/{{{(c == "blog" ? "slug" : "path")}}}\n    defaultSlot: PageLayout\n"

@@ -347,7 +347,7 @@ public class MigrationPageTests
     }
 
     [Test]
-    public async Task RealRun_Failure_WritesNoAudit()
+    public async Task RealRun_Failure_WritesOneAuditEntryWithoutDetails()
     {
         using var host = new MigrationHost();
         var cut = Render(host);
@@ -358,7 +358,35 @@ public class MigrationPageTests
         await RealRunAsync(cut);
 
         _ = await Assert.That(cut.Find("#migration-error").TextContent).Contains("failed");
-        _ = await Assert.That(host.Audit.Entries).IsEmpty();
+        var entry = host.Audit.Entries.Single();
+        _ = await Assert.That(entry.Action).IsEqualTo(AuditAction.Migrated);
+        _ = await Assert.That(entry.SubjectId).IsEqualTo("author-1");
+        _ = await Assert.That(entry.Target).IsEqualTo("flatfile -> postgres (content: failed)");
+    }
+
+    [Test]
+    public async Task RealRun_Cancelled_ByLeavingThePage_WritesOneAuditEntry()
+    {
+        using var host = new MigrationHost();
+        var cut = Render(host);
+        host.Service.Before = options =>
+        {
+            if (!options!.DryRun)
+            {
+                cut.Instance.Dispose();
+                host.Service.Token.ThrowIfCancellationRequested();
+            }
+
+            return Task.CompletedTask;
+        };
+        await ChooseAsync(cut, "flatfile", "postgres");
+        await DryRunAsync(cut);
+
+        await RealRunAsync(cut);
+
+        var entry = host.Audit.Entries.Single();
+        _ = await Assert.That(entry.SubjectId).IsEqualTo("author-1");
+        _ = await Assert.That(entry.Target).IsEqualTo("flatfile -> postgres (content: cancelled)");
     }
 
     [Test]

@@ -67,10 +67,14 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
             _ => "upper(title) COLLATE \"C\"",
         };
         var direction = query.Sort.Direction == SortDirection.Descending ? "DESC" : "ASC";
+        var paths = query.Language is { } language
+            ? await PathsOfLanguageAsync(query.Collection, language, ct).ConfigureAwait(false)
+            : null;
         const string filter = """
             collection = @collection
             AND (@drafts OR NOT draft)
             AND (@owner::text IS NULL OR owner_id = @owner)
+            AND (@paths::text[] IS NULL OR path = ANY(@paths))
             AND (@folder::text IS NULL OR (
                 left(name, 1) <> '_' AND right(name, 3) = '.md' AND
                 CASE WHEN collection = ANY(@slugs)
@@ -93,6 +97,7 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
             _ = command.Parameters.Add(new NpgsqlParameter<string?>("owner", query.OwnerId));
             _ = command.Parameters.Add(new NpgsqlParameter<string?>("folder", query.Folder?.Value));
             _ = command.Parameters.AddWithValue("slugs", _slugCollections);
+            _ = command.Parameters.Add(new NpgsqlParameter<string[]?>("paths", paths));
         }
 
         _ = page.Parameters.AddWithValue("limit", query.PageSize);
@@ -111,6 +116,35 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
         }
 
         return new PagedResult<ContentItem>(items, total, query.Page, query.PageSize);
+    }
+
+    // The language is not stored: it follows from the path and the current configuration (see SiteLanguageDerivation).
+    // ponytail: reads every path of the collection per language query; store the language if collections get huge.
+    private async Task<string[]> PathsOfLanguageAsync(string collection, string language, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var configuration = _configuration?.Current;
+        using var command = _dataSource.CreateCommand("SELECT path FROM content_item WHERE collection = $1");
+        _ = command.Parameters.Add(new NpgsqlParameter { Value = collection });
+        using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var paths = new List<string>();
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            var path = reader.GetString(0);
+            if (
+                string.Equals(
+                    SiteLanguageDerivation.LanguageOf(configuration, path),
+                    language,
+                    StringComparison.Ordinal
+                )
+            )
+            {
+                paths.Add(path);
+            }
+        }
+
+        return [.. paths];
     }
 
     /// <inheritdoc/>
