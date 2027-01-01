@@ -274,7 +274,7 @@ builder.Services.AddForgeCms(o =>
 | `RequestTimeout` | 10 s | 1 to 60 s | Limit of one hop (the `HEAD` and the fallback `GET` to one address). A whole link has 20 s, connecting and name resolution 5 s. |
 | `MaxConcurrency` | 4 | 1 to 16 | Links checked at the same time. |
 | `MinHostInterval` | 1 s | 0.25 to 60 s | Minimum time between two requests to one host. |
-| `MaxLinksPerRun` | 1000 | 1 to 10,000 | Distinct links looked at per run, least recently checked first. |
+| `MaxLinksPerRun` | 1000 | 1 to 10,000 | Distinct links looked at per run, least recently checked first; due links beyond the 50 of their host do not count. |
 | `SuccessCacheDuration` | 24 h | 1 min to 30 d | A working link is not requested again for this long. |
 | `FailureCacheDuration` | 1 h | 1 min to 30 d | A failed link is not requested again for this long. |
 
@@ -283,7 +283,7 @@ A value outside its range is clamped and a warning is logged when the host start
 How it works:
 
 - **Requests.** `HEAD` first; when that is neither a success nor a redirect, one `GET` for the first byte (`Range: bytes=0-0`). Only the status code is used, the body is never read. Redirects are followed by hand, at most 5, and never from `https` to `http`. Every hop passes all rules again. The request carries no cookies, no credentials and no `Referer`; the user agent is `ForgeCMS-LinkCheck/1.0 (+https://github.com/dailydevops/forgecms)`. TLS certificates are always validated. HTTP/1.1 and HTTP/2 only.
-- **Limits.** One request per distinct URL and run, at most 50 requests per host and run. An answer with `Retry-After` of up to 60 seconds is waited for before the next request to that host; a throttling answer (`429`, `503`) without it, or with more, skips the rest of that host for the run.
+- **Limits.** One request per distinct URL and run, at most 50 requests per host and run. An answer with `Retry-After` of up to 60 seconds is waited for before the next request to that host; a throttling answer (`429`, `503`) without it, or with more, skips the rest of that host for the run. A link that the limit or a skipped host leaves without its request keeps its previous result and check time and comes first in a later run.
 - **What is reported.** `404` and `410` at once (`BrokenExternalLink`). A network error, time-out, TLS failure, other `5xx`, too many redirects, a loop or a downgrade after two consecutive failed runs (`UnreachableExternalLink`). Other `4xx` and throttling are not reported. A link the rules never request is reported as `BlockedExternalLink`.
 - **Messages** show scheme, host and path (no user information, query or fragment), a fixed text and the status code. Nothing of the foreign answer (reason phrase, headers, body), no resolved address and no redirect target is ever shown or logged.
 - **Cache.** Results are kept in memory and bounded, so a restart forgets them (including the count of failed runs). The check owns at most 1,000 diagnostic entries; the rest is counted in the dropped count, so external links cannot crowd out other diagnostics.

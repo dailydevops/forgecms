@@ -155,6 +155,7 @@ internal sealed partial class ExternalLinkCheckService : BackgroundService, IExt
         }
 
         List<KeyValuePair<string, Uri>> due;
+        var perHost = new Dictionary<string, int>(StringComparer.Ordinal);
         lock (_gate)
         {
             // Least recently checked first; a link that was never checked comes before all others.
@@ -163,8 +164,14 @@ internal sealed partial class ExternalLinkCheckService : BackgroundService, IExt
                 .. distinct
                     .OrderBy(p => _cache.TryGetValue(p.Key, out var r) ? r.CheckedAt : DateTimeOffset.MinValue)
                     .ThenBy(p => p.Key, StringComparer.Ordinal)
+                    // Links beyond the budget of their host cannot be requested and must not use up the run.
+                    .Where(p =>
+                        IsCached(p.Key, now)
+                        || (perHost[p.Value.Host] = perHost.GetValueOrDefault(p.Value.Host) + 1)
+                            <= HostBudget.MaxRequestsPerHost
+                    )
                     .Take(_settings.MaxLinksPerRun)
-                    .Where(p => !_cache.TryGetValue(p.Key, out var r) || r.ExpiresAt <= now),
+                    .Where(p => !IsCached(p.Key, now)),
             ];
         }
 
@@ -184,8 +191,17 @@ internal sealed partial class ExternalLinkCheckService : BackgroundService, IExt
         Publish();
     }
 
+    // Only under _gate.
+    private bool IsCached(string key, DateTimeOffset now) => _cache.TryGetValue(key, out var r) && r.ExpiresAt > now;
+
     private void Record(string key, ProbeResult probe)
     {
+        // Not checked: the previous result and check time stay, so the link comes first in a later run.
+        if (probe.NotChecked)
+        {
+            return;
+        }
+
         var now = _time.GetUtcNow();
         lock (_gate)
         {

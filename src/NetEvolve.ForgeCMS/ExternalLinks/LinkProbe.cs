@@ -39,7 +39,8 @@ internal sealed class LinkProbe(LinkTransport transport, HostBudget budget, Time
                 var answer = await HopAsync(current, deadline, stop).ConfigureAwait(false);
                 if (answer.Next is not { } next)
                 {
-                    return answer.Result;
+                    // Refused at a redirect target on another host, the link itself was requested and counts as checked.
+                    return current.Host == start.Host ? answer.Result : answer.Result with { NotChecked = false };
                 }
 
                 if (hop >= MaxRedirects || IsDowngrade(current, next))
@@ -79,7 +80,7 @@ internal sealed class LinkProbe(LinkTransport transport, HostBudget budget, Time
         }
 
         token.ThrowIfCancellationRequested();
-        return answer.Response is { } r ? Classify(uri, r) : new(new(ProbeKind.Inconclusive), null);
+        return answer.Response is { } r ? Classify(uri, r) : new(new(ProbeKind.Inconclusive, NotChecked: true), null);
     }
 
     private async Task<Sent> SendAsync(HttpMethod method, Uri uri, Deadline link, Deadline hop, CancellationToken stop)

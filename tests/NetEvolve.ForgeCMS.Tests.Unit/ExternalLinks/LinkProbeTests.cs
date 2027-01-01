@@ -473,6 +473,32 @@ public class LinkProbeTests
     }
 
     [Test]
+    [Arguments("example.test", true)]
+    [Arguments("other.test", false)]
+    public async Task ARefusedRedirectTarget_LeavesTheLinkUnchecked_OnlyOnItsOwnHost(
+        string target,
+        bool notChecked,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        using var server = new LoopbackServer(r =>
+            r.Path == "/start" ? LoopbackServer.Redirect(301, $"http://{target}/x") : LoopbackServer.Response(200)
+        );
+        var time = new FakeTimeProvider();
+        using var transport = server.CreateTransport(time);
+        var probe = new LinkProbe(transport, new HostBudget(time, TimeSpan.Zero, 1), time, TimeSpan.FromSeconds(10));
+        if (!notChecked)
+        {
+            _ = await probe.CheckAsync(Link($"http://{target}/a"), ct);
+        }
+
+        var result = await probe.CheckAsync(Link("http://example.test/start"), ct);
+
+        _ = await Assert.That(result.NotChecked).IsEqualTo(notChecked);
+    }
+
+    [Test]
     [Arguments("https://example.test/a", "http://example.test/a", true)]
     [Arguments("https://example.test/a", "https://other.test/a", false)]
     [Arguments("http://example.test/a", "https://example.test/a", false)]
