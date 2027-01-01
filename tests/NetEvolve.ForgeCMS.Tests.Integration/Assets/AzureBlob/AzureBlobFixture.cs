@@ -24,6 +24,9 @@ public sealed class AzureBlobFixture : IAsyncInitializer, IAsyncDisposable
     /// <summary>Gets the blob service of the emulator.</summary>
     public BlobServiceClient Blobs { get; private set; } = null!;
 
+    /// <summary>Gets the connection string of the emulator.</summary>
+    public string StorageConnectionString { get; private set; } = null!;
+
     /// <summary>Gets the container of the store created last.</summary>
     public BlobContainerClient Container { get; private set; } = null!;
 
@@ -67,7 +70,8 @@ public sealed class AzureBlobFixture : IAsyncInitializer, IAsyncDisposable
         Database = NpgsqlDataSource.Create(
             (await _app.GetConnectionStringAsync("content", token).ConfigureAwait(false))!
         );
-        Blobs = new BlobServiceClient((await _app.GetConnectionStringAsync("storage", token).ConfigureAwait(false))!);
+        StorageConnectionString = (await _app.GetConnectionStringAsync("storage", token).ConfigureAwait(false))!;
+        Blobs = new BlobServiceClient(StorageConnectionString);
         await AzureBlobAssetSchema.EnsureAsync(Database, token).ConfigureAwait(false);
     }
 

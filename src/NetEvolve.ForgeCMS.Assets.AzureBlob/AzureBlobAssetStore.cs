@@ -3,6 +3,8 @@
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using Npgsql;
@@ -12,24 +14,39 @@ using Npgsql;
 /// The metadata table must exist first (see <see cref="AzureBlobAssetSchema"/>). Every save writes a new immutable blob named
 /// <c>{id}/{version}</c>; the compare-and-set of the version happens in one SQL statement, so a lost race removes its own blob
 /// and leaves the stored asset untouched. Credentials belong to the <see cref="BlobContainerClient"/> the host passes in.
+/// <para>
+/// Removing a blob that is no longer referenced is best effort: a failure is logged as a warning and does not fail the
+/// committed save or delete, so the blob stays behind.
+/// </para>
+/// <para>
+/// A replaced or deleted blob is removed at once. A download of the previous version that is still running, and an
+/// <see cref="AssetHandle"/> obtained before the change, can then fail; the caller reads the asset again.
+/// </para>
 /// </remarks>
-public sealed class AzureBlobAssetStore : IAssetStore
+public sealed partial class AzureBlobAssetStore : IAssetStore
 {
     private const string Columns = "id, path, blob_name, content_type, length, version, last_modified";
 
     private readonly BlobContainerClient _container;
     private readonly NpgsqlDataSource _dataSource;
+    private readonly ILogger<AzureBlobAssetStore> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="AzureBlobAssetStore"/> class.</summary>
     /// <param name="container">The existing blob container; created and authorized by the host.</param>
     /// <param name="dataSource">The database with the metadata table.</param>
-    public AzureBlobAssetStore(BlobContainerClient container, NpgsqlDataSource dataSource)
+    /// <param name="logger">Receives a warning for every blob that could not be removed.</param>
+    public AzureBlobAssetStore(
+        BlobContainerClient container,
+        NpgsqlDataSource dataSource,
+        ILogger<AzureBlobAssetStore>? logger = null
+    )
     {
         ArgumentNullException.ThrowIfNull(container);
         ArgumentNullException.ThrowIfNull(dataSource);
 
         _container = container;
         _dataSource = dataSource;
+        _logger = logger ?? NullLogger<AzureBlobAssetStore>.Instance;
     }
 
     /// <inheritdoc/>
@@ -116,33 +133,35 @@ public sealed class AzureBlobAssetStore : IAssetStore
         var version = Guid.NewGuid().ToString("N");
         var blobName = $"{id.Value:N}/{version}";
         var blob = _container.GetBlobClient(blobName);
-        _ = await blob.UploadAsync(
-                content,
-                new BlobUploadOptions { HttpHeaders = new BlobHttpHeaders { ContentType = contentType } },
-                ct
-            )
-            .ConfigureAwait(false);
-        var length = (await blob.GetPropertiesAsync(cancellationToken: ct).ConfigureAwait(false)).Value.ContentLength;
-        var info = new AssetInfo
-        {
-            Id = id,
-            Path = path,
-            ContentType = contentType,
-            Length = length,
-            Version = new AssetVersion(version),
-            LastModified = DateTimeOffset.UtcNow,
-        };
-
+        AssetInfo info;
         var stored = false;
         try
         {
+            _ = await blob.UploadAsync(
+                    content,
+                    new BlobUploadOptions { HttpHeaders = new BlobHttpHeaders { ContentType = contentType } },
+                    ct
+                )
+                .ConfigureAwait(false);
+            var length = (await blob.GetPropertiesAsync(cancellationToken: ct).ConfigureAwait(false))
+                .Value
+                .ContentLength;
+            info = new AssetInfo
+            {
+                Id = id,
+                Path = path,
+                ContentType = contentType,
+                Length = length,
+                Version = new AssetVersion(version),
+                LastModified = DateTimeOffset.UtcNow,
+            };
             stored = await WriteRowAsync(info, blobName, expectedVersion, ct).ConfigureAwait(false);
         }
         finally
         {
             if (!stored)
             {
-                _ = await blob.DeleteIfExistsAsync(cancellationToken: CancellationToken.None).ConfigureAwait(false);
+                await TryDeleteBlobAsync(blobName, CancellationToken.None).ConfigureAwait(false);
             }
         }
 
@@ -153,10 +172,7 @@ public sealed class AzureBlobAssetStore : IAssetStore
 
         if (current is not null)
         {
-            _ = await _container
-                .GetBlobClient(current.BlobName)
-                .DeleteIfExistsAsync(cancellationToken: CancellationToken.None)
-                .ConfigureAwait(false);
+            await TryDeleteBlobAsync(current.BlobName, CancellationToken.None).ConfigureAwait(false);
         }
 
         return info;
@@ -180,11 +196,29 @@ public sealed class AzureBlobAssetStore : IAssetStore
             throw exists ? new AssetConflictException(path) : new AssetNotFoundException(path);
         }
 
-        _ = await _container
-            .GetBlobClient(blobName)
-            .DeleteIfExistsAsync(cancellationToken: CancellationToken.None)
-            .ConfigureAwait(false);
+        await TryDeleteBlobAsync(blobName, CancellationToken.None).ConfigureAwait(false);
     }
+
+    // The metadata row decides what exists: a failed removal only leaves an unreferenced blob, so it must neither fail a
+    // committed change nor replace the error of a failed one.
+    private async Task TryDeleteBlobAsync(string blobName, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            _ = await _container
+                .GetBlobClient(blobName)
+                .DeleteIfExistsAsync(cancellationToken: ct)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            LogBlobNotRemoved(_logger, ex, blobName);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Blob '{BlobName}' could not be removed and is left behind.")]
+    private static partial void LogBlobNotRemoved(ILogger logger, Exception exception, string blobName);
 
     private static void RequireInitialized(AssetPath path) =>
         ArgumentException.ThrowIfNullOrEmpty(path.Value, nameof(path));
