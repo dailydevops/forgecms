@@ -61,7 +61,12 @@ A host is an ASP.NET Core web application that registers the packages and maps t
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>();
+// The audit log is mandatory and needs a directory outside the project directory, the content root and wwwroot.
+// The temporary directory lets the example start; use a persistent directory for a real site.
+builder
+    .Services.AddForgeCms(o => o.Audit.DataDirectory = Path.Combine(Path.GetTempPath(), "mysite-audit"))
+    .AddFlatFileStore()
+    .AddForgeCmsTheme<DefaultTheme>();
 
 var app = builder.Build();
 
@@ -80,14 +85,21 @@ To add the admin, register an authentication scheme and a policy. The admin refu
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>();
+// The audit log is mandatory and needs a directory outside the project directory, the content root and wwwroot.
+// The temporary directory lets the example start; use a persistent directory for a real site.
+builder
+    .Services.AddForgeCms(o => o.Audit.DataDirectory = Path.Combine(Path.GetTempPath(), "mysite-audit"))
+    .AddFlatFileStore()
+    .AddForgeCmsTheme<DefaultTheme>();
 
 // Your own authentication scheme goes here; the cookie scheme below only shows where it is registered.
 builder.Services.AddAuthentication("Cookies").AddCookie();
 builder.Services.AddAuthorization();
 builder.Services.AddForgeCmsAdmin(o =>
-    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin"))
-);
+{
+    o.RequirePolicy(p => p.RequireAuthenticatedUser().RequireClaim("role", "cms-admin"));
+    o.MapRoles("role", "cms-admin", AdminRole.Admin);
+});
 
 var app = builder.Build();
 

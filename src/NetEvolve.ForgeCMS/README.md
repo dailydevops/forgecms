@@ -9,7 +9,12 @@ The core does not read content itself. It needs a store (for example `NetEvolve.
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>();
+// The audit log is mandatory and needs a directory outside the project directory, the content root and wwwroot.
+// The temporary directory lets the example start; use a persistent directory for a real site.
+builder
+    .Services.AddForgeCms(o => o.Audit.DataDirectory = Path.Combine(Path.GetTempPath(), "mysite-audit"))
+    .AddFlatFileStore()
+    .AddForgeCmsTheme<DefaultTheme>();
 
 var app = builder.Build();
 

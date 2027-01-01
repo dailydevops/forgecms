@@ -20,7 +20,12 @@ An open admin circuit keeps the sign-in it started with. By default the admin do
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddForgeCms().AddFlatFileStore().AddForgeCmsTheme<DefaultTheme>();
+// The audit log is mandatory and needs a directory outside the project directory, the content root and wwwroot.
+// The temporary directory lets the example start; use a persistent directory for a real site.
+builder
+    .Services.AddForgeCms(o => o.Audit.DataDirectory = Path.Combine(Path.GetTempPath(), "mysite-audit"))
+    .AddFlatFileStore()
+    .AddForgeCmsTheme<DefaultTheme>();
 
 // Your own authentication scheme goes here; the cookie scheme below only shows where it is registered.
 builder.Services.AddAuthentication("Cookies").AddCookie();
@@ -32,8 +37,6 @@ builder.Services.AddForgeCmsAdmin(o =>
     o.MapRoles("role", "cms-editor", AdminRole.Editor);
     o.MapRoles("role", "cms-author", AdminRole.Author);
 });
-
-The policy lets users in; `MapRoles` decides what they may do (Author, Editor, Admin), see the admin documentation.
 
 var app = builder.Build();
 
@@ -47,6 +50,8 @@ app.MapStaticAssets();
 app.MapForgeCms();
 app.Run();
 ```
+
+The policy lets users in; `MapRoles` decides what they may do (Author, Editor, Admin), see the admin documentation.
 
 Call `UseForgeCmsSecurityHeaders()` in every host that maps the admin. With it the admin responses carry the full Content Security Policy; without it the admin sends only `Content-Security-Policy: frame-ancestors 'none'` (no framing, but no script or style restriction), see [Admin](https://github.com/dailydevops/forgecms/blob/main/docs/admin.md#response-headers-of-the-admin-pages).
 
