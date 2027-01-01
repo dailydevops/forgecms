@@ -4,7 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.ContentTypes;
 using NetEvolve.ForgeCMS.Abstractions.Migration;
+using NetEvolve.ForgeCMS.Import;
 using NetEvolve.ForgeCMS.Messaging;
 
 internal sealed class MigrationService(MigrationStoreRegistry registry, IServiceProvider services) : IMigrationService
@@ -35,8 +37,21 @@ internal sealed class MigrationService(MigrationStoreRegistry registry, IService
         // store the page handlers only drop caches, but the audit log gets its entries. A dry run publishes nothing.
         var changes = new ChangeBatch(services);
         var tracked = changes.Track(to);
+        var check = new ContentCheck(
+            services.GetService<ContentTypeRegistry>(),
+            services.GetService<ISiteConfigurationProvider>()
+        );
         return changes.RunAsync(
-            () => ContentMigrator.CopyAsync(from, tracked, collections, options.DryRun, ct, options.Progress),
+            () =>
+                ContentMigrator.CopyAsync(
+                    from,
+                    tracked,
+                    collections,
+                    options.DryRun,
+                    check.Problem,
+                    options.Progress,
+                    ct
+                ),
             ct
         );
     }

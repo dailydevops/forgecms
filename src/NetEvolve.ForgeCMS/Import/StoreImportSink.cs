@@ -10,8 +10,9 @@ internal sealed class StoreImportSink(
     IContentStore store,
     IAssetStore? assets,
     IProgress<ImportProgress>? progress,
-    UploadValidator validator
-) : ImportSink(store, assets, progress, validator)
+    UploadValidator validator,
+    ContentCheck check
+) : ImportSink(store, assets, progress, validator, check)
 {
     protected override bool DryRun => false;
 
