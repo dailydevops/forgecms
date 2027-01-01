@@ -66,7 +66,7 @@ public sealed class PageCacheJoinedRenderTests : IDisposable
             _log
         );
 
-    private static async Task<Exception?> ThrownBy(Func<ValueTask<byte[]>> request)
+    private static async Task<Exception?> ThrownBy(Func<ValueTask<ReadOnlyMemory<byte>>> request)
     {
         try
         {
@@ -149,7 +149,7 @@ public sealed class PageCacheJoinedRenderTests : IDisposable
 
         foreach (var bytes in await Task.WhenAll(calls))
         {
-            _ = await Assert.That(bytes).IsEquivalentTo(new byte[] { 7 });
+            _ = await Assert.That(bytes.ToArray()).IsEquivalentTo(new byte[] { 7 });
         }
 
         _ = await Assert.That(runs).IsEqualTo(1);

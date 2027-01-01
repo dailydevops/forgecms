@@ -18,7 +18,7 @@ internal sealed class DynamicSlotFiller(
 )
 {
     /// <summary>Tells whether the bytes hold a placeholder; only then a fill is needed.</summary>
-    internal static bool NeedsFill(byte[] body) => DynamicSlotMarker.IsPresent(body);
+    internal static bool NeedsFill(ReadOnlySpan<byte> body) => DynamicSlotMarker.IsPresent(body);
 
     /// <summary>Fills every placeholder; a page without one is returned as it is. A layout slot has a search form only with <paramref name="withSearch"/>.</summary>
     internal async ValueTask<byte[]> FillAsync(

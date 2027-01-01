@@ -13,6 +13,7 @@ internal static class ForgeCmsCachingServiceCollectionExtensions
 {
     internal static IServiceCollection AddForgeCaching(this IServiceCollection services)
     {
+        services.TryAddSingleton<IHybridCacheSerializer<CachedPage>, CachedPage.Serializer>();
         services.TryAddSingleton<PageCache>();
         services.TryAddSingleton<ISiteCacheInvalidator>(sp => new SiteCacheInvalidator(
             sp.GetRequiredService<StaticPageStore>(),
