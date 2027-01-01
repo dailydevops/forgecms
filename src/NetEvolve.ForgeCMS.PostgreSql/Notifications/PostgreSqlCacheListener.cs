@@ -177,7 +177,15 @@ internal sealed partial class PostgreSqlCacheListener(
                     break;
                 default:
                     await mediator
-                        .PublishAsync(new SiteConfigurationChanged { Id = id, Kind = ChangeKind.Updated }, ct)
+                        .PublishAsync(
+                            new SiteConfigurationChanged
+                            {
+                                Id = id,
+                                Kind = ChangeKind.Updated,
+                                IsReplayed = true,
+                            },
+                            ct
+                        )
                         .ConfigureAwait(false);
                     break;
             }

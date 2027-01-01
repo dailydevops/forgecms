@@ -54,6 +54,7 @@ public sealed class PostgreSqlCacheNotificationUnitTests
         _ = await Assert.That(evt.ContentId.ToString()).IsEqualTo(id.ToString());
         _ = await Assert.That(evt.Path.Value).IsEqualTo("blog/a.md");
         _ = await Assert.That(evt.Version!.Value.Value).IsEqualTo("v2");
+        _ = await Assert.That(evt.IsReplayed).IsTrue();
     }
 
     [Test]
@@ -90,6 +91,7 @@ public sealed class PostgreSqlCacheNotificationUnitTests
         _ = await Assert.That(evt).IsNotNull();
         _ = await Assert.That(evt!.Path.Value).IsEqualTo("img/a.png");
         _ = await Assert.That(evt.Version!.Value.Value).IsEqualTo("v3");
+        _ = await Assert.That(evt.IsReplayed).IsTrue();
     }
 
     [Test]
