@@ -11,6 +11,7 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS\NetEvolve.ForgeCMS.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.FlatFile\NetEvolve.ForgeCMS.FlatFile.csproj" />
+    <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.PostgreSql\NetEvolve.ForgeCMS.PostgreSql.csproj" />
     <ProjectReference Include="..\..\src\NetEvolve.ForgeCMS.Theme.Default\NetEvolve.ForgeCMS.Theme.Default.csproj" />
   </ItemGroup>
 </Project>

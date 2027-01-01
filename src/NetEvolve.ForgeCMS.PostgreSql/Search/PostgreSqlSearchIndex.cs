@@ -294,7 +294,7 @@ public sealed class PostgreSqlSearchIndex : ISearchIndex
     private static IEnumerable<string> Words(string text) =>
         Runs(text).SelectMany(r => RunWords(text.Substring(r.Start, r.Length)));
 
-    private static List<SearchSnippetPart> Snippet(string body, IReadOnlyList<string> terms)
+    internal static List<SearchSnippetPart> Snippet(string body, IReadOnlyList<string> terms)
     {
         var matches = Runs(body)
             .Where(r =>

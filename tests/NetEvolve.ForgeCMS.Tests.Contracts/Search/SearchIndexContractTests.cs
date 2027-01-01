@@ -721,6 +721,47 @@ public abstract class SearchIndexContractTests
     }
 
     [Test]
+    [Arguments(230, "zeta")]
+    [Arguments(234, "")]
+    public async Task Snippet_AWordAtTheEndOfTheWindowIsClippedOrLeftOut(int gap, string tail)
+    {
+        ArgumentNullException.ThrowIfNull(tail);
+        var filler = " " + new string('a', gap) + " ";
+        var index = await ReadyAsync(Create(), Doc("a", "x", "zeta" + filler + "zetaxyz more"));
+
+        var hit = (await Ask(index, "zeta")).Hits.Single();
+
+        _ = await Assert.That(Joined(hit)).IsEqualTo("zeta" + filler + tail);
+        _ = await Assert.That(hit.Snippet.Count(p => p.IsMatch)).IsEqualTo(tail.Length == 0 ? 1 : 2);
+    }
+
+    [Test]
+    public async Task Snippet_StartsAtTheEarliestMatchOfAnyTermInTheBody()
+    {
+        var filler = string.Concat(Enumerable.Repeat("lorem ipsum ", 200));
+        var index = await ReadyAsync(Create(), Doc("a", "alpha", "first beta " + filler + "alpha", tags: ["alpha"]));
+
+        var hit = (await Ask(index, "alpha beta")).Hits.Single();
+
+        _ = await Assert.That(Joined(hit).StartsWith("first beta lorem", StringComparison.Ordinal)).IsTrue();
+        _ = await Assert.That(hit.Snippet.Where(p => p.IsMatch).Select(p => p.Text)).IsEquivalentTo(["beta"]);
+    }
+
+    [Test]
+    public async Task Snippet_MarksWordsThatMatchOnlyAfterNormalization()
+    {
+        const string body = "x \uFF5A\uFF45\uFF54\uFF41 y \uFB01sh z cafe\u0301s";
+        var index = await ReadyAsync(Create(), Doc("a", "x", body));
+
+        var hit = (await Ask(index, "zeta fi caf\u00e9")).Hits.Single();
+
+        _ = await Assert.That(Joined(hit)).IsEqualTo(body);
+        _ = await Assert
+            .That(hit.Snippet.Where(p => p.IsMatch).Select(p => p.Text))
+            .IsEquivalentTo(["\uFF5A\uFF45\uFF54\uFF41", "\uFB01sh", "cafe\u0301s"]);
+    }
+
+    [Test]
     public async Task Snippet_IsAnExcerptOfTheBody()
     {
         var body =
