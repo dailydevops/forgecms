@@ -291,6 +291,48 @@ public sealed class SearchIndexerTests : IAsyncDisposable
     }
 
     [Test]
+    public async Task Cascade_AddedAndRemoved_HidesAndShowsTheOtherPagesOfTheSection(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var first = _site.Put(Item("sec/a", "sectionword"));
+        var second = _site.Put(Item("sec/b", "sectionword"));
+        _ = _site.Put(Item("other", "sectionword"));
+        await StartAsync(ct);
+        await ReadyAsync(ct);
+
+        // cascade: {draft: true} added to the section file: only that file raises an event.
+        first.Hidden = second.Hidden = true;
+        _site.Touch();
+        await ChangedAsync("posts/sec/_index.md", ChangeKind.Updated, ct);
+
+        await UntilAsync(async () => (await Ask("sectionword", ct)).TotalCount == 1, ct);
+        _ = await Assert.That(await Paths("sectionword", ct)).IsEquivalentTo(["posts/other.md"]);
+
+        first.Hidden = second.Hidden = false;
+        _site.Touch();
+        await ChangedAsync("posts/sec/_index.md", ChangeKind.Updated, ct);
+
+        await UntilAsync(async () => (await Ask("sectionword", ct)).TotalCount == 3, ct);
+    }
+
+    [Test]
+    public async Task ResolvedAddressConflict_MakesTheOtherFileSearchable(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = _site.Put(Item("dup", "winnerword"));
+        _ = _site.Put(new FakeItem { Path = "posts/sub/dup.md", Body = "loserword" });
+        await StartAsync(ct);
+        await ReadyAsync(ct);
+        _ = await Assert.That(await Paths("loserword", ct)).IsEmpty();
+
+        _site.Delete("posts/dup.md");
+        await ChangedAsync("posts/dup.md", ChangeKind.Deleted, ct);
+
+        await UntilAsync(async () => (await Paths("loserword", ct)).Length == 1, ct);
+        _ = await Assert.That(await Paths("winnerword", ct)).IsEmpty();
+    }
+
+    [Test]
     public async Task EventsDuringABuild_AreNotLost(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

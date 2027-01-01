@@ -18,7 +18,8 @@ using NetEvolve.ForgeCMS.Documents;
 /// build keeps the old state of the index, is logged as an error and is repeated after 30 seconds, later every 5 minutes
 /// (on the host <see cref="TimeProvider"/>); the site never stops because of it. Stopping the host is not an error.
 /// Problems of single items are diagnostics (owner <see cref="DiagnosticOwner"/>), never failures; nothing logged or
-/// reported contains search text.
+/// reported contains search text. One file can change the visibility of others (a section cascade, a contested address),
+/// so every update also re-evaluates the items that entered or left the public listing of the route index.
 /// </summary>
 internal sealed partial class SearchIndexer(
     IServiceScopeFactory scopes,
@@ -40,6 +41,9 @@ internal sealed partial class SearchIndexer(
     private readonly SemaphoreSlim _wake = new(0);
     private readonly HashSet<string> _pending = new(StringComparer.Ordinal);
     private readonly HashSet<string> _indexed = new(StringComparer.Ordinal);
+
+    // The public listing the index was last brought up to date with; only the worker loop touches it.
+    private HashSet<string> _listed = new(StringComparer.Ordinal);
     private bool _rebuild = true;
     private CancellationTokenSource? _build;
 
@@ -220,13 +224,21 @@ internal sealed partial class SearchIndexer(
 
         var site = configuration.Current;
         var start = await SearchDocumentFactory.StartPageAsync(routes, stop).ConfigureAwait(false);
-        foreach (var path in paths)
+        // The changed paths, and what entered or left the listing because of them.
+        var listed = await ListAsync(site, routes, start, stop).ConfigureAwait(false);
+        var affected = listed.Select(p => p.Value).ToHashSet(StringComparer.Ordinal);
+        var current = new HashSet<string>(affected, StringComparer.Ordinal);
+        affected.SymmetricExceptWith(_listed);
+        affected.UnionWith(paths);
+        foreach (var path in affected)
         {
             await ApplyAsync(site, routes, store, sink, new ContentPath(path), start, stop).ConfigureAwait(false);
         }
 
+        _listed = current;
+
         await ReportShadowsAsync(services, routes, sink, stop).ConfigureAwait(false);
-        Notify(o => o.ItemsApplied(paths.Length));
+        Notify(o => o.ItemsApplied(affected.Count));
         return true;
     }
 
@@ -296,28 +308,7 @@ internal sealed partial class SearchIndexer(
     {
         ct.ThrowIfCancellationRequested();
         var start = await SearchDocumentFactory.StartPageAsync(routes, ct).ConfigureAwait(false);
-        var paths = new List<ContentPath>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        if (start is { } startPath && seen.Add(startPath.Value))
-        {
-            paths.Add(startPath);
-        }
-
-        foreach (var collection in site.Collections)
-        {
-            for (var page = 1; ; page++)
-            {
-                ct.ThrowIfCancellationRequested();
-                var listed = await routes
-                    .GetListedItemsAsync(collection.Name, null, null, page, CollectionDefinition.MaxPageSize, ct)
-                    .ConfigureAwait(false);
-                paths.AddRange(listed.Paths.Where(p => seen.Add(p.Value)));
-                if (listed.Paths.Count == 0 || page * CollectionDefinition.MaxPageSize >= listed.TotalCount)
-                {
-                    break;
-                }
-            }
-        }
+        var paths = await ListAsync(site, routes, start, ct).ConfigureAwait(false);
 
         var documents = new List<SearchDocument>();
         var entries = new List<ContentDiagnosticEntry>();
@@ -353,8 +344,46 @@ internal sealed partial class SearchIndexer(
         await index.ReplaceAllAsync(documents, ct).ConfigureAwait(false);
         _indexed.Clear();
         _indexed.UnionWith(documents.Select(d => d.Path.Value));
+        _listed = paths.Select(p => p.Value).ToHashSet(StringComparer.Ordinal);
         Report(sink, () => sink!.ReplaceAll(DiagnosticOwner, entries, dropped));
         return documents.Count;
+    }
+
+    // The start page and the listed items of every collection: all that can be searchable.
+    // ponytail: pages through every listing after each batch of changes; ask the route index for the affected paths if
+    // that ever shows on a large site.
+    private static async Task<List<ContentPath>> ListAsync(
+        SiteConfiguration site,
+        IContentRouteIndex routes,
+        ContentPath? start,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var paths = new List<ContentPath>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (start is { } startPath && seen.Add(startPath.Value))
+        {
+            paths.Add(startPath);
+        }
+
+        foreach (var collection in site.Collections)
+        {
+            for (var page = 1; ; page++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var listed = await routes
+                    .GetListedItemsAsync(collection.Name, null, null, page, CollectionDefinition.MaxPageSize, ct)
+                    .ConfigureAwait(false);
+                paths.AddRange(listed.Paths.Where(p => seen.Add(p.Value)));
+                if (listed.Paths.Count == 0 || page * CollectionDefinition.MaxPageSize >= listed.TotalCount)
+                {
+                    break;
+                }
+            }
+        }
+
+        return paths;
     }
 
     private async Task ApplyAsync(
