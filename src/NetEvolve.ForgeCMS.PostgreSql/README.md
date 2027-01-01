@@ -57,14 +57,40 @@ site with several languages, otherwise `null`.
 
 `PostgreSqlMetricsStore` (`IMetricsStore`, migration `0003`) keeps aggregated counters only: one row per day and one per day and page key.
 Adds are atomic, serialized per day, saturate at `long.MaxValue`, and count keys beyond `MetricsLimits.MaxKeysPerDay` on the collective key.
-It does not trim old days.
+It keeps everything unless you give it a retention (see below).
 
-`PostgreSqlAuditStore` (`IAuditStore`, migration `0004`) appends to the `audit_entry` table; rules turn updates and deletes into no-ops.
-Reads return the newest entry first.
+`PostgreSqlAuditStore` (`IAuditStore`, migration `0004`) appends to the `audit_entry` table; rules turn updates and deletes into no-ops
+(migration `0008` opens deletes for retention and erasure only). Reads return the newest entry first.
 
 ```csharp
-var metrics = new PostgreSqlMetricsStore(dataSource);
-var audit = new PostgreSqlAuditStore(dataSource);
+var metrics = new PostgreSqlMetricsStore(dataSource, retentionMonths: 24); // 1 to 120, default: keep everything
+var audit = new PostgreSqlAuditStore(dataSource, retentionMonths: 24);     // 1 to 1200, default: keep everything
+await PostgreSqlSchema.MigrateAsync(dataSource, cancellationToken);
+await metrics.ApplyRetentionAsync(cancellationToken);                      // at startup
+await audit.ApplyRetentionAsync(cancellationToken);
+services.AddSingleton<IMetricsStore>(metrics);
+services.AddSingleton<IAuditStore>(audit);
+```
+
+### Retention
+
+`ForgeCmsOptions.Metrics.RetentionMonths` and `ForgeCmsOptions.Audit.RetentionMonths` do not reach these stores (the core logs a
+warning when they are set); pass the number to the constructor. As with the file stores, everything older than the current month
+(UTC) minus this number is deleted: with `2`, in May, all before 1 March. `ApplyRetentionAsync` deletes at once and reports a
+failure; the first write of each month deletes too, logs a failure as a warning (pass a `logger`) and tries again with the next
+write. The audit month is that of the entry time (`ts`), the file store uses the time of writing. Without a number nothing is deleted.
+
+The audit retention only works when the connection uses the role that owns `audit_entry` (the one that ran the migration).
+
+### Erasing audit entries
+
+A plain `DELETE` changes nothing. To erase the entries of one subject, run as the table owner:
+
+```sql
+BEGIN;
+SET LOCAL forgecms.audit_delete = 'on';
+DELETE FROM audit_entry WHERE subject_id = 'the-subject-id';
+COMMIT;
 ```
 
 ## Search index

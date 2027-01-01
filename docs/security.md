@@ -112,7 +112,7 @@ The core writes one audit entry for every successful change of content or assets
 - **No tamper protection** beyond append only and file permissions: the contract has no way to change or delete an entry, but whoever can write to the audit directory can. There is no hash chain.
 - **The audit directory is mandatory and protected.** The host does not start without `Audit.DataDirectory`, nor when it lies inside the content root, the web root, the static on demand directory or a store directory, or is reached through a symbolic link. No route serves it, the export and static on demand refuse it, and on Unix directory and files are owner only. Keep it out of backups and shares that other people read.
 - **A failed write never fails a change.** The error log holds the non-sensitive fields and the diagnostic `AuditWriteFailed` shows it in the admin.
-- **Nothing is deleted** unless you set `Audit.RetentionMonths`; then only whole month files.
+- **Nothing is deleted** unless you set `Audit.RetentionMonths`; then only whole month files. The PostgreSQL store deletes only with its own retention or a deliberate erasure by the table owner, see [PostgreSQL stores](../src/NetEvolve.ForgeCMS.PostgreSql/README.md#retention).
 
 ## Compression and caching
 
