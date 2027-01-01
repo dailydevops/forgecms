@@ -345,6 +345,60 @@ public class ExternalLinkCheckServiceTests
     }
 
     [Test]
+    public async Task LinksBeyondTheHostBudget_AreRequestedInTheNextRun(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var kit = new ServiceKit(Ok);
+        var links = Enumerable.Range(0, 100).Select(i => ServiceKit.Link($"http://example.test/p{i}")).ToArray();
+
+        await kit.RunAsync(ct, links);
+        var firstRun = kit.Requests.Count;
+        kit.Time.Advance(TimeSpan.FromHours(25));
+        await kit.RunAsync(ct, links);
+
+        _ = await Assert.That(firstRun).IsEqualTo(50);
+        _ = await Assert.That(kit.Requests.Select(r => r.Path).Distinct().Count()).IsEqualTo(100);
+    }
+
+    [Test]
+    public async Task ALinkWhoseFallbackTheBudgetRefused_IsCheckedInTheNextRun(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        // HEAD is refused by the server, so every link costs two requests; one at a time makes the 26th link the odd one.
+        using var kit = new ServiceKit(r => r.Method == "HEAD" ? Status(405) : Status(404), o => o.MaxConcurrency = 1);
+        var links = Enumerable
+            .Range(0, 52)
+            .Select(i => ServiceKit.Link($"http://example.test/p{i:00}", line: i + 1))
+            .ToArray();
+
+        await kit.RunAsync(ct, links);
+        var firstRun = kit.Sink.Entries.Count;
+        kit.Time.Advance(TimeSpan.FromHours(2));
+        await kit.RunAsync(ct, links);
+        kit.Time.Advance(TimeSpan.FromHours(2));
+        await kit.RunAsync(ct, links);
+
+        _ = await Assert.That(firstRun).IsEqualTo(25);
+        _ = await Assert.That(kit.Sink.Entries.Count).IsEqualTo(52);
+    }
+
+    [Test]
+    public async Task LinksOfAFullHost_DoNotTakeTheRunSlotsOfOtherHosts(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var kit = new ServiceKit(Ok, o => o.MaxLinksPerRun = 60);
+        var links = Enumerable
+            .Range(0, 120)
+            .Select(i => ServiceKit.Link($"http://a.test/p{i}"))
+            .Append(ServiceKit.Link("http://z.test/x"))
+            .ToArray();
+
+        await kit.RunAsync(ct, links);
+
+        _ = await Assert.That(kit.Requests.Count(r => r.Headers["Host"] == "z.test")).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task TheDiagnosticsOfTheOwner_AreBoundedTo1000Entries_AndTheRestIsCounted(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
