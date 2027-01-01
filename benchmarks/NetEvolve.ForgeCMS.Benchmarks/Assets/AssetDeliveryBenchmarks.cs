@@ -85,16 +85,27 @@ public class AssetDeliveryBenchmarks
         response.Content.CopyToAsync(Stream.Null).GetAwaiter().GetResult();
     }
 
-    private HttpResponseMessage Send(HttpMethod method, HttpStatusCode expected, Action<HttpRequestMessage> prepare)
+    private HttpResponseMessage Send(HttpMethod method, HttpStatusCode expected, Action<HttpRequestMessage> prepare) =>
+        SendAsync(method, expected, prepare, CancellationToken.None).GetAwaiter().GetResult();
+
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpMethod method,
+        HttpStatusCode expected,
+        Action<HttpRequestMessage> prepare,
+        CancellationToken ct
+    )
     {
+        ct.ThrowIfCancellationRequested();
         using var request = new HttpRequestMessage(method, new Uri(Address, UriKind.Relative));
         prepare(request);
-        var response = _site
-            .Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead)
-            .GetAwaiter()
-            .GetResult();
-        return response.StatusCode == expected
-            ? response
-            : throw new InvalidOperationException($"{method} answered {(int)response.StatusCode}.");
+        var response = await _site
+            .Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
+            .ConfigureAwait(false);
+        if (response.StatusCode != expected)
+        {
+            throw new InvalidOperationException($"{method} answered {(int)response.StatusCode}.");
+        }
+
+        return response;
     }
 }
