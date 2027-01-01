@@ -9,7 +9,8 @@ using NetEvolve.ForgeCMS.Tests.Unit.Migration;
 
 public sealed class ImportServiceTests
 {
-    private static ImportService Create(IContentStore store, params FakeImporter[] importers) => new(store, importers);
+    private static ImportService Create(IContentStore store, params FakeImporter[] importers) =>
+        new(store, importers, ImportValidators.Default);
 
     private static ValueTask<ImportReport> RunAsync(
         ImportService service,
@@ -284,7 +285,15 @@ public sealed class ImportServiceTests
         }
 
         public ValueTask<ImportReport> RunThroughAsync(IContentStore store, CancellationToken ct) =>
-            new ImportService(store, [this]).RunAsync("fake", new MemoryStream(), "a.zip", null, true, null, ct);
+            new ImportService(store, [this], ImportValidators.Default).RunAsync(
+                "fake",
+                new MemoryStream(),
+                "a.zip",
+                null,
+                true,
+                null,
+                ct
+            );
     }
 
     private sealed class Sync(List<ImportProgress> seen) : IProgress<ImportProgress>

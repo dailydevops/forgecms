@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Import;
+using NetEvolve.ForgeCMS.Uploads;
 
 /// <summary>Runs the registered importers with a sink that never overwrites and, in a dry run, never writes.</summary>
 internal sealed partial class ImportService : IImportService
@@ -15,11 +16,13 @@ internal sealed partial class ImportService : IImportService
 
     private readonly IContentStore _store;
     private readonly IAssetStore? _assets;
+    private readonly UploadValidator _validator;
     private readonly IReadOnlyList<IContentImporter> _importers;
 
     public ImportService(
         IContentStore store,
         IEnumerable<IContentImporter> importers,
+        UploadValidator validator,
         IAssetStore? assets = null,
         IOptions<ForgeCmsOptions>? settings = null
     )
@@ -28,6 +31,7 @@ internal sealed partial class ImportService : IImportService
         ArgumentNullException.ThrowIfNull(importers);
         _store = store;
         _assets = assets;
+        _validator = validator;
         MaxUploadBytes = settings?.Value.Import.MaxUploadBytes ?? IImportService.DefaultMaxUploadBytes;
         _importers = [.. importers];
         var duplicate = _importers.GroupBy(i => i.Id, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
@@ -65,8 +69,8 @@ internal sealed partial class ImportService : IImportService
         options ??= new Dictionary<string, string>();
         Validate(options);
         IImportSink sink = dryRun
-            ? new DryRunImportSink(_store, _assets, progress)
-            : new StoreImportSink(_store, _assets, progress);
+            ? new DryRunImportSink(_store, _assets, progress, _validator)
+            : new StoreImportSink(_store, _assets, progress, _validator);
         var request = new ImportRequest
         {
             Source = source,

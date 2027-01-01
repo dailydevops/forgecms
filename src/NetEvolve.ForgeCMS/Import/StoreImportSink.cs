@@ -3,10 +3,15 @@
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Import;
+using NetEvolve.ForgeCMS.Uploads;
 
 /// <summary>Writes new items to the store.</summary>
-internal sealed class StoreImportSink(IContentStore store, IAssetStore? assets, IProgress<ImportProgress>? progress)
-    : ImportSink(store, assets, progress)
+internal sealed class StoreImportSink(
+    IContentStore store,
+    IAssetStore? assets,
+    IProgress<ImportProgress>? progress,
+    UploadValidator validator
+) : ImportSink(store, assets, progress, validator)
 {
     protected override bool DryRun => false;
 

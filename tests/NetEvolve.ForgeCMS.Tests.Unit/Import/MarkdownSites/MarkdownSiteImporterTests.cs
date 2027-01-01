@@ -238,7 +238,7 @@ public sealed class MarkdownSiteImporterTests
     {
         ct.ThrowIfCancellationRequested();
         var store = new InMemoryContentStore();
-        var service = new ImportService(store, [new MarkdownSiteImporter()]);
+        var service = new ImportService(store, [new MarkdownSiteImporter()], ImportValidators.Default);
         var files = new[]
         {
             ("content/blog/a.md", "---\ntitle: A\n---\nx"),

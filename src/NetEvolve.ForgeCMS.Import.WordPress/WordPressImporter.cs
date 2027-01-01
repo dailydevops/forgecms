@@ -9,12 +9,15 @@ using NetEvolve.ForgeCMS.Abstractions.Import;
 
 /// <summary>
 /// Imports a WordPress export (WXR): posts into the <c>posts</c> collection, pages into <c>pages</c> and attachments as assets below
-/// <c>uploads/</c>. The source is a bare <c>.xml</c> file or a <c>.zip</c> with the XML file and an optional <c>uploads/</c> folder.
+/// <c>media/uploads/</c>. The source is a bare <c>.xml</c> file or a <c>.zip</c> with the XML file and an optional <c>uploads/</c> folder.
 /// It never downloads anything: an attachment is taken over only when its file is part of the package.
 /// </summary>
 public sealed class WordPressImporter : IContentImporter
 {
     private const string UploadsMarker = "/wp-content/uploads/";
+
+    // Below media/, the only area that asset stores write and the site routes.
+    private const string AssetPrefix = "media/uploads/";
 
     private static readonly Dictionary<string, string> MediaTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -25,9 +28,6 @@ public sealed class WordPressImporter : IContentImporter
         [".webp"] = "image/webp",
         [".avif"] = "image/avif",
         [".pdf"] = "application/pdf",
-        [".mp3"] = "audio/mpeg",
-        [".mp4"] = "video/mp4",
-        [".txt"] = "text/plain",
     };
 
     /// <inheritdoc/>
@@ -239,7 +239,7 @@ public sealed class WordPressImporter : IContentImporter
 
         var shown = Clean(url, 200);
         var relative = RelativeUploadPath(uri);
-        if (relative is null || !AssetPath.TryCreate($"uploads/{relative}", out var path))
+        if (relative is null || !AssetPath.TryCreate($"{AssetPrefix}{relative}", out var path))
         {
             sink.AddProblem(
                 new(ImportProblemSeverity.Warning, $"The attachment path is not valid; media not included: {shown}")
@@ -278,7 +278,8 @@ public sealed class WordPressImporter : IContentImporter
         }
     }
 
-    // Only characters that are safe in a file name survive; anything else makes the attachment unusable.
+    // Only characters that are safe in a file name survive; anything else makes the attachment unusable. Names with a leading
+    // dot (hidden entries, "." and "..") are never addressable as assets.
     private static string? RelativeUploadPath(Uri uri)
     {
         var raw = Uri.UnescapeDataString(uri.AbsolutePath);
@@ -288,7 +289,7 @@ public sealed class WordPressImporter : IContentImporter
                 ? raw[(index + UploadsMarker.Length)..]
                 : raw[(raw.LastIndexOf('/', StringComparison.Ordinal) + 1)..];
         var segments = relative.Split('/');
-        return segments.All(s => s.Length is > 0 and <= 120 && s is not ("." or "..") && s.All(IsSafeFileChar))
+        return segments.All(s => s.Length is > 0 and <= 120 && s[0] != '.' && s.All(IsSafeFileChar))
             ? string.Join('/', segments)
             : null;
     }
