@@ -124,7 +124,7 @@ public class CropPageTests
 
     [Test]
     [Arguments(400, 300, 100, 50, 200, 100, "150", "50", "100", "100")]
-    // 16 pixels less than the ratio: the section is 100x100, not the largest section of the image.
+    // Wider than the ratio by only 16 pixels: the section is 100x100, not the largest section of the image.
     [Arguments(400, 300, 0, 0, 116, 100, "8", "0", "100", "100")]
     public async Task ALegacyCropOfAnotherRatio_StartsWithTheGeneratedSection_AndSavesIt(
         int width,
