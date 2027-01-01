@@ -2,8 +2,11 @@
 
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Admin.Content;
+using NetEvolve.ForgeCMS.FlatFile.Content;
 
 public class ContentListPageTests
 {
@@ -128,6 +131,37 @@ public class ContentListPageTests
         _ = await Assert.That(stored!.Draft).IsTrue();
         await cut.Find("tbody button").ClickAsync();
         _ = await Assert.That(cut.Find("tbody tr").TextContent).Contains("Published");
+    }
+
+    [Test]
+    public async Task ToggleDraft_FlatFileStore_KeepsTheBody(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var root = Directory.CreateTempSubdirectory("forgecms-list-");
+        try
+        {
+            var file = Path.Combine(root.CreateSubdirectory("blog").FullName, "a.md");
+            await File.WriteAllTextAsync(file, "---\ntitle: Alpha\n---\nKeep me\n", ct);
+            using var host = new ContentTestHost();
+            using var store = new FlatFileContentStore(
+                new PathGuard(root.FullName),
+                new FakeSiteConfigurationProvider(),
+                Options.Create(new FlatFileOptions()),
+                NullLogger<FlatFileContentStore>.Instance
+            );
+            _ = host.Context.Services.AddSingleton<IContentStore>(store);
+            var cut = Render(host);
+
+            await cut.Find("tbody button").ClickAsync();
+
+            var stored = await store.GetAsync(new ContentPath("blog/a.md"), ct);
+            _ = await Assert.That(stored!.Draft).IsTrue();
+            _ = await Assert.That(stored.Body).Contains("Keep me");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 
     [Test]

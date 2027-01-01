@@ -16,6 +16,8 @@ public static class ContentMigrator
     /// Copies every item, drafts included, of the given collections. An item that exists in the target with an equal
     /// <see cref="Hash"/> is skipped; one that differs is reported and never overwritten. Store versions are not
     /// copied, the target assigns its own. After the copy every item is read back from the target and its hash compared.
+    /// Every source item is read through <see cref="IContentStore.GetAsync"/>; one that is listed but cannot be read is
+    /// reported and not copied.
     /// </summary>
     /// <param name="source">The store to read from.</param>
     /// <param name="target">The store to write to.</param>
@@ -64,11 +66,20 @@ public static class ContentMigrator
                 var result = await source
                     .QueryAsync(new ContentQuery(collection, PageSize, IncludeDrafts: true, Page: page), ct)
                     .ConfigureAwait(false);
-                foreach (var item in result.Items)
+                foreach (var listed in result.Items)
                 {
                     ct.ThrowIfCancellationRequested();
                     sourceCount++;
-                    progress?.Report(new MigrationProgress(sourceCount, total, item.Path.Value));
+                    progress?.Report(new MigrationProgress(sourceCount, total, listed.Path.Value));
+
+                    // A query may leave out the body (flat-file store): only the item read on its own is complete.
+                    var item = await source.GetAsync(listed.Path, ct).ConfigureAwait(false);
+                    if (item is null)
+                    {
+                        mismatches.Add(listed.Path.Value);
+                        continue;
+                    }
+
                     var existing = await target.GetAsync(item.Path, ct).ConfigureAwait(false);
                     if (existing is not null)
                     {

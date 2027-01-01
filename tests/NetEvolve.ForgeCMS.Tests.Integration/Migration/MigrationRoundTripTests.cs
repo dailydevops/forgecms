@@ -3,6 +3,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.Migration;
 using NetEvolve.ForgeCMS.PostgreSql.Content;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
@@ -51,12 +52,33 @@ public sealed class MigrationRoundTripTests(PostgreSqlFixture postgres)
         foreach (var collection in Collections)
         {
             var query = new ContentQuery(collection, 100, IncludeDrafts: true);
-            var original = (await flatA.QueryAsync(query, ct)).Items;
-            var restored = (await flatB.QueryAsync(query, ct)).Items;
+            var original = await ReadFullAsync(flatA, query, ct);
+            var restored = await ReadFullAsync(flatB, query, ct);
+            _ = await Assert.That(original.All(i => i.Body.Length > 0)).IsTrue();
+            _ = await Assert
+                .That(restored.Select(i => i.Body).ToArray())
+                .IsEquivalentTo(original.Select(i => i.Body).ToArray());
             _ = await Assert
                 .That(restored.Select(ContentMigrator.Hash).ToArray())
                 .IsEquivalentTo(original.Select(ContentMigrator.Hash).ToArray());
         }
+    }
+
+    // A flat-file query returns no bodies, so every item is read on its own.
+    private static async Task<List<ContentItem>> ReadFullAsync(
+        FlatFileContentStore store,
+        ContentQuery query,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+        var items = new List<ContentItem>();
+        foreach (var listed in (await store.QueryAsync(query, ct)).Items)
+        {
+            items.Add((await store.GetAsync(listed.Path, ct))!);
+        }
+
+        return items;
     }
 
     [Test]

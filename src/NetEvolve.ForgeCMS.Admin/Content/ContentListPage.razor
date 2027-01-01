@@ -221,8 +221,10 @@ else
         var index = _pageItems.ToList().FindIndex(i => i.Path == item.Path);
         try
         {
+            // A listed item may come without its body (flat-file store). The listed version keeps the conflict check.
+            var full = await Store.GetAsync(item.Path, default) ?? throw new ContentNotFoundException(item.Path);
             _ = await Mediator.SendAsync<SaveContent, ContentItem>(
-                new SaveContent(item with { Draft = !item.Draft }, item.Version), default);
+                new SaveContent(full with { Draft = !item.Draft, Version = item.Version }, item.Version), default);
             _announcement = L[item.Draft ? "NowPublished" : "NowDraft", item.Title];
         }
         catch (ContentConflictException)
