@@ -6,8 +6,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Audit;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.ForgeCMS.PostgreSql.Configuration;
 using NetEvolve.ForgeCMS.PostgreSql.Notifications;
 using NetEvolve.Pulse.Extensibility;
 using Npgsql;
@@ -108,6 +110,23 @@ public sealed class PostgreSqlCacheListenerTests(PostgreSqlFixture postgres)
     }
 
     [Test]
+    public async Task SiteConfiguration_ChangedByAnotherInstance_IsReloadedBeforeTheHandlersRun(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var writer = new PostgreSqlSiteConfigurationProvider(postgres.Content);
+        await writer.SaveAsync(new SiteConfiguration("Old", new Uri("https://example.org/"), []), ct);
+        var reader = new PostgreSqlSiteConfigurationProvider(postgres.Content);
+        await reader.LoadAsync(ct);
+        await using var host = await Host.StartAsync(postgres.Content, ct, reader);
+        await writer.SaveAsync(new SiteConfiguration("New", new Uri("https://example.org/"), []), ct);
+
+        await NotifyAsync(new CacheNotification(Guid.NewGuid(), "s", "", "", ChangeKind.Updated, null).ToJson(), ct);
+
+        _ = await Assert.That(await host.WaitAsync(() => !host.Recorder.Sites.IsEmpty, ct)).IsTrue();
+        _ = await Assert.That(reader.Current.Title).IsEqualTo("New");
+    }
+
+    [Test]
     public async Task Change_IsAuditedOnlyOnTheInstanceThatMadeIt(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -167,7 +186,11 @@ public sealed class PostgreSqlCacheListenerTests(PostgreSqlFixture postgres)
             await scope.ServiceProvider.GetRequiredService<IMediator>().PublishAsync(message, ct);
         }
 
-        public static async Task<Host> StartAsync(NpgsqlDataSource dataSource, CancellationToken ct)
+        public static async Task<Host> StartAsync(
+            NpgsqlDataSource dataSource,
+            CancellationToken ct,
+            ISiteConfigurationProvider? configuration = null
+        )
         {
             ct.ThrowIfCancellationRequested();
             var recorder = new Recorder();
@@ -181,6 +204,11 @@ public sealed class PostgreSqlCacheListenerTests(PostgreSqlFixture postgres)
                 .AddSingleton<IEventHandler<SiteConfigurationChanged>>(recorder)
                 .AddForgePostgreSqlCacheInvalidation()
                 .AddForgeCms();
+            if (configuration is not null)
+            {
+                _ = services.AddSingleton(configuration);
+            }
+
             var provider = services.BuildServiceProvider();
             var listener = provider.GetServices<IHostedService>().Single(s => s is PostgreSqlCacheListener);
             await listener.StartAsync(ct);

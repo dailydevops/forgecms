@@ -3,7 +3,9 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.ForgeCMS.PostgreSql.Configuration;
 using NetEvolve.ForgeCMS.PostgreSql.Routing;
 using NetEvolve.Pulse.Extensibility;
 using Npgsql;
@@ -20,7 +22,8 @@ internal sealed partial class PostgreSqlCacheListener(
     InstanceId instance,
     RemoteEvents remote,
     ILogger<PostgreSqlCacheListener> logger,
-    PostgreSqlRouteRefresh? routes = null
+    PostgreSqlRouteRefresh? routes = null,
+    ISiteConfigurationProvider? configuration = null
 ) : IHostedService, IDisposable
 {
     internal static readonly TimeSpan MinDelay = TimeSpan.FromMilliseconds(250);
@@ -166,17 +169,25 @@ internal sealed partial class PostgreSqlCacheListener(
     private async Task ReplayAsync(CacheNotification notification, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        // The events promise that the route index reflects the change, and the handlers that clear the cache run beside
-        // each other: the index is refreshed before any of them, whatever the change is.
-        if (routes is not null)
-        {
-            await routes.RefreshAsync(ct).ConfigureAwait(false);
-        }
-
         var id = remote.Add();
         try
         {
-            switch (notification.ToEvent(id))
+            var change = notification.ToEvent(id);
+            // No event means the site configuration (or anything, after a reconnect). The row is read before the route
+            // index, which is built from it. A database failure drops the connection, and the reconnect tries again.
+            if (change is null && configuration is PostgreSqlSiteConfigurationProvider provider)
+            {
+                _ = await provider.ReloadAsync(ct).ConfigureAwait(false);
+            }
+
+            // The events promise that the route index reflects the change, and the handlers that clear the cache run
+            // beside each other: the index is refreshed before any of them, whatever the change is.
+            if (routes is not null)
+            {
+                await routes.RefreshAsync(ct).ConfigureAwait(false);
+            }
+
+            switch (change)
             {
                 case ContentChanged content:
                     await mediator.PublishAsync(content, ct).ConfigureAwait(false);
