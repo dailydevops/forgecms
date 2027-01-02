@@ -26,7 +26,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
     private readonly ReservedPrefixSet? _reserved;
     private readonly ContentTypeRegistry? _contentTypes;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private volatile ContentIndex _index = ContentIndex.Empty;
+    private ContentIndex _index = ContentIndex.Empty;
 
     /// <summary>Initializes a new instance of the <see cref="FlatFileContentStore"/> class and builds the index.</summary>
     /// <param name="guard">The path guard of the content root.</param>
@@ -73,7 +73,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         }
 
         var full = _guard.Resolve(relative);
-        if (!_index.Items.TryGetValue(relative, out var indexed))
+        if (!Volatile.Read(ref _index).Items.TryGetValue(relative, out var indexed))
         {
             return null;
         }
@@ -129,7 +129,8 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         var configuration = query.Folder is null ? null : _configuration.Current;
         var definition = configuration?.Collections.FirstOrDefault(c => c.Name == query.Collection);
         var languages = new FileLanguages(configuration);
-        var matches = _index
+        var matches = Volatile
+            .Read(ref _index)
             .Items.Values.Where(i =>
                 i.Collection == query.Collection
                 && (query.Language is null || string.Equals(i.Language, query.Language, StringComparison.Ordinal))
@@ -185,7 +186,8 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         }
 
         // The scan ignores such a file, so writing and indexing it would differ from the next rebuild.
-        var (language, _, ignored) = new FileLanguages(_configuration.Current).Locate(collection, relative);
+        var languages = new FileLanguages(_configuration.Current);
+        var (language, neutral, ignored) = languages.Locate(collection, relative);
         if (ignored)
         {
             throw new ArgumentException(
@@ -214,6 +216,11 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
                 throw new ContentConflictException(item.Path);
             }
 
+            if (language is not null && IsClaimed(languages, collection, language, neutral, relative))
+            {
+                throw new ContentConflictException(item.Path);
+            }
+
             var bytes = Encoding.UTF8.GetBytes(FrontMatterWriter.Write(ToDocument(item)));
             await AtomicFileWriter.WriteAsync(full, bytes, ct).ConfigureAwait(false);
             var saved = item with
@@ -222,13 +229,10 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
                 Language = language?.Tag,
                 Version = new ContentVersion(ContentIndex.VersionOf(bytes)),
             };
-            _index = _index.With(
-                saved with
-                {
-                    Body = string.Empty,
-                },
-                FrontMatterReader.Read(Encoding.UTF8.GetString(bytes))
-            );
+            var index = Volatile
+                .Read(ref _index)
+                .With(saved with { Body = string.Empty }, FrontMatterReader.Read(Encoding.UTF8.GetString(bytes)));
+            Volatile.Write(ref _index, index);
             ContentDiagnosticReporter.ReportFile(_sink, _logger, ContentDiagnosticReporter.ContentOwner, relative, []);
             return saved;
         }
@@ -263,7 +267,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
             }
 
             File.Delete(full);
-            _index = _index.Without(relative);
+            Volatile.Write(ref _index, Volatile.Read(ref _index).Without(relative));
             ContentDiagnosticReporter.ReportFile(_sink, _logger, ContentDiagnosticReporter.ContentOwner, relative, []);
         }
         finally
@@ -272,15 +276,57 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         }
     }
 
+    // A scan serves none of two files of one language and page, so a second one is not written. Looks at the disk:
+    // broken and already duplicated files are missing from the index but still count.
+    private bool IsClaimed(
+        FileLanguages languages,
+        CollectionDefinition collection,
+        SiteLanguage language,
+        string neutral,
+        string path
+    )
+    {
+        var folder = neutral[..neutral.LastIndexOf('/', StringComparison.Ordinal)];
+        var languageFolders = new DirectoryInfo(_guard.Root)
+            .EnumerateDirectories()
+            .Where(d => languages.ByMarker(d.Name) == language)
+            .Select(d => d.Name + "/" + folder);
+
+        foreach (var directory in languageFolders.Prepend(folder))
+        {
+            if (!FileLanguages.TryFolder(_guard, directory, out var full))
+            {
+                continue;
+            }
+
+            foreach (var file in new DirectoryInfo(full).EnumerateFiles())
+            {
+                var other = directory + "/" + file.Name;
+                if (other == path || !IsContentPath(other) || PathGuard.IsLink(file))
+                {
+                    continue;
+                }
+
+                var (otherLanguage, otherNeutral, _) = languages.Locate(collection, other);
+                if (otherLanguage == language && otherNeutral == neutral)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Releases the write lock.</summary>
     public void Dispose() => _gate.Dispose();
 
     /// <summary>The parsed files of the current snapshot; the route index takes those of unreadable files from it.</summary>
-    // A method instead of a property on purpose: the property getter failed with InvalidProgramException under
-    // coverage instrumentation (issue #688).
+    // A method instead of a property: an attempt to avoid an InvalidProgramException under coverage instrumentation
+    // (issue #688). It did not remove it.
     internal IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> ParsedFiles()
     {
-        var index = _index;
+        var index = Volatile.Read(ref _index);
         return index.Parsed;
     }
 
@@ -320,8 +366,15 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
 
     private void ApplyRebuild()
     {
-        var next = ContentIndex.Build(_guard, _configuration.Current, _parallelism, _index, _reserved, _contentTypes);
-        _index = next;
+        var next = ContentIndex.Build(
+            _guard,
+            _configuration.Current,
+            _parallelism,
+            Volatile.Read(ref _index),
+            _reserved,
+            _contentTypes
+        );
+        Volatile.Write(ref _index, next);
         LogDiagnostics(next);
         ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.ContentOwner, next.Diagnostics);
         ContentDiagnosticReporter.Rebuilt(_sink, _logger);

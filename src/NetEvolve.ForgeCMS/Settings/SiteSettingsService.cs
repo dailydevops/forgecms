@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Settings;
@@ -174,9 +175,16 @@ internal sealed partial class SiteSettingsService(
         return fields;
     }
 
+    public ValueTask<SettingsValidationResult> SaveAsync(
+        string section,
+        IReadOnlyDictionary<string, string?> input,
+        CancellationToken cancellationToken = default
+    ) => SaveAsync(section, input, null, cancellationToken);
+
     public async ValueTask<SettingsValidationResult> SaveAsync(
         string section,
         IReadOnlyDictionary<string, string?> input,
+        CmsActor? actor,
         CancellationToken cancellationToken = default
     )
     {
@@ -235,13 +243,13 @@ internal sealed partial class SiteSettingsService(
 
         await store.WriteAsync(section, raw, cancellationToken).ConfigureAwait(false);
         Invalidate();
-        await PublishSavedAsync(section, CancellationToken.None).ConfigureAwait(false);
+        await PublishSavedAsync(section, actor, CancellationToken.None).ConfigureAwait(false);
         return SettingsValidationResult.Success;
     }
 
     // Rendered pages show settings, so a save is a configuration change. The values are already stored: neither a cancelled
     // caller (hence CancellationToken.None) nor a failing handler may leave old pages behind or report the save as failed.
-    private async Task PublishSavedAsync(string section, CancellationToken ct)
+    private async Task PublishSavedAsync(string section, CmsActor? actor, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         try
@@ -252,7 +260,10 @@ internal sealed partial class SiteSettingsService(
                 if (scope.ServiceProvider.GetService<IMediator>() is { } mediator)
                 {
                     await mediator
-                        .PublishAsync(new SiteConfigurationChanged { Kind = ChangeKind.Updated }, ct)
+                        .PublishAsync(
+                            new SiteConfigurationChanged { Kind = ChangeKind.Updated, SubjectId = actor?.SubjectId },
+                            ct
+                        )
                         .ConfigureAwait(false);
                 }
             }

@@ -42,7 +42,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
     private readonly ILogger<FlatFileAssetStore> _logger;
     private readonly IContentDiagnosticsSink? _sink;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private volatile HashSet<string> _pageAssets = [];
+    private HashSet<string> _pageAssets = [];
 
     /// <summary>Initializes a new instance of the <see cref="FlatFileAssetStore"/> class and finds the page-local assets.</summary>
     /// <param name="guard">The path guard of the content root.</param>
@@ -79,7 +79,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
 
         var relative = path.Value;
         var media = relative.StartsWith(MediaPrefix, StringComparison.Ordinal);
-        if (AssetNames.IsForbidden(relative) || !(media || _pageAssets.Contains(relative)))
+        if (AssetNames.IsForbidden(relative) || !(media || Volatile.Read(ref _pageAssets).Contains(relative)))
         {
             return null;
         }
@@ -127,7 +127,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
 
         var candidates = new List<(string Path, bool Media)>();
         candidates.AddRange(ScanMedia().Select(p => (p, true)));
-        candidates.AddRange(_pageAssets.Select(p => (p, false)));
+        candidates.AddRange(Volatile.Read(ref _pageAssets).Select(p => (p, false)));
 
         var matches = new List<(string Path, bool Media, string Type)>();
         foreach (var (relative, media) in candidates.OrderBy(c => c.Path, StringComparer.Ordinal))
@@ -306,7 +306,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
     internal SemaphoreSlim WriteLock => _gate;
 
     /// <summary>Gets the page-local assets found by the last scan.</summary>
-    internal IReadOnlyCollection<string> PageAssets => _pageAssets;
+    internal IReadOnlyCollection<string> PageAssets => Volatile.Read(ref _pageAssets);
 
     /// <summary>
     /// Scans the collection folders and language folders again for page-local assets (non-Markdown files directly beside an
@@ -382,7 +382,7 @@ public sealed partial class FlatFileAssetStore : IAssetStore, IDisposable
 
         ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.AssetOwner, diagnostics);
         ContentDiagnosticReporter.Rebuilt(_sink, _logger);
-        _pageAssets = found;
+        Volatile.Write(ref _pageAssets, found);
     }
 
     // Language problems of the layout belong to the content owner; the asset owner keeps the file problems.
