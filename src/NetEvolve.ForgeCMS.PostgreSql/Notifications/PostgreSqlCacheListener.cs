@@ -14,7 +14,8 @@ using Npgsql;
 /// Listens for the notifications of the other instances and replays each as the local event, so the handlers that clear the
 /// local <c>HybridCache</c> run as for a local change. A lost connection is re-established with a growing delay; because
 /// notifications sent meanwhile are lost, a reconnect clears the whole site cache. The first connection is made in
-/// <see cref="StartAsync"/>, so a change after startup is never missed; if it fails the loop keeps trying.
+/// <see cref="StartAsync"/>, so a change after startup is never missed, and a site configuration changed since it was
+/// loaded is replayed there; if it fails the loop keeps trying.
 /// </summary>
 internal sealed partial class PostgreSqlCacheListener(
     NpgsqlDataSource dataSource,
@@ -40,13 +41,30 @@ internal sealed partial class PostgreSqlCacheListener(
         try
         {
             first = await ListenAsync(cancellationToken).ConfigureAwait(false);
+
+            // A change committed between the load and LISTEN sent its notification to nobody.
+            if (
+                configuration is PostgreSqlSiteConfigurationProvider provider
+                && await provider.HasChangedSinceFirstReadAsync(cancellationToken).ConfigureAwait(false)
+            )
+            {
+                // An empty payload is unreadable: the configuration is reloaded and everything is cleared.
+                await HandleAsync(string.Empty, cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LogConnectionLost(logger, ex);
+            // The reconnect replays everything, so nothing is missed.
+            if (first is not null)
+            {
+                await first.DisposeAsync().ConfigureAwait(false);
+                first = null;
+            }
         }
 
-        _loop = Task.Run(() => RunAsync(first, _stopping.Token), CancellationToken.None);
+        // Not Task.Run: a stop right after the start would cancel before the loop took over the connection.
+        _loop = RunAsync(first, _stopping.Token);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)

@@ -127,6 +127,38 @@ public sealed class PostgreSqlCacheListenerTests(PostgreSqlFixture postgres)
     }
 
     [Test]
+    public async Task SiteConfiguration_ChangedBeforeTheListenerStarts_IsReplayedByTheStart(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var writer = new PostgreSqlSiteConfigurationProvider(postgres.Content);
+        await writer.SaveAsync(new SiteConfiguration("Old", new Uri("https://example.org/"), []), ct);
+        var reader = new PostgreSqlSiteConfigurationProvider(postgres.Content);
+        await reader.LoadAsync(ct);
+        // No notification: nobody was listening. A second load at startup must not hide the change from the listener.
+        await writer.SaveAsync(new SiteConfiguration("New", new Uri("https://example.org/"), []), ct);
+        await reader.LoadAsync(ct);
+        await writer.SaveAsync(new SiteConfiguration("Newer", new Uri("https://example.org/"), []), ct);
+
+        await using var host = await Host.StartAsync(postgres.Content, ct, reader);
+
+        _ = await Assert.That(reader.Current.Title).IsEqualTo("Newer");
+        _ = await Assert.That(host.Recorder.Sites.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task SiteConfiguration_UnchangedSinceTheLoad_IsNotReplayedByTheStart(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var reader = new PostgreSqlSiteConfigurationProvider(postgres.Content);
+        await reader.SaveAsync(new SiteConfiguration("Same", new Uri("https://example.org/"), []), ct);
+        await reader.LoadAsync(ct);
+
+        await using var host = await Host.StartAsync(postgres.Content, ct, reader);
+
+        _ = await Assert.That(host.Recorder.Sites).IsEmpty();
+    }
+
+    [Test]
     public async Task Change_IsAuditedOnlyOnTheInstanceThatMadeIt(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
