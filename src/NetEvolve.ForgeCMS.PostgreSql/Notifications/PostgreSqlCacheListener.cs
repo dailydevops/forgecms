@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.ForgeCMS.PostgreSql.Routing;
 using NetEvolve.Pulse.Extensibility;
 using Npgsql;
 
@@ -18,7 +19,8 @@ internal sealed partial class PostgreSqlCacheListener(
     IMediator mediator,
     InstanceId instance,
     RemoteEvents remote,
-    ILogger<PostgreSqlCacheListener> logger
+    ILogger<PostgreSqlCacheListener> logger,
+    PostgreSqlRouteRefresh? routes = null
 ) : IHostedService, IDisposable
 {
     internal static readonly TimeSpan MinDelay = TimeSpan.FromMilliseconds(250);
@@ -164,6 +166,13 @@ internal sealed partial class PostgreSqlCacheListener(
     private async Task ReplayAsync(CacheNotification notification, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        // The event promises that the route index reflects the change; AssetChanged and SiteConfigurationChanged
+        // refresh it through their handlers.
+        if (routes is not null && notification.ToEvent(string.Empty) is ContentChanged)
+        {
+            await routes.RefreshAsync(ct).ConfigureAwait(false);
+        }
+
         var id = remote.Add();
         try
         {

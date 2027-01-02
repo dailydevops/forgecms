@@ -35,6 +35,14 @@ internal static partial class ContentDiagnosticReporter
         ILogger logger,
         string owner,
         IEnumerable<ContentDiagnostic> diagnostics
+    ) => ReportEntries(sink, logger, owner, diagnostics.Select(ToEntry));
+
+    /// <summary>Replaces everything <paramref name="owner"/> reported before.</summary>
+    internal static void ReportEntries(
+        IContentDiagnosticsSink? sink,
+        ILogger logger,
+        string owner,
+        IEnumerable<ContentDiagnosticEntry> entries
     )
     {
         if (sink is null)
@@ -44,7 +52,7 @@ internal static partial class ContentDiagnosticReporter
 
         try
         {
-            sink.ReplaceAll(owner, [.. diagnostics.Select(ToEntry)]);
+            sink.ReplaceAll(owner, [.. entries]);
         }
         catch (Exception ex)
         {
