@@ -42,6 +42,7 @@ internal sealed partial class PageRenderer(
         try
         {
             var bytes = await RenderCoreAsync(target, withProvider, ct).ConfigureAwait(false);
+            EnsureWithinBound(target, bytes);
             meters?.EndRender(started, target, true);
             activities?.Stop(activity, kind, ForgeCmsMeters.Tags.Success);
             return bytes;
@@ -126,27 +127,31 @@ internal sealed partial class PageRenderer(
                     ).ToHtmlString()
                 )
                 .ConfigureAwait(false);
-            var bytes = Encoding.UTF8.GetBytes(text);
-            if (bytes.Length > StaticExporter.MaxFileBytes)
-            {
-                // The same bound as the export; the request answers 500 and is not cached.
-                LogDocumentTooLarge(
-                    loggers.CreateLogger<PageRenderer>(),
-                    LogText.Clean(document.Address),
-                    StaticExporter.MaxFileBytes
-                );
-                throw new InvalidOperationException("The rendered document is larger than the allowed size.");
-            }
-
-            return bytes;
+            return Encoding.UTF8.GetBytes(text);
         }
+    }
+
+    // The same bound as the export; the request answers 500 and is not cached.
+    private void EnsureWithinBound(RenderTarget target, byte[] bytes)
+    {
+        if (bytes.Length <= StaticExporter.MaxFileBytes)
+        {
+            return;
+        }
+
+        // A search or not-found target has no confirmed address; its request path and query are never logged here.
+        var address = target is DocumentTarget document
+            ? document.Document.Address
+            : target.ViewAddress ?? ForgeCmsMeters.Tags.TargetOf(target);
+        LogOutputTooLarge(loggers.CreateLogger<PageRenderer>(), LogText.Clean(address), StaticExporter.MaxFileBytes);
+        throw new InvalidOperationException("The rendered output is larger than the allowed size.");
     }
 
     [LoggerMessage(
         Level = LogLevel.Error,
-        Message = "The document '{Address}' is larger than {Limit} bytes and is not served."
+        Message = "The output of '{Address}' is larger than {Limit} bytes and is not served."
     )]
-    private static partial void LogDocumentTooLarge(ILogger logger, string address, int limit);
+    private static partial void LogOutputTooLarge(ILogger logger, string address, int limit);
 
     // The warnings of a page replace those of its last render; a sink that fails never fails the page.
     private void Report(RenderWarnings? warnings)

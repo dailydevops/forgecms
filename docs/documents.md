@@ -36,7 +36,7 @@ plugin.AddDocument<LlmsSlot, DefaultLlms, LlmsModel>(
 | Model | `createModel` runs for every render with the request services. To enumerate pages read `IContentRouteIndex`; it never lists a draft as public content. |
 | Collisions | A plugin document that lies on the address of a core document, of a document of the host or of another plugin stops the start with an options validation error that names the plugin(s). The core keeps "later registration wins" for its own and the host's documents; a plugin never silently replaces anything. There is no switch to turn a plugin document off. |
 | Real content | As for core documents: published content at the address wins at run time. The warning in the log and the `DocumentShadowed` diagnostic name the owning plugin. |
-| Output bound | The rendered output is limited to 16 MiB, the bound of the [static export](static-export.md). A larger document answers `500` (not cached) and logs an error; the export reports it as failed. The bound applies to every document. |
+| Output bound | The rendered output is limited to 16 MiB, the bound of the [static export](static-export.md). A larger document answers `500` (not cached) and logs an error; the export reports it as failed. The bound applies to every document and, in the same way, to every HTML page and list (the rendered page before dynamic slots are filled; the export checks the filled file again). |
 
 Serving, caching, the `ETag`, the export and the shadow rules are the same as for the documents of the core.
 
