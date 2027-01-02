@@ -52,15 +52,21 @@ internal sealed partial class PostgreSqlCacheListener(
                 await HandleAsync(string.Empty, cancellationToken).ConfigureAwait(false);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
-            LogConnectionLost(logger, ex);
             // The reconnect replays everything, so nothing is missed.
             if (first is not null)
             {
                 await first.DisposeAsync().ConfigureAwait(false);
                 first = null;
             }
+
+            if (ex is OperationCanceledException)
+            {
+                throw;
+            }
+
+            LogConnectionLost(logger, ex);
         }
 
         // Not Task.Run: a stop right after the start would cancel before the loop took over the connection.
