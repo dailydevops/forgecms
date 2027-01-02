@@ -1,9 +1,13 @@
 ﻿namespace NetEvolve.ForgeCMS.Tests.Unit.Admin.Translation;
 
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Translation;
 using NetEvolve.ForgeCMS.Admin.Translation;
+using NetEvolve.ForgeCMS.FlatFile.Content;
 using NetEvolve.ForgeCMS.Tests.Unit.Admin.Roles;
 
 public class TranslationWorkflowTests
@@ -119,6 +123,9 @@ public class TranslationWorkflowTests
     [Arguments("blog/hello.de.md", "en", "blog/hello.md")]
     [Arguments("de/blog/hello.md", "fr", "fr/blog/hello.md")]
     [Arguments("de/blog/hello.md", "en", "blog/hello.md")]
+    [Arguments("de/blog/hello.de.md", "fr", "fr/blog/hello.md")]
+    [Arguments("de/blog/hello.de.md", "en", "blog/hello.md")]
+    [Arguments("de/blog/hello.en.md", "fr", "fr/blog/hello.md")]
     [Arguments("blog/v1.2.md", "de", "blog/v1.2.de.md")]
     public async Task VariantPath_FollowsTheLayoutOfTheSource(
         string source,
@@ -133,6 +140,43 @@ public class TranslationWorkflowTests
         var path = TranslationWorkflow.VariantPath(site, source, site.FindLanguage(target)!);
 
         _ = await Assert.That(path!.Value.Value).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Confirm_ForASourceWithLanguageFolderAndSuffix_SavesTheVariantInTheFolderLayout(
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var root = Directory.CreateTempSubdirectory("forgecms-translate-");
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "de", "blog"));
+            await File.WriteAllTextAsync(
+                Path.Combine(folder.FullName, "hello.de.md"),
+                "---\ntitle: Hallo\n---\nText\n",
+                cancellationToken
+            );
+            using var host = new TranslationHost();
+            using var store = new FlatFileContentStore(
+                new PathGuard(root.FullName),
+                new LanguageSite(),
+                Options.Create(new FlatFileOptions()),
+                NullLogger<FlatFileContentStore>.Instance
+            );
+            _ = host.Roles.Context.Services.AddSingleton<IContentStore>(store);
+            var source = await store.GetAsync(new ContentPath("de/blog/hello.de.md"), cancellationToken);
+            var (preview, _) = await host.Workflow.PrepareAsync(source!, "fr", "Fake Translator", cancellationToken);
+
+            var outcome = await host.Workflow.ConfirmAsync(preview!, cancellationToken);
+
+            _ = await Assert.That(outcome.Error).IsNull();
+            _ = await Assert.That(outcome.Saved!.Path.Value).IsEqualTo("fr/blog/hello.md");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 
     [Test]

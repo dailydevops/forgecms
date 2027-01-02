@@ -219,8 +219,8 @@ internal sealed class TranslationWorkflow(
             ? text
             : null;
 
-    // The path of the variant of a language: the language folder or the file suffix of the source decides the layout; the default language
-    // has neither. Null when the path is not a Markdown file.
+    // The path of the variant of a language: a language folder of the source decides for folders, else the file suffix; any suffix of the
+    // source is dropped, as one below a folder of another language is refused by the stores. The default language has neither. Null when the path is not a Markdown file.
     internal static ContentPath? VariantPath(SiteConfiguration configuration, string path, SiteLanguage target)
     {
         string? folder = null;
@@ -236,7 +236,8 @@ internal sealed class TranslationWorkflow(
             folder = inFolder.Prefix;
             path = path[(slash + 1)..];
         }
-        else if (path.EndsWith(".md", StringComparison.Ordinal))
+
+        if (path.EndsWith(".md", StringComparison.Ordinal))
         {
             var stem = path[..^3];
             var dot = stem.LastIndexOf('.', StringComparison.Ordinal);
