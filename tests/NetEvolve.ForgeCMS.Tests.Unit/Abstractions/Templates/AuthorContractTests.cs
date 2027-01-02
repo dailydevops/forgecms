@@ -9,11 +9,13 @@ public class AuthorContractTests
     [Test]
     [Arguments("http://example.test/a")]
     [Arguments("https://example.test/a")]
-    [Arguments("mailto:jane@example.test")]
     public async Task AuthorLink_AllowedSchemes_Accepted(string address) =>
         _ = await Assert.That(new AuthorLink("Link", new Uri(address)).Url.OriginalString).IsEqualTo(address);
 
     [Test]
+    [Arguments("mailto:jane@example.test")]
+    [Arguments("mailto:jane@example.test?bcc=other@example.test")]
+    [Arguments("mailto:jane@example.test?subject=a%0D%0ABcc:other")]
     [Arguments("javascript:alert(1)")]
     [Arguments("data:text/html,x")]
     [Arguments("ftp://example.test/a")]

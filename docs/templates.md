@@ -107,7 +107,7 @@ A post that names authors (`authors: [jane-doe]`) gets `PostModel.Authors`: the 
 
 The models validate their input when they are created, also through `with`:
 
-- `AuthorLink.Url` is absolute with the scheme `http`, `https` or `mailto`. `AuthorProfile.Avatar` is a site-relative address (one leading `/`, no `//`, no backslash, no control character). `AuthorProfile.Bio` is plain text; render it encoded.
+- `AuthorLink.Url` is absolute with the scheme `http` or `https`; `mailto` is rejected. `AuthorProfile.Avatar` is a site-relative address (one leading `/`, no `//`, no backslash, no control character). `AuthorProfile.Bio` is plain text; render it encoded.
 - `TocEntry.Level` is 1 to 6, `ReadingTimeModel.Minutes` at least 1.
 - `FeedModel`, `FeedEntry` and `SitemapEntry` addresses are absolute `http` or `https`. Text in `FeedModel` and `FeedEntry` has characters that are invalid in XML 1.0 removed (control characters except tab, line feed and carriage return, U+FFFE, U+FFFF, unpaired surrogates).
 
