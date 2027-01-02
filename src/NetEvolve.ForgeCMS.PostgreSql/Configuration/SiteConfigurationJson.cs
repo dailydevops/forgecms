@@ -87,7 +87,7 @@ internal static class SiteConfigurationJson
     private static SiteConfiguration FromDocument(SiteDocument d, ReservedPrefixSet reserved)
     {
         var language = d.Language ?? "en";
-        var languages = (d.Languages ?? []).Select(l => new SiteLanguage(l.Code, l.Name)).ToList();
+        var languages = (d.Languages ?? []).Select(Entry).Select(l => new SiteLanguage(l.Code, l.Name)).ToList();
         if (d.Languages is { Count: 0 })
         {
             throw new PostgreSqlSiteConfigurationException(SiteConfigurationRules.EmptyLanguageList);
@@ -108,7 +108,7 @@ internal static class SiteConfigurationJson
         var collections = new List<CollectionDefinition>();
         foreach (var c in d.Collections ?? [])
         {
-            var collection = FromDocument(c);
+            var collection = FromDocument(Entry(c));
             if (!folders.Add(collection.Folder))
             {
                 throw new PostgreSqlSiteConfigurationException(
@@ -140,6 +140,11 @@ internal static class SiteConfigurationJson
         );
     }
 
+    // The serializer enforces no nullability inside lists and maps: a hand-edited row can hold null there.
+    private static T Entry<T>(T? entry)
+        where T : class =>
+        entry ?? throw new PostgreSqlSiteConfigurationException("A list or map entry must not be null.");
+
     private static CollectionDefinition FromDocument(CollectionDocument c) =>
         c is { Paging: PagingStyle.Query, PagingSegment: not null }
             ? throw new PostgreSqlSiteConfigurationException(SiteConfigurationRules.PagingSegmentWithQuery)
@@ -168,7 +173,7 @@ internal static class SiteConfigurationJson
             c.Months ?? ConsentBannerConfiguration.DefaultValidityMonths
         )
         {
-            Translations = (c.Translations ?? []).ToDictionary(p => p.Key, p => FromDocument(p.Value)),
+            Translations = (c.Translations ?? []).ToDictionary(p => p.Key, p => FromDocument(Entry(p.Value))),
         };
 
     private sealed record SiteDocument

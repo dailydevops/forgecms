@@ -127,6 +127,83 @@ public sealed class PostgreSqlCacheListenerTests(PostgreSqlFixture postgres)
     }
 
     [Test]
+    public async Task SiteConfiguration_ChangedBeforeTheListenerStarts_IsReplayedByTheStart(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var writer = new PostgreSqlSiteConfigurationProvider(postgres.Content);
+        await writer.SaveAsync(new SiteConfiguration("Old", new Uri("https://example.org/"), []), ct);
+        var reader = new PostgreSqlSiteConfigurationProvider(postgres.Content);
+        await reader.LoadAsync(ct);
+        // No notification: nobody was listening. A second load at startup must not hide the change from the listener.
+        await writer.SaveAsync(new SiteConfiguration("New", new Uri("https://example.org/"), []), ct);
+        await reader.LoadAsync(ct);
+        await writer.SaveAsync(new SiteConfiguration("Newer", new Uri("https://example.org/"), []), ct);
+
+        await using var host = await Host.StartAsync(postgres.Content, ct, reader);
+
+        _ = await Assert.That(reader.Current.Title).IsEqualTo("Newer");
+        _ = await Assert.That(host.Recorder.Sites.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task SiteConfiguration_UnchangedSinceTheLoad_IsNotReplayedByTheStart(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var reader = new PostgreSqlSiteConfigurationProvider(postgres.Content);
+        await reader.SaveAsync(new SiteConfiguration("Same", new Uri("https://example.org/"), []), ct);
+        await reader.LoadAsync(ct);
+
+        await using var host = await Host.StartAsync(postgres.Content, ct, reader);
+
+        _ = await Assert.That(host.Recorder.Sites).IsEmpty();
+    }
+
+    [Test]
+    public async Task Start_CancelledAfterListen_ReturnsTheListenerConnection(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var startup = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        // One connection only: a leaked LISTEN connection would block the open below.
+        var single = new NpgsqlConnectionStringBuilder(postgres.ContentConnectionString)
+        {
+            MaxPoolSize = 1,
+            Timeout = 5,
+        };
+        await using var listening = NpgsqlDataSource.Create(single.ConnectionString);
+        // Without pooling every read opens a new connection: the startup is cancelled by the first read after the load,
+        // which the listener makes once it listens.
+        var loaded = false;
+        var reading = new NpgsqlDataSourceBuilder(
+            new NpgsqlConnectionStringBuilder(postgres.ContentConnectionString) { Pooling = false }.ConnectionString
+        );
+        _ = reading.UsePhysicalConnectionInitializer(
+            _ => { },
+            async _ =>
+            {
+                if (loaded)
+                {
+                    await startup.CancelAsync();
+                    startup.Token.ThrowIfCancellationRequested();
+                }
+            }
+        );
+        await using var read = reading.Build();
+        var reader = new PostgreSqlSiteConfigurationProvider(read);
+        await new PostgreSqlSiteConfigurationProvider(postgres.Content).SaveAsync(
+            new SiteConfiguration("Site", new Uri("https://example.org/"), []),
+            ct
+        );
+        await reader.LoadAsync(ct);
+        loaded = true;
+
+        _ = await Assert
+            .That(async () => await Host.StartAsync(listening, startup.Token, reader))
+            .Throws<OperationCanceledException>();
+
+        await using var connection = await listening.OpenConnectionAsync(ct);
+    }
+
+    [Test]
     public async Task Change_IsAuditedOnlyOnTheInstanceThatMadeIt(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

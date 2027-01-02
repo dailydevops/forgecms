@@ -155,6 +155,33 @@ public sealed class PostgreSqlSiteConfigurationTests(PostgreSqlFixture postgres)
     }
 
     [Test]
+    [Arguments("\"collections\":[null]")]
+    [Arguments("\"languages\":[null]")]
+    [Arguments(
+        "\"consent\":{\"title\":\"C\",\"text\":\"C\",\"acceptLabel\":\"Y\",\"declineLabel\":\"N\",\"settingsLabel\":\"S\",\"translations\":{\"de\":null}}"
+    )]
+    public async Task InvalidRow_WithANullEntry_KeepsTheLastValidConfiguration(
+        string property,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var provider = Provider();
+        await provider.SaveAsync(Simple("Last valid"), cancellationToken);
+        await provider.LoadAsync(cancellationToken);
+        await WriteRawAsync(
+            "{\"title\":\"T\",\"baseUrl\":\"https://example.org/\"," + property + "}",
+            cancellationToken
+        );
+
+        _ = await Assert
+            .That(async () => await Provider().LoadAsync(cancellationToken))
+            .Throws<PostgreSqlSiteConfigurationException>();
+        _ = await Assert.That(await provider.ReloadAsync(cancellationToken)).IsFalse();
+        _ = await Assert.That(provider.Current.Title).IsEqualTo("Last valid");
+    }
+
+    [Test]
     public async Task InvalidRow_NotJson_Throws(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

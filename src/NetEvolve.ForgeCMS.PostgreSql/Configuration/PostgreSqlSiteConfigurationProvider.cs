@@ -14,6 +14,7 @@ public sealed partial class PostgreSqlSiteConfigurationProvider : ISiteConfigura
     private readonly ILogger _logger;
     private readonly ReservedPrefixSet? _reserved;
     private volatile SiteConfiguration? _current;
+    private string? _firstRow;
 
     /// <summary>Initializes a new instance of the <see cref="PostgreSqlSiteConfigurationProvider"/> class.</summary>
     /// <param name="dataSource">The migrated database.</param>
@@ -62,6 +63,13 @@ public sealed partial class PostgreSqlSiteConfigurationProvider : ISiteConfigura
         }
     }
 
+    // Compared with the first row read, not the last one: something may be built from any of the reads at startup.
+    internal async Task<bool> HasChangedSinceFirstReadAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return !string.Equals(_firstRow, await ReadRowAsync(ct).ConfigureAwait(false), StringComparison.Ordinal);
+    }
+
     /// <summary>Writes the configuration to the row (insert or replace). Call <see cref="ReloadAsync"/> to apply it.</summary>
     /// <param name="configuration">The configuration.</param>
     /// <param name="ct">The cancellation token.</param>
@@ -94,9 +102,17 @@ public sealed partial class PostgreSqlSiteConfigurationProvider : ISiteConfigura
     {
         ct.ThrowIfCancellationRequested();
 
+        var json = await ReadRowAsync(ct).ConfigureAwait(false)
+            ?? throw new PostgreSqlSiteConfigurationException("The 'site_settings' row is missing.");
+        _firstRow ??= json;
+        return SiteConfigurationJson.Deserialize(json, _reserved);
+    }
+
+    private async Task<string?> ReadRowAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
         using var command = _dataSource.CreateCommand("SELECT settings FROM site_settings WHERE id = 1");
-        return await command.ExecuteScalarAsync(ct).ConfigureAwait(false) is string json
-            ? SiteConfigurationJson.Deserialize(json, _reserved)
-            : throw new PostgreSqlSiteConfigurationException("The 'site_settings' row is missing.");
+        return await command.ExecuteScalarAsync(ct).ConfigureAwait(false) as string;
     }
 }
