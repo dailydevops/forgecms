@@ -166,9 +166,9 @@ internal sealed partial class PostgreSqlCacheListener(
     private async Task ReplayAsync(CacheNotification notification, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        // The event promises that the route index reflects the change; AssetChanged and SiteConfigurationChanged
-        // refresh it through their handlers.
-        if (routes is not null && notification.ToEvent(string.Empty) is ContentChanged)
+        // The events promise that the route index reflects the change, and the handlers that clear the cache run beside
+        // each other: the index is refreshed before any of them, whatever the change is.
+        if (routes is not null)
         {
             await routes.RefreshAsync(ct).ConfigureAwait(false);
         }

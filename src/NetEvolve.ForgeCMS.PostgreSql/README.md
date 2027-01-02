@@ -136,12 +136,15 @@ otherwise the start fails.
 `IContentStore`), so a host needs no flat-file store to serve pages. The routing rules are the ones of the flat-file store
 (they live in Abstractions). It needs an `ISiteConfigurationProvider` and a migrated database:
 
-- The route table is built in memory when the host starts; a database that cannot be read fails the start.
+- The route table is built in memory when the host starts; a database that cannot be read fails the start. A host that is
+  built but never started (such as a static export) gets an `InvalidOperationException` from the index.
 - The commands refresh it after every save and delete; an asset or configuration change and, with
   `AddForgePostgreSqlCacheInvalidation`, a content change of another instance refresh it too. A direct call of the store
   needs `IContentRouteIndex.RefreshAsync`.
 - A refresh reads every content row (the body only of `_index.md`) and lists all assets.
 - Page-local files are the files of a registered `IAssetStore` below the collection folders; without one there are none.
+- The store keeps no `id`, `title`, `date`, `order`, `draft` or `owner` in the metadata; these have their own columns. So
+  a page below a cascaded `draft: true` cannot be published by saving it through the store.
 - The route index reports no warnings for single files with an ignored `permalink`, alias or `publishAt`.
 
 Do not combine `AddFlatFileStore` with `AddPostgreSqlSiteConfiguration`: the flat-file stores read the configuration when

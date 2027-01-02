@@ -28,12 +28,22 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
     > _read;
     private readonly Func<Func<IReadOnlyList<ContentDiagnosticEntry>>, bool> _run;
     private readonly Func<Action, CancellationToken, ValueTask>? _reload;
-    private volatile RouteTable _table = RouteTable.Empty;
+    private volatile RouteTable? _built;
 
     // The instant publishAt is evaluated against; null until the first evaluation, so scheduled pages are hidden.
     private readonly object _gate = new();
     private DateTimeOffset? _now;
     private Dictionary<string, (ContentId Id, bool IsDraft)>? _announced;
+
+    // A table that is loaded asynchronously has no answer before the first load: "no pages" would be a wrong one, for
+    // example for an export of a host that never started.
+    private RouteTable Table =>
+        _built
+        ?? (
+            _reload is null
+                ? RouteTable.Empty
+                : throw new InvalidOperationException("The route index has not been built; start the host first.")
+        );
 
     /// <summary>Initializes a new instance of the <see cref="ContentRouteTable"/> class. Nothing is built yet.</summary>
     /// <param name="configuration">The site configuration that defines the collections.</param>
@@ -71,7 +81,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(requestPath);
 
-        return ValueTask.FromResult(_table.Routes.GetValueOrDefault(requestPath) ?? RouteNotFound.Instance);
+        return ValueTask.FromResult(Table.Routes.GetValueOrDefault(requestPath) ?? RouteNotFound.Instance);
     }
 
     /// <inheritdoc/>
@@ -79,7 +89,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(_table.Aliases);
+        return ValueTask.FromResult(Table.Aliases);
     }
 
     /// <inheritdoc/>
@@ -87,7 +97,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(_table.Addresses.GetValueOrDefault(path.Value));
+        return ValueTask.FromResult(Table.Addresses.GetValueOrDefault(path.Value));
     }
 
     /// <inheritdoc/>
@@ -96,14 +106,14 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(collection);
 
-        return ValueTask.FromResult(_table.Default.Overviews.GetValueOrDefault(collection));
+        return ValueTask.FromResult(Table.Default.Overviews.GetValueOrDefault(collection));
     }
 
     // The table of a language by its tag (ordinal). A site without a language list has one language: the one of the
     // configuration.
     private LanguageTable? TableFor(string language)
     {
-        var table = _table;
+        var table = Table;
         return table.Languages.Active
                 ? table.Tables.FirstOrDefault(t => string.Equals(t.Language!.Tag, language, StringComparison.Ordinal))
             : string.Equals(language, _configuration.Current.Language, StringComparison.Ordinal) ? table.Default
@@ -183,8 +193,8 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(address);
 
-        var table = _table;
-        if (_table.Routes.GetValueOrDefault(address) is not PageRoute page)
+        var table = Table;
+        if (Table.Routes.GetValueOrDefault(address) is not PageRoute page)
         {
             return ValueTask.FromResult<IReadOnlyList<LanguageVersion>>([]);
         }
@@ -228,7 +238,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(Listed(_table.Default, collection, folder, sort, page, pageSize));
+        return ValueTask.FromResult(Listed(Table.Default, collection, folder, sort, page, pageSize));
     }
 
     private ListedItems Listed(
@@ -294,7 +304,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(_table.Default.Terms.Listing(kind, slug, page, pageSize));
+        return ValueTask.FromResult(Table.Default.Terms.Listing(kind, slug, page, pageSize));
     }
 
     /// <inheritdoc/>
@@ -304,7 +314,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(id);
 
-        return ValueTask.FromResult(_table.Default.Authors.Listing(id, page, pageSize));
+        return ValueTask.FromResult(Table.Default.Authors.Listing(id, page, pageSize));
     }
 
     /// <inheritdoc/>
@@ -312,7 +322,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(_table.Default.Authors.Authors());
+        return ValueTask.FromResult(Table.Default.Authors.Authors());
     }
 
     /// <inheritdoc/>
@@ -352,7 +362,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
     {
         ct.ThrowIfCancellationRequested();
 
-        return ValueTask.FromResult(_table.Default.Terms.Terms(kind));
+        return ValueTask.FromResult(Table.Default.Terms.Terms(kind));
     }
 
     /// <inheritdoc/>
@@ -366,7 +376,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
         ArgumentNullException.ThrowIfNull(permalink);
 
         var (table, language, _) = Place(path);
-        var languages = _table.Languages;
+        var languages = Table.Languages;
         if (languages.Active && language == languages.Default && languages.OtherPrefix(permalink) is { } other)
         {
             return ValueTask.FromResult(
@@ -423,7 +433,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
 
         return ValueTask.FromResult(
             Prospect(path, permalink) is var (page, _, language, neutral)
-                ? _table.Languages.Prefixed(language, CanonicalForms.OfPage(neutral, page.Permalink ?? page.Route))
+                ? Table.Languages.Prefixed(language, CanonicalForms.OfPage(neutral, page.Permalink ?? page.Route))
                 : null
         );
     }
@@ -440,7 +450,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
         var collisions = new List<AddressCollision>();
         if (Prospect(path, permalink) is var (page, table, language, neutral))
         {
-            string Shown(string address) => _table.Languages.Prefixed(language, address);
+            string Shown(string address) => Table.Languages.Prefixed(language, address);
             var derivedTaken = page.Permalink != page.Route && IsTaken(table, path, page.Route);
             if (derivedTaken)
             {
@@ -546,7 +556,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
         (CollectionDefinition Collection, string Neutral)? Located
     ) Place(ContentPath path)
     {
-        var table = _table;
+        var table = Table;
         var languages = table.Languages;
         if (!languages.Active)
         {
@@ -579,7 +589,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
             return null;
         }
 
-        var languages = _table.Languages;
+        var languages = Table.Languages;
         var (table, language, located) = Place(path);
         foreach (var collection in _configuration.Current.Collections)
         {
@@ -644,8 +654,8 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
             return _run(() =>
             {
                 var found = new List<ContentDiagnosticEntry>();
-                _table = Build(found);
-                _announced ??= _table.Scheduled;
+                _built = Build(found);
+                _announced ??= Table.Scheduled;
                 return found;
             });
         }
@@ -676,7 +686,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
                 throw new InvalidOperationException("Rebuilding the route index failed; the old index is kept.");
             }
 
-            var table = _table;
+            var table = Table;
             var changed = table
                 .Scheduled.Where(p =>
                     _announced!.TryGetValue(p.Key, out var before) && before.IsDraft != p.Value.IsDraft

@@ -262,6 +262,7 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
 
         return item with
         {
+            Metadata = WithoutColumnKeys(item.Metadata),
             Language = SiteLanguageDerivation.LanguageOf(_configuration?.Current, item.Path.Value),
             Version = new ContentVersion(version),
         };
@@ -401,6 +402,13 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
         );
     }
 
+    // What has its own column is never metadata, as in the front matter of the file store: a "draft" in the metadata
+    // must not decide whether a page below a cascaded draft is public.
+    private static Dictionary<string, object?> WithoutColumnKeys(IReadOnlyDictionary<string, object?> metadata) =>
+        metadata
+            .Where(p => p.Key is not ("id" or "title" or "date" or "order" or "draft" or "owner"))
+            .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+
     private static void AddItemParameters(NpgsqlParameterCollection parameters, ContentItem item, string version)
     {
         _ = parameters.AddWithValue("id", item.Id.Value);
@@ -417,7 +425,10 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
         _ = parameters.Add(new NpgsqlParameter<int?>("order", item.Order));
         _ = parameters.Add(new NpgsqlParameter<string?>("owner", item.OwnerId));
         _ = parameters.Add(
-            new NpgsqlParameter("metadata", NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(item.Metadata) }
+            new NpgsqlParameter("metadata", NpgsqlDbType.Jsonb)
+            {
+                Value = JsonSerializer.Serialize(WithoutColumnKeys(item.Metadata)),
+            }
         );
         _ = parameters.AddWithValue("body", item.Body);
         _ = parameters.AddWithValue("version", version);

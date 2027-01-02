@@ -10,6 +10,7 @@ using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.PostgreSql.Content;
 using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 using NetEvolve.ForgeCMS.Tests.Contracts.Routing;
+using Npgsql;
 
 /// <summary>Seeds a PostgreSQL database of its own with the files of a contract test and builds the route index over it.</summary>
 internal sealed class PostgreSqlRouteSeed : IAsyncDisposable
@@ -37,6 +38,10 @@ internal sealed class PostgreSqlRouteSeed : IAsyncDisposable
             if (file.Path.EndsWith(".md", StringComparison.Ordinal))
             {
                 _ = await store.SaveAsync(ToItem(file), null, ct);
+                if (file.FrontMatter.GetValueOrDefault("draft") is false)
+                {
+                    await WriteDraftFalseAsync(database, file.Path, ct);
+                }
             }
             else
             {
@@ -85,8 +90,19 @@ internal sealed class PostgreSqlRouteSeed : IAsyncDisposable
         }
     }
 
-    // The columns hold what front matter holds under these keys, everything else is metadata. An explicit
-    // "draft: false" stays in the metadata too, as the column cannot tell it from an absent key.
+    // The store drops the typed keys from the metadata, so an explicit "draft: false" (which overrides a cascaded
+    // draft and which the column cannot express) is written directly.
+    private static async Task WriteDraftFalseAsync(PostgreSqlTestDatabase database, string path, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var command = database.DataSource.CreateCommand(
+            "UPDATE content_item SET metadata = jsonb_set(metadata, '{draft}', 'false') WHERE path = $1"
+        );
+        _ = command.Parameters.Add(new NpgsqlParameter { Value = path });
+        _ = await command.ExecuteNonQueryAsync(ct);
+    }
+
+    // The columns hold what front matter holds under these keys, everything else is metadata.
     private static ContentItem ToItem(RouteSeedFile file)
     {
         var values = file.FrontMatter;

@@ -10,9 +10,11 @@ using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.ForgeCMS.PostgreSql.Configuration;
 using NetEvolve.ForgeCMS.PostgreSql.Content;
+using NetEvolve.ForgeCMS.PostgreSql.Notifications;
 using NetEvolve.ForgeCMS.PostgreSql.Schema;
 using NetEvolve.ForgeCMS.Routing;
 using NetEvolve.ForgeCMS.Tests.Contracts.Authorization;
@@ -33,14 +35,7 @@ public sealed class PostgreSqlOnlyHostTests(PostgreSqlFixture postgres)
     {
         ct.ThrowIfCancellationRequested();
         await using var database = await PostgreSqlTestDatabase.CreateAsync(postgres, ct);
-        await new PostgreSqlSiteConfigurationProvider(database.DataSource).SaveAsync(
-            new SiteConfiguration(
-                "PostgreSQL only",
-                new Uri("https://example.org"),
-                [new CollectionDefinition("docs", "docs", new UrlPattern("/docs/{path}"), null, "PageLayout")]
-            ),
-            ct
-        );
+        await SaveConfigurationAsync(database.DataSource, ct);
 
         await using (var app = await StartAsync(database.DataSource, ct))
         {
@@ -73,6 +68,106 @@ public sealed class PostgreSqlOnlyHostTests(PostgreSqlFixture postgres)
         await restarted.StopAsync(ct);
     }
 
+    [Test]
+    [Timeout(120_000)]
+    public async Task MetadataCannotPublishBelowACascadedDraft(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var database = await PostgreSqlTestDatabase.CreateAsync(postgres, ct);
+        await SaveConfigurationAsync(database.DataSource, ct);
+        await using var app = await StartAsync(database.DataSource, ct);
+        var section = Page("docs/wip/_index.md", "Work in progress", string.Empty) with
+        {
+            Metadata = new Dictionary<string, object?>
+            {
+                ["cascade"] = new Dictionary<string, object?> { ["draft"] = true },
+            },
+        };
+        _ = await SaveAsync(app, section, ct);
+
+        var saved = await SaveAsync(
+            app,
+            Page("docs/wip/a.md", "Hidden", "body") with
+            {
+                Metadata = new Dictionary<string, object?> { ["draft"] = false },
+            },
+            ct
+        );
+        var (status, _) = await GetAsync(app, "/docs/wip/a", ct);
+
+        _ = await Assert.That(status).IsEqualTo(404);
+        _ = await Assert.That(saved.Metadata.ContainsKey("draft")).IsFalse();
+        await app.StopAsync(ct);
+    }
+
+    [Test]
+    [Timeout(120_000)]
+    public async Task ASaveOnOneInstance_IsServedByTheOther(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var database = await PostgreSqlTestDatabase.CreateAsync(postgres, ct);
+        await SaveConfigurationAsync(database.DataSource, ct);
+        await using var writer = await StartAsync(database.DataSource, ct, shared: true);
+        var seen = new TaskCompletionSource<RouteResolution>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var reader = await StartAsync(database.DataSource, ct, shared: true, seen);
+        var (before, _) = await GetAsync(reader, "/docs/shared", ct);
+
+        _ = await SaveAsync(writer, Page("docs/shared.md", "From the other instance", "body"), ct);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var (status, body) = await GetAsync(reader, "/docs/shared", timeout.Token);
+        while (status != 200)
+        {
+            await Task.Delay(50, timeout.Token);
+            (status, body) = await GetAsync(reader, "/docs/shared", timeout.Token);
+        }
+
+        _ = await Assert.That(await seen.Task.WaitAsync(timeout.Token)).IsTypeOf<PageRoute>();
+        _ = await Assert.That(before).IsEqualTo(404);
+        _ = await Assert.That(body).Contains("From the other instance");
+        await writer.StopAsync(ct);
+        await reader.StopAsync(ct);
+    }
+
+    [Test]
+    public async Task TheRouteIndexOfAHostThatNeverStarted_Throws(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton(postgres.Content)
+            .AddSingleton<ISiteConfigurationProvider>(new PostgreSqlSiteConfigurationProvider(postgres.Content));
+        _ = services.AddForgeCms().AddPostgreSqlContentStore();
+        await using var provider = services.BuildServiceProvider();
+        var index = provider.GetRequiredService<IContentRouteIndex>();
+
+        _ = await Assert
+            .That(async () => await index.ResolveAsync("/docs/hello", ct))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("not been built", StringComparison.Ordinal);
+    }
+
+    // What the index answers while the event of the other instance is handled.
+    private sealed class RouteAtEventTime(IContentRouteIndex index, TaskCompletionSource<RouteResolution> seen)
+        : IEventHandler<ContentChanged>
+    {
+        public async Task HandleAsync(ContentChanged message, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _ = seen.TrySetResult(await index.ResolveAsync("/docs/shared", cancellationToken));
+        }
+    }
+
+    private static Task SaveConfigurationAsync(NpgsqlDataSource dataSource, CancellationToken ct) =>
+        new PostgreSqlSiteConfigurationProvider(dataSource).SaveAsync(
+            new SiteConfiguration(
+                "PostgreSQL only",
+                new Uri("https://example.org"),
+                [new CollectionDefinition("docs", "docs", new UrlPattern("/docs/{path}"), null, "PageLayout")]
+            ),
+            ct
+        );
+
     private static ContentItem Page(string path, string title, string body) =>
         new()
         {
@@ -83,7 +178,12 @@ public sealed class PostgreSqlOnlyHostTests(PostgreSqlFixture postgres)
             Body = body,
         };
 
-    private static async Task<WebApplication> StartAsync(NpgsqlDataSource dataSource, CancellationToken ct)
+    private static async Task<WebApplication> StartAsync(
+        NpgsqlDataSource dataSource,
+        CancellationToken ct,
+        bool shared = false,
+        TaskCompletionSource<RouteResolution>? seen = null
+    )
     {
         ct.ThrowIfCancellationRequested();
         var builder = WebApplication.CreateBuilder();
@@ -101,6 +201,19 @@ public sealed class PostgreSqlOnlyHostTests(PostgreSqlFixture postgres)
             .AddPostgreSqlContentStore()
             .AddPostgreSqlSiteConfiguration()
             .AddPostgreSqlSearchIndex();
+        if (shared)
+        {
+            _ = builder.Services.AddForgePostgreSqlCacheInvalidation();
+        }
+
+        if (seen is not null)
+        {
+            _ = builder.Services.AddSingleton<IEventHandler<ContentChanged>>(sp => new RouteAtEventTime(
+                sp.GetRequiredService<IContentRouteIndex>(),
+                seen
+            ));
+        }
+
         var app = builder.Build();
         _ = app.MapForgeCms();
         await app.StartAsync(ct);
