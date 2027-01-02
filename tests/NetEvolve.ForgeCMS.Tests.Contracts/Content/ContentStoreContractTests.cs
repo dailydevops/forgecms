@@ -12,6 +12,10 @@ public abstract class ContentStoreContractTests
 {
     private const string Docs = "docs";
     private const string Blog = "blog";
+    private const string Manual = "manual";
+
+    /// <summary>The folder of the <c>manual</c> collection; all other collections use their name as folder.</summary>
+    protected const string ManualFolder = "content/manual";
     private static readonly DateTimeOffset Day = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>
@@ -24,7 +28,8 @@ public abstract class ContentStoreContractTests
     /// <summary>
     /// Runs before each test and before <see cref="CreateStore"/>. A store configured from <c>forgecms.yaml</c>
     /// overrides it to set up the collections the suite uses: <c>docs</c> with a <c>{path}</c> URL pattern and
-    /// <c>blog</c> with a <c>{slug}</c> URL pattern, both with the collection name as folder (the suite also
+    /// <c>blog</c> with a <c>{slug}</c> URL pattern, both with the collection name as folder, and <c>manual</c> with a
+    /// <c>{path}</c> URL pattern and the nested folder <see cref="ManualFolder"/> (the suite also
     /// queries the unknown collection <c>nothing</c>, which must not exist). The site has the languages <c>en</c>
     /// (default) and <c>de</c>, so that a store can derive the language of an item from its path.
     /// </summary>
@@ -35,7 +40,7 @@ public abstract class ContentStoreContractTests
     /// <summary>Calls <see cref="PrepareCollectionsAsync"/> before each test.</summary>
     /// <returns>A task that completes when the collections are ready.</returns>
     [Before(HookType.Test)]
-    public async Task PrepareAsync() => await PrepareCollectionsAsync([Docs, Blog]);
+    public async Task PrepareAsync() => await PrepareCollectionsAsync([Docs, Blog, Manual]);
 
     /// <summary>Creates a fresh, empty store for one test.</summary>
     /// <returns>The store under test.</returns>
@@ -397,6 +402,36 @@ public abstract class ContentStoreContractTests
         _ = await Assert.That(Paths(published)).IsEquivalentTo(["docs/g/c.md"]);
         _ = await Assert.That(published.TotalCount).IsEqualTo(2);
         _ = await Assert.That(all.TotalCount).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task Query_FolderAboveNestedPathCollection_DoesNotListItsIndexPage()
+    {
+        var store = CreateStore();
+        foreach (var file in new[] { "index.md", "a.md", "sub/index.md" })
+        {
+            _ = await store.SaveAsync(
+                Item(Manual, file, file) with
+                {
+                    Path = new ContentPath($"{ManualFolder}/{file}"),
+                },
+                null,
+                default
+            );
+        }
+
+        var german = Item(Manual, "index.md", "de") with
+        {
+            Path = new ContentPath($"de/{ManualFolder}/index.md"),
+            Language = "de",
+        };
+        _ = await store.SaveAsync(german, null, default);
+
+        var above = await store.QueryAsync(new ContentQuery(Manual, 50, Folder: new ContentPath("content")), default);
+        var root = await store.QueryAsync(new ContentQuery(Manual, 50, Folder: new ContentPath(ManualFolder)), default);
+
+        _ = await Assert.That(above.Items).IsEmpty();
+        _ = await Assert.That(root.TotalCount).IsEqualTo(4);
     }
 
     [Test]

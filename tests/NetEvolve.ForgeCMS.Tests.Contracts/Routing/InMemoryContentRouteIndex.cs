@@ -460,7 +460,7 @@ public sealed partial class InMemoryContentRouteIndex : IContentRouteIndex
         }
 
         var parent = directory.LastIndexOf('/', StringComparison.Ordinal);
-        return name == "index.md" && parent >= 0 && directory[..parent] == folder;
+        return name == "index.md" && directory != collection.Folder && parent >= 0 && directory[..parent] == folder;
     }
 
     private static IEnumerable<ContentItem> Sort(List<ContentItem> items, ContentSort sort)
