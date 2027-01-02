@@ -6,7 +6,7 @@ using NetEvolve.Pulse.Extensibility;
 
 /// <summary>
 /// Turns the change events into audit entries. An event with a subject comes from a command (source admin), one
-/// without from the file system; a settings change is always a file system change. A failing append or an event that
+/// without from the file system. A failing append or an event that
 /// cannot form a valid entry throws; the event dispatcher logs it and the command is not affected. A replayed event is
 /// not recorded: the instance that made the change has done that.
 /// </summary>
@@ -64,7 +64,15 @@ internal sealed class AuditRecorder(IAuditStore store, TimeProvider time)
         cancellationToken.ThrowIfCancellationRequested();
         return message.IsReplayed
             ? Task.CompletedTask
-            : AppendAsync(null, message.Kind, AuditTargetType.Settings, SettingsTarget, null, null, cancellationToken);
+            : AppendAsync(
+                message.SubjectId,
+                message.Kind,
+                AuditTargetType.Settings,
+                SettingsTarget,
+                null,
+                null,
+                cancellationToken
+            );
     }
 
     private async Task AppendAsync(

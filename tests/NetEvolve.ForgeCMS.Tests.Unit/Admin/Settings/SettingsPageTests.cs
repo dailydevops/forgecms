@@ -5,6 +5,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.Abstractions.Audit;
 using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Settings;
 using NetEvolve.ForgeCMS.Admin.Settings;
@@ -94,6 +95,24 @@ public class SettingsPageTests
         var typed = await host.Context.Services.GetRequiredService<ISiteSettings>().GetAsync<SampleSettings>(ct);
         _ = await Assert.That(typed.Title).IsEqualTo("Hello");
         _ = await Assert.That(typed.Count).IsEqualTo(4);
+    }
+
+    [Test]
+    public async Task ValidInput_IsAudited_Once_WithTheSignedInActor(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        using var host = Host();
+        var cut = Render(host);
+
+        Fill(cut, "setting-Title", "Hello");
+        await cut.Find("form").SubmitAsync();
+
+        var audit = host.Context.Services.GetRequiredService<IAuditStore>();
+        var entry = (await audit.ReadAsync(new AuditQuery(AuditQuery.MaxPageSize), ct)).Entries.Single();
+        _ = await Assert.That(entry.SubjectId).IsEqualTo("author-1");
+        _ = await Assert.That(entry.Source).IsEqualTo(AuditSource.Admin);
+        _ = await Assert.That(entry.TargetType).IsEqualTo(AuditTargetType.Settings);
     }
 
     [Test]

@@ -1,6 +1,6 @@
 # Audit log
 
-The core writes one audit entry for every successful change of content or assets and for every change of `forgecms.yaml` that the file watcher reports. A settings section saved through `ISiteSettings.SaveAsync` also writes an entry of type `Settings`; it names no user and has the source `FileSystem`. Saving a crop in the admin crop editor writes an entry too: action `Updated`, type `Asset`, target `<path> (crop <placement>)`, no version. The default store keeps them in files. The entry and the events are described in [Host API](host-api.md#audit-log-iauditstore); this page is about the file store.
+The core writes one audit entry for every successful change of content or assets and for every change of `forgecms.yaml` that the file watcher reports. A settings section saved through `ISiteSettings.SaveAsync` also writes one entry of type `Settings`: with the acting user and the source `Admin` when the caller names the actor (the admin settings page does), otherwise without a user and with the source `FileSystem`. The file watcher of the flat-file store does not report that write a second time. Saving a crop in the admin crop editor writes an entry too: action `Updated`, type `Asset`, target `<path> (crop <placement>)`, no version. The default store keeps them in files. The entry and the events are described in [Host API](host-api.md#audit-log-iauditstore); this page is about the file store.
 
 ## Configuration
 
