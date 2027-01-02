@@ -145,7 +145,8 @@ otherwise the start fails.
 - Page-local files are the files of a registered `IAssetStore` below the collection folders; without one there are none.
 - The store keeps no `id`, `title`, `date`, `order`, `draft` or `owner` in the metadata; these have their own columns. So
   a page below a cascaded `draft: true` cannot be published by saving it through the store.
-- The route index reports no warnings for single files with an ignored `permalink`, alias or `publishAt`.
+- The route index reports a warning for every file with an ignored `permalink`, alias or `publishAt`, and for every file
+  the page lookup leaves out or finds contradictory, in the content diagnostics and in the log.
 
 Do not combine `AddFlatFileStore` with `AddPostgreSqlSiteConfiguration`: the flat-file stores read the configuration when
 they are created, which is before the row is loaded, so the start fails.

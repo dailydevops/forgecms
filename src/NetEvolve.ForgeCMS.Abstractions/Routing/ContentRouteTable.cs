@@ -28,6 +28,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
     > _read;
     private readonly Func<Func<IReadOnlyList<ContentDiagnosticEntry>>, bool> _run;
     private readonly Func<Action, CancellationToken, ValueTask>? _reload;
+    private readonly bool _reportLookupWarnings;
     private volatile RouteTable? _built;
 
     // The instant publishAt is evaluated against; null until the first evaluation, so scheduled pages are hidden.
@@ -58,13 +59,18 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
     /// Loads the files again and then runs the given rebuild, or <see langword="null"/> when <paramref name="read"/>
     /// always sees the current files.
     /// </param>
+    /// <param name="reportLookupWarnings">
+    /// Whether the warnings of the page lookup for single files are reported. Off for a content store that reports them
+    /// itself.
+    /// </param>
     public ContentRouteTable(
         ISiteConfigurationProvider configuration,
         ILogger logger,
         ReservedPrefixSet? reserved,
         Func<SiteConfiguration, CollectionDefinition, List<ContentDiagnosticEntry>?, CollectionContent> read,
         Func<Func<IReadOnlyList<ContentDiagnosticEntry>>, bool> run,
-        Func<Action, CancellationToken, ValueTask>? reload = null
+        Func<Action, CancellationToken, ValueTask>? reload = null,
+        bool reportLookupWarnings = false
     )
     {
         _configuration = configuration;
@@ -73,6 +79,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
         _read = read;
         _run = run;
         _reload = reload;
+        _reportLookupWarnings = reportLookupWarnings;
     }
 
     /// <inheritdoc/>
@@ -873,7 +880,7 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
         var claims = new List<Claim>();
         foreach (var input in inputs)
         {
-            claims.AddRange(Claims(languages, language, input, found));
+            claims.AddRange(Claims(languages, language, input, found, _reportLookupWarnings));
         }
 
         var neutral = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -1215,7 +1222,8 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
         ContentLanguages languages,
         SiteLanguage? language,
         CollectionContent input,
-        List<ContentDiagnosticEntry> found
+        List<ContentDiagnosticEntry> found,
+        bool reportLookupWarnings = false
     )
     {
         var collection = input.Collection;
@@ -1243,7 +1251,21 @@ internal sealed partial class ContentRouteTable : IContentRouteIndex
                 p.Neutral.EndsWith("/_index.md", StringComparison.Ordinal) ? parsed[p.Real].Body : string.Empty
             ))
             .Concat(assets.Select(a => new PageLookupFile(a.Neutral[prefix.Length..])));
-        var entries = PageLookup.Build(collection, lookup, _reserved, _now).Entries;
+        var result = PageLookup.Build(collection, lookup, _reserved, _now);
+        if (reportLookupWarnings)
+        {
+            foreach (var warning in result.Warnings)
+            {
+                var code = warning.Code is PageLookupWarning.IgnoredPage or PageLookupWarning.IgnoredOverview
+                    ? ContentDiagnosticCodes.IgnoredFile
+                    : warning.Code;
+                var file = Real(prefix + warning.Path);
+                LogTermWarning(_logger, code, Clean(warning.Message), Clean(file));
+                found.Add(Problem(code, warning.Message, file) with { Arguments = warning.Arguments });
+            }
+        }
+
+        var entries = result.Entries;
         if (languages.Active && language == languages.Default)
         {
             entries = WithoutForeignPrefixes(languages, entries, Real, found);
