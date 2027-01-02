@@ -134,4 +134,46 @@ public sealed class PostgreSqlContentStoreTests(PostgreSqlFixture postgres) : Co
         _ = await Assert.That(parent.TotalCount).IsEqualTo(0);
         _ = await Assert.That(sub.TotalCount).IsEqualTo(0);
     }
+
+    /// <summary>Without a known collection folder, the first path segment is the folder of a slug collection.</summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Query_FolderOfUnknownSlugCollection_UsesFirstSegment(
+        bool configured,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var store = new PostgreSqlContentStore(
+            postgres.Content,
+            new PostgreSqlContentOptions { SlugCollections = ["posts"] },
+            configured ? _configuration : null
+        );
+        _ = await store.SaveAsync(
+            new()
+            {
+                Id = ContentId.New(),
+                Collection = "posts",
+                Path = new ContentPath("content/blog/a.md"),
+                Title = "A",
+                Body = string.Empty,
+            },
+            null,
+            cancellationToken
+        );
+
+        var first = await store.QueryAsync(
+            new ContentQuery("posts", 10, Folder: new ContentPath("content")),
+            cancellationToken
+        );
+        var nested = await store.QueryAsync(
+            new ContentQuery("posts", 10, Folder: new ContentPath("content/blog")),
+            cancellationToken
+        );
+
+        _ = await Assert.That(first.TotalCount).IsEqualTo(1);
+        _ = await Assert.That(nested.TotalCount).IsEqualTo(0);
+    }
 }
