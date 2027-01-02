@@ -184,6 +184,16 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
             );
         }
 
+        // The scan ignores such a file, so writing and indexing it would differ from the next rebuild.
+        var (language, _, ignored) = new FileLanguages(_configuration.Current).Locate(collection, relative);
+        if (ignored)
+        {
+            throw new ArgumentException(
+                $"'{relative}' has a language suffix that disagrees with its language folder.",
+                nameof(item)
+            );
+        }
+
         var full = _guard.Resolve(relative);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -209,7 +219,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
             var saved = item with
             {
                 Collection = collection.Name,
-                Language = new FileLanguages(_configuration.Current).Locate(collection, relative).Language?.Tag,
+                Language = language?.Tag,
                 Version = new ContentVersion(ContentIndex.VersionOf(bytes)),
             };
             _index = _index.With(
