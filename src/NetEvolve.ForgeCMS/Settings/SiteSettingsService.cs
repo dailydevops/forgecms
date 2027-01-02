@@ -56,8 +56,14 @@ internal sealed partial class SiteSettingsService(
 
     public IReadOnlyList<SiteSettingsRegistration> Sections { get; } = [.. registrations];
 
-    /// <summary>Gets a counter that changes with every successful save through this service; caches use it to drop their value.</summary>
+    /// <summary>Gets a counter that changes with every <see cref="Invalidate"/>; caches use it to drop their value.</summary>
     internal int Version => Volatile.Read(ref _version);
+
+    /// <summary>
+    /// Makes the caches read the store again. Called after a save through this service and, before cached pages are cleared,
+    /// for every configuration change, which includes a save replayed from another instance.
+    /// </summary>
+    internal void Invalidate() => _ = Interlocked.Increment(ref _version);
 
     /// <summary>Gets the last valid site configuration; <see langword="null"/> without a provider.</summary>
     internal SiteConfiguration? Configuration => configuration?.Current;
@@ -236,7 +242,7 @@ internal sealed partial class SiteSettingsService(
         }
 
         await store.WriteAsync(section, raw, cancellationToken).ConfigureAwait(false);
-        _ = Interlocked.Increment(ref _version);
+        Invalidate();
         await PublishSavedAsync(section, actor, CancellationToken.None).ConfigureAwait(false);
         return SettingsValidationResult.Success;
     }
