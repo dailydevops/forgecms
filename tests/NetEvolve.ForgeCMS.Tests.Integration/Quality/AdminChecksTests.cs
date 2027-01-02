@@ -49,7 +49,7 @@ public class AdminChecksTests(BrowserFixture browser, QualitySite site)
         );
 
         // No network-idle wait: a long poll is always open.
-        _ = await page.Page.GotoAsync(new Uri(site.Address, "/cms/").ToString());
+        _ = await page.GoAsync(new Uri(site.Address, "/cms/"), WaitUntilState.Load);
         var request = await poll;
 
         _ = await Assert.That(request.Url).Contains("/_blazor?id=");

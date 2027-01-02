@@ -66,14 +66,66 @@ internal sealed class QualityPage : IAsyncDisposable
         return new QualityPage(context, await context.NewPageAsync().ConfigureAwait(false));
     }
 
-    /// <summary>Loads the address and waits until the network is idle.</summary>
-    internal async Task<IResponse> GoAsync(Uri address)
+    /// <summary>
+    /// Loads the address and waits until the network is idle (or for <paramref name="waitUntil"/>). A load during which a
+    /// resource failed because the runner's network changed is repeated once, see
+    /// <see cref="ReloadOnNetworkChangedAsync"/>.
+    /// </summary>
+    internal async Task<IResponse> GoAsync(Uri address, WaitUntilState waitUntil = WaitUntilState.NetworkIdle)
     {
-        var response = await RetryOnNetworkChangedAsync(() =>
-                Page.GotoAsync(address.ToString(), new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle })
+        var transfers = _transfers.Count;
+        var response = await ReloadOnNetworkChangedAsync(
+                () =>
+                    RetryOnNetworkChangedAsync(() =>
+                        Page.GotoAsync(address.ToString(), new PageGotoOptions { WaitUntil = waitUntil })
+                    ),
+                ConsoleProblems,
+                async () =>
+                {
+                    // The repeated load is cold and counted once, so that the budgets measure the same as without it.
+                    _transfers.RemoveRange(transfers, _transfers.Count - transfers);
+                    var session = await _context.NewCDPSessionAsync(Page).ConfigureAwait(false);
+                    _ = await session.SendAsync("Network.clearBrowserCache").ConfigureAwait(false);
+                    await session.DetachAsync().ConfigureAwait(false);
+                }
             )
             .ConfigureAwait(false);
         return response ?? throw new InvalidOperationException($"No response for {address}.");
+    }
+
+    /// <summary>
+    /// Runs the load and, if it added the console error of a resource that failed on a changed network (a flake of the
+    /// runner), drops exactly that entry, calls <paramref name="reset"/> and loads once more. Every other problem stays, and
+    /// so does a network change of the second load.
+    /// </summary>
+    internal static async Task<T> ReloadOnNetworkChangedAsync<T>(
+        Func<Task<T>> load,
+        List<string> problems,
+        Func<Task> reset
+    )
+    {
+        const string NetworkChanged = "error: Failed to load resource: net::ERR_NETWORK_CHANGED";
+        int start;
+        lock (problems)
+        {
+            start = problems.Count;
+        }
+
+        var result = await load().ConfigureAwait(false);
+        lock (problems)
+        {
+            var kept = problems.Skip(start).Where(static p => p != NetworkChanged).ToList();
+            if (kept.Count == problems.Count - start)
+            {
+                return result;
+            }
+
+            problems.RemoveRange(start, problems.Count - start);
+            problems.AddRange(kept);
+        }
+
+        await reset().ConfigureAwait(false);
+        return await load().ConfigureAwait(false);
     }
 
     /// <summary>

@@ -8,6 +8,8 @@ public class QualityPageTests
     private const string Interrupted =
         "Navigation to \"http://x/\" is interrupted by another navigation to \"chrome-error://chromewebdata/\"";
 
+    private const string NetworkChanged = "error: Failed to load resource: net::ERR_NETWORK_CHANGED";
+
     [Test]
     public async Task Navigation_RetriesWhenTheErrorPageInterrupts()
     {
@@ -87,6 +89,107 @@ public class QualityPageTests
             })
         );
         _ = await Assert.That(persistent).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task Load_IsRepeatedOnceAfterAResourceFailedOnANetworkChange()
+    {
+        List<string> problems = [];
+        var loads = 0;
+        var resets = 0;
+
+        var result = await QualityPage.ReloadOnNetworkChangedAsync(
+            () =>
+            {
+                if (++loads == 1)
+                {
+                    problems.Add(NetworkChanged);
+                }
+
+                return Task.FromResult(loads);
+            },
+            problems,
+            () =>
+            {
+                resets++;
+                return Task.CompletedTask;
+            }
+        );
+
+        _ = await Assert.That(result).IsEqualTo(2);
+        _ = await Assert.That(resets).IsEqualTo(1);
+        _ = await Assert.That(problems).IsEmpty();
+    }
+
+    [Test]
+    public async Task Load_KeepsEveryOtherProblemOfTheRepeatedLoad()
+    {
+        string[] real =
+        [
+            "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+            "warning: Failed to load resource: net::ERR_NETWORK_CHANGED",
+            "pageerror: net::ERR_NETWORK_CHANGED",
+        ];
+        List<string> problems = ["error: before the load"];
+        var loads = 0;
+
+        _ = await QualityPage.ReloadOnNetworkChangedAsync(
+            () =>
+            {
+                if (++loads == 1)
+                {
+                    problems.AddRange(real);
+                    problems.Add(NetworkChanged);
+                }
+
+                return Task.FromResult(loads);
+            },
+            problems,
+            () => Task.CompletedTask
+        );
+
+        _ = await Assert.That(loads).IsEqualTo(2);
+        _ = await Assert.That(problems).IsEquivalentTo(["error: before the load", .. real]);
+    }
+
+    [Test]
+    public async Task Load_IsNotRepeatedForOtherProblems()
+    {
+        List<string> problems = [];
+        var loads = 0;
+
+        _ = await QualityPage.ReloadOnNetworkChangedAsync(
+            () =>
+            {
+                problems.Add("error: Failed to load resource: net::ERR_CONNECTION_REFUSED");
+                return Task.FromResult(++loads);
+            },
+            problems,
+            () => Task.CompletedTask
+        );
+
+        _ = await Assert.That(loads).IsEqualTo(1);
+        _ = await Assert.That(problems.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Load_KeepsARepeatedNetworkChangeAsAProblem()
+    {
+        List<string> problems = [];
+        var loads = 0;
+
+        _ = await QualityPage.ReloadOnNetworkChangedAsync(
+            () =>
+            {
+                problems.Add(NetworkChanged);
+                return Task.FromResult(++loads);
+            },
+            problems,
+            () => Task.CompletedTask
+        );
+
+        _ = await Assert.That(loads).IsEqualTo(2);
+        _ = await Assert.That(problems).IsEquivalentTo([NetworkChanged]);
     }
 
     [Test]
