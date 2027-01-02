@@ -1,6 +1,7 @@
 ﻿namespace NetEvolve.ForgeCMS.Tests.Integration.Plugins.Giscus;
 
 using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.Abstractions.Settings;
 using NetEvolve.ForgeCMS.Hosting;
 using NetEvolve.ForgeCMS.Plugins.Comments.Giscus;
 using NetEvolve.ForgeCMS.Templates;
@@ -38,6 +39,25 @@ public class GiscusPipelineTests
         _ = await Assert
             .That(response.Body.IndexOf("data-provider=\"giscus\"", StringComparison.Ordinal))
             .IsLessThan(response.Body.IndexOf("</article>", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task Post_AlreadyCached_ShowsEverySavedValue(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var host = await StartAsync(ct);
+        var settings = host.Services.GetRequiredService<ISiteSettings>();
+        _ = await host.GetAsync("/posts/post-1", cancellationToken: ct);
+
+        // Twice: a second save right after the first one must not be held back.
+        foreach (var repo in new[] { "example-org/second-repo", "example-org/third-repo" })
+        {
+            var saved = await settings.SaveAsync("giscus", new Dictionary<string, string?> { ["Repo"] = repo }, ct);
+            var response = await host.GetAsync("/posts/post-1", cancellationToken: ct);
+
+            _ = await Assert.That(saved.IsValid).IsTrue();
+            _ = await Assert.That(response.Body).Contains($"data-repo=\"{repo}\"");
+        }
     }
 
     [Test]
