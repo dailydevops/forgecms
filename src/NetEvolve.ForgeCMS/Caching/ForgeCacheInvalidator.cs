@@ -7,6 +7,7 @@ using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Documents;
+using NetEvolve.ForgeCMS.Settings;
 using NetEvolve.Pulse.Extensibility;
 
 /// <summary>
@@ -140,6 +141,8 @@ internal sealed partial class ForgeCacheInvalidator(
     public Task HandleAsync(SiteConfigurationChanged message, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        // Before the pages go: one rendered right after must not see settings read before the change.
+        services.GetService<SiteSettingsService>()?.Invalidate();
         ClearReadingAids();
         return RemoveAsync([PageCacheKeys.All], cancellationToken);
     }

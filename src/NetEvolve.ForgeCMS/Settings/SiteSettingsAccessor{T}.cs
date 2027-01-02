@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Settings;
 
-// ponytail: per-instance cache of 5 seconds plus invalidation on save through this process and on a reloaded configuration; a store changed by another process shows up after the time to live.
+// ponytail: per-instance cache of 5 seconds plus invalidation on save through this process, on a configuration change event and on a reloaded configuration; a store changed by another process without such an event shows up after the time to live.
 internal sealed partial class SiteSettingsAccessor<T>(
     SiteSettingsService service,
     ILogger<SiteSettingsAccessor<T>> logger,

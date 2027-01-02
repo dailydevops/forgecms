@@ -166,6 +166,7 @@ builder.Services.AddForgePostgreSqlCacheInvalidation();
 - The registration is idempotent and needs an `NpgsqlDataSource` plus the ForgeCMS core in the same service collection. The host owns the data source and its connection string.
 - The listener is a hosted service that holds one dedicated connection (`LISTEN`); it is opened in `StartAsync`.
 - After a lost connection the listener reconnects with a growing delay (250 ms up to 30 s). Notifications sent meanwhile are lost, so a reconnect clears the whole site cache.
+- With `AddPostgreSqlSiteConfiguration`, a replayed configuration change and a reconnect first reload the `site_settings` row. `SaveAsync` of the provider publishes nothing: after it, the writing instance calls `ReloadAsync` and publishes `SiteConfigurationChanged`.
 - A change that publishes no event sends no notification. A failed notification is logged and never fails the write.
 - The sample host uses the flat-file store and does not register this feature; see [Cache invalidation](../../docs/cache-invalidation.md).
 

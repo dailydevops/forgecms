@@ -4,6 +4,7 @@ using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Caching;
+using NetEvolve.ForgeCMS.Settings;
 using NetEvolve.Pulse.Extensibility;
 
 /// <summary>
@@ -14,6 +15,7 @@ using NetEvolve.Pulse.Extensibility;
 internal sealed partial class StaticPageInvalidator(
     StaticPageStore store,
     HybridCache cache,
+    SiteSettingsService settings,
     ILogger<StaticPageInvalidator> logger
 ) : IEventHandler<ContentChanged>, IEventHandler<AssetChanged>, IEventHandler<SiteConfigurationChanged>
 {
@@ -22,8 +24,13 @@ internal sealed partial class StaticPageInvalidator(
 
     public Task HandleAsync(AssetChanged message, CancellationToken cancellationToken) => ClearAsync(cancellationToken);
 
-    public Task HandleAsync(SiteConfigurationChanged message, CancellationToken cancellationToken) =>
-        ClearAsync(cancellationToken);
+    public Task HandleAsync(SiteConfigurationChanged message, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        // The handlers run beside each other: a page stored again after this clear must not see old settings either.
+        settings.Invalidate();
+        return ClearAsync(cancellationToken);
+    }
 
     private async Task ClearAsync(CancellationToken ct)
     {

@@ -9,7 +9,8 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 public sealed class InMemoryContentStoreTests : ContentStoreContractTests
 {
     /// <inheritdoc/>
-    protected override IContentStore CreateStore() => new InMemoryContentStore(["blog"]);
+    protected override IContentStore CreateStore() =>
+        new InMemoryContentStore(["blog"], collectionFolders: new() { ["manual"] = ManualFolder });
 
     /// <summary>The in-memory store is as strict as the contract allows: query results carry no body.</summary>
     [Test]
