@@ -113,4 +113,5 @@
   <data name="HistoryConflict" xml:space="preserve"><value>The item was changed in the meantime. Reload the page and try again.</value></data>
   <data name="PageClaimed" xml:space="preserve"><value>Not saved: another file already holds this page in the same language. Delete one of the two, then save again.</value></data>
   <data name="LanguagesDisagree" xml:space="preserve"><value>Not saved: the language folder and the file suffix of this path name different languages. Such a file is never shown; create it again under a matching path and delete this one.</value></data>
+  <data name="Translate" xml:space="preserve"><value>Translate</value></data>
 </root>
