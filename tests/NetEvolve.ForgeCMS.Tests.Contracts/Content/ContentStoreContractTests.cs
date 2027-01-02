@@ -333,6 +333,55 @@ public abstract class ContentStoreContractTests
         _ = await Assert.That(Paths(result)).IsEquivalentTo(["docs/guide/sub/index.md", "docs/guide/sub/other.md"]);
     }
 
+    // The folder is language neutral (see ContentQuery): language folders and suffixes do not count.
+    [Test]
+    public async Task Query_FolderOfLocalizedPaths_MatchesTheLanguageNeutralFolder()
+    {
+        var store = CreateStore();
+        string[] listed =
+        [
+            "docs/guide/a.md",
+            "de/docs/guide/b.md",
+            "docs/guide/c.de.md",
+            "docs/guide/sub/index.de.md",
+            "de/docs/guide/other/index.md",
+        ];
+        // The last path is deeper than the folder and must not be listed.
+        foreach (var path in listed.Append("de/docs/guide/sub/x.md"))
+        {
+            var item = Item(Docs, "x.md", path) with
+            {
+                Path = new ContentPath(path),
+                Language = listed.Take(1).Contains(path) ? "en" : "de",
+            };
+            _ = await store.SaveAsync(item, null, default);
+        }
+
+        var folder = new ContentPath("docs/guide");
+        var result = await store.QueryAsync(new ContentQuery(Docs, 50, Folder: folder), default);
+        var german = await store.QueryAsync(new ContentQuery(Docs, 50, Folder: folder, Language: "de"), default);
+
+        _ = await Assert.That(Paths(result)).IsEquivalentTo(listed);
+        _ = await Assert.That(result.TotalCount).IsEqualTo(listed.Length);
+        _ = await Assert.That(Paths(german)).IsEquivalentTo(listed.Skip(1));
+    }
+
+    [Test]
+    public async Task Query_FolderInSlugCollection_ListsLocalizedPaths()
+    {
+        var store = CreateStore();
+        string[] listed = ["blog/a.md", "de/blog/2027/b.md", "blog/c.de.md"];
+        foreach (var path in listed)
+        {
+            var item = Item(Blog, "x.md", path) with { Path = new ContentPath(path) };
+            _ = await store.SaveAsync(item, null, default);
+        }
+
+        var root = await store.QueryAsync(new ContentQuery(Blog, 50, Folder: new ContentPath("blog")), default);
+
+        _ = await Assert.That(Paths(root)).IsEquivalentTo(listed);
+    }
+
     [Test]
     public async Task Query_FolderKeepsDraftFilterAndPaging()
     {

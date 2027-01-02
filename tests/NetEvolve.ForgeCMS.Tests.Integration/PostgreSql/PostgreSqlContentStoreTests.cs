@@ -49,4 +49,32 @@ public sealed class PostgreSqlContentStoreTests(PostgreSqlFixture postgres) : Co
             new PostgreSqlContentOptions { SlugCollections = ["blog"] },
             _configuration
         );
+
+    /// <summary>A file whose language folder and suffix disagree is ignored, so no folder lists it.</summary>
+    [Test]
+    public async Task Query_Folder_SkipsFilesWithContradictingLanguages(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var store = CreateStore();
+        _ = await store.SaveAsync(
+            new()
+            {
+                Id = ContentId.New(),
+                Collection = "docs",
+                Path = new ContentPath("de/docs/a.en.md"),
+                Title = "A",
+                Body = string.Empty,
+            },
+            null,
+            cancellationToken
+        );
+
+        var listed = await store.QueryAsync(
+            new ContentQuery("docs", 10, Folder: new ContentPath("docs")),
+            cancellationToken
+        );
+
+        _ = await Assert.That(listed.TotalCount).IsEqualTo(0);
+    }
 }
