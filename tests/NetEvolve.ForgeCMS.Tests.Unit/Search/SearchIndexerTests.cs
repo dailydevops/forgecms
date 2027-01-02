@@ -421,6 +421,8 @@ public sealed class SearchIndexerTests : IAsyncDisposable
         _site.FailListing = false;
         _time.Advance(TimeSpan.FromMinutes(5));
         await ReadyAsync(ct);
+        // The index is ready before the observer is told: wait for the fourth build before looking at the reports.
+        await UntilAsync(() => ValueTask.FromResult(_builds.Count == 4), ct);
         _ = await Assert.That(await Paths("alpha", ct)).IsEquivalentTo(["posts/a.md"]);
         _ = await Assert.That(_builds.Count(b => !b.Succeeded)).IsEqualTo(3);
         _ = await Assert.That(_builds.Last()).IsEqualTo((1, true));
