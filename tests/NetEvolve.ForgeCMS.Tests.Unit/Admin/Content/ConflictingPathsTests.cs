@@ -78,6 +78,53 @@ public class ConflictingPathsTests
         _ = await Assert.That(cut.Find("[role=alert]").TextContent).StartsWith(Claimed);
     }
 
+    // The site configuration is read anew on every use: it may gain languages while the dialog is open.
+    [Test]
+    public async Task Overwrite_AfterTheSiteGainedLanguages_ClosesTheDialog_AndShowsWhy()
+    {
+        var (host, store) = NewHost(DisagreeingPath);
+        using var _h = host;
+        var site = new SwitchingSite();
+        _ = host.Context.Services.AddSingleton<ISiteConfigurationProvider>(site);
+        store.Refusal = path => new ContentConflictException(path);
+        var cut = Edit(host, DisagreeingPath);
+        await cut.Find("form").SubmitAsync();
+        _ = await Assert.That(cut.FindAll("[role=alertdialog]").Count).IsEqualTo(1);
+
+        site.Current = new LanguageSite().Current;
+        store.Refusal = RefusingStore.AsTheStoresDo;
+        await cut.FindAll("button").Single(b => b.TextContent == "Overwrite").ClickAsync();
+        await cut.FindAll("button").Single(b => b.TextContent == "Yes, overwrite").ClickAsync();
+
+        _ = await Assert.That(cut.FindAll("[role=alertdialog]")).IsEmpty();
+        _ = await Assert.That(cut.Find("[role=alert]").TextContent).StartsWith(Disagree);
+    }
+
+    [Test]
+    public async Task Save_OtherArgumentException_OnASiteWithOneLanguage_IsNotExplainedAway()
+    {
+        var (host, _) = NewHost(DisagreeingPath);
+        using var _h = host;
+        _ = host.Context.Services.AddSingleton<ISiteConfigurationProvider>(new SwitchingSite());
+        var cut = Edit(host, DisagreeingPath);
+
+        _ = await Assert.That(() => cut.Find("form").SubmitAsync()).Throws<ArgumentException>();
+    }
+
+    [Test]
+    public async Task Save_OtherArgumentException_OfANewItem_IsNotExplainedAway()
+    {
+        var (host, store) = NewHost(ClaimedPath);
+        using var _h = host;
+        store.Refusal = _ => new ArgumentException("Synthetic refusal.");
+        var cut = host.Context.Render<ContentEditPage>(p =>
+            p.Add(c => c.Collection, "blog").Add(c => c.PreviewDebounce, TimeSpan.Zero)
+        );
+        await cut.Find("#title").InputAsync("Synthetic title");
+
+        _ = await Assert.That(() => cut.Find("form").SubmitAsync()).Throws<ArgumentException>();
+    }
+
     [Test]
     [Arguments(ClaimedPath, Claimed)]
     [Arguments(DisagreeingPath, Disagree)]
@@ -144,6 +191,12 @@ public class ConflictingPathsTests
         _ = await Assert.That(cut.Find("section [role=alert]").TextContent).StartsWith(message);
     }
 
+    private sealed class SwitchingSite : ISiteConfigurationProvider
+    {
+        public SiteConfiguration Current { get; set; } =
+            new("Synthetic site", new Uri("https://example.test/"), new LanguageSite().Current.Collections);
+    }
+
     private sealed class RefusingStore(ContentItem item) : IContentStore
     {
         public ContentItem Item { get; set; } = item;
@@ -155,14 +208,18 @@ public class ConflictingPathsTests
             ValueTask.FromResult(new PagedResult<ContentItem>([Item], 1, query.Page, query.PageSize));
 
         // As the stores do: a path with two languages is refused outright, every other save as a conflict.
+        public static Exception AsTheStoresDo(ContentPath path) =>
+            path.Value == DisagreeingPath
+                ? new ArgumentException("Synthetic refusal.", nameof(path))
+                : new ContentConflictException(path);
+
+        public Func<ContentPath, Exception> Refusal { get; set; } = AsTheStoresDo;
+
         public ValueTask<ContentItem> SaveAsync(
             ContentItem item,
             ContentVersion? expectedVersion,
             CancellationToken ct
-        ) =>
-            item.Path.Value == DisagreeingPath
-                ? throw new ArgumentException("Synthetic refusal.", nameof(item))
-                : throw new ContentConflictException(item.Path);
+        ) => throw Refusal(item.Path);
 
         public ValueTask DeleteAsync(ContentPath path, ContentVersion expectedVersion, CancellationToken ct) =>
             throw new NotSupportedException();
