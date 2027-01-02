@@ -124,7 +124,9 @@ public static class PostgreSqlBuilderExtensions
                 sp.GetService<ReservedPrefixSet>(),
                 source.Read,
                 source.Run,
-                source.ReloadAsync
+                source.ReloadAsync,
+                // The PostgreSQL store scans nothing, so the index is the only one to report ignored values.
+                reportLookupWarnings: true
             );
         });
         services.TryAddSingleton(sp => new PostgreSqlRouteRefresh(

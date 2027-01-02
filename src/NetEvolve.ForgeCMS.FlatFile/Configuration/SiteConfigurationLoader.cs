@@ -54,7 +54,7 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
     private readonly string _filePath;
     private readonly ILogger<SiteConfigurationLoader> _logger;
     private readonly ReservedPrefixSet? _reserved;
-    private volatile SiteConfiguration? _current;
+    private SiteConfiguration? _current;
     private (string Before, string After)? _ownWrite;
 
     /// <summary>Initializes a new instance of the <see cref="SiteConfigurationLoader"/> class.</summary>
@@ -79,11 +79,12 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
     /// <summary>Gets the last valid configuration.</summary>
     /// <exception cref="InvalidOperationException">No configuration was loaded yet.</exception>
     public SiteConfiguration Current =>
-        _current ?? throw new InvalidOperationException("The site configuration has not been loaded.");
+        Volatile.Read(ref _current)
+        ?? throw new InvalidOperationException("The site configuration has not been loaded.");
 
     /// <summary>Loads the file. Use at startup.</summary>
     /// <exception cref="SiteConfigurationException">The file is missing or invalid.</exception>
-    public void Load() => _current = Parse();
+    public void Load() => Volatile.Write(ref _current, Parse());
 
     /// <summary>Reloads the file. An invalid file is logged and the last valid configuration stays.</summary>
     /// <returns><see langword="true"/> when the new configuration was applied.</returns>
@@ -91,7 +92,7 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
     {
         try
         {
-            _current = Parse();
+            Volatile.Write(ref _current, Parse());
             return true;
         }
         catch (SiteConfigurationException ex)
