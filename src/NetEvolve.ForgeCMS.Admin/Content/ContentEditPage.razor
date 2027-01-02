@@ -742,9 +742,20 @@ else
         }
         catch (ContentConflictException)
         {
-            _conflictAllowsOverwrite = true;
-            _conflict = true;
-            _conflictOpener = () => _save;
+            if (await StoreRefusals.IsPageClaimedAsync(Store, Site.Current, _loaded!.Path, _loaded.Version))
+            {
+                _error = "PageClaimed";
+            }
+            else
+            {
+                _conflictAllowsOverwrite = true;
+                _conflict = true;
+                _conflictOpener = () => _save;
+            }
+        }
+        catch (ArgumentException) when (!IsNew && StoreRefusals.LanguagesDisagree(Site.Current, _loaded!.Path))
+        {
+            _error = "LanguagesDisagree";
         }
         catch (ContentNotFoundException)
         {
@@ -840,9 +851,16 @@ else
         }
         catch (ContentConflictException)
         {
-            _conflictAllowsOverwrite = false;
-            _conflict = true;
-            _conflictOpener = () => _heading;
+            if (await StoreRefusals.IsPageClaimedAsync(Store, Site.Current, _loaded.Path, version))
+            {
+                _error = "PageClaimed";
+            }
+            else
+            {
+                _conflictAllowsOverwrite = false;
+                _conflict = true;
+                _conflictOpener = () => _heading;
+            }
         }
         catch (ContentNotFoundException)
         {
@@ -855,6 +873,10 @@ else
         catch (InvalidReviewTransitionException)
         {
             _status = "InvalidTransition";
+        }
+        catch (ArgumentException) when (StoreRefusals.LanguagesDisagree(Site.Current, _loaded.Path))
+        {
+            _error = "LanguagesDisagree";
         }
         catch (ArgumentException)
         {
@@ -1058,7 +1080,17 @@ else
         }
         catch (ContentConflictException)
         {
-            // Changed again while the dialog was open: stay in the dialog.
+            // Changed again while the dialog was open: stay in the dialog. Unless the version is still the one just read.
+            if (await StoreRefusals.IsPageClaimedAsync(Store, Site.Current, _loaded.Path, stored.Version))
+            {
+                CloseConflict();
+                _error = "PageClaimed";
+            }
+        }
+        catch (ArgumentException) when (StoreRefusals.LanguagesDisagree(Site.Current, _loaded.Path))
+        {
+            CloseConflict();
+            _error = "LanguagesDisagree";
         }
         catch (ContentNotFoundException)
         {

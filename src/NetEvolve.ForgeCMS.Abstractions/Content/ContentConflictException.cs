@@ -1,6 +1,10 @@
 ﻿namespace NetEvolve.ForgeCMS.Abstractions.Content;
 
-/// <summary>Thrown when the expected version does not match the stored version.</summary>
+/// <summary>
+/// Thrown when a write conflicts with the stored content: the expected version does not match the stored version, or, on
+/// save, another file already holds the page in the same language. In the second case the stored version of
+/// <see cref="Path"/> still is the expected one, and saving it again fails until one of the two files is removed.
+/// </summary>
 public sealed class ContentConflictException : Exception
 {
     /// <summary>Gets the path of the conflicting item.</summary>
