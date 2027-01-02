@@ -84,6 +84,8 @@ public sealed class InMemoryContentStore : IContentStore
             throw new ArgumentException("item.Version must equal expectedVersion.", nameof(item));
         }
 
+        var page = Page(item.Path.Value);
+
         lock (_gate)
         {
             if (!_items.TryGetValue(item.Path, out var stored))
@@ -94,6 +96,11 @@ public sealed class InMemoryContentStore : IContentStore
                 }
             }
             else if (stored.Version != expectedVersion)
+            {
+                throw new ContentConflictException(item.Path);
+            }
+
+            if (_items.Keys.Any(other => other != item.Path && Page(other.Value) == page))
             {
                 throw new ContentConflictException(item.Path);
             }
@@ -152,6 +159,23 @@ public sealed class InMemoryContentStore : IContentStore
 
         var parent = directory.LastIndexOf('/', StringComparison.Ordinal);
         return name == "index.md" && parent >= 0 && directory[..parent] == folder;
+    }
+
+    // The language and page a path claims; a path whose language folder and suffix disagree claims none.
+    private static (string Language, string Neutral) Page(string path)
+    {
+        var neutral = Neutral(path);
+        var folder =
+            path.StartsWith("en/", StringComparison.Ordinal) ? "en"
+            : path.StartsWith("de/", StringComparison.Ordinal) ? "de"
+            : null;
+        var suffix =
+            path.EndsWith(".en.md", StringComparison.Ordinal) ? "en"
+            : path.EndsWith(".de.md", StringComparison.Ordinal) ? "de"
+            : null;
+        return folder is not null && suffix is not null && folder != suffix
+            ? throw new ArgumentException($"'{path}' has two languages.", nameof(path))
+            : (suffix ?? folder ?? "en", neutral);
     }
 
     // The language neutral path for the languages of the contract suite: without language folder and suffix.
