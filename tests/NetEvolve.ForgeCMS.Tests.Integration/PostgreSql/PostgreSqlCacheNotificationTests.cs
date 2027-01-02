@@ -53,7 +53,7 @@ public sealed class PostgreSqlCacheNotificationTests(PostgreSqlFixture postgres)
         await using var b = await Instance.StartAsync(postgres.Content, ct);
         await using (
             var kill = postgres.Content.CreateCommand(
-                "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE query LIKE 'LISTEN%' AND pid <> pg_backend_pid()"
+                "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = current_database() AND query LIKE 'LISTEN%' AND pid <> pg_backend_pid()"
             )
         )
         {
