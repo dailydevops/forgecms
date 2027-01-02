@@ -70,25 +70,35 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
         var paths = query.Language is { } language
             ? await PathsOfLanguageAsync(query.Collection, language, ct).ConfigureAwait(false)
             : null;
+        // The folder is language neutral: paths that differ from their neutral form are filtered by that form.
+        var (moved, neutrals) = query.Folder is null
+            ? ([], [])
+            : await NeutralPathsAsync(query.Collection, ct).ConfigureAwait(false);
+        const string source = """
+            content_item
+            LEFT JOIN unnest(@moved::text[], @neutrals::text[]) AS localized(moved, neutral) ON moved = path
+            """;
         const string filter = """
             collection = @collection
             AND (@drafts OR NOT draft)
             AND (@owner::text IS NULL OR owner_id = @owner)
             AND (@paths::text[] IS NULL OR path = ANY(@paths))
             AND (@folder::text IS NULL OR (
-                left(name, 1) <> '_' AND right(name, 3) = '.md' AND
+                left(coalesce(regexp_replace(neutral, '^.*/', ''), name), 1) <> '_' AND
+                right(coalesce(regexp_replace(neutral, '^.*/', ''), name), 3) = '.md' AND
                 CASE WHEN collection = ANY(@slugs)
-                    THEN position('/' IN path) > 0 AND split_part(path, '/', 1) = @folder
-                    ELSE directory = @folder
-                        OR (name = 'index.md' AND position('/' IN directory) > 0
-                            AND regexp_replace(directory, '/[^/]*$', '') = @folder)
+                    THEN position('/' IN path) > 0 AND split_part(coalesce(neutral, path), '/', 1) = @folder
+                    ELSE coalesce(regexp_replace(neutral, '/[^/]*$', ''), directory) = @folder
+                        OR (coalesce(regexp_replace(neutral, '^.*/', ''), name) = 'index.md'
+                            AND position('/' IN coalesce(regexp_replace(neutral, '/[^/]*$', ''), directory)) > 0
+                            AND regexp_replace(coalesce(regexp_replace(neutral, '/[^/]*$', ''), directory), '/[^/]*$', '') = @folder)
                 END))
             """;
 
         using var batch = _dataSource.CreateBatch();
-        var count = new NpgsqlBatchCommand($"SELECT count(*) FROM content_item WHERE {filter}");
+        var count = new NpgsqlBatchCommand($"SELECT count(*) FROM {source} WHERE {filter}");
         var page = new NpgsqlBatchCommand(
-            $"SELECT {Columns} FROM content_item WHERE {filter} ORDER BY {column} {direction} NULLS LAST, path COLLATE \"C\" ASC LIMIT @limit OFFSET @offset"
+            $"SELECT {Columns} FROM {source} WHERE {filter} ORDER BY {column} {direction} NULLS LAST, path COLLATE \"C\" ASC LIMIT @limit OFFSET @offset"
         );
         foreach (var command in new[] { count, page })
         {
@@ -98,6 +108,8 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
             _ = command.Parameters.Add(new NpgsqlParameter<string?>("folder", query.Folder?.Value));
             _ = command.Parameters.AddWithValue("slugs", _slugCollections);
             _ = command.Parameters.Add(new NpgsqlParameter<string[]?>("paths", paths));
+            _ = command.Parameters.AddWithValue("moved", moved);
+            _ = command.Parameters.AddWithValue("neutrals", neutrals);
         }
 
         _ = page.Parameters.AddWithValue("limit", query.PageSize);
@@ -119,32 +131,72 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
     }
 
     // The language is not stored: it follows from the path and the current configuration (see SiteLanguageDerivation).
-    // ponytail: reads every path of the collection per language query; store the language if collections get huge.
+    // ponytail: reads every path of the collection per language query (and per folder query of a multilingual site);
+    // store language and neutral path if collections get huge.
     private async Task<string[]> PathsOfLanguageAsync(string collection, string language, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
         var configuration = _configuration?.Current;
+        var paths = await PathsOfCollectionAsync(collection, ct).ConfigureAwait(false);
+        return
+        [
+            .. paths.Where(path =>
+                string.Equals(
+                    SiteLanguageDerivation.LanguageOf(configuration, path),
+                    language,
+                    StringComparison.Ordinal
+                )
+            ),
+        ];
+    }
+
+    // The paths of the collection whose language neutral form differs, and those forms. An ignored file (folder and
+    // suffix name different languages) gets an empty form, so no folder lists it, as the file system scan ignores it.
+    private async Task<(string[] Moved, string[] Neutrals)> NeutralPathsAsync(string collection, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        if (_configuration?.Current is not { IsMultilingual: true } configuration)
+        {
+            return ([], []);
+        }
+
+        var moved = new List<string>();
+        var neutrals = new List<string>();
+        foreach (var path in await PathsOfCollectionAsync(collection, ct).ConfigureAwait(false))
+        {
+            if (SiteLanguageDerivation.CollectionOf(configuration, configuration.Collections, path) is not { } owner)
+            {
+                continue;
+            }
+
+            var location = SiteLanguageDerivation.Locate(configuration, owner, path);
+            var neutral = location.Ignored ? string.Empty : location.Neutral;
+            if (!string.Equals(neutral, path, StringComparison.Ordinal))
+            {
+                moved.Add(path);
+                neutrals.Add(neutral);
+            }
+        }
+
+        return ([.. moved], [.. neutrals]);
+    }
+
+    private async Task<List<string>> PathsOfCollectionAsync(string collection, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
         using var command = _dataSource.CreateCommand("SELECT path FROM content_item WHERE collection = $1");
         _ = command.Parameters.Add(new NpgsqlParameter { Value = collection });
         using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         var paths = new List<string>();
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
-            var path = reader.GetString(0);
-            if (
-                string.Equals(
-                    SiteLanguageDerivation.LanguageOf(configuration, path),
-                    language,
-                    StringComparison.Ordinal
-                )
-            )
-            {
-                paths.Add(path);
-            }
+            paths.Add(reader.GetString(0));
         }
 
-        return [.. paths];
+        return paths;
     }
 
     /// <inheritdoc/>

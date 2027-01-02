@@ -130,7 +130,7 @@ public sealed class InMemoryContentStore : IContentStore
 
     private bool InFolder(ContentItem item, string folder)
     {
-        var path = item.Path.Value;
+        var path = Neutral(item.Path.Value);
         var slash = path.LastIndexOf('/', StringComparison.Ordinal);
         var name = path[(slash + 1)..];
         if (name.StartsWith('_', StringComparison.Ordinal) || !name.EndsWith(".md", StringComparison.Ordinal))
@@ -152,6 +152,19 @@ public sealed class InMemoryContentStore : IContentStore
 
         var parent = directory.LastIndexOf('/', StringComparison.Ordinal);
         return name == "index.md" && parent >= 0 && directory[..parent] == folder;
+    }
+
+    // The language neutral path for the languages of the contract suite: without language folder and suffix.
+    private static string Neutral(string path)
+    {
+        if (path.StartsWith("en/", StringComparison.Ordinal) || path.StartsWith("de/", StringComparison.Ordinal))
+        {
+            path = path[3..];
+        }
+
+        return path.EndsWith(".en.md", StringComparison.Ordinal) || path.EndsWith(".de.md", StringComparison.Ordinal)
+            ? path[..^6] + ".md"
+            : path;
     }
 
     private static IEnumerable<ContentItem> Sort(List<ContentItem> items, ContentSort sort)
