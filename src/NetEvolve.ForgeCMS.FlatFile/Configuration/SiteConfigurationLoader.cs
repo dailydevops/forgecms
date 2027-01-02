@@ -76,16 +76,8 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
 
     /// <summary>Gets the last valid configuration.</summary>
     /// <exception cref="InvalidOperationException">No configuration was loaded yet.</exception>
-    // A block with a local on purpose: the expression body failed with InvalidProgramException under coverage
-    // instrumentation (issue #688).
-    public SiteConfiguration Current
-    {
-        get
-        {
-            var current = _current;
-            return current ?? throw new InvalidOperationException("The site configuration has not been loaded.");
-        }
-    }
+    public SiteConfiguration Current =>
+        _current ?? throw new InvalidOperationException("The site configuration has not been loaded.");
 
     /// <summary>Loads the file. Use at startup.</summary>
     /// <exception cref="SiteConfigurationException">The file is missing or invalid.</exception>
