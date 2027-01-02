@@ -323,7 +323,7 @@ internal sealed class FileLanguages
         return names.Where(n => SiteLanguage.IsValidTag(n)).Order(StringComparer.Ordinal);
     }
 
-    private static bool TryFolder(PathGuard guard, string relative, out string folder)
+    internal static bool TryFolder(PathGuard guard, string relative, out string folder)
     {
         try
         {

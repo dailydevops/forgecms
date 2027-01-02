@@ -185,7 +185,8 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         }
 
         // The scan ignores such a file, so writing and indexing it would differ from the next rebuild.
-        var (language, _, ignored) = new FileLanguages(_configuration.Current).Locate(collection, relative);
+        var languages = new FileLanguages(_configuration.Current);
+        var (language, neutral, ignored) = languages.Locate(collection, relative);
         if (ignored)
         {
             throw new ArgumentException(
@@ -210,6 +211,11 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
                 || ContentIndex.VersionOf(await File.ReadAllBytesAsync(full, ct).ConfigureAwait(false))
                     != expectedVersion.Value.Value
             )
+            {
+                throw new ContentConflictException(item.Path);
+            }
+
+            if (language is not null && IsClaimed(languages, collection, language, neutral, relative))
             {
                 throw new ContentConflictException(item.Path);
             }
@@ -270,6 +276,48 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         {
             _ = _gate.Release();
         }
+    }
+
+    // A scan serves none of two files of one language and page, so a second one is not written. Looks at the disk:
+    // broken and already duplicated files are missing from the index but still count.
+    private bool IsClaimed(
+        FileLanguages languages,
+        CollectionDefinition collection,
+        SiteLanguage language,
+        string neutral,
+        string path
+    )
+    {
+        var folder = neutral[..neutral.LastIndexOf('/', StringComparison.Ordinal)];
+        var languageFolders = new DirectoryInfo(_guard.Root)
+            .EnumerateDirectories()
+            .Where(d => languages.ByMarker(d.Name) == language)
+            .Select(d => d.Name + "/" + folder);
+
+        foreach (var directory in languageFolders.Prepend(folder))
+        {
+            if (!FileLanguages.TryFolder(_guard, directory, out var full))
+            {
+                continue;
+            }
+
+            foreach (var file in new DirectoryInfo(full).EnumerateFiles())
+            {
+                var other = directory + "/" + file.Name;
+                if (other == path || !IsContentPath(other) || PathGuard.IsLink(file))
+                {
+                    continue;
+                }
+
+                var (otherLanguage, otherNeutral, _) = languages.Locate(collection, other);
+                if (otherLanguage == language && otherNeutral == neutral)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The current snapshot; the route index takes the parsed files of unreadable files from it.</summary>
