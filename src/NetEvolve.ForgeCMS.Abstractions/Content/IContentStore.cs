@@ -39,8 +39,8 @@ public interface IContentStore
     /// differs from the collection it derives for the path, and when the path lies outside every collection it
     /// knows. A store that does not enforce the relation accepts any <c>item.Collection</c> and returns it unchanged.
     /// </remarks>
-    /// <exception cref="ArgumentException"><c>item.Version</c> differs from <paramref name="expectedVersion"/>, or an enforcing store rejects the collection or path.</exception>
-    /// <exception cref="ContentConflictException">The stored version differs from <paramref name="expectedVersion"/>, or the path exists and <paramref name="expectedVersion"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><c>item.Version</c> differs from <paramref name="expectedVersion"/>, or an enforcing store rejects the collection or path, such as a path whose language folder and file suffix name different languages.</exception>
+    /// <exception cref="ContentConflictException">The stored version differs from <paramref name="expectedVersion"/>, the path exists and <paramref name="expectedVersion"/> is <see langword="null"/>, or a store with several languages finds another file of the same page and language.</exception>
     /// <exception cref="ContentNotFoundException">The item to update does not exist.</exception>
     ValueTask<ContentItem> SaveAsync(ContentItem item, ContentVersion? expectedVersion, CancellationToken ct);
 
