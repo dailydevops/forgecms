@@ -135,6 +135,13 @@ internal class ContentLanguages
         return (location.Language, location.Neutral, location.Ignored);
     }
 
+    // Only a folder directly below the content root whose name has the form of a language tag can be a language folder.
+    public static bool IsUnknownLanguageFolder(SiteConfiguration configuration, string name) =>
+        SiteLanguage.IsValidTag(name)
+        && !configuration.Collections.Any(c =>
+            string.Equals(c.Folder.Split('/', 2)[0], name, StringComparison.OrdinalIgnoreCase)
+        );
+
     /// <summary>
     /// Classifies the Markdown files of a collection of a site with languages. Files that are ignored or collide are
     /// reported and left out.

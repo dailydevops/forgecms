@@ -142,13 +142,6 @@ internal sealed class FileLanguages : ContentLanguages
         Active
         && TopFolders(guard).Any(d => ByMarker(d) is not null && TryFolder(guard, d + "/" + collection.Folder, out _));
 
-    // Only a folder directly below the content root whose name has the form of a language tag can be a language folder.
-    private static bool IsUnknownLanguageFolder(SiteConfiguration configuration, string name) =>
-        SiteLanguage.IsValidTag(name)
-        && !configuration.Collections.Any(c =>
-            string.Equals(c.Folder.Split('/', 2)[0], name, StringComparison.OrdinalIgnoreCase)
-        );
-
     private static IEnumerable<string> TopFolders(PathGuard guard)
     {
         var names = new List<string>();

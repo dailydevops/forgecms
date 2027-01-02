@@ -38,6 +38,9 @@ internal sealed partial class PostgreSqlRouteSource(
     private IReadOnlyList<Row> _rows = [];
     private IReadOnlyList<string> _assets = [];
 
+    // The problems of single files of the running build; builds do not overlap.
+    private readonly List<ContentDiagnosticEntry> _problems = [];
+
     public void Dispose() => _gate.Dispose();
 
     // Each call reads again after it got the gate: a read already in flight may predate the change to be seen.
@@ -69,13 +72,14 @@ internal sealed partial class PostgreSqlRouteSource(
         var collections = site.Collections.Contains(collection)
             ? site.Collections
             : site.Collections.Append(collection).ToList();
-        var found = report ?? [];
+        var found = report ?? _problems;
 
         var documents = new Dictionary<string, RouteDocument>(StringComparer.Ordinal);
         foreach (var row in _rows)
         {
             if (languages.CollectionOf(collections, row.Path) != collection)
             {
+                ReportUnknownLanguageFolder(site, languages, collection, row.Path, found);
                 continue;
             }
 
@@ -126,7 +130,8 @@ internal sealed partial class PostgreSqlRouteSource(
     {
         try
         {
-            var found = build();
+            _problems.Clear();
+            IReadOnlyList<ContentDiagnosticEntry> found = [.. build(), .. _problems];
             Report(s =>
             {
                 s.ReplaceAll(DiagnosticOwner, [.. found]);
@@ -156,6 +161,33 @@ internal sealed partial class PostgreSqlRouteSource(
         catch (Exception ex)
         {
             LogSinkFailed(logger, ex);
+        }
+    }
+
+    private static void ReportUnknownLanguageFolder(
+        SiteConfiguration site,
+        ContentLanguages languages,
+        CollectionDefinition collection,
+        string path,
+        List<ContentDiagnosticEntry> found
+    )
+    {
+        var folder = path.Split('/', 2)[0];
+        if (
+            languages.Active
+            && languages.ByMarker(folder) is null
+            && ContentLanguages.IsUnknownLanguageFolder(site, folder)
+            && path.StartsWith(folder + "/" + collection.Folder + "/", StringComparison.Ordinal)
+        )
+        {
+            found.Add(
+                Warning(
+                    ContentDiagnosticCodes.UnknownLanguage,
+                    path,
+                    $"'{path}' lies in the folder '{folder}', which looks like a language but is not configured; the file is not served as a translation.",
+                    ContentDiagnosticArguments.Of(("kind", "folder"), ("file", path), ("marker", folder))
+                )
+            );
         }
     }
 
@@ -225,10 +257,14 @@ internal sealed partial class PostgreSqlRouteSource(
             values["order"] = (long)order;
         }
 
-        // Only when set: a written "false" would override a cascaded "draft: true" and publish hidden pages.
+        // A written "false" overrides a cascaded "draft: true", so it is written only when the item says so itself.
         if (row.Draft)
         {
             values["draft"] = true;
+        }
+        else if (row.Metadata.GetValueOrDefault("draft") is false)
+        {
+            values["draft"] = false;
         }
 
         if (row.Owner is not null)

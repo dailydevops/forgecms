@@ -1,5 +1,6 @@
 ﻿namespace NetEvolve.ForgeCMS.Tests.Integration.PostgreSql;
 
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
@@ -84,24 +85,39 @@ internal sealed class PostgreSqlRouteSeed : IAsyncDisposable
         }
     }
 
-    // The columns hold what front matter holds under these keys, everything else is metadata.
+    // The columns hold what front matter holds under these keys, everything else is metadata. An explicit
+    // "draft: false" stays in the metadata too, as the column cannot tell it from an absent key.
     private static ContentItem ToItem(RouteSeedFile file)
     {
         var values = file.FrontMatter;
         var metadata = values
-            .Where(p => p.Key is not ("title" or "draft"))
-            .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+            .Where(p => p.Key is not ("id" or "title" or "date" or "order") && !(p.Key == "draft" && p.Value is true))
+            .ToDictionary(p => p.Key, p => Storable(p.Value), StringComparer.Ordinal);
         return new ContentItem
         {
-            Id = ContentId.New(),
+            Id = values.GetValueOrDefault("id") is string id ? new ContentId(Guid.Parse(id)) : ContentId.New(),
             Collection = file.Path.Split('/')[0],
             Path = new ContentPath(file.Path),
             Title = values.GetValueOrDefault("title") as string ?? string.Empty,
+            Date = values.GetValueOrDefault("date") is { } date
+                ? DateTimeOffset.Parse(
+                    Convert.ToString(date, CultureInfo.InvariantCulture)!,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal
+                )
+                : null,
+            Order = values.GetValueOrDefault("order") is { } order
+                ? Convert.ToInt32(order, CultureInfo.InvariantCulture)
+                : null,
             Draft = values.GetValueOrDefault("draft") is true,
             Metadata = metadata,
             Body = file.Body,
         };
     }
+
+    // PostgreSQL cannot store U+0000 in jsonb, so such a value cannot exist in this store. Another control character
+    // keeps the check of the hostile value.
+    private static object? Storable(object? value) => value is string text ? text.Replace('\0', '\u0001') : value;
 
     private sealed record Provider(SiteConfiguration Current) : ISiteConfigurationProvider;
 }
