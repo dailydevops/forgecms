@@ -21,6 +21,7 @@ Documentation for Milestone 1. The quick start is in the [repository README](../
 | [Cache invalidation](cache-invalidation.md) | Telling other instances about changes with PostgreSQL `LISTEN`/`NOTIFY`: registration, behavior, ownership |
 | [Image variants](image-variants.md) | Derived WebP and AVIF assets per placement: storage scheme, triggers, crop, regeneration |
 | [Import](import.md) | The import wizard of the admin, its rules (dry run, no overwrite), writing an importer |
+| [Migration](migration.md) | What a migration copies, moving the site configuration and typed settings by hand |
 | [Data flow](data-flow.md) | What is stored, what is sent, cookies and browser storage |
 | [Security](security.md) | Guidance for operators |
 | [Testing](testing.md) | The test categories, the quality runs (accessibility, HTML validation, budgets, Lighthouse) and how to run them locally |
