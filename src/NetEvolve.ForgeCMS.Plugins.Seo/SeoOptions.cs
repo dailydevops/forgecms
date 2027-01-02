@@ -3,8 +3,8 @@
 using System.ComponentModel.DataAnnotations;
 
 /// <summary>
-/// The options of the SEO plugin, set by host code in <see cref="SeoExtensions.AddSeo"/> and registered as the typed site settings
-/// section <c>seo</c> (the flat properties are editable in the admin; <see cref="RobotsDisallow"/> is a list and stays host code). A value outside its range stops the start
+/// The options of the SEO plugin, set by host code in <see cref="SeoExtensions.AddSeo"/> and read at start. They are not a site
+/// settings section, so the admin does not offer them. A value outside its range stops the start
 /// (<see cref="ArgumentException"/> from <c>AddSeo</c>); an unusable <see cref="DefaultImage"/> does not, it is reported as
 /// <c>SeoImageInvalid</c> and left out.
 /// </summary>
