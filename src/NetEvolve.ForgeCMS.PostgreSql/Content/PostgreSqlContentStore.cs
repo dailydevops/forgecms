@@ -99,6 +99,7 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
                         AND @folder = coalesce(@root::text, split_part(coalesce(neutral, path), '/', 1))
                     ELSE coalesce(regexp_replace(neutral, '/[^/]*$', ''), directory) = @folder
                         OR (coalesce(regexp_replace(neutral, '^.*/', ''), name) = 'index.md'
+                            AND coalesce(regexp_replace(neutral, '/[^/]*$', ''), directory) IS DISTINCT FROM @root::text
                             AND position('/' IN coalesce(regexp_replace(neutral, '/[^/]*$', ''), directory)) > 0
                             AND regexp_replace(coalesce(regexp_replace(neutral, '/[^/]*$', ''), directory), '/[^/]*$', '') = @folder)
                 END))

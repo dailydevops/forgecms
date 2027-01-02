@@ -28,7 +28,7 @@ public sealed class PostgreSqlContentStoreTests(PostgreSqlFixture postgres) : Co
                 [
                     .. collections.Select(c => new CollectionDefinition(
                         c,
-                        c,
+                        c == "manual" ? ManualFolder : c,
                         new UrlPattern("/{path}"),
                         null,
                         "PageLayout"

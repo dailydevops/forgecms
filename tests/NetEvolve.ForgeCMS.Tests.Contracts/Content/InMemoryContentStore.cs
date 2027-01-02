@@ -12,22 +12,26 @@ public sealed class InMemoryContentStore : IContentStore
     private readonly Dictionary<ContentPath, ContentItem> _items = [];
     private readonly Lock _gate = new();
     private readonly HashSet<string> _slugCollections;
+    private readonly Dictionary<string, string> _collectionFolders;
     private readonly InMemoryContentRevisionStore? _revisions;
 
     /// <summary>Initializes a new instance of the <see cref="InMemoryContentStore"/> class.</summary>
     /// <param name="slugCollections">
     /// The collections with a <c>{slug}</c> URL pattern. Their folder filter lists every page of the collection
-    /// (see <see cref="ContentQuery"/>); all other collections use the <c>{path}</c> rules. The collection folder is
-    /// the first segment of an item path.
+    /// (see <see cref="ContentQuery"/>); all other collections use the <c>{path}</c> rules. The collection folder of a
+    /// <c>{slug}</c> collection is the first segment of an item path.
     /// </param>
     /// <param name="revisions">When set, the store records a revision per save and removes them on delete.</param>
+    /// <param name="collectionFolders">The folders of nested <c>{path}</c> collections, by collection name.</param>
     public InMemoryContentStore(
         IEnumerable<string>? slugCollections = null,
-        InMemoryContentRevisionStore? revisions = null
+        InMemoryContentRevisionStore? revisions = null,
+        Dictionary<string, string>? collectionFolders = null
     )
     {
         _slugCollections = [.. slugCollections ?? []];
         _revisions = revisions;
+        _collectionFolders = collectionFolders ?? [];
     }
 
     /// <inheritdoc/>
@@ -151,7 +155,10 @@ public sealed class InMemoryContentStore : IContentStore
         }
 
         var parent = directory.LastIndexOf('/', StringComparison.Ordinal);
-        return name == "index.md" && parent >= 0 && directory[..parent] == folder;
+        return name == "index.md"
+            && directory != _collectionFolders.GetValueOrDefault(item.Collection)
+            && parent >= 0
+            && directory[..parent] == folder;
     }
 
     // The language neutral path for the languages of the contract suite: without language folder and suffix.

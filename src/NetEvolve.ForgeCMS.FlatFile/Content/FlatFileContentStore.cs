@@ -391,8 +391,9 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
             return true;
         }
 
+        // The index page of the collection folder is no sub-folder page of the folder above it.
         var parent = directory.LastIndexOf('/', StringComparison.Ordinal);
-        return name == "index.md" && parent >= 0 && directory[..parent] == folder;
+        return name == "index.md" && directory != collection.Folder && parent >= 0 && directory[..parent] == folder;
     }
 
     private CollectionDefinition? CollectionOf(string path)
