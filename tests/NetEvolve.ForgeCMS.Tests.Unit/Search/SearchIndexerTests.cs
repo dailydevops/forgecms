@@ -583,7 +583,9 @@ public sealed class SearchIndexerTests : IAsyncDisposable
         await ChangedAsync("posts/zzz.md", ChangeKind.Created, ct);
         await ChangedAsync("posts/n000000.md", ChangeKind.Updated, ct);
 
+        // The two changes are applied in no fixed order: wait for both before asserting what either of them did.
         await UntilAsync(async () => (await Paths("replacedword", ct)).Length == 1, ct);
+        await UntilAsync(() => ValueTask.FromResult(_sink.Entries.Any(e => e.SourcePath == "posts/zzz.md")), ct);
         _ = await Assert.That(await Paths("extraword", ct)).IsEmpty();
         _ = await Assert.That(_sink.Entries.Any(e => e.SourcePath == "posts/zzz.md")).IsTrue();
     }
