@@ -16,7 +16,9 @@ using YamlDotNet.Serialization;
 /// own entry: comments outside the section, other sections and their order stay as they are. Comments inside the
 /// replaced section are lost, later YAML documents are kept. The file is replaced atomically, only inside the content
 /// root; the new text is parsed
-/// before it is written. The core sections (<c>site</c>, <c>collections</c>, <c>publishing</c>, <c>consent</c>) are not writable.
+/// before it is written. The file watcher does not report a write of this store again: a caller that writes directly
+/// publishes <c>SiteConfigurationChanged</c> itself, as <c>ISiteSettings.SaveAsync</c> does. The core sections
+/// (<c>site</c>, <c>collections</c>, <c>publishing</c>, <c>consent</c>) are not writable.
 /// </summary>
 public sealed partial class FlatFileSiteSettingsStore : ISiteSettingsStore, IDisposable
 {
@@ -36,6 +38,7 @@ public sealed partial class FlatFileSiteSettingsStore : ISiteSettingsStore, IDis
         ArgumentNullException.ThrowIfNull(guard);
         _guard = guard;
         _loader = loader;
+        loader?.WriteGate = _gate;
     }
 
     [GeneratedRegex("^[A-Za-z][A-Za-z0-9_-]*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
@@ -78,7 +81,9 @@ public sealed partial class FlatFileSiteSettingsStore : ISiteSettingsStore, IDis
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var text = await ReadFileAsync(cancellationToken).ConfigureAwait(false);
+            var before = await ReadBytesAsync(cancellationToken).ConfigureAwait(false);
+            using var reader = new StreamReader(new MemoryStream(before));
+            var text = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
             var (_, root) = Parse(text);
             var entry = Find(root, section);
             // The block follows the indent of the top-level keys; a key outside that column would move to another level.
@@ -100,10 +105,11 @@ public sealed partial class FlatFileSiteSettingsStore : ISiteSettingsStore, IDis
                 throw new InvalidOperationException("The settings could not be stored.");
             }
 
+            var bytes = new UTF8Encoding(false).GetBytes(updated);
             try
             {
                 await AtomicFileWriter
-                    .WriteAsync(_guard.Resolve(FileName), new UTF8Encoding(false).GetBytes(updated), cancellationToken)
+                    .WriteAsync(_guard.Resolve(FileName), bytes, cancellationToken)
                     .ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -111,6 +117,7 @@ public sealed partial class FlatFileSiteSettingsStore : ISiteSettingsStore, IDis
                 throw new InvalidOperationException("The site configuration cannot be written.", ex);
             }
 
+            _loader?.ExpectOwnWrite(before, bytes);
             _ = _loader?.Reload();
         }
         finally
@@ -128,6 +135,19 @@ public sealed partial class FlatFileSiteSettingsStore : ISiteSettingsStore, IDis
         try
         {
             return await File.ReadAllTextAsync(_guard.Resolve(FileName), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException("The site configuration cannot be read.", ex);
+        }
+    }
+
+    private async Task<byte[]> ReadBytesAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            return await File.ReadAllBytesAsync(_guard.Resolve(FileName), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

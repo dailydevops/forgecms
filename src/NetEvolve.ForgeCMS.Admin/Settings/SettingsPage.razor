@@ -123,7 +123,15 @@
             return;
         }
 
-        var result = await Settings.SaveAsync(Section, _input, _cts.Token);
+        // The actor of the audit entry is the signed-in user of this circuit; without one nothing is saved.
+        var actor = await Actors.GetActorAsync(_cts.Token);
+        if (actor is null)
+        {
+            _allowed = false;
+            return;
+        }
+
+        var result = await Settings.SaveAsync(Section, _input, actor, _cts.Token);
         _errors = result.Errors;
         _saved = result.IsValid;
     }

@@ -1,6 +1,7 @@
 ﻿namespace NetEvolve.ForgeCMS.FlatFile.Configuration;
 
 using System.Globalization;
+using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
@@ -54,6 +55,7 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
     private readonly ILogger<SiteConfigurationLoader> _logger;
     private readonly ReservedPrefixSet? _reserved;
     private volatile SiteConfiguration? _current;
+    private (string Before, string After)? _ownWrite;
 
     /// <summary>Initializes a new instance of the <see cref="SiteConfigurationLoader"/> class.</summary>
     /// <param name="contentRoot">The content root that contains <c>forgecms.yaml</c>.</param>
@@ -98,6 +100,28 @@ public sealed partial class SiteConfigurationLoader : ISiteConfigurationProvider
             return false;
         }
     }
+
+    // The gate of the settings store, which owns it. The file watcher takes it too, so it never sees a write without the
+    // announcement of that write. Without a store there is no own write and no gate.
+    internal SemaphoreSlim? WriteGate { get; set; }
+
+    // The settings store announces its writes of the file as content hashes. The file watcher takes the announcement with
+    // the next change it sees and does not report that change again. Both members are called while WriteGate is held.
+    internal void ExpectOwnWrite(byte[] before, byte[] after)
+    {
+        var (from, to) = (FileHash(before), FileHash(after));
+        // Several writes the watcher has not seen yet count as one.
+        _ownWrite = (_ownWrite is { } pending && pending.After == from ? pending.Before : from, to);
+    }
+
+    internal (string Before, string After)? TakeOwnWrite()
+    {
+        var result = _ownWrite;
+        _ownWrite = null;
+        return result;
+    }
+
+    internal static string FileHash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     [LoggerMessage(
         Level = LogLevel.Error,

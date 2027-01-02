@@ -1,6 +1,5 @@
 ﻿namespace NetEvolve.ForgeCMS.FlatFile.Watching;
 
-using System.Security.Cryptography;
 using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
@@ -210,8 +209,6 @@ internal sealed partial class ContentRootWatcher : BackgroundService
     )]
     private static partial void LogForeignAssetStore(ILogger logger);
 
-    private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
-
     private void OnAssetWritten(string path)
     {
         // Runs inside the write lock of the asset store: it must be quick and must never throw.
@@ -268,6 +265,8 @@ internal sealed partial class ContentRootWatcher : BackgroundService
 
     private void Baseline()
     {
+        // A write made before this baseline is part of it.
+        _ = _configuration.TakeOwnWrite();
         _configurationHash = ConfigurationHash();
         if (_assets is not null)
         {
@@ -284,21 +283,21 @@ internal sealed partial class ContentRootWatcher : BackgroundService
         }
 
         // The consent texts per language (texts/consent.<tag>.yaml) belong to the configuration: a change reloads it.
-        var bytes = File.ReadAllBytes(file);
+        var yaml = SiteConfigurationLoader.FileHash(File.ReadAllBytes(file));
         var texts = Path.Combine(_guard.Root, "texts");
         if (!Directory.Exists(texts))
         {
-            return Hash(bytes);
+            return yaml;
         }
 
-        var all = new List<byte>(bytes);
+        var all = new List<byte>();
         foreach (var text in Directory.EnumerateFiles(texts, "consent.*.yaml").Order(StringComparer.Ordinal))
         {
             all.AddRange(System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(text)));
             all.AddRange(File.ReadAllBytes(text));
         }
 
-        return Hash(all.ToArray());
+        return yaml + SiteConfigurationLoader.FileHash(all.ToArray());
     }
 
     private async Task RunAsync(Session session, CancellationToken ct)
@@ -361,7 +360,7 @@ internal sealed partial class ContentRootWatcher : BackgroundService
             .TakeAsync(_content, _configuration.Current.Collections.Select(c => c.Name), ct)
             .ConfigureAwait(false);
 
-        var configurationChanged = ReloadConfiguration(unreadable);
+        var configurationChanged = await ReloadConfigurationAsync(unreadable, ct).ConfigureAwait(false);
 
         var stampsBefore = ContentStability.Capture(root, unreadable);
         unstable |= !_content.Rebuild();
@@ -428,6 +427,26 @@ internal sealed partial class ContentRootWatcher : BackgroundService
         return unstable || unreadable.Count > 0 ? PassResult.Unstable : PassResult.Done;
     }
 
+    private async Task<bool> ReloadConfigurationAsync(List<string> unreadable, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var gate = _configuration.WriteGate;
+        if (gate is null)
+        {
+            return ReloadConfiguration(unreadable);
+        }
+
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            return ReloadConfiguration(unreadable);
+        }
+        finally
+        {
+            _ = gate.Release();
+        }
+    }
+
     // forgecms.yaml: only a changed file is loaded; an invalid one is logged by the loader and the last valid one stays.
     private bool ReloadConfiguration(List<string> unreadable)
     {
@@ -447,9 +466,19 @@ internal sealed partial class ContentRootWatcher : BackgroundService
             return false;
         }
 
+        var own = _configuration.TakeOwnWrite();
+        var previous = _configurationHash;
         _configurationHash = hash;
-        return _configuration.Reload();
+        return _configuration.Reload() && !IsOwnWrite(own, previous, hash);
     }
+
+    // A write of the settings store is published (and audited) by the caller that saved. Everything else that changed
+    // with it, a change of the file before it included, is still reported.
+    private static bool IsOwnWrite((string Before, string After)? own, string? previous, string? current) =>
+        own is { } write
+        && previous?.StartsWith(write.Before, StringComparison.Ordinal) == true
+        && current?.StartsWith(write.After, StringComparison.Ordinal) == true
+        && previous.AsSpan(write.Before.Length).SequenceEqual(current.AsSpan(write.After.Length));
 
     private async Task<IReadOnlyList<AssetChange>> ScanAssetsAsync(List<string> unreadable, CancellationToken ct)
     {

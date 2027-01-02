@@ -1,5 +1,7 @@
 ﻿namespace NetEvolve.ForgeCMS.Abstractions.Settings;
 
+using NetEvolve.ForgeCMS.Abstractions.Authorization;
+
 /// <summary>
 /// Typed access to the registered settings sections. Values come from the <see cref="ISiteSettingsStore"/> when it holds the
 /// section, otherwise from <c>SiteConfiguration.Sections</c>. Validation uses DataAnnotations and <c>IValidatableObject</c>.
@@ -37,4 +39,24 @@ public interface ISiteSettings
         IReadOnlyDictionary<string, string?> input,
         CancellationToken cancellationToken = default
     );
+
+    /// <summary>
+    /// Saves like <see cref="SaveAsync(string, IReadOnlyDictionary{string, string}, CancellationToken)"/> and names the
+    /// actor of the change, for example for the audit log. The caller takes <paramref name="actor"/> from the
+    /// authenticated principal on the server (<see cref="ICurrentActorService"/>), never from client input, and has
+    /// checked the permission: this method checks none.
+    /// </summary>
+    /// <param name="section">The section key.</param>
+    /// <param name="input">The new values by field name, as text.</param>
+    /// <param name="actor">The actor, or <see langword="null"/> when none is known.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result; invalid input is rejected with field messages and nothing is stored.</returns>
+    /// <remarks>The default implementation drops the actor; an implementation that publishes the change overrides it.</remarks>
+    /// <exception cref="ArgumentException">The section is not registered.</exception>
+    ValueTask<SettingsValidationResult> SaveAsync(
+        string section,
+        IReadOnlyDictionary<string, string?> input,
+        CmsActor? actor,
+        CancellationToken cancellationToken = default
+    ) => SaveAsync(section, input, cancellationToken);
 }
