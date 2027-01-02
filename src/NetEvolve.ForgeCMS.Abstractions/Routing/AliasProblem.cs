@@ -1,4 +1,4 @@
-﻿namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>One ignored alias value: the English text and its parts (kind "value" or "limit").</summary>
 /// <param name="Message">The English text without the file.</param>
