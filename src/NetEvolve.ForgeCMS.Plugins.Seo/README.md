@@ -22,6 +22,8 @@ builder.Services.AddForgeCms().AddSeo(o =>
 | `DescriptionMaxLength` | 160 | 50 to 300; `og:description` is shortened at a word boundary and ends in `…`. `<meta name="description">` is not shortened. |
 | `RobotsDisallow` | empty | At most 20 extra `Disallow` paths for every crawler; the core checks them. |
 
+The options are host code and read at start; there is no site settings section, so the admin does not offer them. A stored `seo` section has no effect.
+
 A value out of range (or a `null` path) makes `AddSeo` throw, so the host does not start. An unusable `DefaultImage` does not: it is reported once as `SeoImageInvalid` and left out.
 
 ## Data flow
