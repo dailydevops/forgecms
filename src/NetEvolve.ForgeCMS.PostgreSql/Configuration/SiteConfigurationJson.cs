@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
@@ -13,7 +14,7 @@ using NetEvolve.ForgeCMS.PostgreSql.Content;
 /// directly: no reflection into private state, and the constructors stay the single place of the shared rules. The shape follows
 /// <c>forgecms.yaml</c> (camelCase, enums as strings); unknown properties are rejected.
 /// </summary>
-internal static class SiteConfigurationJson
+internal static partial class SiteConfigurationJson
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
@@ -26,7 +27,10 @@ internal static class SiteConfigurationJson
         JsonSerializer.Serialize(ToDocument(configuration), Options);
 
     /// <summary>Parses and validates a document with the rules of the YAML loader.</summary>
-    /// <exception cref="PostgreSqlSiteConfigurationException">The document is invalid.</exception>
+    /// <exception cref="PostgreSqlSiteConfigurationException">
+    /// The document is invalid. The message names the field and neither it nor an inner exception carries a stored value,
+    /// because the exception is logged.
+    /// </exception>
     public static SiteConfiguration Deserialize(string json, ReservedPrefixSet? reserved)
     {
         try
@@ -35,11 +39,26 @@ internal static class SiteConfigurationJson
                 ?? throw new PostgreSqlSiteConfigurationException("The document must be an object.");
             return FromDocument(document, reserved ?? ReservedPrefixSet.Default);
         }
-        catch (Exception ex) when (ex is JsonException or ArgumentException)
+        catch (JsonException ex)
         {
-            throw new PostgreSqlSiteConfigurationException(ex.Message, ex);
+            // The path can hold unknown property names and map keys, which are stored values too.
+            throw new PostgreSqlSiteConfigurationException(
+                $"The document is not valid JSON of the expected shape at '{KnownPath().Match(ex.Path ?? "$").Value}'."
+            );
+        }
+        catch (ArgumentException ex)
+        {
+            throw new PostgreSqlSiteConfigurationException($"The value of '{ex.ParamName}' is not valid.");
         }
     }
+
+    // The leading part of a JSON path that consists of indexes and the property names of the records below.
+    [GeneratedRegex(
+        @"^\$(\[\d+\]|\.(title|baseUrl|language|languages|code|name|missingTranslation|reviewRequired|consent|text|acceptLabel|declineLabel|settingsLabel|version|months|translations|collections|folder|urlPattern|sort|field|direction|defaultSlot|listed|pageSize|paging|pagingSegment|sections)(?!\w))*",
+        RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture,
+        matchTimeoutMilliseconds: 1000
+    )]
+    private static partial Regex KnownPath();
 
     private static SiteDocument ToDocument(SiteConfiguration c) =>
         new()
@@ -101,7 +120,9 @@ internal static class SiteConfigurationJson
 
         if (SiteConfigurationRules.ReservedLanguagePrefix(languages, language, reserved) is { } clash)
         {
-            throw new PostgreSqlSiteConfigurationException(clash.Reason);
+            throw new PostgreSqlSiteConfigurationException(
+                $"The prefix of 'languages[{clash.Index}]' is a reserved path prefix of the host."
+            );
         }
 
         var folders = new HashSet<string>(StringComparer.Ordinal);
@@ -112,7 +133,7 @@ internal static class SiteConfigurationJson
             if (!folders.Add(collection.Folder))
             {
                 throw new PostgreSqlSiteConfigurationException(
-                    SiteConfigurationRules.DuplicateFolder(collection.Folder)
+                    $"Duplicate collection folder in 'collections[{collections.Count}].folder'."
                 );
             }
 
@@ -129,7 +150,7 @@ internal static class SiteConfigurationJson
             d.Title ?? throw new PostgreSqlSiteConfigurationException("The required property 'title' is missing."),
             Uri.TryCreate(d.BaseUrl, UriKind.Absolute, out var baseUrl)
                 ? baseUrl
-                : throw new PostgreSqlSiteConfigurationException($"'{d.BaseUrl}' is not an absolute URL."),
+                : throw new PostgreSqlSiteConfigurationException("The value of 'baseUrl' is not an absolute URL."),
             collections,
             sections,
             language,
@@ -153,7 +174,9 @@ internal static class SiteConfigurationJson
                 c.Folder ?? throw new PostgreSqlSiteConfigurationException("A collection needs a 'folder'."),
                 UrlPattern.TryCreate(c.UrlPattern, out var pattern)
                     ? pattern
-                    : throw new PostgreSqlSiteConfigurationException($"'{c.UrlPattern}' is not a valid URL pattern."),
+                    : throw new PostgreSqlSiteConfigurationException(
+                        "The value of 'urlPattern' is not a valid URL pattern."
+                    ),
                 c.Sort,
                 c.DefaultSlot ?? throw new PostgreSqlSiteConfigurationException("A collection needs a 'defaultSlot'."),
                 c.Listed,

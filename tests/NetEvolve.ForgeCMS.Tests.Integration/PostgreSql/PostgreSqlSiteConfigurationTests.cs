@@ -2,10 +2,12 @@
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.FlatFile.Configuration;
 using NetEvolve.ForgeCMS.PostgreSql.Configuration;
 using NetEvolve.ForgeCMS.PostgreSql.Content;
@@ -182,6 +184,68 @@ public sealed class PostgreSqlSiteConfigurationTests(PostgreSqlFixture postgres)
     }
 
     [Test]
+    [Arguments("\"baseUrl\":\"zzvalue\"", "zzvalue", "'baseUrl'")]
+    [Arguments("\"language\":\"zz_value\"", "zz_value", "'language'")]
+    [Arguments("\"languages\":[{\"code\":\"en\"},{\"code\":\"qzx\"}]", "qzx", "'languages[1]'")]
+    [Arguments(
+        "\"collections\":[{\"name\":\"a\",\"folder\":\"a\",\"urlPattern\":\"zzvalue\"}]",
+        "zzvalue",
+        "'urlPattern'"
+    )]
+    [Arguments(
+        "\"collections\":[{\"name\":\"a\",\"folder\":\"zzvalue\",\"urlPattern\":\"/a/{path}\",\"defaultSlot\":\"i\"},{\"name\":\"b\",\"folder\":\"zzvalue\",\"urlPattern\":\"/b/{path}\",\"defaultSlot\":\"i\"}]",
+        "zzvalue",
+        "'collections[1].folder'"
+    )]
+    [Arguments(
+        "\"collections\":[{\"name\":\"zzvalue\",\"folder\":\"a\",\"urlPattern\":\"/a/{path}\",\"defaultSlot\":\"i\"},{\"name\":\"zzvalue\",\"folder\":\"b\",\"urlPattern\":\"/b/{path}\",\"defaultSlot\":\"i\"}]",
+        "zzvalue",
+        "'collections'"
+    )]
+    [Arguments(
+        "\"collections\":[{\"name\":\"a\",\"folder\":\"a\",\"urlPattern\":\"/a/{path}\",\"defaultSlot\":\"i\",\"pageSize\":987654}]",
+        "987654",
+        "'pageSize'"
+    )]
+    [Arguments("\"collections\":[{\"paging\":\"zzvalue\"}]", "zzvalue", "'$.collections[0].paging'")]
+    [Arguments("\"zzvalue\":1", "zzvalue", "not valid JSON")]
+    [Arguments("\"sections\":[\"zzvalue\"]", "zzvalue", "'$.sections'")]
+    public async Task InvalidRow_NeverPutsTheStoredValueInTheLog(
+        string property,
+        string value,
+        string field,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(property);
+        var logger = new ListLogger();
+        var reserved = new ReservedPrefixSet(["/qzx"]);
+        var provider = new PostgreSqlSiteConfigurationProvider(postgres.Content, logger, reserved);
+        await provider.SaveAsync(Simple("Last valid"), cancellationToken);
+        await provider.LoadAsync(cancellationToken);
+        var baseUrl = property.StartsWith("\"baseUrl\"", StringComparison.Ordinal)
+            ? string.Empty
+            : "\"baseUrl\":\"https://example.org/\",";
+        await WriteRawAsync("{\"title\":\"T\"," + baseUrl + property + "}", cancellationToken);
+
+        _ = await Assert.That(await provider.ReloadAsync(cancellationToken)).IsFalse();
+        var entry = logger.Entries.Single();
+        _ = await Assert.That(entry).Contains(field);
+        _ = await Assert.That(entry).DoesNotContain(value);
+
+        // The startup path: the host logs the whole exception.
+        var thrown = await Assert
+            .That(async () =>
+                await new PostgreSqlSiteConfigurationProvider(postgres.Content, null, reserved).LoadAsync(
+                    cancellationToken
+                )
+            )
+            .Throws<PostgreSqlSiteConfigurationException>();
+        _ = await Assert.That(thrown!.ToString()).DoesNotContain(value);
+    }
+
+    [Test]
     public async Task InvalidRow_NotJson_Throws(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -313,6 +377,25 @@ public sealed class PostgreSqlSiteConfigurationTests(PostgreSqlFixture postgres)
 
         _ = await Assert.That(single.Language).IsNull();
         _ = await Assert.That(none!.Language).IsNull();
+    }
+
+    // Message and exception, as a log sink renders them.
+    private sealed class ListLogger : ILogger<PostgreSqlSiteConfigurationProvider>
+    {
+        public List<string> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter
+        ) => Entries.Add(formatter(state, exception) + Environment.NewLine + exception);
     }
 
     private PostgreSqlSiteConfigurationProvider Provider() => new(postgres.Content);
