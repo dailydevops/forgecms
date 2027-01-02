@@ -2,7 +2,8 @@
 
 /// <summary>
 /// Runtime access to the effective values of one typed settings section, for plugins that render per request. The values saved
-/// through <see cref="ISiteSettings.SaveAsync"/> apply without a restart. Unlike <see cref="ISiteSettings.GetAsync{T}"/> it never
+/// through <see cref="ISiteSettings.SaveAsync(string, IReadOnlyDictionary{string, string}, CancellationToken)"/> apply
+/// without a restart. Unlike <see cref="ISiteSettings.GetAsync{T}"/> it never
 /// throws for stored data: an unset or invalid section yields the defaults (and an invalid one is logged).
 /// </summary>
 /// <remarks>

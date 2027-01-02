@@ -214,7 +214,7 @@ public sealed class AuditRecorderTests : IDisposable
     [Arguments(ChangeKind.Created, AuditAction.Created)]
     [Arguments(ChangeKind.Updated, AuditAction.Updated)]
     [Arguments(ChangeKind.Deleted, AuditAction.Deleted)]
-    public async Task SettingsChange_IsAlwaysFileSystem(ChangeKind kind, AuditAction action)
+    public async Task SettingsChange_WithoutSubject_IsFileSystem(ChangeKind kind, AuditAction action)
     {
         var store = Build();
 
@@ -228,6 +228,19 @@ public sealed class AuditRecorderTests : IDisposable
         _ = await Assert.That(entry.Target).IsEqualTo("forgecms.yaml");
         _ = await Assert.That(entry.TargetId).IsNull();
         _ = await Assert.That(entry.Version).IsNull();
+    }
+
+    [Test]
+    public async Task SettingsChange_WithSubject_IsRecordedAsAdmin()
+    {
+        var store = Build();
+
+        await PublishAsync(new SiteConfigurationChanged { Kind = ChangeKind.Updated, SubjectId = "user-me" });
+
+        var entry = (await AllAsync(store)).Single();
+        _ = await Assert.That(entry.Source).IsEqualTo(AuditSource.Admin);
+        _ = await Assert.That(entry.SubjectId).IsEqualTo("user-me");
+        _ = await Assert.That(entry.TargetType).IsEqualTo(AuditTargetType.Settings);
     }
 
     [Test]
