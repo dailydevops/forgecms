@@ -172,6 +172,23 @@ public class QualityPageTests
         _ = await Assert.That(problems.Count).IsEqualTo(1);
     }
 
+    // The load that follows replaces the page: it is the reload, and it has to come up clean.
+    [Test]
+    public async Task Load_DropsANetworkChangeLoggedSinceThePreviousLoad()
+    {
+        List<string> problems = ["error: real", NetworkChanged];
+        var loads = 0;
+
+        _ = await QualityPage.ReloadOnNetworkChangedAsync(
+            () => Task.FromResult(++loads),
+            problems,
+            () => Task.CompletedTask
+        );
+
+        _ = await Assert.That(loads).IsEqualTo(1);
+        _ = await Assert.That(problems).IsEquivalentTo(["error: real"]);
+    }
+
     [Test]
     public async Task Load_KeepsARepeatedNetworkChangeAsAProblem()
     {

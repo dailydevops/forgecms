@@ -94,9 +94,10 @@ internal sealed class QualityPage : IAsyncDisposable
     }
 
     /// <summary>
-    /// Runs the load and, if it added the console error of a resource that failed on a changed network (a flake of the
-    /// runner), drops exactly that entry, calls <paramref name="reset"/> and loads once more. Every other problem stays, and
-    /// so does a network change of the second load.
+    /// Handles the console error of a resource that failed on a changed network (a flake of the runner). Entries logged since
+    /// the previous load are dropped, because this load replaces that page. If the load adds one, that is dropped too,
+    /// <paramref name="reset"/> is called and the load runs once more. Every other problem stays, and so does a network change
+    /// of the second load.
     /// </summary>
     internal static async Task<T> ReloadOnNetworkChangedAsync<T>(
         Func<Task<T>> load,
@@ -104,28 +105,23 @@ internal sealed class QualityPage : IAsyncDisposable
         Func<Task> reset
     )
     {
-        const string NetworkChanged = "error: Failed to load resource: net::ERR_NETWORK_CHANGED";
-        int start;
-        lock (problems)
-        {
-            start = problems.Count;
-        }
-
+        _ = RemoveNetworkChanged(problems);
         var result = await load().ConfigureAwait(false);
-        lock (problems)
+        if (RemoveNetworkChanged(problems) == 0)
         {
-            var kept = problems.Skip(start).Where(static p => p != NetworkChanged).ToList();
-            if (kept.Count == problems.Count - start)
-            {
-                return result;
-            }
-
-            problems.RemoveRange(start, problems.Count - start);
-            problems.AddRange(kept);
+            return result;
         }
 
         await reset().ConfigureAwait(false);
         return await load().ConfigureAwait(false);
+    }
+
+    private static int RemoveNetworkChanged(List<string> problems)
+    {
+        lock (problems)
+        {
+            return problems.RemoveAll(static p => p == "error: Failed to load resource: net::ERR_NETWORK_CHANGED");
+        }
     }
 
     /// <summary>
