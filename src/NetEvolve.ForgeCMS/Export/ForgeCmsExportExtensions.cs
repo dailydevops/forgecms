@@ -3,6 +3,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>Writes the published site as static files.</summary>
 public static class ForgeCmsExportExtensions
@@ -14,7 +15,8 @@ public static class ForgeCmsExportExtensions
     /// would not show inline, or that a static host would run, is skipped with a warning. Theme assets below <c>/_content</c> are
     /// written at their plain and fingerprinted addresses from the endpoints of <c>MapStaticAssets()</c>; a host without them gets one warning. Drafts, redirects and error pages are
     /// never written. A broken page is reported as failed and does not stop the export.
-    /// Nothing is ever deleted.
+    /// Nothing is ever deleted. The application need not be started: the route index is refreshed first and no hosted
+    /// service runs.
     /// </summary>
     /// <param name="app">The application.</param>
     /// <param name="outputDirectory">
@@ -45,6 +47,11 @@ public static class ForgeCmsExportExtensions
         var scope = app.Services.CreateAsyncScope();
         await using (scope.ConfigureAwait(false))
         {
+            // A host that never started has loaded nothing yet. No hosted service is started for it.
+            await scope
+                .ServiceProvider.GetRequiredService<IContentRouteIndex>()
+                .RefreshAsync(cancellationToken)
+                .ConfigureAwait(false);
             return await scope
                 .ServiceProvider.GetRequiredService<StaticExporter>()
                 .ExportAsync(outputDirectory, overwrite, ((IEndpointRouteBuilder)app).DataSources, cancellationToken)

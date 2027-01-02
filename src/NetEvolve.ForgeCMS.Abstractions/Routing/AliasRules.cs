@@ -1,6 +1,4 @@
-﻿namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
-
-using NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
 /// Reads the <c>aliases</c> front matter value. An alias has the form of a permalink, so the permalink rules are used

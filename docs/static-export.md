@@ -41,7 +41,7 @@ The output directory is chosen by the operator and is checked before anything is
 
 When the directory exists and has entries, the export refuses with an `InvalidOperationException` unless you pass `overwrite: true`. **Nothing is ever deleted**, also not with `overwrite`: old files that no longer belong to the site stay.
 
-The export fails closed: if no `IProtectedDirectoryProvider` is registered (the flat-file store registers one) or one throws, it refuses to write.
+The export fails closed: if no `IProtectedDirectoryProvider` is registered (the flat-file store and the PostgreSQL content store register one) or one throws, it refuses to write.
 
 ## Run the export from the sample
 
@@ -50,6 +50,8 @@ The sample host (`samples/ForgeCMS.Sample`) shows how a host offers the export. 
 ```bash
 dotnet run --project samples/ForgeCMS.Sample -- --export <directory> [--overwrite]
 ```
+
+A built but not started host has loaded nothing yet, so the export refreshes the route index first (the PostgreSQL store loads its site configuration then). Without an asset store no media and page-local files are copied.
 
 With `--export` the host is built but not started: no port is opened and no hosted service (file watcher, hot reload, link checks) runs. It exports, prints `Export finished: <n> exported, <n> skipped, <n> failed.` followed by one `skipped:` or `failed:` line per entry (addresses, not machine paths), and ends. Warnings are logged on their own lines. `--overwrite` is the `overwrite` parameter. The environment is the one the process runs in; drafts are never exported, also in `Development`. The target rules above are the only ones that apply; the sample adds none.
 

@@ -1,9 +1,8 @@
-﻿namespace NetEvolve.ForgeCMS.FlatFile.Lookup;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 using System.Globalization;
 using System.Text;
 using System.Text.Unicode;
-using NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
 /// Validates the <c>permalink</c> front matter value. A permalink is untrusted input and becomes a redirect

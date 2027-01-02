@@ -37,6 +37,8 @@ public sealed partial class PostgreSqlSiteConfigurationProvider : ISiteConfigura
     public SiteConfiguration Current =>
         _current ?? throw new InvalidOperationException("The site configuration has not been loaded.");
 
+    internal bool IsLoaded => _current is not null;
+
     /// <summary>Loads the row. Use at startup.</summary>
     /// <param name="ct">The cancellation token.</param>
     /// <returns>A task that completes when the configuration is loaded.</returns>
