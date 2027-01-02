@@ -74,6 +74,14 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
         var (moved, neutrals) = query.Folder is null
             ? ([], [])
             : await NeutralPathsAsync(query.Collection, ct).ConfigureAwait(false);
+        // Without a configuration the collection folder is unknown; then it is the first path segment.
+        var root = query.Folder is null
+            ? null
+            : _configuration
+                ?.Current.Collections.FirstOrDefault(c =>
+                    string.Equals(c.Name, query.Collection, StringComparison.Ordinal)
+                )
+                ?.Folder;
         const string source = """
             content_item
             LEFT JOIN unnest(@moved::text[], @neutrals::text[]) AS localized(moved, neutral) ON moved = path
@@ -87,7 +95,8 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
                 left(coalesce(regexp_replace(neutral, '^.*/', ''), name), 1) <> '_' AND
                 right(coalesce(regexp_replace(neutral, '^.*/', ''), name), 3) = '.md' AND
                 CASE WHEN collection = ANY(@slugs)
-                    THEN position('/' IN path) > 0 AND split_part(coalesce(neutral, path), '/', 1) = @folder
+                    THEN starts_with(coalesce(neutral, path), @folder || '/')
+                        AND @folder = coalesce(@root::text, split_part(coalesce(neutral, path), '/', 1))
                     ELSE coalesce(regexp_replace(neutral, '/[^/]*$', ''), directory) = @folder
                         OR (coalesce(regexp_replace(neutral, '^.*/', ''), name) = 'index.md'
                             AND position('/' IN coalesce(regexp_replace(neutral, '/[^/]*$', ''), directory)) > 0
@@ -107,6 +116,7 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
             _ = command.Parameters.Add(new NpgsqlParameter<string?>("owner", query.OwnerId));
             _ = command.Parameters.Add(new NpgsqlParameter<string?>("folder", query.Folder?.Value));
             _ = command.Parameters.AddWithValue("slugs", _slugCollections);
+            _ = command.Parameters.Add(new NpgsqlParameter<string?>("root", root));
             _ = command.Parameters.Add(new NpgsqlParameter<string[]?>("paths", paths));
             _ = command.Parameters.AddWithValue("moved", moved);
             _ = command.Parameters.AddWithValue("neutrals", neutrals);

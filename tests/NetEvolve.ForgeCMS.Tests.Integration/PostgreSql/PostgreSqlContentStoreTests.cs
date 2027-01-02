@@ -77,4 +77,61 @@ public sealed class PostgreSqlContentStoreTests(PostgreSqlFixture postgres) : Co
 
         _ = await Assert.That(listed.TotalCount).IsEqualTo(0);
     }
+
+    /// <summary>A slug collection with a nested folder lists its pages under that folder, and under no other one.</summary>
+    [Test]
+    public async Task Query_FolderOfNestedSlugCollection_ListsItsPages(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        await PrepareCollectionsAsync([]);
+        var configuration = new FixedConfiguration(
+            new SiteConfiguration(
+                "Contract",
+                new Uri("https://example.org"),
+                [new CollectionDefinition("posts", "content/blog", new UrlPattern("/blog/{slug}"), null, "PageLayout")],
+                null,
+                "en",
+                [new SiteLanguage("en"), new SiteLanguage("de")],
+                MissingTranslationMode.Fallback
+            )
+        );
+        var store = new PostgreSqlContentStore(
+            postgres.Content,
+            new PostgreSqlContentOptions { SlugCollections = ["posts"] },
+            configuration
+        );
+        foreach (var path in new[] { "content/blog/a.md", "content/blog/2027/b.md", "de/content/blog/c.md" })
+        {
+            _ = await store.SaveAsync(
+                new()
+                {
+                    Id = ContentId.New(),
+                    Collection = "posts",
+                    Path = new ContentPath(path),
+                    Title = path,
+                    Body = string.Empty,
+                },
+                null,
+                cancellationToken
+            );
+        }
+
+        var root = await store.QueryAsync(
+            new ContentQuery("posts", 10, Folder: new ContentPath("content/blog")),
+            cancellationToken
+        );
+        var parent = await store.QueryAsync(
+            new ContentQuery("posts", 10, Folder: new ContentPath("content")),
+            cancellationToken
+        );
+        var sub = await store.QueryAsync(
+            new ContentQuery("posts", 10, Folder: new ContentPath("content/blog/2027")),
+            cancellationToken
+        );
+
+        _ = await Assert.That(root.TotalCount).IsEqualTo(3);
+        _ = await Assert.That(parent.TotalCount).IsEqualTo(0);
+        _ = await Assert.That(sub.TotalCount).IsEqualTo(0);
+    }
 }
