@@ -272,11 +272,17 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         }
     }
 
-    /// <summary>The current snapshot; the route index takes the parsed files of unreadable files from it.</summary>
-    internal ContentIndex Index => _index;
-
     /// <summary>Releases the write lock.</summary>
     public void Dispose() => _gate.Dispose();
+
+    /// <summary>The parsed files of the current snapshot; the route index takes those of unreadable files from it.</summary>
+    // A method instead of a property on purpose: the property getter failed with InvalidProgramException under
+    // coverage instrumentation (issue #688).
+    internal IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> ParsedFiles()
+    {
+        var index = _index;
+        return index.Parsed;
+    }
 
     /// <summary>
     /// Scans the content root again and swaps the snapshot. A failed rebuild keeps the old snapshot and logs the

@@ -301,7 +301,7 @@ public sealed partial class FlatFileContentRouteIndex : IContentRouteIndex
                 page.Real,
                 parsed,
                 ignored,
-                _store?.Index.Parsed ?? _parsed,
+                _store?.ParsedFiles() ?? _parsed,
                 _contentTypes,
                 collection.Name
             )
