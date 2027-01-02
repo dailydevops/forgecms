@@ -1,0 +1,16 @@
+﻿@inherits TermOverview
+<section>
+    <h1>@(Model.Kind == TermKind.Tag ? "Tags" : "Categories")</h1>
+    <ul>
+        @foreach (var term in Model.Terms)
+        {
+            <li>
+                <a href="@ThemeAddress.Href(term.Url)">@term.Name</a>
+                @if (term.Count is { } count)
+                {
+                    <span>(@count)</span>
+                }
+            </li>
+        }
+    </ul>
+</section>

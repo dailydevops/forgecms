@@ -1,0 +1,10 @@
+﻿@inherits AuthorOverview
+<section>
+    <h1>Authors</h1>
+    <ul>
+        @foreach (var author in Model.Authors)
+        {
+            <li><a href="@ThemeAddress.Href(author.Url)">@author.Name</a> (@author.Count)</li>
+        }
+    </ul>
+</section>

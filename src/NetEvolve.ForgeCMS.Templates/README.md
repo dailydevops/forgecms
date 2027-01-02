@@ -10,7 +10,7 @@ dotnet new forgecms-site -n Acme.Site
 | Template | Short name | What it creates |
 | --- | --- | --- |
 | ForgeCMS site | `forgecms-site` | A small site: flat-file content, the default theme, a content type (`AddContentType`), site settings (`AddSiteSettings`), a model enricher, a contact form (`AddForm`) with texts rendered by `ForgeTexts`, and one sample post. |
-| ForgeCMS theme | `forgecms-theme` | A Razor class library with one component for each required slot, compiled against `NetEvolve.ForgeCMS.Abstractions` only. |
+| ForgeCMS theme | `forgecms-theme` | A Razor class library with components for the required and the feature slots, compiled against `NetEvolve.ForgeCMS.Abstractions` only. |
 | ForgeCMS plugin | `forgecms-plugin` | A plugin with one directive and English and German visitor texts (`ForgeTexts`), compiled against `NetEvolve.ForgeCMS.Abstractions` only. |
 
 ## Parameters

@@ -106,11 +106,21 @@ public partial class TemplateDefinitionTests
         _ = await Assert.That(source).Contains(nameof(IForgeTheme));
     }
 
-    // Optional slots the core fills only when configured. Without SearchResults the search stays unavailable, so no form shows.
+    // Optional slots the core fills only when the feature is used. Without SearchResults the search stays unavailable, so no
+    // form shows.
     [Test]
     [Arguments(nameof(LanguageSwitcher))]
     [Arguments(nameof(SearchForm))]
     [Arguments(nameof(SearchResults))]
+    [Arguments(nameof(AuthorBox))]
+    [Arguments(nameof(AuthorPage))]
+    [Arguments(nameof(AuthorOverview))]
+    [Arguments(nameof(TermOverview))]
+    [Arguments(nameof(PageToc))]
+    [Arguments(nameof(ReadingTime))]
+    [Arguments(nameof(RelatedPosts))]
+    [Arguments(nameof(SeriesNavigation))]
+    [Arguments(nameof(PostNavigation))]
     public async Task Theme_RegistersTheConfigurableFeatureSlots(string slot, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
