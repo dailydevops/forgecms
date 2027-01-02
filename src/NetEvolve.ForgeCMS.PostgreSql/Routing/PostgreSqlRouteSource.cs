@@ -10,6 +10,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.ContentTypes;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.PostgreSql.Configuration;
 using NetEvolve.ForgeCMS.PostgreSql.Content;
 using Npgsql;
 
@@ -50,6 +51,12 @@ internal sealed partial class PostgreSqlRouteSource(
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            // A host that never started (static export) has not loaded the row; a started one keeps its last valid one.
+            if (configuration is PostgreSqlSiteConfigurationProvider { IsLoaded: false } provider)
+            {
+                await provider.LoadAsync(ct).ConfigureAwait(false);
+            }
+
             var rows = await ReadRowsAsync(ct).ConfigureAwait(false);
             _assets = await ListAssetsAsync(ct).ConfigureAwait(false);
             _rows = rows;

@@ -15,6 +15,7 @@ using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Migration;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
+using NetEvolve.ForgeCMS.Abstractions.Storage;
 using NetEvolve.ForgeCMS.PostgreSql.Routing;
 using NetEvolve.Pulse.Extensibility;
 using Npgsql;
@@ -84,6 +85,9 @@ public static class PostgreSqlBuilderExtensions
             _ = services.AddSingleton<IContentStore>(sp => sp.GetRequiredService<PostgreSqlContentStore>());
             services.TryAddSingleton<IContentRevisionStore>(sp => sp.GetRequiredService<PostgreSqlContentStore>());
             AddRouteIndex(services);
+            services.TryAddEnumerable(
+                ServiceDescriptor.Singleton<IProtectedDirectoryProvider, PostgreSqlProtectedDirectoryProvider>()
+            );
         }
 
         if (!HasMigrationStore(services))

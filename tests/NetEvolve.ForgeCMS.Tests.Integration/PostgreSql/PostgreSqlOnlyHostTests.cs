@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
@@ -12,6 +13,7 @@ using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Routing;
 using NetEvolve.ForgeCMS.Abstractions.Search;
+using NetEvolve.ForgeCMS.Export;
 using NetEvolve.ForgeCMS.PostgreSql.Configuration;
 using NetEvolve.ForgeCMS.PostgreSql.Content;
 using NetEvolve.ForgeCMS.PostgreSql.Notifications;
@@ -130,6 +132,70 @@ public sealed class PostgreSqlOnlyHostTests(PostgreSqlFixture postgres)
     }
 
     [Test]
+    [Timeout(120_000)]
+    public async Task AHostThatNeverStarted_ExportsThePublishedPagesOnly(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using var database = await PostgreSqlTestDatabase.CreateAsync(postgres, ct);
+        await SaveConfigurationAsync(database.DataSource, ct);
+        await using (var app = await StartAsync(database.DataSource, ct))
+        {
+            _ = await SaveAsync(app, Page("docs/hello.md", "Hello export", "public body"), ct);
+            _ = await SaveAsync(app, Page("docs/secret.md", "Draft page", "draft body") with { Draft = true }, ct);
+            var section = Page("docs/wip/_index.md", "Work in progress", string.Empty) with
+            {
+                Metadata = new Dictionary<string, object?>
+                {
+                    ["cascade"] = new Dictionary<string, object?> { ["draft"] = true },
+                },
+            };
+            _ = await SaveAsync(app, section, ct);
+            _ = await SaveAsync(app, Page("docs/wip/a.md", "Below a draft", "cascaded body"), ct);
+            var later = Page("docs/later.md", "Scheduled page", "scheduled body") with
+            {
+                Metadata = new Dictionary<string, object?> { ["publishAt"] = "2099-01-01T00:00:00Z" },
+            };
+            _ = await SaveAsync(app, later, ct);
+            await app.StopAsync(ct);
+        }
+
+        var directory = Directory.CreateTempSubdirectory("forgecms-export").FullName;
+        try
+        {
+            var probe = new StartProbe();
+            await using var export = Build(database.DataSource, probe: probe);
+
+            var result = await export.ExportForgeCmsAsync(directory, cancellationToken: ct);
+
+            _ = await Assert.That(result.Failed).IsEmpty();
+            _ = await Assert
+                .That(await File.ReadAllTextAsync(Path.Combine(directory, "docs", "hello", "index.html"), ct))
+                .Contains("Hello export");
+            _ = await Assert
+                .That(await File.ReadAllTextAsync(Path.Combine(directory, "docs", "hello", "index.html"), ct))
+                .Contains("public body");
+            _ = await Assert.That(File.Exists(Path.Combine(directory, "docs", "later", "index.html"))).IsFalse();
+            _ = await Assert.That(File.Exists(Path.Combine(directory, "docs", "secret", "index.html"))).IsFalse();
+            _ = await Assert.That(File.Exists(Path.Combine(directory, "docs", "wip", "a", "index.html"))).IsFalse();
+            foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+            {
+                var text = await File.ReadAllTextAsync(file, ct);
+                _ = await Assert.That(text).DoesNotContain("Draft page");
+                _ = await Assert.That(text).DoesNotContain("Below a draft");
+                _ = await Assert.That(text).DoesNotContain("draft body");
+                _ = await Assert.That(text).DoesNotContain("cascaded body");
+                _ = await Assert.That(text).DoesNotContain("scheduled body");
+            }
+
+            _ = await Assert.That(probe.Started).IsFalse();
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Test]
     public async Task TheRouteIndexOfAHostThatNeverStarted_Throws(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -145,6 +211,30 @@ public sealed class PostgreSqlOnlyHostTests(PostgreSqlFixture postgres)
             .That(async () => await index.ResolveAsync("/docs/hello", ct))
             .Throws<InvalidOperationException>()
             .WithMessageContaining("not been built", StringComparison.Ordinal);
+    }
+
+    // Records whether the export ran any part of a hosted service.
+    private sealed class StartProbe : IHostedLifecycleService
+    {
+        public bool Started { get; private set; }
+
+        public Task StartingAsync(CancellationToken cancellationToken) => Record();
+
+        public Task StartAsync(CancellationToken cancellationToken) => Record();
+
+        public Task StartedAsync(CancellationToken cancellationToken) => Record();
+
+        public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        private Task Record()
+        {
+            Started = true;
+            return Task.CompletedTask;
+        }
     }
 
     // What the index answers while the event of the other instance is handled.
@@ -186,6 +276,18 @@ public sealed class PostgreSqlOnlyHostTests(PostgreSqlFixture postgres)
     )
     {
         ct.ThrowIfCancellationRequested();
+        var app = Build(dataSource, shared, seen);
+        await app.StartAsync(ct);
+        return app;
+    }
+
+    private static WebApplication Build(
+        NpgsqlDataSource dataSource,
+        bool shared = false,
+        TaskCompletionSource<RouteResolution>? seen = null,
+        IHostedLifecycleService? probe = null
+    )
+    {
         var builder = WebApplication.CreateBuilder();
         _ = builder.WebHost.UseTestServer();
         _ = builder.Logging.ClearProviders();
@@ -214,9 +316,13 @@ public sealed class PostgreSqlOnlyHostTests(PostgreSqlFixture postgres)
             ));
         }
 
+        if (probe is not null)
+        {
+            _ = builder.Services.AddSingleton<IHostedService>(probe);
+        }
+
         var app = builder.Build();
         _ = app.MapForgeCms();
-        await app.StartAsync(ct);
         return app;
     }
 

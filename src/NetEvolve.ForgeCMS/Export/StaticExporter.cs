@@ -31,7 +31,6 @@ using NetEvolve.ForgeCMS.Taxonomy;
 internal sealed partial class StaticExporter(
     IContentStore store,
     IContentRouteIndex index,
-    IAssetStore assets,
     ISiteConfigurationProvider configuration,
     IPageRenderer renderer,
     ReservedPathPolicy reserved,
@@ -42,7 +41,8 @@ internal sealed partial class StaticExporter(
     IOptions<ForgeCmsOptions> options,
     ILogger<StaticExporter> logger,
     DynamicSlotFiller? dynamicSlots = null,
-    DynamicSlotSet? dynamicSet = null
+    DynamicSlotSet? dynamicSet = null,
+    IAssetStore? assets = null
 )
 {
     /// <summary>The largest file that is written.</summary>
@@ -999,6 +999,12 @@ internal sealed partial class StaticExporter(
     {
         ct.ThrowIfCancellationRequested();
         var all = new List<AssetInfo>();
+        if (assets is null)
+        {
+            // A host without an asset store serves no files, so there are none to copy.
+            return all;
+        }
+
         for (var page = 1; ; page++)
         {
             var result = await assets
@@ -1029,7 +1035,7 @@ internal sealed partial class StaticExporter(
                 return;
             }
 
-            if (await assets.GetAsync(path, ct).ConfigureAwait(false) is not { } handle)
+            if (assets is null || await assets.GetAsync(path, ct).ConfigureAwait(false) is not { } handle)
             {
                 Skip(name, "the asset store does not have it");
                 return;

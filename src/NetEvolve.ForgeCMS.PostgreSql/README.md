@@ -137,7 +137,9 @@ otherwise the start fails.
 (they live in Abstractions). It needs an `ISiteConfigurationProvider` and a migrated database:
 
 - The route table is built in memory when the host starts; a database that cannot be read fails the start. A host that is
-  built but never started (such as a static export) gets an `InvalidOperationException` from the index.
+  built but never started gets an `InvalidOperationException` from the index until `IContentRouteIndex.RefreshAsync` ran;
+  the [static export](../../docs/static-export.md) does that itself and loads the site configuration with it. The store
+  announces no protected directory, so the export needs no flat-file store.
 - The commands refresh it after every save and delete; an asset or configuration change and, with
   `AddForgePostgreSqlCacheInvalidation`, a content change of another instance refresh it too. A direct call of the store
   needs `IContentRouteIndex.RefreshAsync`.
