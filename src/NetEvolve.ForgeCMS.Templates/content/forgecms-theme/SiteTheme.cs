@@ -4,7 +4,8 @@ using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
 
 /// <summary>
-/// The theme: one component for each required slot, plus the language switcher and the search. Register it with <c>AddForgeCmsTheme&lt;SiteTheme&gt;()</c>.
+/// The theme: one component for each required slot, plus the optional slots of the authors, terms, reading aids,
+/// language switcher and search. Register it with <c>AddForgeCmsTheme&lt;SiteTheme&gt;()</c>.
 /// The host does not start when a required slot has no component.
 /// </summary>
 public sealed class SiteTheme : IForgeTheme
@@ -31,6 +32,15 @@ public sealed class SiteTheme : IForgeTheme
             .Use<NoteDirective, NoteComponent>()
             .Use<LanguageSwitcher, LanguageSwitcherComponent>()
             .Use<SearchForm, SearchFormComponent>()
-            .Use<SearchResults, SearchResultsComponent>();
+            .Use<SearchResults, SearchResultsComponent>()
+            .Use<AuthorBox, AuthorBoxComponent>()
+            .Use<AuthorPage, AuthorPageComponent>()
+            .Use<AuthorOverview, AuthorOverviewComponent>()
+            .Use<TermOverview, TermOverviewComponent>()
+            .Use<PageToc, PageTocComponent>()
+            .Use<ReadingTime, ReadingTimeComponent>()
+            .Use<RelatedPosts, RelatedPostsComponent>()
+            .Use<SeriesNavigation, SeriesNavigationComponent>()
+            .Use<PostNavigation, PostNavigationComponent>();
     }
 }

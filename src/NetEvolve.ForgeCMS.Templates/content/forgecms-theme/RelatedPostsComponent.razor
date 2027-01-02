@@ -1,0 +1,28 @@
+﻿@inherits RelatedPosts
+@using System.Globalization
+@if (Model.Posts.Count > 0)
+{
+    <section aria-label="Related posts">
+        <h2>Related posts</h2>
+        <ul>
+            @foreach (var post in Model.Posts)
+            {
+                <li>
+                    @if (ThemeAddress.Href(post.Url) is { } href)
+                    {
+                        <a href="@href">@post.Title</a>
+                    }
+                    else
+                    {
+                        <span>@post.Title</span>
+                    }
+                    @if (post.Date is { } date)
+                    {
+                        var day = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                        <time datetime="@day">@day</time>
+                    }
+                </li>
+            }
+        </ul>
+    </section>
+}

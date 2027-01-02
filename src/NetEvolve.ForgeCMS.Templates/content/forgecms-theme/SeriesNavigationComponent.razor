@@ -1,0 +1,29 @@
+﻿@inherits SeriesNavigation
+@if (Model.Entries.Count > 0)
+{
+    <nav aria-label="Series">
+        @if (!string.IsNullOrWhiteSpace(Model.Name))
+        {
+            <p>@Model.Name</p>
+        }
+        <ol>
+            @foreach (var entry in Model.Entries)
+            {
+                <li>
+                    @if (entry.IsCurrent)
+                    {
+                        <span aria-current="page">@entry.Title</span>
+                    }
+                    else if (ThemeAddress.Href(entry.Url) is { } href)
+                    {
+                        <a href="@href">@entry.Title</a>
+                    }
+                    else
+                    {
+                        <span>@entry.Title</span>
+                    }
+                </li>
+            }
+        </ol>
+    </nav>
+}

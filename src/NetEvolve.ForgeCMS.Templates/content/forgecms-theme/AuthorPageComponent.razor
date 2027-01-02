@@ -1,0 +1,44 @@
+﻿@inherits AuthorPage
+<section>
+    <header>
+        @if (ThemeAddress.Href(Model.Author.Avatar) is { } avatar)
+        {
+            <img src="@avatar" alt="" width="96" height="96" />
+        }
+        <h1>@Model.Author.Name</h1>
+        @if (!string.IsNullOrEmpty(Model.Author.Bio))
+        {
+            <p>@Model.Author.Bio</p>
+        }
+        @if (Model.Author.Links.Count > 0)
+        {
+            <ul>
+                @foreach (var link in Model.Author.Links)
+                {
+                    if (ThemeAddress.Href(link.Url) is { } href)
+                    {
+                        <li><a href="@href" rel="nofollow noopener noreferrer">@link.Title</a></li>
+                    }
+                }
+            </ul>
+        }
+    </header>
+    @foreach (var post in Model.Posts.Posts)
+    {
+        <ForgeTemplate Slot="typeof(PostCard)" Model="post" />
+    }
+    @if (Model.Posts.PageCount > 1)
+    {
+        <nav aria-label="Pagination">
+            @if (ThemeAddress.Href(Model.Posts.PreviousPageUrl) is { } previous)
+            {
+                <a rel="prev" href="@previous">Previous</a>
+            }
+            <span>Page @Model.Posts.Page of @Model.Posts.PageCount</span>
+            @if (ThemeAddress.Href(Model.Posts.NextPageUrl) is { } next)
+            {
+                <a rel="next" href="@next">Next</a>
+            }
+        </nav>
+    }
+</section>

@@ -245,6 +245,100 @@ public sealed class TemplateBuildTests(TemplateWorkspace workspace)
         _ = await Assert.That(results).Contains("<mark>word</mark>").And.DoesNotContain("javascript:");
     }
 
+    [Test]
+    public async Task Theme_RendersTheReadingAidsAuthorsAndTerms(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        SkipWithoutNetwork();
+        var directory = await workspace.BuildHyphenatedAsync("forgecms-theme", ct);
+        var name = TemplateWorkspace.HyphenatedName("forgecms-theme");
+        var assembly = Assembly.LoadFrom(Path.Combine(directory, "bin", "Release", "net11.0", name + ".dll"));
+        var theme = assembly.GetExportedTypes().Single(t => t.Name == "SiteTheme");
+        var unsafeUrl = new Uri("javascript:alert(1)");
+        var date = new DateTimeOffset(2026, 3, 4, 0, 0, 0, TimeSpan.Zero);
+        const string hostile = "<script>x</script>";
+        var author = new AuthorProfile(
+            hostile,
+            unsafeUrl,
+            "Bio " + hostile,
+            new Uri("/media/avatar.png", UriKind.Relative),
+            [new AuthorLink("Elsewhere", new Uri("https://example.org/me"))]
+        );
+        var toc = new PageTocModel([new TocEntry("\"><b>", "Outer " + hostile, 2), new TocEntry("inner", "Inner", 3)]);
+        var bare = new PostModel("Title", null, b => b.AddContent(0, "Body"));
+        var full = bare with
+        {
+            Authors = [author],
+            Aids = new ReadingAidsModel
+            {
+                Toc = toc,
+                ReadingTime = new ReadingTimeModel(7, 1400),
+                Series = new SeriesNavigationModel(
+                    "Series " + hostile,
+                    [new SeriesEntry("Part one", unsafeUrl, false), new SeriesEntry("Part two", unsafeUrl, true)]
+                ),
+                Navigation = new PostNavigationModel(
+                    new NavigationItem("Older " + hostile, unsafeUrl),
+                    new NavigationItem("Newer", new Uri("/newer", UriKind.Relative))
+                ),
+                RelatedPosts = new RelatedPostsModel([new PostCardModel(unsafeUrl, "Related " + hostile, date, "")]),
+            },
+        };
+        var posts = new PostListModel(
+            "Posts",
+            [new PostCardModel(new Uri("/a-post", UriKind.Relative), "A post", null, "")],
+            2,
+            3,
+            new Uri("/authors/a", UriKind.Relative),
+            new Uri("/authors/a/3", UriKind.Relative)
+        );
+
+        var without = await RenderAsync(theme, null, typeof(PostLayout), bare, ct);
+        var post = await RenderAsync(theme, null, typeof(PostLayout), full, ct);
+        var page = await RenderAsync(
+            theme,
+            null,
+            typeof(PageLayout),
+            new PageModel("Page", b => b.AddContent(0, "Body")) { Toc = toc },
+            ct
+        );
+        var authorPage = await RenderAsync(theme, null, typeof(AuthorPage), new AuthorPageModel(author, posts), ct);
+        var authors = await RenderAsync(
+            theme,
+            null,
+            typeof(AuthorOverview),
+            new AuthorOverviewModel("Authors", [new AuthorOverviewItem(hostile, unsafeUrl, 2)]),
+            ct
+        );
+        var terms = await RenderAsync(
+            theme,
+            null,
+            typeof(TermOverview),
+            new TermOverviewModel("Tags", TermKind.Tag, [new TermItem(hostile, unsafeUrl, 3)]),
+            ct
+        );
+
+        _ = await Assert.That(without).DoesNotContain("<nav").And.DoesNotContain("<aside");
+        _ = await Assert.That(without).DoesNotContain("min read").And.DoesNotContain("Related posts");
+        _ = await Assert.That(post).Contains("7 min read").And.Contains("aria-label=\"Series\"");
+        _ = await Assert.That(post).Contains("aria-label=\"Table of contents\"").And.Contains("href=\"#inner\"");
+        _ = await Assert.That(post).Contains("aria-label=\"Authors\"").And.Contains("src=\"/media/avatar.png\"");
+        _ = await Assert.That(post).Contains("aria-label=\"Post navigation\"").And.Contains("href=\"/newer\"");
+        _ = await Assert.That(post).Contains("Related posts").And.Contains("datetime=\"2026-03-04\"");
+        _ = await Assert.That(post).Contains("aria-current=\"page\"");
+        _ = await Assert.That(page).Contains("aria-label=\"Table of contents\"").And.Contains("href=\"#inner\"");
+        _ = await Assert.That(authorPage).Contains("href=\"https://example.org/me\"").And.Contains("A post");
+        _ = await Assert.That(authorPage).Contains("Page 2 of 3").And.Contains("rel=\"next\"");
+        // The core has its own overviews, which carry forge- classes; those of the theme have none.
+        _ = await Assert.That(authors).Contains("(2)").And.DoesNotContain("forge-");
+        _ = await Assert.That(terms).Contains("(3)").And.DoesNotContain("forge-");
+        foreach (var html in new[] { post, page, authorPage, authors, terms })
+        {
+            _ = await Assert.That(html).DoesNotContain("<script>").And.DoesNotContain("javascript:");
+            _ = await Assert.That(html).DoesNotContain("\"><b>");
+        }
+    }
+
     private static Task<string> RenderLayoutAsync(
         Type theme,
         ConsentBannerConfiguration? consent,
