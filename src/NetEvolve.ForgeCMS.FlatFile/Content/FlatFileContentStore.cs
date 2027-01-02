@@ -320,11 +320,17 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         return false;
     }
 
-    /// <summary>The current snapshot; the route index takes the parsed files of unreadable files from it.</summary>
-    internal ContentIndex Index => _index;
-
     /// <summary>Releases the write lock.</summary>
     public void Dispose() => _gate.Dispose();
+
+    /// <summary>The parsed files of the current snapshot; the route index takes those of unreadable files from it.</summary>
+    // A method instead of a property on purpose: the property getter failed with InvalidProgramException under
+    // coverage instrumentation (issue #688).
+    internal IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> ParsedFiles()
+    {
+        var index = _index;
+        return index.Parsed;
+    }
 
     /// <summary>
     /// Scans the content root again and swaps the snapshot. A failed rebuild keeps the old snapshot and logs the
@@ -429,29 +435,8 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
     }
 
     // The overview rules of the page lookup: see ContentQuery. Section files (names starting with '_') never count.
-    internal static bool InFolder(string path, string folder, CollectionDefinition collection)
-    {
-        var slash = path.LastIndexOf('/', StringComparison.Ordinal);
-        var name = path[(slash + 1)..];
-        if (name.StartsWith('_', StringComparison.Ordinal) || !name.EndsWith(".md", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (collection.UrlPattern.Value.Contains("{slug}", StringComparison.Ordinal))
-        {
-            return folder == collection.Folder;
-        }
-
-        var directory = path[..slash];
-        if (directory == folder)
-        {
-            return true;
-        }
-
-        var parent = directory.LastIndexOf('/', StringComparison.Ordinal);
-        return name == "index.md" && parent >= 0 && directory[..parent] == folder;
-    }
+    internal static bool InFolder(string path, string folder, CollectionDefinition collection) =>
+        ContentListing.InFolder(path, folder, collection);
 
     private CollectionDefinition? CollectionOf(string path)
     {
@@ -511,34 +496,6 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         );
     }
 
-    internal static IEnumerable<ContentItem> Sort(List<ContentItem> items, ContentSort sort)
-    {
-        var descending = sort.Direction == SortDirection.Descending;
-
-        // Items without a value for the sort field come last in both directions.
-        var withValue = items.Where(i => HasValue(i, sort.Field));
-        var withoutValue = items
-            .Where(i => !HasValue(i, sort.Field))
-            .OrderBy(i => i.Path.Value, StringComparer.Ordinal);
-
-        var ordered = (sort.Field, descending) switch
-        {
-            (ContentSortField.Order, false) => withValue.OrderBy(i => i.Order),
-            (ContentSortField.Order, true) => withValue.OrderByDescending(i => i.Order),
-            (ContentSortField.Date, false) => withValue.OrderBy(i => i.Date),
-            (ContentSortField.Date, true) => withValue.OrderByDescending(i => i.Date),
-            (_, false) => withValue.OrderBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
-            (_, true) => withValue.OrderByDescending(i => i.Title, StringComparer.OrdinalIgnoreCase),
-        };
-
-        return ordered.ThenBy(i => i.Path.Value, StringComparer.Ordinal).Concat(withoutValue);
-    }
-
-    private static bool HasValue(ContentItem item, ContentSortField field) =>
-        field switch
-        {
-            ContentSortField.Order => item.Order is not null,
-            ContentSortField.Date => item.Date is not null,
-            _ => true,
-        };
+    internal static IEnumerable<ContentItem> Sort(List<ContentItem> items, ContentSort sort) =>
+        ContentListing.Sort(items, sort);
 }
