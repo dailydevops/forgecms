@@ -4,9 +4,12 @@ using System.Collections;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Reflection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Settings;
+using NetEvolve.Pulse.Extensibility;
 
 // ponytail: binds flat settings types only (text, number, boolean, enumeration); nested objects and lists are ignored, add when a plugin needs them.
 internal sealed partial class SiteSettingsService(
@@ -226,8 +229,39 @@ internal sealed partial class SiteSettingsService(
 
         await store.WriteAsync(section, raw, cancellationToken).ConfigureAwait(false);
         _ = Interlocked.Increment(ref _version);
+        await PublishSavedAsync(section, CancellationToken.None).ConfigureAwait(false);
         return SettingsValidationResult.Success;
     }
+
+    // Rendered pages show settings, so a save is a configuration change. The values are already stored: neither a cancelled
+    // caller (hence CancellationToken.None) nor a failing handler may leave old pages behind or report the save as failed.
+    private async Task PublishSavedAsync(string section, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            var scope = services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
+            await using (scope.ConfigureAwait(false))
+            {
+                if (scope.ServiceProvider.GetService<IMediator>() is { } mediator)
+                {
+                    await mediator
+                        .PublishAsync(new SiteConfigurationChanged { Kind = ChangeKind.Updated }, ct)
+                        .ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LogPublishFailure(logger, ex, section);
+        }
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "The section '{Section}' is saved, but the change could not be published; cached pages may be outdated."
+    )]
+    private static partial void LogPublishFailure(ILogger logger, Exception exception, string section);
 
     private SiteSettingsRegistration? Find(string section) =>
         Sections.FirstOrDefault(r => string.Equals(r.Section, section, StringComparison.Ordinal));
