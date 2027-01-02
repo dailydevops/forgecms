@@ -1,6 +1,8 @@
 ﻿@page "/content/{Collection}/new"
 @page "/content/{Collection}/edit/{*Path}"
 @using NetEvolve.ForgeCMS.Abstractions.ContentTypes
+@using Microsoft.Extensions.DependencyInjection
+@using NetEvolve.ForgeCMS.Abstractions.Translation
 @implements IDisposable
 @inject IContentStore Store
 @inject IMediator Mediator
@@ -131,7 +133,7 @@ else
         }
         else
         {
-            <p>@L["Path"]: @Path</p>
+            <p>@L["Path"]: @Path</p>@TranslateLink
         }
         <div>
             <label for="date">@L["DateUtc"]</label>
@@ -327,6 +329,12 @@ else
             _ => false,
         };
     }
+
+    // Offered like the navigation entry: with a registered provider and the right to create content. The page it leads to
+    // checks both again.
+    private RenderFragment? TranslateLink => _loaded is not null && _rights.CreateDraft && Services.GetServices<ITranslationProvider>().Any()
+        ? @<a id="translate-item" href="@($"{Nav.BaseUri}translate?path={Uri.EscapeDataString(_loaded.Path.Value)}")">@L["Translate"]</a>
+        : null;
 
     private RenderFragment? SaveButton => _readOnly ? null : @<button type="submit" @ref="_save">@L["Save"]</button>;
 

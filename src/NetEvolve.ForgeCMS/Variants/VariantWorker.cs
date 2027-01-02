@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Caching;
 using NetEvolve.ForgeCMS.Abstractions.Processing;
 
 /// <summary>
@@ -75,6 +76,16 @@ internal sealed partial class VariantWorker(
                 _ = job.Original is { } original
                     ? await service.GenerateAsync(original, cancellationToken, job.Placement).ConfigureAwait(false)
                     : await service.RegenerateAllAsync(cancellationToken).ConfigureAwait(false);
+
+                // Pages rendered before the variants existed show the original. Also after a partial failure: what
+                // was written counts. Bursts are coalesced by the invalidator.
+                if (
+                    scope.ServiceProvider.GetService<IAssetProcessor>() is not null
+                    && scope.ServiceProvider.GetService<ISiteCacheInvalidator>() is { } pages
+                )
+                {
+                    await pages.InvalidateAllAsync(cancellationToken).ConfigureAwait(false);
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

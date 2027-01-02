@@ -6,7 +6,7 @@ using NetEvolve.ForgeCMS.Abstractions.Caching;
 using NetEvolve.ForgeCMS.StaticOnDemand;
 
 /// <summary>
-/// Drops all rendered pages for a plugin. Leading and trailing coalescing with a fixed lock time: the first call clears at
+/// Drops all rendered pages for a plugin or after variant generation. Leading and trailing coalescing with a fixed lock time: the first call clears at
 /// once, calls inside the lock time cause exactly one more clear at its end. No hosted service; the timer belongs to the
 /// service and is disposed with it.
 /// </summary>
@@ -101,10 +101,10 @@ internal sealed partial class SiteCacheInvalidator(
 
     [LoggerMessage(
         Level = LogLevel.Information,
-        Message = "A plugin cleared the page cache and the stored pages ({MergedCalls} merged calls)."
+        Message = "The page cache and the stored pages were cleared ({MergedCalls} merged calls)."
     )]
     private static partial void LogCleared(ILogger logger, int mergedCalls);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "The page cache could not be cleared for a plugin.")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "The page cache could not be cleared.")]
     private static partial void LogFailure(ILogger logger, Exception exception);
 }

@@ -113,4 +113,5 @@
   <data name="HistoryConflict" xml:space="preserve"><value>Der Eintrag wurde zwischenzeitlich geändert. Seite neu laden und erneut versuchen.</value></data>
   <data name="PageClaimed" xml:space="preserve"><value>Nicht gespeichert: Eine andere Datei belegt diese Seite bereits in derselben Sprache. Eine der beiden löschen und erneut speichern.</value></data>
   <data name="LanguagesDisagree" xml:space="preserve"><value>Nicht gespeichert: Der Sprachordner und das Sprachkürzel im Dateinamen dieses Pfads nennen verschiedene Sprachen. Eine solche Datei wird nie angezeigt; unter einem passenden Pfad neu anlegen und diese löschen.</value></data>
+  <data name="Translate" xml:space="preserve"><value>Übersetzen</value></data>
 </root>
