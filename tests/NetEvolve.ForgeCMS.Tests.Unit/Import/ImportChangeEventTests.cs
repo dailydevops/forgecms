@@ -12,6 +12,7 @@ using NetEvolve.ForgeCMS.Tests.Contracts.Assets;
 using NetEvolve.ForgeCMS.Tests.Contracts.Authorization;
 using NetEvolve.ForgeCMS.Tests.Contracts.Content;
 using NetEvolve.ForgeCMS.Tests.Unit.Messaging;
+using NetEvolve.ForgeCMS.Variants;
 using NetEvolve.Pulse.Extensibility;
 
 public sealed class ImportChangeEventTests
@@ -163,6 +164,36 @@ public sealed class ImportChangeEventTests
 
         _ = await Assert.That(report.Items.Count).IsEqualTo(3);
         _ = await Assert.That(host.Assets.Events.Count).IsEqualTo(1);
+    }
+
+    // Import and migration write the store directly, so the variant generation hangs on their change events.
+    [Test]
+    public async Task RealRun_QueuesTheVariantsOfImportedAndMigratedAssets(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var source = new InMemoryAssetStore();
+        using (var stream = new MemoryStream(Png))
+        {
+            _ = await source.SaveAsync(new AssetPath("media/b.png"), stream, "image/png", null, ct);
+        }
+
+        await using var host = Create(new Importer(), b =>
+            b.AddForgeCms()
+                .AddMigrationAssetStore("s", _ => source)
+                .AddMigrationAssetStore("t", sp => sp.GetRequiredService<IAssetStore>())
+        );
+        var queue = host.Provider.GetRequiredService<VariantQueue>();
+
+        await ImportAsync(host, false, ct);
+        _ = await Assert.That(queue.Reader.TryRead(out var imported)).IsTrue();
+        _ = await Assert.That(imported.Original).IsEqualTo(new AssetPath("media/a.png"));
+
+        await using var scope = host.Provider.CreateAsyncScope();
+        _ = await scope
+            .ServiceProvider.GetRequiredService<IMigrationService>()
+            .MigrateAssetsAsync("s", "t", new MigrationOptions { DryRun = false }, ct);
+        _ = await Assert.That(queue.Reader.TryRead(out var migrated)).IsTrue();
+        _ = await Assert.That(migrated.Original).IsEqualTo(new AssetPath("media/b.png"));
     }
 
     private sealed class ThrowingActors : ICurrentActorService

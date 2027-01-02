@@ -5,6 +5,7 @@ using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
+using NetEvolve.ForgeCMS.Abstractions.Caching;
 using NetEvolve.ForgeCMS.Abstractions.Content;
 using NetEvolve.ForgeCMS.Abstractions.Messaging;
 using NetEvolve.ForgeCMS.Abstractions.Placements;
@@ -423,6 +424,49 @@ public class VariantServiceTests
     }
 
     [Test]
+    public async Task Worker_RunAsync_ClearsThePageCacheOnceTheVariantsExist(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var store = new FakeStore().With(Original);
+        var queue = new VariantQueue();
+        var invalidator = new RecordingInvalidator(() => store.Has(Hero32));
+        using var provider = Provider(store, new FakeProcessor(), queue, invalidator);
+        using var worker = Worker(provider, queue);
+
+        await worker.RunAsync(new VariantJob(Original), cancellationToken);
+        await worker.RunAsync(new VariantJob(null), cancellationToken);
+
+        _ = await Assert.That(invalidator.Calls).IsEquivalentTo([true, true]);
+    }
+
+    [Test]
+    public async Task Worker_RunAsync_WithoutProcessor_LeavesThePageCacheAlone(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var store = new FakeStore().With(Original);
+        var queue = new VariantQueue();
+        var invalidator = new RecordingInvalidator(() => true);
+        using var provider = Provider(store, processor: null, queue, invalidator);
+        using var worker = Worker(provider, queue);
+
+        await worker.RunAsync(new VariantJob(Original), cancellationToken);
+
+        _ = await Assert.That(invalidator.Calls).IsEmpty();
+    }
+
+    private sealed class RecordingInvalidator(Func<bool> state) : ISiteCacheInvalidator
+    {
+        public List<bool> Calls { get; } = [];
+
+        public Task InvalidateAllAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Calls.Add(state());
+            return Task.CompletedTask;
+        }
+    }
+
+    [Test]
     public async Task Worker_QueueRegeneration_SkipsHostsWithoutProcessorOrStoreAndSurvivesFailures(
         CancellationToken cancellationToken
     )
@@ -714,11 +758,25 @@ public class VariantServiceTests
     private static VariantWorker Worker(ServiceProvider provider, VariantQueue queue) =>
         new(provider.GetRequiredService<IServiceScopeFactory>(), queue, NullLogger<VariantWorker>.Instance);
 
-    private static ServiceProvider Provider(FakeStore store, FakeProcessor processor, VariantQueue queue)
+    private static ServiceProvider Provider(
+        FakeStore store,
+        FakeProcessor? processor,
+        VariantQueue queue,
+        ISiteCacheInvalidator? invalidator = null
+    )
     {
         var services = new ServiceCollection();
         _ = services.AddSingleton<IAssetStore>(store);
-        _ = services.AddSingleton<IAssetProcessor>(processor);
+        if (processor is not null)
+        {
+            _ = services.AddSingleton<IAssetProcessor>(processor);
+        }
+
+        if (invalidator is not null)
+        {
+            _ = services.AddSingleton(invalidator);
+        }
+
         _ = services.AddSingleton<IPlacementCatalog>(new FakeCatalog([Hero]));
         _ = services.AddSingleton(queue);
         _ = services.AddSingleton(NullLogger<VariantService>.Instance);

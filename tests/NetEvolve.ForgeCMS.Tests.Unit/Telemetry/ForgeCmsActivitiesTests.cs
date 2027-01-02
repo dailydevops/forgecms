@@ -25,6 +25,7 @@ public sealed class ForgeCmsActivitiesTests : IDisposable
 {
     private static readonly SiteConfiguration Site = new("Synthetic", new Uri("https://example.test/"), []);
     private static readonly SearchTarget Form = new(null, null, string.Empty);
+    private const string ChildProcess = "FORGECMS_TEST_NO_ACTIVITY_LISTENER";
 
     private sealed class Environment : IHostEnvironment
     {
@@ -123,6 +124,70 @@ public sealed class ForgeCmsActivitiesTests : IDisposable
         _ = await Assert
             .That(seen.SelectMany(a => a.Tags.Keys).Distinct())
             .IsEquivalentTo(["target", "outcome", "result"]);
+    }
+
+    // The HTML report of TUnit listens to every source, so "nobody listens" exists only in a process without it: the test
+    // starts itself once more with the report switched off and does the assertions there.
+    [Test]
+    public async Task WithoutAListener_NoActivityIsCreated(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (System.Environment.GetEnvironmentVariable(ChildProcess) is null)
+        {
+            await RunWithoutListenersAsync(nameof(WithoutAListener_NoActivityIsCreated), ct);
+            return;
+        }
+
+        var before = Activity.Current;
+        Activity? inside = null;
+
+        var started = _activities.Start("forgecms.page.render");
+        _ = await Cache()
+            .GetOrRenderAsync(
+                Form,
+                Site,
+                _ =>
+                {
+                    inside = Activity.Current;
+                    return new([1]);
+                },
+                ct
+            );
+
+        _ = await Assert.That(started).IsNull();
+        _ = await Assert.That(ReferenceEquals(inside, before)).IsTrue();
+
+        // Control: the same source does create one as soon as somebody listens.
+        using var collector = Listen();
+        using var heard = _activities.Start("forgecms.page.render");
+        _ = await Assert.That(heard).IsNotNull();
+    }
+
+    private static async Task RunWithoutListenersAsync(string test, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var start = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            ArgumentList =
+            {
+                "exec",
+                typeof(ForgeCmsActivitiesTests).Assembly.Location,
+                "--treenode-filter",
+                $"/*/*/{nameof(ForgeCmsActivitiesTests)}/{test}",
+            },
+        };
+        start.Environment[ChildProcess] = "1";
+        start.Environment["TUNIT_DISABLE_HTML_REPORTER"] = "true";
+
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(ct);
+        var error = process.StandardError.ReadToEndAsync(ct);
+        await process.WaitForExitAsync(ct);
+
+        // A filter that matches nothing is a non-zero exit code too.
+        _ = await Assert.That(process.ExitCode).IsEqualTo(0).Because(await output + await error);
     }
 
     [Test]
