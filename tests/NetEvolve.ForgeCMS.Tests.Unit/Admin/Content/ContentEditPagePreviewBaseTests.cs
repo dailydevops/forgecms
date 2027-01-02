@@ -56,7 +56,7 @@ public class ContentEditPagePreviewBaseTests
         );
 
         await cut.Find("#body").InputAsync(new ChangeEventArgs { Value = "typed" });
-        await cut.WaitForStateAsync(() => Srcdoc(cut).Length > 0, TimeSpan.FromSeconds(5));
+        await cut.WaitForStateAsync(() => Srcdoc(cut).Length > 0, Hang.Guard);
 
         _ = await Assert.That(Srcdoc(cut)).IsEqualTo("<base href=\"http://localhost/blog/\">typed");
     }
@@ -128,10 +128,7 @@ public class ContentEditPagePreviewBaseTests
         var cut = RenderEdit(host);
 
         await cut.Find("#body").InputAsync(new ChangeEventArgs { Value = "new" });
-        await cut.WaitForStateAsync(
-            () => Srcdoc(cut).EndsWith("new", StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5)
-        );
+        await cut.WaitForStateAsync(() => Srcdoc(cut).EndsWith("new", StringComparison.Ordinal), Hang.Guard);
 
         _ = await Assert.That(Srcdoc(cut)).IsEqualTo("<base href=\"http://localhost/blog/a\">new");
     }

@@ -503,7 +503,7 @@ public class ContentEditPageTests
 
         await cut.Find("#body").InputAsync(Value(Evil));
 
-        await cut.WaitForStateAsync(() => cut.Find("iframe").GetAttribute("srcdoc") == Evil);
+        await cut.WaitForStateAsync(() => cut.Find("iframe").GetAttribute("srcdoc") == Evil, Hang.Guard);
         _ = await Assert.That(cut.Find("iframe").GetAttribute("srcdoc")).IsEqualTo(Evil);
         _ = await Assert.That(cut.FindAll("script").Count).IsEqualTo(0);
         _ = await Assert.That(cut.FindAll("img").Count).IsEqualTo(0);
@@ -532,10 +532,7 @@ public class ContentEditPageTests
 
         time.Advance(TimeSpan.FromMilliseconds(50));
 
-        await cut.WaitForStateAsync(
-            () => cut.Find("iframe").GetAttribute("srcdoc") == "second",
-            TimeSpan.FromSeconds(5)
-        );
+        await cut.WaitForStateAsync(() => cut.Find("iframe").GetAttribute("srcdoc") == "second", Hang.Guard);
     }
 
     // --- unsaved changes ---------------------------------------------------------------------------------------

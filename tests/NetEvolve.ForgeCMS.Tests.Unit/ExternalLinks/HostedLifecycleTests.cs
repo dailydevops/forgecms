@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using NetEvolve.ForgeCMS.Abstractions.Diagnostics;
 using NetEvolve.ForgeCMS.ExternalLinks;
+using NetEvolve.ForgeCMS.Tests.Unit.Search;
 
 public class HostedLifecycleTests
 {
@@ -14,6 +15,7 @@ public class HostedLifecycleTests
     private sealed class Probe
     {
         private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _created;
         private int _cancelled;
         private int _resolved;
@@ -44,6 +46,7 @@ public class HostedLifecycleTests
                             catch (OperationCanceledException)
                             {
                                 _ = Interlocked.Increment(ref _cancelled);
+                                _ = _stopped.TrySetResult();
                                 throw;
                             }
 
@@ -53,7 +56,7 @@ public class HostedLifecycleTests
                 }
             );
 
-        internal FakeTimeProvider Time { get; } = new();
+        internal RetryClock Time { get; } = new(new DateTimeOffset(2027, 5, 1, 8, 0, 0, TimeSpan.Zero));
 
         internal RecordingSink Sink { get; } = new();
 
@@ -65,18 +68,9 @@ public class HostedLifecycleTests
 
         internal int Resolved => Volatile.Read(ref _resolved);
 
-        internal Task Entered => _entered.Task.WaitAsync(TimeSpan.FromSeconds(20));
-    }
+        internal Task Entered => _entered.Task.WaitAsync(Hang.Guard);
 
-    // The host may enter the loop a moment after StartAsync has returned; the tests wait for what they assert.
-    private static async Task WaitForAsync(Func<bool> condition, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        var guard = DateTime.UtcNow.AddSeconds(20);
-        while (!condition() && DateTime.UtcNow < guard)
-        {
-            await Task.Delay(5, ct);
-        }
+        internal Task Stopped => _stopped.Task.WaitAsync(Hang.Guard);
     }
 
     private static readonly ExternalLinkOccurrence[] Links = [ServiceKit.Link("http://example.test/a")];
@@ -105,7 +99,8 @@ public class HostedLifecycleTests
 
         await probe.Service.StartAsync(ct);
         probe.Time.Advance(TimeSpan.FromDays(1));
-        await WaitForAsync(() => probe.Service.Completion is not null, ct);
+        // The host may enter the loop a moment after StartAsync has returned.
+        await Hang.UntilAsync(() => probe.Service.Completion is not null, ct);
 
         _ = await Assert.That(probe.Created).IsEqualTo(0);
         _ = await Assert.That(probe.Resolved).IsEqualTo(0);
@@ -123,7 +118,7 @@ public class HostedLifecycleTests
         await probe.Entered;
 
         await probe.Service.StopAsync(ct);
-        await WaitForAsync(() => probe.Cancelled > 0, ct);
+        await probe.Stopped;
 
         _ = await Assert.That(probe.Service.Completion!.IsCompletedSuccessfully).IsTrue();
         _ = await Assert.That(probe.Cancelled).IsEqualTo(1);
@@ -137,12 +132,9 @@ public class HostedLifecycleTests
         var probe = new Probe();
         await probe.Service.StartAsync(ct);
         probe.Service.Update([ServiceKit.Link("http://10.0.0.1/a")]);
-        var guard = DateTime.UtcNow.AddSeconds(20);
-        while (probe.Sink.Calls < 2 && DateTime.UtcNow < guard)
-        {
-            probe.Time.Advance(TimeSpan.FromSeconds(1));
-            await Task.Delay(5, ct);
-        }
+        // The blocked link needs no request, so the only timer is the pause after the first run.
+        await probe.Time.WaitForTimersAsync(1, ct);
+        _ = await Assert.That(probe.Sink.Calls).IsEqualTo(2);
 
         await probe.Service.StopAsync(ct);
 
@@ -173,8 +165,9 @@ public class HostedLifecycleTests
 
         probe.Service.Update(Links);
         probe.Time.Advance(TimeSpan.FromDays(1));
-        await Task.Delay(50, ct);
 
+        // The loop has ended, so nothing is left that could start a check.
+        _ = await Assert.That(probe.Service.ExecuteTask!.IsCompleted).IsTrue();
         _ = await Assert.That(probe.Created).IsEqualTo(0);
         _ = await Assert.That(probe.Resolved).IsEqualTo(0);
     }
@@ -188,7 +181,8 @@ public class HostedLifecycleTests
         await probe.Service.StartAsync(ct);
         probe.Service.Update(Links);
         probe.Time.Advance(TimeSpan.FromDays(1));
-        await Task.Delay(50, ct);
+        // No loop was started at all, so there is nothing to wait for.
+        _ = await Assert.That(probe.Service.ExecuteTask).IsNull();
         await probe.Service.StopAsync(ct);
 
         _ = await Assert.That(probe.Service.Completion).IsNull();
@@ -210,7 +204,7 @@ public class HostedLifecycleTests
         await probe.Service.StopAsync(ct);
         await probe.Service.StopAsync(ct);
         await probe.Service.StartAsync(ct);
-        await WaitForAsync(() => probe.Cancelled > 0, ct);
+        await probe.Stopped;
 
         _ = await Assert.That(probe.Created).IsEqualTo(1);
         _ = await Assert.That(probe.Cancelled).IsEqualTo(1);
@@ -230,10 +224,9 @@ public class HostedLifecycleTests
         service.Update(Links);
 
         await service.StartAsync(ct);
-        await WaitForAsync(() => service.Completion is not null, ct);
-        await service.Completion!.WaitAsync(TimeSpan.FromSeconds(20), ct);
+        await service.ExecuteTask!.WaitAsync(Hang.Guard, ct);
         await service.StopAsync(ct);
 
-        _ = await Assert.That(service.Completion.IsCompletedSuccessfully).IsTrue();
+        _ = await Assert.That(service.Completion!.IsCompletedSuccessfully).IsTrue();
     }
 }

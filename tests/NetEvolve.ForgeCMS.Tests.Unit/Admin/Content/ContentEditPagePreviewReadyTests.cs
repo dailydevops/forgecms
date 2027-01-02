@@ -57,10 +57,10 @@ public class ContentEditPagePreviewReadyTests
         var cut = RenderEdit(host);
         seen.Add(Srcdoc(cut)); // while the store read is pending
         storeGate.Open();
-        await Task.Delay(50, ct); // the lookup of the address is pending
+        await indexGate.Entered; // the lookup of the address is pending
         seen.Add(Srcdoc(cut));
         indexGate.Open();
-        await cut.WaitForStateAsync(() => Srcdoc(cut) is { Length: > 0 }, TimeSpan.FromSeconds(5));
+        await cut.WaitForStateAsync(() => Srcdoc(cut) is { Length: > 0 }, Hang.Guard);
         seen.Add(Srcdoc(cut));
 
         _ = await Assert
@@ -82,13 +82,13 @@ public class ContentEditPagePreviewReadyTests
         _ = Use(host, "/blog/a", null, indexGate.WaitAsync);
 
         var cut = RenderEdit(host);
-        await Task.Delay(50, ct);
+        await indexGate.Entered;
 
         _ = await Assert.That(cut.FindAll("iframe").Count).IsEqualTo(0);
         _ = await Assert.That(cut.FindAll("#preview-title").Count).IsEqualTo(1);
 
         indexGate.Open();
-        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, TimeSpan.FromSeconds(5));
+        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, Hang.Guard);
         _ = await Assert.That(Srcdoc(cut)).IsEqualTo("<base href=\"http://localhost/blog/a\">text");
     }
 
@@ -103,11 +103,11 @@ public class ContentEditPagePreviewReadyTests
         _ = Use(host, "/blog/a", null);
 
         var cut = RenderEdit(host);
-        await Task.Delay(50, ct);
+        await storeGate.Entered;
         _ = await Assert.That(cut.FindAll("iframe").Count).IsEqualTo(0);
 
         storeGate.Open();
-        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, TimeSpan.FromSeconds(5));
+        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, Hang.Guard);
         _ = await Assert.That(Srcdoc(cut)).IsEqualTo("<base href=\"http://localhost/blog/a\">text");
     }
 
@@ -129,7 +129,7 @@ public class ContentEditPagePreviewReadyTests
 
         var cut = RenderEdit(host);
 
-        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, TimeSpan.FromSeconds(5));
+        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, Hang.Guard);
         _ = await Assert.That(Srcdoc(cut)).IsEqualTo(expected);
     }
 
@@ -143,7 +143,7 @@ public class ContentEditPagePreviewReadyTests
 
         var cut = RenderEdit(host);
 
-        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, TimeSpan.FromSeconds(5));
+        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, Hang.Guard);
         _ = await Assert.That(Srcdoc(cut)).IsEqualTo("text");
     }
 
@@ -157,7 +157,7 @@ public class ContentEditPagePreviewReadyTests
         _ = Use(host, "/blog/a", null, indexGate.WaitAsync);
 
         var cut = RenderEdit(host);
-        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, TimeSpan.FromSeconds(5));
+        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, Hang.Guard);
 
         _ = await Assert.That(Srcdoc(cut)).IsEqualTo(string.Empty);
     }
@@ -177,7 +177,7 @@ public class ContentEditPagePreviewReadyTests
         _ = await Assert.That(Srcdoc(cut)).IsEqualTo(string.Empty);
 
         await cut.Find("#body").InputAsync(new ChangeEventArgs { Value = "typed" });
-        await cut.WaitForStateAsync(() => Srcdoc(cut) is { Length: > 0 }, TimeSpan.FromSeconds(5));
+        await cut.WaitForStateAsync(() => Srcdoc(cut) is { Length: > 0 }, Hang.Guard);
         _ = await Assert.That(Srcdoc(cut)).IsEqualTo("<base href=\"http://localhost/blog/\">typed");
     }
 
@@ -191,7 +191,7 @@ public class ContentEditPagePreviewReadyTests
         var store = Gate(host, null);
         _ = Use(host, "/blog/a", null);
         var cut = RenderEdit(host);
-        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, TimeSpan.FromSeconds(5));
+        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, Hang.Guard);
         _ = await Assert.That(Srcdoc(cut)).IsEqualTo("<base href=\"http://localhost/blog/a\">one");
 
         using var gate = new TestGate();
@@ -201,7 +201,7 @@ public class ContentEditPagePreviewReadyTests
         _ = await Assert.That(cut.FindAll("iframe").Count).IsEqualTo(0);
 
         gate.Open();
-        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, TimeSpan.FromSeconds(5));
+        await cut.WaitForStateAsync(() => cut.FindAll("iframe").Count == 1, Hang.Guard);
         _ = await Assert.That(Srcdoc(cut)).IsEqualTo("<base href=\"http://localhost/blog/a\">two");
     }
 }

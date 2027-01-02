@@ -27,7 +27,9 @@ internal sealed class LoopbackServer : IDisposable
         _respond = respond;
         _certificate = certificate;
         _listener.Start();
-        _ = Task.Run(() => AcceptAsync(_stop.Token));
+        // Read here: the task may start after Dispose, and the token of a disposed source cannot be read.
+        var stop = _stop.Token;
+        _ = Task.Run(() => AcceptAsync(stop));
     }
 
     internal ConcurrentQueue<RecordedRequest> Requests { get; } = new();

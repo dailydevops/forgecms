@@ -2,7 +2,6 @@
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Time.Testing;
 using NetEvolve.ForgeCMS.Abstractions.Assets;
 using NetEvolve.ForgeCMS.Abstractions.Authorization;
 using NetEvolve.ForgeCMS.Abstractions.Content;
@@ -15,6 +14,7 @@ using NetEvolve.ForgeCMS.Tests.Contracts.Content;
 using NetEvolve.ForgeCMS.Tests.Unit.Audit;
 using NetEvolve.ForgeCMS.Tests.Unit.Messaging;
 using NetEvolve.ForgeCMS.Tests.Unit.Plugins;
+using NetEvolve.ForgeCMS.Tests.Unit.Search;
 using NetEvolve.Pulse.Extensibility;
 
 public sealed class PublishingSchedulerTests : IAsyncDisposable
@@ -24,7 +24,7 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
 
     // Moves the clock by an hour right before the next timer is created: the instant at which a due time that was computed
     // from the clock a moment ago is waited for with a timer that starts from the clock as it is now.
-    private sealed class AdvancingTimeProvider(DateTimeOffset start) : FakeTimeProvider(start)
+    private sealed class AdvancingTimeProvider(DateTimeOffset start) : RetryClock(start)
     {
         private int _armed;
 
@@ -45,6 +45,7 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
     private readonly ListLoggerProvider _logs = new();
     private readonly RecordingEventHandler<ContentChanged> _events = new();
     private readonly List<DateTimeOffset> _calls = [];
+    private readonly SemaphoreSlim _called = new(0);
     private ServiceProvider? _provider;
 
     public async ValueTask DisposeAsync()
@@ -56,6 +57,7 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
         }
 
         _logs.Dispose();
+        _called.Dispose();
     }
 
     private PublishingScheduler Scheduler => _provider!.GetRequiredService<PublishingScheduler>();
@@ -81,6 +83,7 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
                 _calls.Add(at);
             }
 
+            _ = _called.Release();
             return script(at);
         });
         var services = new ServiceCollection();
@@ -110,19 +113,18 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
         }
     }
 
-    private async Task UntilAsync(Func<bool> condition, CancellationToken ct)
+    // An evaluation starts only after the one before has published all its events.
+    private async Task WaitForCallsAsync(int count, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var deadline = DateTime.UtcNow.AddSeconds(15);
-        while (!condition())
+        while (Calls < count)
         {
-            _ = await Assert.That(DateTime.UtcNow < deadline).IsTrue();
-            await Task.Delay(10, ct);
+            if (!await _called.WaitAsync(Hang.Guard, ct))
+            {
+                throw new TimeoutException($"Evaluation {count} never started.");
+            }
         }
     }
-
-    // Lets pending work finish, to show that nothing more happens.
-    private static Task SettleAsync(CancellationToken ct) => Task.Delay(150, ct);
 
     [Test]
     public async Task DueInstantReachedWhileTheTimerIsCreated_IsEvaluatedAtOnce_NotAnHourLater(CancellationToken ct)
@@ -143,7 +145,7 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
             ct
         );
 
-        await UntilAsync(() => Calls == 2, ct);
+        await WaitForCallsAsync(2, ct);
 
         _ = await Assert.That(_calls[1]).IsEqualTo(due);
     }
@@ -155,8 +157,9 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
         var changes = Once(Change("docs/a.md"), Change("docs/b.md"));
         await StartAsync(_ => new ReEvaluation(changes(), null), ct);
 
-        await UntilAsync(() => _events.Events.Count == 2, ct);
-        await SettleAsync(ct);
+        // The raised events wake the loop once more; that evaluation reports nothing, so no further event can follow.
+        await WaitForCallsAsync(2, ct);
+        _ = await Assert.That(_events.Events.Count).IsEqualTo(2);
 
         _ = await Assert.That(_calls[0]).IsEqualTo(Start);
         _ = await Assert.That(_events.Events.Select(e => e.Path.Value)).IsEquivalentTo(["docs/a.md", "docs/b.md"]);
@@ -177,21 +180,24 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
                 : new ReEvaluation(second(), null),
             ct
         );
-        await UntilAsync(() => Calls >= 1, ct);
-        await SettleAsync(ct);
+        await _time.WaitForTimersAsync(1, ct);
 
+        // A timer fires inside Advance: without a fired timer nothing can have woken the service.
         _time.Advance(TimeSpan.FromMinutes(9));
-        await SettleAsync(ct);
+        _ = await Assert.That(_time.Fired).IsEqualTo(0);
         _ = await Assert.That(_events.Events).IsEmpty();
 
         _time.Advance(TimeSpan.FromMinutes(1));
-        await UntilAsync(() => _events.Events.Count == 1, ct);
+        // The raised event wakes the loop again: timer 2 ends at once, timer 3 is the one that waits.
+        await _time.WaitForTimersAsync(3, ct);
+        _ = await Assert.That(_events.Events.Count).IsEqualTo(1);
         _time.Advance(TimeSpan.FromMinutes(19));
-        await SettleAsync(ct);
+        _ = await Assert.That(_time.Fired).IsEqualTo(1);
         _ = await Assert.That(_events.Events.Count).IsEqualTo(1);
 
         _time.Advance(TimeSpan.FromMinutes(1));
-        await UntilAsync(() => _events.Events.Count == 2, ct);
+        await WaitForCallsAsync(5, ct);
+        _ = await Assert.That(_events.Events.Count).IsEqualTo(2);
 
         _ = await Assert.That(_events.Events.Select(e => e.Path.Value)).IsEquivalentTo(["docs/a.md", "docs/b.md"]);
         _ = await Assert.That(_calls).Contains(Start.AddMinutes(10)).And.Contains(Start.AddMinutes(30));
@@ -202,16 +208,15 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
     {
         ct.ThrowIfCancellationRequested();
         await StartAsync(_ => new ReEvaluation([], Start.AddDays(100)), ct);
-        await UntilAsync(() => Calls >= 1, ct);
-        await SettleAsync(ct);
+        await _time.WaitForTimersAsync(1, ct);
         var before = Calls;
 
         _time.Advance(TimeSpan.FromHours(23));
-        await SettleAsync(ct);
+        _ = await Assert.That(_time.Fired).IsEqualTo(0);
         _ = await Assert.That(Calls).IsEqualTo(before);
 
         _time.Advance(TimeSpan.FromHours(1));
-        await UntilAsync(() => Calls > before, ct);
+        await WaitForCallsAsync(before + 1, ct);
         _ = await Assert.That(_calls[^1]).IsEqualTo(Start.AddHours(24));
     }
 
@@ -220,10 +225,9 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
     {
         ct.ThrowIfCancellationRequested();
         await StartAsync(_ => new ReEvaluation([], null), ct);
-        await UntilAsync(() => Calls == 1, ct);
+        await WaitForCallsAsync(1, ct);
 
         _time.Advance(TimeSpan.FromDays(400));
-        await SettleAsync(ct);
         _ = await Assert.That(Calls).IsEqualTo(1);
 
         await using var scope = _provider!.CreateAsyncScope();
@@ -238,7 +242,9 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
                 },
                 CancellationToken.None
             );
-        await UntilAsync(() => Calls == 2, ct);
+        await WaitForCallsAsync(2, ct);
+        // The second evaluation follows the first wait, so a timer of that wait would be counted by now.
+        _ = await Assert.That(_time.Created).IsEqualTo(0);
     }
 
     [Test]
@@ -250,11 +256,11 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
             at => at < Start.AddHours(1) ? new ReEvaluation([], Start.AddHours(1)) : new ReEvaluation(hidden(), null),
             ct
         );
-        await UntilAsync(() => Calls >= 1, ct);
-        await SettleAsync(ct);
+        await _time.WaitForTimersAsync(1, ct);
 
         _time.Advance(TimeSpan.FromHours(1));
-        await UntilAsync(() => _events.Events.Count == 1, ct);
+        await WaitForCallsAsync(3, ct);
+        _ = await Assert.That(_events.Events.Count).IsEqualTo(1);
 
         _ = await Assert.That(_calls).Contains(Start.AddHours(1));
         _ = await Assert.That(_events.Events.Single().Path.Value).IsEqualTo("docs/a.md");
@@ -275,15 +281,17 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
                     : new ReEvaluation(changes(), null),
             ct
         );
-        await UntilAsync(() => _logs.Entries.Any(e => e.Level == LogLevel.Error), ct);
-        await SettleAsync(ct);
+        // The failure is logged before the timer of the retry is created.
+        await _time.WaitForTimersAsync(1, ct);
+        _ = await Assert.That(_logs.Entries.Any(e => e.Level == LogLevel.Error)).IsTrue();
 
         _time.Advance(TimeSpan.FromSeconds(29));
-        await SettleAsync(ct);
+        _ = await Assert.That(_time.Fired).IsEqualTo(0);
         _ = await Assert.That(Calls).IsEqualTo(1);
 
         _time.Advance(TimeSpan.FromSeconds(1));
-        await UntilAsync(() => _events.Events.Count == 1, ct);
+        await WaitForCallsAsync(3, ct);
+        _ = await Assert.That(_events.Events.Count).IsEqualTo(1);
 
         _ = await Assert.That(Scheduler.ExecuteTask!.IsCompleted).IsFalse();
     }
@@ -293,13 +301,12 @@ public sealed class PublishingSchedulerTests : IAsyncDisposable
     {
         ct.ThrowIfCancellationRequested();
         await StartAsync(_ => new ReEvaluation([], Start.AddMinutes(5)), ct);
-        await UntilAsync(() => Calls >= 1, ct);
-        await SettleAsync(ct);
+        await _time.WaitForTimersAsync(1, ct);
 
         await Scheduler.StopAsync(CancellationToken.None);
         var calls = Calls;
+        // StopAsync has awaited the loop, so nothing is left that could evaluate.
         _time.Advance(TimeSpan.FromMinutes(10));
-        await SettleAsync(ct);
 
         _ = await Assert.That(Calls).IsEqualTo(calls);
         _ = await Assert.That(Scheduler.ExecuteTask!.IsCompleted).IsTrue();

@@ -3,10 +3,20 @@
 using System.Net;
 using Microsoft.Extensions.Time.Testing;
 using NetEvolve.ForgeCMS.ExternalLinks;
+using NetEvolve.ForgeCMS.Tests.Unit.Search;
 
 public class LinkProbeTests
 {
     private static Uri Link(string url) => new(url);
+
+    private static RetryClock NewClock() => new(new DateTimeOffset(2027, 5, 1, 8, 0, 0, TimeSpan.Zero));
+
+    // Waits for the event a test expects, or for the probe to end without it, so that the assertions that follow fail.
+    private static async Task EventOrEndAsync(Task probe, Task expected, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _ = await Task.WhenAny(probe, expected).WaitAsync(Hang.Guard, ct);
+    }
 
     [Test]
     public async Task ASuccessfulHead_IsOk_AfterOneRequest_WithTheFixedHeaders(CancellationToken ct)
@@ -162,13 +172,14 @@ public class LinkProbeTests
                 ? LoopbackServer.Response(429, "Retry-After: 30")
                 : LoopbackServer.Response(200)
         );
-        var time = new FakeTimeProvider();
+        var time = NewClock();
         var probe = server.CreateProbe(time);
 
         var first = await probe.CheckAsync(Link("http://example.test/a"), ct);
         var second = probe.CheckAsync(Link("http://example.test/b"), ct);
-        await Task.Delay(100, ct);
+        await EventOrEndAsync(second, time.WaitForTimerAsync(TimeSpan.FromSeconds(30), ct), ct);
         var waitingBefore = second.IsCompleted;
+        _ = await Assert.That(server.Requests.Count).IsEqualTo(1);
         time.Advance(TimeSpan.FromSeconds(31));
         var result = await second;
 
@@ -383,14 +394,21 @@ public class LinkProbeTests
     public async Task AServerThatNeverAnswers_FailsAfterTheHopLimit_OfTenSeconds(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        using var server = new LoopbackServer(_ => null);
-        var time = new FakeTimeProvider();
+        var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var server = new LoopbackServer(request =>
+        {
+            _ = received.TrySetResult();
+            return null;
+        });
+        var time = NewClock();
 
         var task = server.CreateProbe(time).CheckAsync(Link("http://example.test/a"), ct);
-        await Task.Delay(200, ct);
+        // The request is on the wire: the connect limit of 5 seconds is over with, only the hop and link limits run.
+        await EventOrEndAsync(task, received.Task, ct);
         var early = task.IsCompleted;
         time.Advance(TimeSpan.FromSeconds(9));
-        await Task.Delay(100, ct);
+        // A limit fires inside Advance, before the probe itself has had a chance to end.
+        _ = await Assert.That(time.Fired).IsEqualTo(0);
         var beforeLimit = task.IsCompleted;
         time.Advance(TimeSpan.FromSeconds(2));
         var result = await task;
@@ -404,14 +422,21 @@ public class LinkProbeTests
     public async Task ACancelledStop_EndsTheProbe_WithACancellation(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        using var server = new LoopbackServer(_ => null);
+        var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var server = new LoopbackServer(request =>
+        {
+            _ = received.TrySetResult();
+            return null;
+        });
         using var stop = new CancellationTokenSource();
-        stop.CancelAfter(TimeSpan.FromMilliseconds(200));
         var cancelled = false;
 
         try
         {
-            _ = await server.CreateProbe(new FakeTimeProvider()).CheckAsync(Link("http://example.test/a"), stop.Token);
+            var task = server.CreateProbe(new FakeTimeProvider()).CheckAsync(Link("http://example.test/a"), stop.Token);
+            await EventOrEndAsync(task, received.Task, ct);
+            await stop.CancelAsync();
+            _ = await task;
         }
         catch (OperationCanceledException)
         {
@@ -428,16 +453,14 @@ public class LinkProbeTests
         using var server = new LoopbackServer(r =>
             r.Method == "HEAD" ? LoopbackServer.Response(405) : LoopbackServer.Response(200)
         );
-        var time = new FakeTimeProvider();
+        var time = NewClock();
         // 30 seconds between two requests to one host: the GET waits longer than the hop limit of 10 seconds.
         var probe = server.CreateProbe(time, minInterval: TimeSpan.FromSeconds(30));
 
-        var result = await ProbeHarness.DriveAsync(
-            () => probe.CheckAsync(Link("http://example.test/a"), ct),
-            time,
-            TimeSpan.FromSeconds(0.5),
-            ct
-        );
+        var task = probe.CheckAsync(Link("http://example.test/a"), ct);
+        await EventOrEndAsync(task, time.WaitForTimerAsync(TimeSpan.FromSeconds(30), ct), ct);
+        time.Advance(TimeSpan.FromSeconds(30));
+        var result = await task;
 
         _ = await Assert.That(result.Kind).IsEqualTo(ProbeKind.Ok);
     }
