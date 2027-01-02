@@ -188,13 +188,7 @@ public sealed class ForgeCmsMetersTests : IDisposable
     {
         ct.ThrowIfCancellationRequested();
         var target = new NotFoundTarget("/x");
-        // Warm up, so that one-time costs are not counted.
-        _ = _meters.BeginRender();
-        _meters.EndRender(0, target, true);
-        _meters.CacheRequest("hit");
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++)
+        void RecordEverything()
         {
             var render = _meters.BeginRender();
             _meters.EndRender(render, target, true);
@@ -203,6 +197,15 @@ public sealed class ForgeCmsMetersTests : IDisposable
             _meters.StaticRequest("hit");
             _meters.SearchBuild(TimeSpan.Zero, true);
             _meters.SearchUpdates(1);
+        }
+
+        // Warm up every measured call, so that one-time costs are not counted.
+        RecordEverything();
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++)
+        {
+            RecordEverything();
         }
 
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
