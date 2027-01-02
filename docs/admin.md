@@ -182,7 +182,7 @@ Every later issue that adds an admin text follows this rule:
 
 ## Machine pre-translation
 
-With a translation provider registered, the admin offers **Translate** (address `/translate`, optionally `?path=blog/hello.md`). It creates a new draft variant of an existing item in another language of `site.languages`. It needs the same right as creating content (`CmsRight.CreateDraft`). Without a registered provider the entry is not shown and the page explains how to register one.
+With a translation provider registered, the admin offers **Translate** (address `/translate`, optionally `?path=blog/hello.md`). It creates a new draft variant of an existing item in another language of `site.languages`. The edit page of a saved item links to it with the item's path. It needs the same right as creating content (`CmsRight.CreateDraft`). Without a registered provider the entry is not shown and the page explains how to register one.
 
 Register one or more providers on the ForgeCMS builder; API keys belong to the host configuration, never to the content:
 

@@ -1,4 +1,6 @@
 ﻿@inject IMediator Mediator
+@inject IContentStore Contents
+@inject ISiteConfigurationProvider Site
 @inject IStringLocalizer<ContentResources> L
 
 <section aria-labelledby="history-title">
@@ -105,7 +107,11 @@
         }
         catch (ContentConflictException)
         {
-            _error = "HistoryConflict";
+            _error = await StoreRefusals.IsPageClaimedAsync(Contents, Site.Current, Item.Path, Item.Version) ? "PageClaimed" : "HistoryConflict";
+        }
+        catch (ArgumentException) when (StoreRefusals.LanguagesDisagree(Site.Current, Item.Path))
+        {
+            _error = "LanguagesDisagree";
         }
         catch (ContentNotFoundException)
         {

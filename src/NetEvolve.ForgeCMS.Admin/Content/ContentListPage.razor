@@ -229,7 +229,11 @@ else
         }
         catch (ContentConflictException)
         {
-            _status = "StatusChanged";
+            _status = await StoreRefusals.IsPageClaimedAsync(Store, Site.Current, item.Path, item.Version) ? "PageClaimed" : "StatusChanged";
+        }
+        catch (ArgumentException) when (StoreRefusals.LanguagesDisagree(Site.Current, item.Path))
+        {
+            _status = "LanguagesDisagree";
         }
         catch (ContentNotFoundException)
         {
