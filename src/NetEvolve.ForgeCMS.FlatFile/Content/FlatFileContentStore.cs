@@ -26,7 +26,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
     private readonly ReservedPrefixSet? _reserved;
     private readonly ContentTypeRegistry? _contentTypes;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private volatile ContentIndex _index = ContentIndex.Empty;
+    private ContentIndex _index = ContentIndex.Empty;
 
     /// <summary>Initializes a new instance of the <see cref="FlatFileContentStore"/> class and builds the index.</summary>
     /// <param name="guard">The path guard of the content root.</param>
@@ -73,7 +73,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         }
 
         var full = _guard.Resolve(relative);
-        if (!_index.Items.TryGetValue(relative, out var indexed))
+        if (!Volatile.Read(ref _index).Items.TryGetValue(relative, out var indexed))
         {
             return null;
         }
@@ -129,7 +129,8 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         var configuration = query.Folder is null ? null : _configuration.Current;
         var definition = configuration?.Collections.FirstOrDefault(c => c.Name == query.Collection);
         var languages = new FileLanguages(configuration);
-        var matches = _index
+        var matches = Volatile
+            .Read(ref _index)
             .Items.Values.Where(i =>
                 i.Collection == query.Collection
                 && (query.Language is null || string.Equals(i.Language, query.Language, StringComparison.Ordinal))
@@ -184,6 +185,17 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
             );
         }
 
+        // The scan ignores such a file, so writing and indexing it would differ from the next rebuild.
+        var languages = new FileLanguages(_configuration.Current);
+        var (language, neutral, ignored) = languages.Locate(collection, relative);
+        if (ignored)
+        {
+            throw new ArgumentException(
+                $"'{relative}' has a language suffix that disagrees with its language folder.",
+                nameof(item)
+            );
+        }
+
         var full = _guard.Resolve(relative);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -204,21 +216,23 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
                 throw new ContentConflictException(item.Path);
             }
 
+            if (language is not null && IsClaimed(languages, collection, language, neutral, relative))
+            {
+                throw new ContentConflictException(item.Path);
+            }
+
             var bytes = Encoding.UTF8.GetBytes(FrontMatterWriter.Write(ToDocument(item)));
             await AtomicFileWriter.WriteAsync(full, bytes, ct).ConfigureAwait(false);
             var saved = item with
             {
                 Collection = collection.Name,
-                Language = new FileLanguages(_configuration.Current).Locate(collection, relative).Language?.Tag,
+                Language = language?.Tag,
                 Version = new ContentVersion(ContentIndex.VersionOf(bytes)),
             };
-            _index = _index.With(
-                saved with
-                {
-                    Body = string.Empty,
-                },
-                FrontMatterReader.Read(Encoding.UTF8.GetString(bytes))
-            );
+            var index = Volatile
+                .Read(ref _index)
+                .With(saved with { Body = string.Empty }, FrontMatterReader.Read(Encoding.UTF8.GetString(bytes)));
+            Volatile.Write(ref _index, index);
             ContentDiagnosticReporter.ReportFile(_sink, _logger, ContentDiagnosticReporter.ContentOwner, relative, []);
             return saved;
         }
@@ -253,7 +267,7 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
             }
 
             File.Delete(full);
-            _index = _index.Without(relative);
+            Volatile.Write(ref _index, Volatile.Read(ref _index).Without(relative));
             ContentDiagnosticReporter.ReportFile(_sink, _logger, ContentDiagnosticReporter.ContentOwner, relative, []);
         }
         finally
@@ -262,11 +276,59 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         }
     }
 
-    /// <summary>The current snapshot; the route index takes the parsed files of unreadable files from it.</summary>
-    internal ContentIndex Index => _index;
+    // A scan serves none of two files of one language and page, so a second one is not written. Looks at the disk:
+    // broken and already duplicated files are missing from the index but still count.
+    private bool IsClaimed(
+        FileLanguages languages,
+        CollectionDefinition collection,
+        SiteLanguage language,
+        string neutral,
+        string path
+    )
+    {
+        var folder = neutral[..neutral.LastIndexOf('/', StringComparison.Ordinal)];
+        var languageFolders = new DirectoryInfo(_guard.Root)
+            .EnumerateDirectories()
+            .Where(d => languages.ByMarker(d.Name) == language)
+            .Select(d => d.Name + "/" + folder);
+
+        foreach (var directory in languageFolders.Prepend(folder))
+        {
+            if (!FileLanguages.TryFolder(_guard, directory, out var full))
+            {
+                continue;
+            }
+
+            foreach (var file in new DirectoryInfo(full).EnumerateFiles())
+            {
+                var other = directory + "/" + file.Name;
+                if (other == path || !IsContentPath(other) || PathGuard.IsLink(file))
+                {
+                    continue;
+                }
+
+                var (otherLanguage, otherNeutral, _) = languages.Locate(collection, other);
+                if (otherLanguage == language && otherNeutral == neutral)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Releases the write lock.</summary>
     public void Dispose() => _gate.Dispose();
+
+    /// <summary>The parsed files of the current snapshot; the route index takes those of unreadable files from it.</summary>
+    // A method instead of a property: an attempt to avoid an InvalidProgramException under coverage instrumentation
+    // (issue #688). It did not remove it.
+    internal IReadOnlyDictionary<string, (FrontMatterDocument Document, string Version)> ParsedFiles()
+    {
+        var index = Volatile.Read(ref _index);
+        return index.Parsed;
+    }
 
     /// <summary>
     /// Scans the content root again and swaps the snapshot. A failed rebuild keeps the old snapshot and logs the
@@ -304,8 +366,15 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
 
     private void ApplyRebuild()
     {
-        var next = ContentIndex.Build(_guard, _configuration.Current, _parallelism, _index, _reserved, _contentTypes);
-        _index = next;
+        var next = ContentIndex.Build(
+            _guard,
+            _configuration.Current,
+            _parallelism,
+            Volatile.Read(ref _index),
+            _reserved,
+            _contentTypes
+        );
+        Volatile.Write(ref _index, next);
         LogDiagnostics(next);
         ContentDiagnosticReporter.ReportAll(_sink, _logger, ContentDiagnosticReporter.ContentOwner, next.Diagnostics);
         ContentDiagnosticReporter.Rebuilt(_sink, _logger);
@@ -371,30 +440,8 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
     }
 
     // The overview rules of the page lookup: see ContentQuery. Section files (names starting with '_') never count.
-    internal static bool InFolder(string path, string folder, CollectionDefinition collection)
-    {
-        var slash = path.LastIndexOf('/', StringComparison.Ordinal);
-        var name = path[(slash + 1)..];
-        if (name.StartsWith('_', StringComparison.Ordinal) || !name.EndsWith(".md", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (collection.UrlPattern.Value.Contains("{slug}", StringComparison.Ordinal))
-        {
-            return folder == collection.Folder;
-        }
-
-        var directory = path[..slash];
-        if (directory == folder)
-        {
-            return true;
-        }
-
-        // The index page of the collection folder is no sub-folder page of the folder above it.
-        var parent = directory.LastIndexOf('/', StringComparison.Ordinal);
-        return name == "index.md" && directory != collection.Folder && parent >= 0 && directory[..parent] == folder;
-    }
+    internal static bool InFolder(string path, string folder, CollectionDefinition collection) =>
+        ContentListing.InFolder(path, folder, collection);
 
     private CollectionDefinition? CollectionOf(string path)
     {
@@ -454,34 +501,6 @@ public sealed partial class FlatFileContentStore : IContentStore, IDisposable
         );
     }
 
-    internal static IEnumerable<ContentItem> Sort(List<ContentItem> items, ContentSort sort)
-    {
-        var descending = sort.Direction == SortDirection.Descending;
-
-        // Items without a value for the sort field come last in both directions.
-        var withValue = items.Where(i => HasValue(i, sort.Field));
-        var withoutValue = items
-            .Where(i => !HasValue(i, sort.Field))
-            .OrderBy(i => i.Path.Value, StringComparer.Ordinal);
-
-        var ordered = (sort.Field, descending) switch
-        {
-            (ContentSortField.Order, false) => withValue.OrderBy(i => i.Order),
-            (ContentSortField.Order, true) => withValue.OrderByDescending(i => i.Order),
-            (ContentSortField.Date, false) => withValue.OrderBy(i => i.Date),
-            (ContentSortField.Date, true) => withValue.OrderByDescending(i => i.Date),
-            (_, false) => withValue.OrderBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
-            (_, true) => withValue.OrderByDescending(i => i.Title, StringComparer.OrdinalIgnoreCase),
-        };
-
-        return ordered.ThenBy(i => i.Path.Value, StringComparer.Ordinal).Concat(withoutValue);
-    }
-
-    private static bool HasValue(ContentItem item, ContentSortField field) =>
-        field switch
-        {
-            ContentSortField.Order => item.Order is not null,
-            ContentSortField.Date => item.Date is not null,
-            _ => true,
-        };
+    internal static IEnumerable<ContentItem> Sort(List<ContentItem> items, ContentSort sort) =>
+        ContentListing.Sort(items, sort);
 }

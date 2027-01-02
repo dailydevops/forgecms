@@ -814,6 +814,58 @@ public abstract class ContentStoreContractTests
     private static string[] Titles(PagedResult<ContentItem> result) => [.. result.Items.Select(i => i.Title)];
 
     // Distinct values for every sort field: Order Charlie < Alpha < Bravo, Date Bravo < Charlie < Alpha, Title Alpha < Bravo < Charlie.
+    // The languages of the suite are en (default) and de. A file whose folder and suffix disagree is never served.
+    [Test]
+    [Arguments("de/docs/a.en.md")]
+    [Arguments("en/docs/a.de.md")]
+    public async Task Save_LanguageFolderDisagreesWithSuffix_Throws(string path)
+    {
+        var store = CreateStore();
+
+        _ = await Assert.That(async () => await store.SaveAsync(At(path), null, default)).Throws<ArgumentException>();
+
+        _ = await Assert.That(await store.GetAsync(new ContentPath(path), default)).IsNull();
+    }
+
+    // Two files of one language and page are both left out by a scan, so the second one is not written.
+    [Test]
+    [Arguments("docs/a.de.md", "de/docs/a.md")]
+    [Arguments("de/docs/a.md", "docs/a.de.md")]
+    [Arguments("de/docs/a.de.md", "docs/a.de.md")]
+    [Arguments("docs/a.md", "docs/a.en.md")]
+    [Arguments("en/docs/a.md", "docs/a.md")]
+    [Arguments("docs/sub/a.de.md", "de/docs/sub/a.md")]
+    public async Task Save_SecondFileOfOnePageAndLanguage_Throws(string first, string second)
+    {
+        var store = CreateStore();
+        var saved = await store.SaveAsync(At(first), null, default);
+
+        _ = await Assert
+            .That(async () => await store.SaveAsync(At(second), null, default))
+            .Throws<ContentConflictException>();
+
+        _ = await Assert.That(await store.GetAsync(new ContentPath(second), default)).IsNull();
+        _ = await Assert.That((await store.GetAsync(saved.Path, default))!.Version).IsEqualTo(saved.Version);
+    }
+
+    [Test]
+    public async Task Save_OtherLanguagesAndPages_AreAllowed()
+    {
+        var store = CreateStore();
+        foreach (var path in new[] { "docs/a.md", "docs/a.de.md", "docs/ab.md", "docs/sub/a.md", "de/docs/ab.md" })
+        {
+            _ = await store.SaveAsync(At(path), null, default);
+        }
+
+        var first = (await store.GetAsync(new ContentPath("docs/a.de.md"), default))!;
+        var updated = await store.SaveAsync(first with { Title = "Again" }, first.Version, default);
+
+        _ = await Assert.That(updated.Version).IsNotEqualTo(first.Version);
+        _ = await Assert.That((await store.QueryAsync(new ContentQuery(Docs, 10), default)).TotalCount).IsEqualTo(5);
+    }
+
+    private static ContentItem At(string path) => Item(Docs, "x.md", "X") with { Path = new ContentPath(path) };
+
     private static async Task SeedSortableAsync(IContentStore store)
     {
         _ = await store.SaveAsync(

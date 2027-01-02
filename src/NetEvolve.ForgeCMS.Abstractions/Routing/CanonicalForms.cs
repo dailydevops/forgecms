@@ -1,6 +1,4 @@
-﻿namespace NetEvolve.ForgeCMS.FlatFile.Routing;
-
-using NetEvolve.ForgeCMS.Abstractions.Routing;
+﻿namespace NetEvolve.ForgeCMS.Abstractions.Routing;
 
 /// <summary>
 /// The canonical form of an address: everything that is a folder (a page from an <c>index.md</c>, every overview)

@@ -14,10 +14,7 @@ public class AuthorSlotTests
             Page,
             bio,
             new Uri("/assets/jane.png", UriKind.Relative),
-            [
-                new AuthorLink("Blog", new Uri("https://example.org/jane")),
-                new AuthorLink("Mail", new Uri("mailto:jane@example.org")),
-            ]
+            [new AuthorLink("Blog", new Uri("https://example.org/jane"))]
         );
 
     private static PostCardModel Card(string title) =>

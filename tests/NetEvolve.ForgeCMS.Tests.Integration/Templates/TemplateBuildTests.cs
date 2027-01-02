@@ -8,8 +8,10 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
+using NetEvolve.ForgeCMS.Abstractions.Hosting;
 using NetEvolve.ForgeCMS.Abstractions.Search;
 using NetEvolve.ForgeCMS.Abstractions.Templates;
+using NetEvolve.ForgeCMS.Plugins.Comments.Giscus;
 using NetEvolve.ForgeCMS.Tests.Integration.Audit;
 using NetEvolve.ForgeCMS.Theming;
 
@@ -339,6 +341,38 @@ public sealed class TemplateBuildTests(TemplateWorkspace workspace)
         }
     }
 
+    [Test]
+    public async Task Theme_RendersTheCommentsOfAPlugin(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        SkipWithoutNetwork();
+        var directory = await workspace.BuildHyphenatedAsync("forgecms-theme", ct);
+        var name = TemplateWorkspace.HyphenatedName("forgecms-theme");
+        var assembly = Assembly.LoadFrom(Path.Combine(directory, "bin", "Release", "net11.0", name + ".dll"));
+        var theme = assembly.GetExportedTypes().Single(t => t.Name == "SiteTheme");
+        var bare = new PostModel("Title", null, b => b.AddContent(0, "Body"));
+        var commented = bare with
+        {
+            Comments = new CommentsModel(new Uri("https://example.org/posts/a"), "Title", "en\"><b>"),
+        };
+
+        static void AddComments(IForgeCmsBuilder builder) =>
+            builder.AddGiscus(o =>
+            {
+                o.Repo = "example-org/example-repo";
+                o.RepoId = "R_example";
+                o.Category = "Announcements";
+                o.CategoryId = "DIC_example";
+            });
+
+        var without = await RenderAsync(theme, null, typeof(PostLayout), bare, ct, AddComments);
+        var post = await RenderAsync(theme, null, typeof(PostLayout), commented, ct, AddComments);
+
+        _ = await Assert.That(without).DoesNotContain("data-giscus-load");
+        _ = await Assert.That(post).Contains("data-giscus-load").And.Contains("example-org/example-repo");
+        _ = await Assert.That(post).DoesNotContain("\"><b>");
+    }
+
     private static Task<string> RenderLayoutAsync(
         Type theme,
         ConsentBannerConfiguration? consent,
@@ -351,7 +385,8 @@ public sealed class TemplateBuildTests(TemplateWorkspace workspace)
         ConsentBannerConfiguration? consent,
         Type slot,
         ForgeModel model,
-        CancellationToken ct
+        CancellationToken ct,
+        Action<IForgeCmsBuilder>? configure = null
     )
     {
         ct.ThrowIfCancellationRequested();
@@ -361,6 +396,7 @@ public sealed class TemplateBuildTests(TemplateWorkspace workspace)
             .GetMethod(nameof(ForgeThemeBuilderExtensions.AddForgeCmsTheme))!
             .MakeGenericMethod(theme)
             .Invoke(null, [builder]);
+        configure?.Invoke(builder);
         _ = services.AddSingleton<ISiteConfigurationProvider>(new FixedSiteConfiguration(consent));
         await using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());

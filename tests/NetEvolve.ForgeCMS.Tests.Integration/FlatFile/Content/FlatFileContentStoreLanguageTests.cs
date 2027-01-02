@@ -91,6 +91,54 @@ public class FlatFileContentStoreLanguageTests
     }
 
     [Test]
+    public async Task Save_RejectsALanguageFolderThatDisagreesWithTheSuffix(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = Site();
+        var item = new ContentItem
+        {
+            Id = ContentId.New(),
+            Collection = "pages",
+            Path = new ContentPath("de/pages/new.en.md"),
+            Title = "Neu",
+        };
+
+        _ = await Assert.That(async () => await fixture.Store.SaveAsync(item, null, ct)).Throws<ArgumentException>();
+
+        _ = await Assert.That(File.Exists(Path.Combine(fixture.Root, item.Path.Value))).IsFalse();
+        var saved = await fixture.Store.QueryAsync(new ContentQuery("pages", 50), ct);
+        _ = await Assert.That(fixture.Store.Rebuild()).IsTrue();
+        var rescanned = await fixture.Store.QueryAsync(new ContentQuery("pages", 50), ct);
+        _ = await Assert.That(saved.Items.Select(i => i.Path)).IsEquivalentTo(rescanned.Items.Select(i => i.Path));
+    }
+
+    // The scan counts files by name, so a broken one and an upper-case marker claim their page too.
+    [Test]
+    [Arguments("pages/new.de.md", "---\ntitle: [\n---\n")]
+    [Arguments("pages/new.DE.md", "text\n")]
+    [Arguments("DE/pages/new.md", "text\n")]
+    public async Task Save_RejectsAPageAnotherFileAlreadyClaims(string existing, string content, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var fixture = Site();
+        fixture.Write(existing, content);
+        _ = await Assert.That(fixture.Store.Rebuild()).IsTrue();
+        var item = new ContentItem
+        {
+            Id = ContentId.New(),
+            Collection = "pages",
+            Path = new ContentPath("de/pages/new.md"),
+            Title = "Neu",
+        };
+
+        _ = await Assert
+            .That(async () => await fixture.Store.SaveAsync(item, null, ct))
+            .Throws<ContentConflictException>();
+
+        _ = await Assert.That(File.Exists(Path.Combine(fixture.Root, item.Path.Value))).IsFalse();
+    }
+
+    [Test]
     public async Task SingleLanguageSite_HasNoLanguageOnItems(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

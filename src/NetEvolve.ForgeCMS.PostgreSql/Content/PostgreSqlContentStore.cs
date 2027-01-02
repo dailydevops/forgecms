@@ -1,5 +1,6 @@
 ﻿namespace NetEvolve.ForgeCMS.PostgreSql.Content;
 
+using System.Data;
 using System.Text.Json;
 using NetEvolve.ForgeCMS.Abstractions.Configuration;
 using NetEvolve.ForgeCMS.Abstractions.Content;
@@ -141,6 +142,50 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
         return new PagedResult<ContentItem>(items, total, query.Page, query.PageSize);
     }
 
+    // Where a Markdown file of a multilingual site lies; null otherwise and outside every collection.
+    private static SiteLanguageDerivation.Location? LocationOf(SiteConfiguration? configuration, string path) =>
+        configuration is { IsMultilingual: true }
+        && path.EndsWith(".md", StringComparison.Ordinal)
+        && SiteLanguageDerivation.CollectionOf(configuration, configuration.Collections, path) is { } collection
+            ? SiteLanguageDerivation.Locate(configuration, collection, path)
+            : null;
+
+    // Whether another file has the language and neutral path. Every such path contains the neutral name and a dot.
+    // ponytail: strpos scans the table on each save of a multilingual site; store the neutral path if it gets huge.
+    private static async Task<bool> IsClaimedAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        SiteConfiguration configuration,
+        string path,
+        SiteLanguageDerivation.Location page,
+        CancellationToken ct
+    )
+    {
+        ct.ThrowIfCancellationRequested();
+
+        using var command = new NpgsqlCommand(
+            "SELECT path FROM content_item WHERE strpos(path, @stem) > 0 AND path <> @path",
+            connection,
+            transaction
+        );
+        _ = command.Parameters.AddWithValue("stem", page.Neutral[..^2]);
+        _ = command.Parameters.AddWithValue("path", path);
+        using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            if (
+                LocationOf(configuration, reader.GetString(0)) is { Ignored: false } other
+                && other.Language == page.Language
+                && other.Neutral == page.Neutral
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // The language is not stored: it follows from the path and the current configuration (see SiteLanguageDerivation).
     // ponytail: reads every path of the collection per language query (and per folder query of a multilingual site);
     // store language and neutral path if collections get huge.
@@ -225,6 +270,17 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
             throw new ArgumentException("item.Version must equal expectedVersion.", nameof(item));
         }
 
+        // A scan of the file system serves neither such a file nor two of one language and page; both stores reject them.
+        var configuration = _configuration?.Current;
+        var location = LocationOf(configuration, item.Path.Value);
+        if (location is { Ignored: true })
+        {
+            throw new ArgumentException(
+                $"'{item.Path.Value}' has a language suffix that disagrees with its language folder.",
+                nameof(item)
+            );
+        }
+
         var version = Guid.NewGuid().ToString("N");
         var sql = expectedVersion is null
             ? """
@@ -241,8 +297,25 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
         var now = DateTimeOffset.UtcNow;
         var changed = false;
         using (var connection = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false))
-        using (var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false))
+        // Read committed: the check for other files of the page must see what committed while this save waited.
+        using (
+            var transaction = await connection
+                .BeginTransactionAsync(IsolationLevel.ReadCommitted, ct)
+                .ConfigureAwait(false)
+        )
         {
+            if (location is { } claim)
+            {
+                // Saves of one page and language run one after another: the unique path alone cannot stop two files.
+                using var pageLock = new NpgsqlCommand(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(@page, 0))",
+                    connection,
+                    transaction
+                );
+                _ = pageLock.Parameters.AddWithValue("page", claim.Language!.Tag + "/" + claim.Neutral);
+                _ = await pageLock.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
             using var command = new NpgsqlCommand(sql, connection, transaction);
             var parameters = command.Parameters;
             AddItemParameters(parameters, item, version);
@@ -253,6 +326,16 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
 
             if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0)
             {
+                // Leaving the transaction without commit rolls the write back.
+                if (
+                    location is { } page
+                    && await IsClaimedAsync(connection, transaction, configuration!, item.Path.Value, page, ct)
+                        .ConfigureAwait(false)
+                )
+                {
+                    throw new ContentConflictException(item.Path);
+                }
+
                 // The revision and its pruning belong to the save: one transaction, so a failure leaves neither.
                 using var revision = new NpgsqlCommand(RevisionSql, connection, transaction);
                 AddItemParameters(revision.Parameters, item, version);
@@ -273,6 +356,7 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
 
         return item with
         {
+            Metadata = WithoutColumnKeys(item.Metadata),
             Language = SiteLanguageDerivation.LanguageOf(_configuration?.Current, item.Path.Value),
             Version = new ContentVersion(version),
         };
@@ -412,6 +496,13 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
         );
     }
 
+    // What has its own column is never metadata, as in the front matter of the file store: a "draft" in the metadata
+    // must not decide whether a page below a cascaded draft is public.
+    private static Dictionary<string, object?> WithoutColumnKeys(IReadOnlyDictionary<string, object?> metadata) =>
+        metadata
+            .Where(p => p.Key is not ("id" or "title" or "date" or "order" or "draft" or "owner"))
+            .ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+
     private static void AddItemParameters(NpgsqlParameterCollection parameters, ContentItem item, string version)
     {
         _ = parameters.AddWithValue("id", item.Id.Value);
@@ -428,7 +519,10 @@ public sealed class PostgreSqlContentStore : IContentStore, IContentRevisionStor
         _ = parameters.Add(new NpgsqlParameter<int?>("order", item.Order));
         _ = parameters.Add(new NpgsqlParameter<string?>("owner", item.OwnerId));
         _ = parameters.Add(
-            new NpgsqlParameter("metadata", NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(item.Metadata) }
+            new NpgsqlParameter("metadata", NpgsqlDbType.Jsonb)
+            {
+                Value = JsonSerializer.Serialize(WithoutColumnKeys(item.Metadata)),
+            }
         );
         _ = parameters.AddWithValue("body", item.Body);
         _ = parameters.AddWithValue("version", version);

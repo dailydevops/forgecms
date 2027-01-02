@@ -56,8 +56,9 @@ public sealed class PostgreSqlContentStoreTests(PostgreSqlFixture postgres) : Co
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        // The store rejects such a path; rows written before that (no language list, direct SQL) still exist.
         var store = CreateStore();
-        _ = await store.SaveAsync(
+        _ = await new PostgreSqlContentStore(postgres.Content).SaveAsync(
             new()
             {
                 Id = ContentId.New(),
@@ -133,5 +134,86 @@ public sealed class PostgreSqlContentStoreTests(PostgreSqlFixture postgres) : Co
         _ = await Assert.That(root.TotalCount).IsEqualTo(3);
         _ = await Assert.That(parent.TotalCount).IsEqualTo(0);
         _ = await Assert.That(sub.TotalCount).IsEqualTo(0);
+    }
+
+    /// <summary>Without a known collection folder, the first path segment is the folder of a slug collection.</summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Query_FolderOfUnknownSlugCollection_UsesFirstSegment(
+        bool configured,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var store = new PostgreSqlContentStore(
+            postgres.Content,
+            new PostgreSqlContentOptions { SlugCollections = ["posts"] },
+            configured ? _configuration : null
+        );
+        _ = await store.SaveAsync(
+            new()
+            {
+                Id = ContentId.New(),
+                Collection = "posts",
+                Path = new ContentPath("content/blog/a.md"),
+                Title = "A",
+                Body = string.Empty,
+            },
+            null,
+            cancellationToken
+        );
+
+        var first = await store.QueryAsync(
+            new ContentQuery("posts", 10, Folder: new ContentPath("content")),
+            cancellationToken
+        );
+        var nested = await store.QueryAsync(
+            new ContentQuery("posts", 10, Folder: new ContentPath("content/blog")),
+            cancellationToken
+        );
+
+        _ = await Assert.That(first.TotalCount).IsEqualTo(1);
+        _ = await Assert.That(nested.TotalCount).IsEqualTo(0);
+    }
+
+    /// <summary>Two concurrent creates of files that claim one page: exactly one is written.</summary>
+    [Test]
+    public async Task Save_ConcurrentFilesOfOnePage_KeepsOne(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var store = CreateStore();
+        for (var i = 0; i < 20; i++)
+        {
+            var results = await Task.WhenAll(
+                new[] { $"docs/p{i}.de.md", $"de/docs/p{i}.md" }.Select(async path =>
+                {
+                    try
+                    {
+                        _ = await store.SaveAsync(
+                            new()
+                            {
+                                Id = ContentId.New(),
+                                Collection = "docs",
+                                Path = new ContentPath(path),
+                                Title = path,
+                                Body = string.Empty,
+                            },
+                            null,
+                            cancellationToken
+                        );
+                        return 1;
+                    }
+                    catch (ContentConflictException)
+                    {
+                        return 0;
+                    }
+                })
+            );
+
+            _ = await Assert.That(results.Sum()).IsEqualTo(1);
+        }
     }
 }
